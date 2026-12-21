@@ -429,6 +429,8 @@ public class AutoSetup {
      * 연결 시험 출력에서 AI에게 돌려줄 부분. 시험 요약과, 앱 로그에서는 오류와 경고 줄만 남긴다.
      * 앱 로그의 시작 그림(Spring 배너)과 INFO 줄은 고치는 데 쓸모가 없고, 요청을 길게 만들어 작은 모델의 답을 몇 분씩 늦춘다(2026-12-22 측정).
      */
+    private static final java.util.regex.Pattern LOG_WORTH = java.util.regex.Pattern.compile("\\b(?:ERROR|WARN)\\b|Exception|^Caused by|^\\tat ");
+
     static String trialFeedback(String output) {
         int log = output.indexOf("--- 앱 로그 끝부분 ---");
         if (log < 0) {
@@ -436,7 +438,7 @@ public class AutoSetup {
         }
         StringBuilder out = new StringBuilder(output.substring(0, log).strip());
         List<String> worth = output.substring(log).lines()
-                .filter(l -> l.contains("ERROR") || l.contains("WARN") || l.contains("Exception") || l.startsWith("Caused by") || l.startsWith("\tat "))
+                .filter(l -> LOG_WORTH.matcher(l).find())
                 .limit(15).toList();
         if (!worth.isEmpty()) {
             out.append("\nApp log (errors and warnings only):\n").append(String.join("\n", worth));
