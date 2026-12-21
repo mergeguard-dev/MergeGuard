@@ -86,6 +86,7 @@ class LocalModelLiveTest {
         String model = before.path("model").asString();
 
         // 1. 화면의 "무료 모델 받아서 연결"과 같은 요청. 진짜로 내려받는다.
+        long pullStart = System.currentTimeMillis();
         call("POST", "/api/ai/local/setup", "");
         JsonNode ai = null;
         long until = System.currentTimeMillis() + 20 * 60_000;
@@ -99,6 +100,7 @@ class LocalModelLiveTest {
             Thread.sleep(3000);
         }
         assertTrue(ai.path("connected").asBoolean(), "20분 안에 받아 연결하지 못했다: " + call("GET", "/api/ai/local", null));
+        long pullSeconds = (System.currentTimeMillis() - pullStart) / 1000;
         assertEquals("local", ai.path("provider").asString());
         assertEquals(model, ai.path("model").asString());
         assertEquals("ready", call("GET", "/api/ai/local", null).path("state").asString());
@@ -130,7 +132,8 @@ class LocalModelLiveTest {
             }
         }
         // 품질은 사람이 읽어 판단하도록 그대로 남긴다. 여기서 보는 것은 끝까지 도는지와 형식을 지킨 제안이 하나라도 나오는지다.
-        System.out.println("LIVE-RESULT model=" + model + " status=" + a.path("status").asString() + " valid=" + valid + " invalid=" + invalid);
+        System.out.println("LIVE-RESULT model=" + model + " status=" + a.path("status").asString() + " valid=" + valid + " invalid=" + invalid + " pullSeconds=" + pullSeconds
+                + " proposeSeconds=" + a.path("durationMs").asLong() / 1000);
         System.out.println("LIVE-ANALYSIS " + a);
         assertEquals("done", a.path("status").asString(), "작은 모델의 답을 읽지 못했다: " + a.path("error"));
         assertEquals("local", a.path("engine").path("tool").asString());
