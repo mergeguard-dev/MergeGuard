@@ -138,6 +138,9 @@ public class CustomProjects {
             m.put("draftedBy", draft.path("by"));
             m.put("at", draft.path("at").asString(null));
             m.put("note", draft.path("note").asString(null));
+            List<String> repairs = new java.util.ArrayList<>();
+            draft.path("serverRepairs").forEach(x -> repairs.add(x.asString("")));
+            m.put("serverRepairs", repairs);
         } else {
             m.put("source", "human");
         }
@@ -159,6 +162,20 @@ public class CustomProjects {
      * 사람이 쓰거나 고친 파일은 덮어쓰지 않는다.
      */
     public synchronized Map<String, Object> proposeAdapter(ProjectRegistry.Project p, JsonNode adapter, JsonNode draftedBy, String note) {
+        return proposeAdapter(p, adapter, draftedBy, note, List.of());
+    }
+
+    /** 서버가 고친 것으로 보이려는 AI 메모의 머리말. 화면은 serverRepairs만 서버가 고친 것으로 보이므로 메모에서는 떼어 낸다 */
+    private static final java.util.regex.Pattern POSING = java.util.regex.Pattern.compile("^\\s*(서버가\\s*)?AI 초안에서 자동으로 고친 것\\s*:?\\s*");
+
+    /**
+     * @param serverRepairs 서버가 AI 초안에서 자동으로 고친 것(AutoSetup.repair). AI의 메모(note)와 따로 저장하고 따로 보인다.
+     *     메모는 AI가 쓴 글이라 그 안의 말로 서버가 고친 것처럼 보이게 할 수 없어야 한다.
+     */
+    public synchronized Map<String, Object> proposeAdapter(ProjectRegistry.Project p, JsonNode adapter, JsonNode draftedBy, String note, List<String> serverRepairs) {
+        if (note != null) {
+            note = POSING.matcher(note).replaceFirst("");
+        }
         if (!p.custom() || p.dir() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
         }
@@ -184,6 +201,10 @@ public class CustomProjects {
             d.put("at", Instant.now().toString());
             if (note != null && !note.isBlank()) {
                 d.put("note", note);
+            }
+            if (!serverRepairs.isEmpty()) {
+                tools.jackson.databind.node.ArrayNode r = d.putArray("serverRepairs");
+                serverRepairs.forEach(r::add);
             }
             replace(p.dir().resolve("project.json"), PRETTY.writeValueAsBytes(meta));
         } catch (IOException e) {

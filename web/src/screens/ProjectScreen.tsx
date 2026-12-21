@@ -179,18 +179,19 @@ function Prepare({
             <div className="prep-body">
               <p className="ai-note">
                 <span className="ai-tag">AI 초안</span> {who}가 썼습니다{st.at ? ` (${new Date(st.at).toLocaleString('ko-KR')})` : ''}. 서버는 형식만 검사했습니다. 요청과 관측이 이 프로젝트에 맞는지 읽어 보세요.
-                {(() => {
-                  // 서버가 AI 초안에서 자동으로 고친 것은 메모 맨 앞에 붙어 온다. AI가 쓴 말처럼 보이지 않게 따로 보인다
-                  const [fixed, ...rest] = st.note?.startsWith(AUTO_FIXED) ? st.note.split('\n\n') : [null, st.note]
-                  const said = rest.join('\n\n')
-                  return (
-                    <>
-                      {fixed && <span className="ai-basis">서버가 {fixed}</span>}
-                      {said && <span className="ai-basis">AI의 메모: {said}</span>}
-                    </>
-                  )
-                })()}
+                {st.note && <span className="ai-basis">AI의 메모: {st.note}</span>}
               </p>
+              {(st.serverRepairs?.length ?? 0) > 0 && (
+                // AI의 메모와 섞이지 않게 서버가 준 필드만 보인다. 메모 글로는 이 목록을 흉내 낼 수 없다
+                <div className="ai-note" aria-label="서버가 AI 초안에서 자동으로 고친 것">
+                  <strong>서버가 AI 초안에서 자동으로 고친 것</strong> <span className="dim">승인하기 전에 맞는지 보세요</span>
+                  <ul>
+                    {st.serverRepairs!.map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <AdapterSummary d={d} />
               {src === 'ai-draft' ? (
                 <div className="proposal-actions">
@@ -519,9 +520,6 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
     </section>
   )
 }
-
-/** 서버가 AI 초안에서 자동으로 고친 것을 메모 앞에 붙일 때 쓰는 머리말(AutoSetup) */
-const AUTO_FIXED = 'AI 초안에서 자동으로 고친 것:'
 
 /** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
 const TRUNK = ['main', 'master', 'develop', 'dev', 'trunk']

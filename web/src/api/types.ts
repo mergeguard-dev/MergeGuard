@@ -390,6 +390,8 @@ export interface AdapterState {
   draftedBy?: { tool: string; model: string | null } | null
   at?: string | null
   note?: string | null
+  /** 서버가 AI 초안에서 자동으로 고친 것. AI의 메모(note)와 따로 온다. 화면은 이것만 서버가 고친 것으로 보인다 */
+  serverRepairs?: string[]
 }
 
 /** 앱 안의 자동 준비(연결한 AI가 연결 파일 초안과 규칙 후보를 쓰고 두 브랜치를 띄워 시험)의 진행 상태 */
