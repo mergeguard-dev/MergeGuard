@@ -1028,7 +1028,7 @@
 - 평가 스냅샷 영향 — 없음.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 
-### 2026-12-22 (맥과 리눅스의 Git 확인, Docker 없는 예제 점검, Actions 시간, AUDIT-07) / Claude Code(Fable 5.2) / 기준: main `45ff7dd` 이후
+### 2026-12-22 (맥과 리눅스의 Git 확인, Docker 없는 예제 점검, Actions 시간, AUDIT-07) / Claude Code(Fable 5.2) / 기준: main `5b9b6e1`
 
 - 한 것 — 맥과 리눅스의 `mergeguard`가 `start`와 나머지 명령 전에 Git이 있는지 본다. 없으면 켜지 않고 이유와 설치 방법을 말한다(종료 코드 1). 윈도우는 AUDIT-06에서 같은 동작을 넣었다. 맥의 `/usr/bin/git` 껍데기는 `xcode-select -p`로 개발 도구가 깔렸는지를 본다. release 워크플로의 bundle 검사에 git이 없는 PATH로 설치본을 부르는 단계를 더했다.
 - 확인(맥) — 필요한 명령만 모은 폴더를 PATH로 주고 `mergeguard start`와 `doctor`를 불러 안내와 종료 코드 1을 봤다. `version`은 0으로 끝났다. GitHub Actions의 bundle 검사(리눅스)도 새 단계를 포함해 통과했다.
