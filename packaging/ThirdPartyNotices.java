@@ -94,19 +94,9 @@ public class ThirdPartyNotices {
     }
 
     static final String CHECKED_FROM = "Maven Central의 pom.xml에서 확인, 2026-12-21";
-    static final Map<String, Checked> CHECKED = Map.ofEntries(
-            Map.entry("jsonschema-generator-4.38.0.jar", new Checked("ade4aeb301db4028ac6bcba016c31405677e37aae6eebaf13c99de3fdb3531b4", "The Apache License, Version 2.0")),
-            Map.entry("jsonschema-module-jackson-4.38.0.jar", new Checked("36fbd3f1c27379c3ba8420ac2cb0b42411f7bc3b3df8bdd11d8d7e024a1c28ca", "The Apache License, Version 2.0")),
-            Map.entry("jsonschema-module-swagger-2-4.38.0.jar", new Checked("b76c0df657bcf88cca46d7ad540938552e10127a7c28d2136f62b631666997c1", "The Apache License, Version 2.0")),
-            Map.entry("kotlin-reflect-2.4.21.jar", new Checked("7c9e8bda3cafa85b65692065acd22578b2843292b4e4baa8361bdc9175746e88", "Apache-2.0")),
-            Map.entry("kotlin-stdlib-2.4.21.jar", new Checked("bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3", "Apache-2.0")),
-            Map.entry("kotlin-stdlib-jdk7-2.4.21.jar", new Checked("6fce867d4c24c92a8b64c966317d3ac1d4b787a00e1aa6d2b76b1cedd3a0c082", "Apache-2.0")),
-            Map.entry("kotlin-stdlib-jdk8-2.4.21.jar", new Checked("eb83cbc07ee68fcd5f229b2ed1d66c7a0175c56ac1dca1457cce4b1702004259", "Apache-2.0")),
-            Map.entry("okhttp-4.12.0.jar", new Checked("b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0", "The Apache Software License, Version 2.0")),
-            Map.entry("okio-jvm-3.6.0.jar", new Checked("67543f0736fc422ae927ed0e504b98bc5e269fda0d3500579337cb713da28412", "The Apache Software License, Version 2.0")),
-            Map.entry("opentelemetry-api-1.68.0.jar", new Checked("921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a", "The Apache License, Version 2.0")),
-            Map.entry("opentelemetry-common-1.68.0.jar", new Checked("c69addeb5de9c96c4ca036ed6935f21c12949032d2798698d76c5931f2b4bc2a", "The Apache License, Version 2.0")),
-            Map.entry("opentelemetry-context-1.68.0.jar", new Checked("9ca2a322fbe6736c610086e2fecec8d292daca6fd755bd5670f751bb373c2b70", "The Apache License, Version 2.0")));
+    // 2026-12-22: 이 표에 있던 라이브러리(Kotlin, OkHttp, Okio, OpenTelemetry, victools)는 모두 Anthropic SDK가 끌어오던 것이라
+    // SDK를 빼면서 함께 지웠다. 표시 없는 jar가 다시 들어오면 위 설명대로 확인해 여기에 적는다.
+    static final Map<String, Checked> CHECKED = Map.of();
 
     static final Pattern POM_LICENSES = Pattern.compile("<licenses>(.*?)</licenses>", Pattern.DOTALL);
     static final Pattern POM_NAME = Pattern.compile("<name>\\s*(.*?)\\s*</name>", Pattern.DOTALL);
