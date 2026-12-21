@@ -30,3 +30,6 @@ server/data/
 server/projects/
 # 평가 실행 증거 묶음(평가 입력이 들어 있어 저장소에 올리지 않는다)
 records/eval-run/*.zip
+
+# 제출 문서(수행계획서, 활용보고서, 발표자료, 시연 대본 등)는 저장소에 올리지 않는다
+submission/
