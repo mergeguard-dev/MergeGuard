@@ -1,0 +1,167 @@
+{
+ "schemaVersion": 1,
+ "steps": [
+  {
+   "name": "책 등록",
+   "method": "POST",
+   "path": "/api/v1/books",
+   "forEach": "$books",
+   "body": {
+    "isbn": "$item.isbn",
+    "title": "$item.title",
+    "copies": "$item.copies"
+   },
+   "save": {
+    "bookId": "id"
+   },
+   "saveKey": "$item.ref"
+  },
+  {
+   "name": "대출",
+   "method": "POST",
+   "path": "/api/v1/loans",
+   "forEach": "$loans",
+   "body": {
+    "bookId": "$saved.bookId[item.book]",
+    "member": "$item.member"
+   },
+   "save": {
+    "loanId": "id"
+   },
+   "saveKey": "$item.ref",
+   "accept": [
+    409
+   ]
+  },
+  {
+   "name": "분실 신고",
+   "method": "POST",
+   "path": "/api/v1/loans/{saved.loanId[item]}/lost",
+   "forEach": "$lost",
+   "accept": [
+    409
+   ],
+   "feature": "LOST"
+  },
+  {
+   "name": "연체 표시",
+   "method": "POST",
+   "path": "/api/v1/loans/{saved.loanId[item]}/overdue",
+   "forEach": "$overdue",
+   "accept": [
+    409
+   ],
+   "feature": "OVERDUE"
+  },
+  {
+   "name": "반납",
+   "method": "POST",
+   "path": "/api/v1/loans/{saved.loanId[item]}/return",
+   "forEach": "$returns",
+   "accept": [
+    409
+   ]
+  }
+ ],
+ "observe": [
+  {
+   "name": "books",
+   "path": "/api/v1/books",
+   "rowsAt": "content"
+  },
+  {
+   "name": "loans",
+   "path": "/api/v1/loans",
+   "rowsAt": "content"
+  }
+ ],
+ "features": [
+  {
+   "name": "LOST",
+   "whenFile": "src/main/java/com/acme/library/loan/LoanController.java",
+   "whenText": "/{id}/lost"
+  },
+  {
+   "name": "OVERDUE",
+   "whenFile": "src/main/java/com/acme/library/loan/OverduePolicy.java"
+  }
+ ],
+ "inputSchema": {
+  "type": "object",
+  "required": [
+   "books",
+   "loans"
+  ],
+  "properties": {
+   "books": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "ref",
+      "isbn",
+      "title",
+      "copies"
+     ]
+    }
+   },
+   "loans": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "ref",
+      "book",
+      "member"
+     ]
+    }
+   },
+   "lost": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "overdue": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "returns": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "exampleInput": {
+  "caseId": "lost-then-return",
+  "domain": "custom",
+  "values": {
+   "books": [
+    {
+     "ref": "B1",
+     "isbn": "978-0-00-000001-1",
+     "title": "합성 도서",
+     "copies": 2
+    }
+   ],
+   "loans": [
+    {
+     "ref": "L1",
+     "book": "B1",
+     "member": "member-01"
+    }
+   ],
+   "lost": [
+    "L1"
+   ],
+   "overdue": [],
+   "returns": [
+    "L1"
+   ]
+  }
+ }
+}

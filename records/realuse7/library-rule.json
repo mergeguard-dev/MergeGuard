@@ -1,0 +1,3 @@
+{"requirement": "어떤 순서로 대출, 분실 신고, 반납을 해도 대출 가능 수는 보유 수를 넘을 수 없다",
+ "rule": {"id": "AVAILABLE_NOT_ABOVE_COPIES", "title": "대출 가능 수는 보유 수 이하", "type": "each", "table": "books",
+          "subject": ["isbn"], "field": "available", "op": "<=", "right": {"field": "copies"}}}
