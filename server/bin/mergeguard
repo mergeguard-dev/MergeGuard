@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# MergeGuard 터미널 명령. 자세한 순서는 docs/QUICKSTART.md
+#   mergeguard start [--server.port=8081]             빌드하고 서버와 화면을 켠다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기 (Claude Code 없이 시작할 때)
+#   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
+#   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
+#   mergeguard try <id> [브랜치 ...]                   연결 시험: 브랜치 하나만 띄워 요청과 관측이 되는지 확인
+#   mergeguard draft-rule <id> <규칙.json>              직접 쓴 규칙을 초안으로 넣기 (승인은 따로)
+#   mergeguard check <id> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]   터미널에서 점검 (위반이면 종료 코드 1)
+#   mergeguard approve|reject <분석 ID> <제안 ID>       AI 제안 결정 (사람 터미널에서만)
+#   mergeguard approve-rule|reject-rule <프로젝트 ID> <규칙 ID>
+# 어느 폴더에서 불러도 된다. 자주 쓰면: alias mergeguard=<MergeGuard 폴더>/server/bin/mergeguard
+set -euo pipefail
+export MERGEGUARD_CWD="$PWD"
+SELF="$0"
+while [ -L "$SELF" ]; do   # 심볼릭 링크로 PATH에 걸어 둔 경우
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+cd "$(dirname "$SELF")/.."
+JAR="${MERGEGUARD_JAR:-build/libs/mergeguard-server.jar}"
+command -v java >/dev/null || { echo "Java 21이 필요합니다" >&2; exit 1; }
+
+# 화면(web/dist)을 만든다. Node 20 이상이 없으면 건너뛰고 API만 켠다.
+build_web() {
+  [ -d ../web ] || return 0
+  if [ -f ../web/dist/index.html ] && [ -z "$(find ../web/src ../web/index.html ../web/package.json -newer ../web/dist/index.html -print -quit 2>/dev/null)" ]; then
+    return 0
+  fi
+  local node_bin=""
+  if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 20 ]; then
+    node_bin="$(dirname "$(command -v node)")"
+  else
+    # nvm으로 깔아 둔 Node 20 이상이 있으면 그중 가장 새것을 이 빌드에만 쓴다(기본 버전은 바꾸지 않는다).
+    local d
+    for d in $(ls -d "$HOME"/.nvm/versions/node/v* 2>/dev/null | sort -t v -k 2 -V -r); do
+      if [ "$(basename "$d" | sed 's/^v\([0-9]*\).*/\1/')" -ge 20 ] && [ -x "$d/bin/node" ]; then node_bin="$d/bin"; break; fi
+    done
+  fi
+  if [ -z "$node_bin" ]; then
+    if [ -f ../web/dist/index.html ]; then
+      echo "Node 20 이상이 없어 화면을 새로 만들지 못했습니다. 예전에 만든 화면을 그대로 씁니다." >&2
+    else
+      echo "Node 20 이상이 없어 화면을 만들지 못했습니다. API와 Claude Code 연결은 그대로 쓸 수 있습니다." >&2
+      echo "화면까지 쓰려면 Node 20 이상을 설치한 뒤 다시 시작하세요." >&2
+    fi
+    return 0
+  fi
+  echo "화면을 만드는 중입니다..." >&2
+  ( cd ../web && export PATH="$node_bin:$PATH" && { [ -d node_modules ] || npm ci --silent; } && npm run build --silent ) >&2 \
+    || echo "화면 빌드에 실패했습니다. API만 켭니다(위 오류 참고)." >&2
+}
+
+case "${1:-}" in
+  start)
+    shift
+    PORT=8080
+    for arg in "$@"; do case "$arg" in --server.port=*) PORT="${arg#--server.port=}" ;; esac; done
+    if command -v lsof >/dev/null && lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "$PORT 포트를 이미 쓰고 있습니다. MergeGuard가 이미 켜져 있는지 http://127.0.0.1:$PORT 에서 확인하세요" >&2
+      echo "다른 포트로 켜려면: mergeguard start --server.port=8081" >&2
+      exit 1
+    fi
+    if ! docker info >/dev/null 2>&1; then
+      echo "Docker가 꺼져 있습니다. 켜거나 'mergeguard start --mergeguard.isolation=process'로 시작하세요(격리가 약해집니다)" >&2
+      [[ "$*" == *isolation=process* ]] || exit 1
+    fi
+    echo "빌드하는 중입니다(처음에는 몇 분 걸릴 수 있습니다)..." >&2
+    (cd ../runner && ./gradlew -q installDist)
+    [ -n "${MERGEGUARD_JAR:-}" ] || ./gradlew -q bootJar
+    build_web
+    echo "켜지면 브라우저에서 http://127.0.0.1:$PORT 를 엽니다. 끄려면 Ctrl+C" >&2
+    exec java -jar "$JAR" "$@" ;;
+  init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
+    [ -f "$JAR" ] || ./gradlew -q bootJar
+    [ "$1" != try ] || [ -x ../runner/build/install/mergeguard-run/bin/mergeguard-run ] || (cd ../runner && ./gradlew -q installDist)
+    exec java -jar "$JAR" "$@" ;;
+  *) sed -n '3,12p' "bin/$(basename "$SELF")" | sed 's/^# *//'; exit 64 ;;
+esac
