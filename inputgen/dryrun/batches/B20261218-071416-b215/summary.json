@@ -1,0 +1,208 @@
+{
+  "config" : {
+    "caseId" : "dry-01",
+    "domain" : "notice",
+    "k" : 5,
+    "seed" : 20261218,
+    "proposal" : "dryrun/ai-notice-dry-01.json",
+    "prompt" : "dryrun/prompt-notice-dry-01.md",
+    "model" : "claude-opus-5-5",
+    "aiGenerationMs" : null,
+    "methods" : [ "EXISTING", "RANDOM", "AI" ]
+  },
+  "methods" : {
+    "EXISTING" : {
+      "row" : {
+        "runId" : "B20261218-071416-b215-EXISTING",
+        "caseId" : "dry-01",
+        "method" : "EXISTING",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "726f671a3286733719fdaef44350a2816376340b",
+        "mergedTree" : "0337292405af0d6c109a5030ffcdb21eed70aa0e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : null,
+        "seed" : null,
+        "inputBudget" : 0,
+        "attempted" : 0,
+        "executed" : 1,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 0,
+        "firstReproductionMs" : null,
+        "generationMs" : null,
+        "executionMs" : 40757,
+        "prediction" : "NEGATIVE",
+        "evidencePath" : "dryrun/batches/B20261218-071416-b215",
+        "notes" : "existing_tests=NEGATIVE; team_tests_only; smoke_input_sha256=6d8b1f6d422b"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "existing",
+        "exitCode" : 0,
+        "runId" : "R20261218-071416-3c4d",
+        "outcome" : "PASS",
+        "mergeOnly" : false,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 40757,
+        "failure" : null
+      } ]
+    },
+    "RANDOM" : {
+      "row" : {
+        "runId" : "B20261218-071416-b215-RANDOM",
+        "caseId" : "dry-01",
+        "method" : "RANDOM",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "726f671a3286733719fdaef44350a2816376340b",
+        "mergedTree" : "0337292405af0d6c109a5030ffcdb21eed70aa0e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "random-v1",
+        "seed" : "20261218",
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 5,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 0,
+        "firstReproductionMs" : 33985,
+        "generationMs" : 41,
+        "executionMs" : 179138,
+        "prediction" : "POSITIVE",
+        "evidencePath" : "dryrun/batches/B20261218-071416-b215",
+        "notes" : "existing_tests=NEGATIVE; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=POSITIVE; valid=5; first_positive_valid=1"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "random-01",
+        "exitCode" : 1,
+        "runId" : "R20261218-071457-7efa",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 33944,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "random-02",
+        "exitCode" : 1,
+        "runId" : "R20261218-071531-d17a",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 66392,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "random-03",
+        "exitCode" : 1,
+        "runId" : "R20261218-071604-eb4a",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 104188,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "random-04",
+        "exitCode" : 1,
+        "runId" : "R20261218-071641-c43f",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 146597,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "random-05",
+        "exitCode" : 1,
+        "runId" : "R20261218-071724-f745",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 179138,
+        "failure" : null
+      } ],
+      "import" : "RANDOM/import.json"
+    },
+    "AI" : {
+      "row" : {
+        "runId" : "B20261218-071416-b215-AI",
+        "caseId" : "dry-01",
+        "method" : "AI",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "726f671a3286733719fdaef44350a2816376340b",
+        "mergedTree" : "0337292405af0d6c109a5030ffcdb21eed70aa0e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "prompt-notice-dry-01.md@4e4fede0570f",
+        "seed" : null,
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 5,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 0,
+        "firstReproductionMs" : 41079,
+        "generationMs" : 4,
+        "executionMs" : 185466,
+        "prediction" : "POSITIVE",
+        "evidencePath" : "dryrun/batches/B20261218-071416-b215",
+        "notes" : "existing_tests=NEGATIVE; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=4; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=POSITIVE; valid=5; first_positive_valid=1"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "ai-01",
+        "exitCode" : 1,
+        "runId" : "R20261218-071756-4901",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 41075,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "ai-02",
+        "exitCode" : 1,
+        "runId" : "R20261218-071837-e5b4",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 83308,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "ai-03",
+        "exitCode" : 0,
+        "runId" : "R20261218-071920-8a09",
+        "outcome" : "PASS",
+        "mergeOnly" : false,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 114639,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "ai-04",
+        "exitCode" : 0,
+        "runId" : "R20261218-071951-304d",
+        "outcome" : "PASS",
+        "mergeOnly" : false,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 152751,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "ai-05",
+        "exitCode" : 1,
+        "runId" : "R20261218-072029-4285",
+        "outcome" : "VIOLATION",
+        "mergeOnly" : true,
+        "existingTests" : "NEGATIVE",
+        "endOffsetMs" : 185466,
+        "failure" : null
+      } ],
+      "import" : "AI/import.json"
+    }
+  }
+}

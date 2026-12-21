@@ -1,0 +1,43 @@
+{
+  "domain" : "notice",
+  "budget" : 5,
+  "originalSha256" : "5e86563295e7f21cca0cba204edae060e42d6a5fea94107be1f6504d2e9c8a25",
+  "attempted" : 5,
+  "valid" : 5,
+  "invalid" : 0,
+  "duplicate" : 0,
+  "overBudget" : 0,
+  "shortfall" : 0,
+  "topLevelError" : null,
+  "elements" : [ {
+    "index" : 1,
+    "status" : "VALID",
+    "caseId" : "ai-01",
+    "file" : "inputs/01-ai-01.json",
+    "sha256" : "862e8f3a693558ee4f8b185953fa74f44c0c7f1d79f1253d85d4b3a4ce93dc5d"
+  }, {
+    "index" : 2,
+    "status" : "VALID",
+    "caseId" : "ai-02",
+    "file" : "inputs/02-ai-02.json",
+    "sha256" : "399491b1bdf7b4bea2c7757748a71ecaec2ba2a442104ff681e7aa0f470f2b0e"
+  }, {
+    "index" : 3,
+    "status" : "VALID",
+    "caseId" : "ai-03",
+    "file" : "inputs/03-ai-03.json",
+    "sha256" : "2aa604d20cb555cc903beaf7df21d45a72ded1afc6b74883ce524dae3e74cb4d"
+  }, {
+    "index" : 4,
+    "status" : "VALID",
+    "caseId" : "ai-04",
+    "file" : "inputs/04-ai-04.json",
+    "sha256" : "53fc186bd875a2fb79a9c9b863f456b1d500558a763e2e3acdc7535949cc7c18"
+  }, {
+    "index" : 5,
+    "status" : "VALID",
+    "caseId" : "ai-05",
+    "file" : "inputs/05-ai-05.json",
+    "sha256" : "39482c4265ffdc1998a351b567e1c989d66454c4029657a95231b29ce39f80cc"
+  } ]
+}

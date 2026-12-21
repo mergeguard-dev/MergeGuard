@@ -1,0 +1,11 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT" ],
+  "deliveries" : [ {
+    "noticeId" : "N706",
+    "studentId" : "S705",
+    "channel" : "DEPARTMENT"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x1 -> 2xx", "POST /api/subscriptions KEYWORD x3 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

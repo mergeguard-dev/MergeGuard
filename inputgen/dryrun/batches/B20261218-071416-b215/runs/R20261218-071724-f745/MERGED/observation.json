@@ -1,0 +1,99 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT", "KEYWORD" ],
+  "deliveries" : [ {
+    "noticeId" : "N54",
+    "studentId" : "S100",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S117",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S181",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S209",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S317",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S363",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S374",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S390",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S450",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S478",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S531",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S547",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S561",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S739",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S779",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S812",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S851",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S887",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S926",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S970",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S394",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S547",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N54",
+    "studentId" : "S822",
+    "channel" : "KEYWORD"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x20 -> 2xx", "POST /api/subscriptions KEYWORD x3 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

@@ -1,0 +1,27 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT", "KEYWORD" ],
+  "deliveries" : [ {
+    "noticeId" : "N21",
+    "studentId" : "S11",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N21",
+    "studentId" : "S12",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N21",
+    "studentId" : "S13",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N21",
+    "studentId" : "S13",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N21",
+    "studentId" : "S14",
+    "channel" : "KEYWORD"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x3 -> 2xx", "POST /api/subscriptions KEYWORD x2 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}
