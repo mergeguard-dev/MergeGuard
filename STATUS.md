@@ -640,6 +640,11 @@
 - 덧붙임 2(같은 날, 무작위 방식 비교 재실행) — 앞선 실패 원인은 비교 스크립트가 요청 필드 이름을 `branchA`/`branchB`로 보낸 것이었다(서버는 `a`/`b`). 고쳐서 임시 서버 8095에서 다시 돌렸다. notice-lab(department + keyword) 무작위 5개(seed 20261221): 규칙 위반 4, 문제 없음 1. 같은 조합에서 자동 생성(targeted-v1)도 위반 4, 문제 없음 1이었으므로 이 예제에서는 차이가 없다. 무작위 생성기가 처음부터 학과와 키워드 대상을 겹치게 만드는 경우가 많기 때문으로 보인다(추정). booking-lab 무작위 5개와 고친 판의 shop-lab 5개는 대기 중에 디스크 여유가 1,997MB로 내려가 규칙대로 멈췄고 결과가 없다. 고친 판이 shop-lab에 낸 입력은 확인했다: 가격 10000에 쿠폰 3000, 포인트 10000처럼 한 주문 안의 값을 서로 맞춘 것 5개다. 실행은 하지 못했다.
 - 알게 된 결함 — 내장 생성기가 만든 제안을 실행하면 실행 기록의 source가 `claude-code:...`로 남는다. AI가 만든 것이 아니므로 고쳐야 한다(아직 고치지 않음).
 
+### 2026-12-21 (폼 요청 차단) / Claude Code(Fable 5.2, 통합 작업의 검토에서 나옴)
+
+- 변경 파일 — server `FormPostGuard.java`, 테스트 `FormPostGuardTest.java`, `server/API.md`.
+- 테스트 — server 80 → 83.
+
 ### 2026-12-21 (통합 24차, 흔들리는 테스트 수정, release 권한 축소, PR 9·13·12 병합) / Claude Code(Fable 5.2, 김수빈 결정 카드 "모두 병합", 조율 담당 전달) / 기준: main `f9203cf`
 
 - 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080(PID 83830)은 건드리지 않았다. server 테스트는 임의 포트만 쓰고 8080을 쓰지 않는다(`RANDOM_PORT`).
@@ -700,6 +705,33 @@
 - 테스트 — server 89 → 92(1건은 GitHub Actions에서만), web 80 → 82.
 - 남은 것 — GitHub Actions에서 진짜 모델 결과 확인.
 
+### 2026-12-21 (통합 26차, PR 19·PR 21 검토 뒤 병합: 폼 요청 차단, 이 PC의 무료 모델) / Claude Code(Fable 5.2, 김수빈 결정 카드 "둘 다 병합", 조율 담당 전달) / 기준: main `f31be35`
+
+- 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. 읽기는 `gh api`와 이 클론의 `git fetch`로만 했다. `~/Development/MergeGuard`와 8080은 건드리지 않았다. 맥에서 빌드와 테스트를 돌리지 않았고 모델을 받거나 실행하지 않았다.
+- 변경 파일 — 이 기록(`STATUS.md`, `records/AI_LOG.md`). 통합 담당은 두 PR의 코드를 고치지 않았다. PR 21 브랜치에는 GitHub의 "Update branch"로 main을 합쳤다(아래).
+- PR 19 검토(`fix/server-form-post`) — 새 필터 `FormPostGuard.java`(58줄), 테스트 `FormPostGuardTest.java`(108줄), `server/API.md` 7줄, 기록. 기존 코드 수정 없음, `backend/`·`runner/` 변경 0건.
+  - 통합 25차에 남은 점으로 적은 "제안 실행·decision·`POST /api/runs`에 Origin 검사 없음"이 막힌다. POST·PUT·PATCH·DELETE 전부에 걸리는 필터다. Origin이 있으면 이 서버 주소이거나 `cors-origins`에 있어야 하고(아니면 403 `FORBIDDEN_ORIGIN`), 본문이 있거나 Content-Type이 적혀 있으면 JSON이어야 한다(아니면 415 `JSON_REQUIRED`). 다른 사이트의 폼 POST는 브라우저가 Origin을 붙이므로 본문이 없어도 403이고 `Origin: null`도 403이다.
+  - 기존 요청: 화면은 본문이 있을 때만 JSON Content-Type을 붙인다. CLI, `action.yml`, `server/verify-server.sh`의 curl은 JSON으로 보낸다. 테스트가 Origin 없는 JSON(CLI 꼴), MCP `tools/list`, 같은 출처 화면 요청, 본문 없는 replay가 그대로 되는 것을 본다.
+  - 처음 본 HEAD `8299904`의 검사는 PR 16이 들어가기 전 main(`c994ba0`)과 합친 상태로 돈 것이어서 그 점을 보고했다. 브랜치 쪽이 main을 합쳐 HEAD `1f481e8`이 됐고(자동 병합과 차이 없음을 확인), 그 검사 6개가 통과했다.
+- PR 21 검토(`feature/server-local-model`) — 19개 파일, +684 −10. 새 코드 `LocalModel.java`(154줄), 새 작업 `.github/workflows/local-model.yml`, 테스트 2개, 화면 `SettingsScreen.tsx`. `backend/`·`runner/`·`submission/`·`server/data` 변경 0건. 새 코드에 42·50 하드코딩, 비밀값, 평가 정답 자료 접근 없음.
+  - 하는 일: 모델 실행기를 넣지 않고 사용자가 설치해 켠 Ollama(`http://127.0.0.1:11434`)에 맡긴다. MergeGuard는 실행 파일을 받지 않고 명령을 실행하지 않는다. 모델은 `qwen2.5-coder:1.5b` 하나(약 1GB)이고, 받는 일과 체크섬 확인은 Ollama가 한다(MergeGuard 쪽 체크섬 확인은 없다).
+  - 내려받기가 시작되는 길은 `POST /api/ai/local/setup` 하나이고 Origin 없는 요청은 403이다(테스트 있음). 화면은 "무료 모델 받아서 연결"을 눌러야 이 요청을 보내고, 화면을 열 때는 상태 조회(`GET /api/ai/local`)만 한다. 연결은 PR 16의 `local`로 저장돼 로컬 주소 제한이 그대로 걸리고 키는 보내지 않는다.
+  - 품질 표기: `docs/QUICKSTART.md`와 화면 문구가 "작은 모델이라 제안이 서툴다", "설명이 틀릴 수 있다"고 적었고, 기록은 "충돌을 찾는 데 쓸 만하다는 근거는 없다. 한 번의 실행, 한 예제 기준"이라고 적었다. 수치는 Actions 로그와 대조했다: 실행 50736722487 `valid=1 invalid=2`, 제안 생성 69초, 요약이 영어이고 변경에 없는 조건을 지어냄. 뒤이은 실행 50737278543도 `valid=1 invalid=2`.
+  - AI가 만든 입력은 기존 `engine: "connected"` 경로를 그대로 탄다. 형식 검사를 거치고 틀린 것은 실행되지 않으며 통과한 것도 사람 결정을 기다린다.
+  - 평소 테스트는 테스트 안의 가짜 Ollama 응답으로만 돈다. 진짜 모델 테스트는 `MERGEGUARD_LIVE_OLLAMA=1`일 때만 돌고 그 값은 `local-model` 작업에서만 준다.
+- 병합(merge commit, 각각 병합 직전에 HEAD, 검사, mergeable 확인) — 근거는 김수빈의 결정 카드 답 "둘 다 병합"(14:52 KST, 질문 "병합할까요: 보안 수정 PR 19와 이 PC의 무료 모델 PR 21?", 카드 설명 "PR 19, PR 21과 그 기록을 main에 합쳐요. 덮어쓰기 안내는 뒤에 고쳐요"). 카드 답이 오기 전에는 병합하지 않았다.
+  - PR 19 → `ed0cd10`(14:53 KST). HEAD `1f481e8`, 검사 6개 통과. 검사는 main `f31be35`와 합친 상태였고, 병합 때 main은 `53327e6`(PR 23, `.github/workflows/main-watch.yml`과 `CONTRIBUTING.md`만, 이 작업이 한 일이 아니다)이었다.
+  - PR 21 → `ac8790e`(14:57 KST). PR 19가 들어간 main과 합친 상태의 검사가 필요해 "Update branch"로 main `ed0cd10`을 브랜치에 합쳤다(HEAD `71e3f91` → `a9531ce`, 이력을 다시 쓰지 않음, 자동 병합과 차이 없음을 확인). 새 HEAD의 검사 8개 통과("무료 모델로 끝까지" 포함), Pages 배포 건너뜀.
+- 걸리는 점(병합을 막지 않음)
+  - 다른 AI가 연결된 상태에서 "무료 모델 받아서 연결"을 누르면 기존 연결과 저장된 키가 확인 없이 덮어써진다. 화면에 안내가 없다. 카드 설명대로 뒤에 고친다.
+  - `local-model` 작업이 `ollama.com/install.sh`를 버전·해시 고정 없이 받아 실행한다. 권한은 `contents: read`뿐이고 관련 파일이 바뀐 PR과 손으로 실행할 때만 돈다. 돌 때마다 약 1GB를 받는다.
+  - 설정 `mergeguard.ollama-url`을 로컬이 아닌 주소로 바꾸면 상태 조회와 받기 요청이 그 주소로 간다(연결 저장은 로컬 제한에 걸려 실패한다). 운영 설정으로만 바꿀 수 있다.
+  - Origin 없이 JSON으로 보내는 요청은 여전히 받는다(터미널과 플러그인용). 이 PC의 다른 프로그램은 막지 않는다.
+  - 받는 중 취소가 없다.
+- 확인하지 못한 것 — 맥에서의 테스트(자동 검사의 통과 여부로만 봤고 건수는 세지 않았다), 모델 받기와 실행, 메모리 사용량, 모델의 라이선스, 실제 화면(받기 진행률 포함).
+- 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기.
+- 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면을 점검한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 ### 2026-12-21 (배포 5: 무료 모델 후속) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
 
 - 변경 파일 — server `LocalModel.java`, `ConnectController.java`, 테스트 `ConnectTest`. web `SettingsScreen.tsx`, `api/client.ts`, `api/http.ts`, `settings.test.tsx`. `.github/workflows/local-model.yml`. `docs/QUICKSTART.md`, `server/API.md`.

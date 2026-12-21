@@ -283,6 +283,13 @@ server/evidence/2026-12-18-server-e2e-docker.log — 실제 실행기·Docker로
 
 채택 전에는 브랜치가 없다. 채택하면 서버가 등록 저장소에 새 브랜치 하나만 만든다(체크아웃, 기존 브랜치 변경, 푸시는 하지 않는다). 재검증 실행은 `kind: "fixed-recheck"`이고 결과는 `violations[].resolvedInFixed`에서 읽는다.
 
+## 바꾸는 요청의 공통 조건
+
+POST, PUT, PATCH, DELETE는 `/api`와 `/mcp` 어디서나 아래를 지켜야 한다. 다른 사이트의 페이지가 폼이나 스크립트로 이 PC의 서버에 실행이나 결정을 시키지 못하게 하려는 것이다.
+
+- 본문이 있으면 `Content-Type: application/json`. 아니면 415 `JSON_REQUIRED`. 본문이 없는 요청(재실행, 새로 고침)은 Content-Type 없이 보낸다.
+- `Origin`이 있으면 이 서버의 주소이거나 `cors-origins`에 있어야 한다. 아니면 403 `FORBIDDEN_ORIGIN`. 터미널과 플러그인처럼 `Origin`이 없는 요청은 그대로 받는다.
+
 ## 새 오류
 
 | HTTP | error | 경우 |
