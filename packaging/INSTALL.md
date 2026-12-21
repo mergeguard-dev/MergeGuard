@@ -74,7 +74,9 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 ## Windows에서
 
-PowerShell에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
+PowerShell이나 명령 프롬프트(cmd)에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
+
+Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. Git이 없으면 설치 스크립트는 MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
@@ -82,7 +84,7 @@ Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 �
 powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.gz
 ```
 
-- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
+- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 켜려면 설치 스크립트가 마지막에 보여 주는 전체 경로(`"%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd" start`)로 부른다. PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
 - 자료는 `%USERPROFILE%\.mergeguard`에 둔다. 명령은 macOS, Linux와 같다(`mergeguard start`, `register`, `try`, `check` 등).
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
