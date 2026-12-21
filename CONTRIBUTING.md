@@ -46,6 +46,7 @@ Conventional Commits 형식을 쓴다. 설명은 한국어나 영어 어느 쪽�
 ## 올리지 않는 것
 
 - 비밀 값 (`.env`, 토큰, 키)
+- 제출 문서 (`submission/` 전체: 수행계획서, 활용보고서, 발표자료, 시연 대본, 점검표와 그 생성 스크립트, 결과물)
 - 평가 정답지와 비공개 평가 자료 (`private-evaluation/`, `MergeGuard-eval-private`)
 - 빌드 결과물 (`build/`, `dist/`, `*.jar`), `node_modules/`, `.gradle/` 같은 캐시
 - 실행 중 생기는 데이터 (`server/data/`, `workspaces/`, `runtime-data/`)
