@@ -46,6 +46,7 @@ need_java() {
   else
     echo "Java 21 이상이 필요합니다." >&2
   fi
+  echo "이 상황의 안내 코드는 START_JAVA_MISSING 입니다. 자세한 설명은 설치 폴더의 docs/INSTALL.md에 있습니다." >&2
   echo "설치 스크립트(install.sh)를 다시 실행하면 이 PC의 다른 Java를 건드리지 않고 받아 둡니다. 직접 설치해도 됩니다 (예: brew install openjdk@21)" >&2
   exit 1
 }
@@ -99,7 +100,7 @@ case "${1:-}" in
         *" --mergeguard.isolation=process "*)
           echo "Docker 없이 약한 격리로 켭니다(--mergeguard.isolation=process). $WEAK" >&2 ;;
         *" --mergeguard.isolation="*)
-          echo "Docker가 꺼져 있습니다. 켠 뒤 다시 실행하세요" >&2; exit 1 ;;
+          echo "Docker가 꺼져 있습니다. 켠 뒤 다시 실행하세요 (안내 코드 START_DOCKER_OFF)" >&2; exit 1 ;;
         *)
           if [ -t 0 ] && [ -t 2 ]; then
             # 터미널에서 직접 켰을 때만 묻는다. 답은 작업 폴더에 적어 두고 다음부터는 묻지 않는다. 화면에서도 확인하거나 취소할 수 있다.
@@ -126,6 +127,7 @@ case "${1:-}" in
             echo "$WEAK" >&2
           fi ;;
       esac
+      echo "이 상황의 안내 코드는 START_DOCKER_OFF 입니다. 켜진 뒤 화면의 도움말에서 이 코드로 자세한 설명을 볼 수 있습니다." >&2
     fi
     mkdir -p "$DATA" && cd "$DATA"
     echo "http://127.0.0.1:$PORT 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C" >&2
