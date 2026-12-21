@@ -223,7 +223,7 @@ public class AutoSetup {
                         s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
                     }
                     if (!r.ok()) {
-                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(tail(r.output(), FEEDBACK_CHARS / 2)).append("\n\n");
+                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(r.output(), FEEDBACK_CHARS / 2)).append("\n\n");
                     }
                 }
                 passed = failed.isEmpty();
@@ -291,7 +291,7 @@ public class AutoSetup {
         b.append(src.text());
         if (last != null && feedback != null) {
             b.append("\n<previous_adapter>\n").append(last.toPrettyString()).append("\n</previous_adapter>\n\n<problem>\n")
-                    .append(tail(feedback, FEEDBACK_CHARS)).append("\n</problem>\nReply with the complete corrected JSON object.");
+                    .append(ends(feedback, FEEDBACK_CHARS + 500)).append("\n</problem>\nReply with the complete corrected JSON object.");
         }
         return b.toString();
     }
@@ -315,6 +315,14 @@ public class AutoSetup {
 
     private static String tail(String t, int max) {
         return t == null ? "" : t.length() > max ? "…" + t.substring(t.length() - max + 1) : t;
+    }
+
+    /** 긴 출력은 앞과 뒤를 남긴다. 실패 이유와 요청별 응답은 앞에, 앱 로그의 끝은 뒤에 있다. */
+    static String ends(String t, int max) {
+        if (t == null || t.length() <= max) {
+            return t == null ? "" : t;
+        }
+        return t.substring(0, max / 2) + "\n… (middle omitted) …\n" + t.substring(t.length() - max / 2);
     }
 
     /** 설치된 실행기로 연결 시험을 한다. 터미널의 mergeguard try 와 같은 명령이다. */
