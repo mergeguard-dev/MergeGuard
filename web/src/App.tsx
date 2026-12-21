@@ -135,7 +135,12 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
               <strong>Docker가 꺼져 있어 점검을 막아 두었습니다.</strong>
               <span>
                 Docker 없이도 점검할 수 있지만 격리가 약합니다. 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돌고, 네트워크, 이 PC의 파일, 자원 사용에 제한이 없습니다. 믿을 수 있는
-                저장소에만 쓰세요. 확인하면 이 PC에 기억하고 다음부터 묻지 않습니다. 컨테이너로 격리하려면 확인하지 말고 Docker를 켠 뒤 MergeGuard를 다시 시작하세요.
+                저장소에만 쓰세요. 확인하면 이 PC에 기억하고 다음부터 묻지 않습니다. 컨테이너로 격리하려면 확인하지 말고 Docker를 켠 뒤 MergeGuard를 다시 시작하세요.{' '}
+                Docker가 없다면{' '}
+                <a href="https://docs.docker.com/desktop/" target="_blank" rel="noreferrer">
+                  Docker Desktop
+                </a>
+                을 설치하세요.
               </span>
               {api.setWeakIsolation && (
                 <ActionButton className="btn" busyLabel="적는 중…" run={decideWeak(true)}>
