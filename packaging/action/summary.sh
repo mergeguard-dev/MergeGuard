@@ -6,6 +6,7 @@
 # 환경 변수(모두 선택):
 #   MG_LANG        ko(기본) 또는 en. 제목과 표 머리글의 언어. 규칙 이름과 값, 점검 출력은 바꾸지 않는다
 #   MG_ID          프로젝트 ID. 댓글을 다시 찾는 표시에 쓴다
+#   MG_LABEL       제목에 붙일 이름. 한 PR에서 점검을 여러 개 돌릴 때 구분하려고 쓴다
 #   MG_A, MG_B     점검한 두 브랜치
 #   MG_RULES_NOTE  어느 규칙 파일을 썼는지 한 줄
 #   MG_VERSION     MergeGuard 판
@@ -32,7 +33,7 @@ case "$VERDICT" in
 esac
 
 echo "<!-- mergeguard-check:${MG_ID:-project} -->"
-echo "### MergeGuard: $HEAD"
+echo "### MergeGuard${MG_LABEL:+ ($MG_LABEL)}: $HEAD"
 echo
 LINE=""
 [ -z "${MG_A:-}" ] || LINE="\`${MG_A}\` + \`${MG_B:-}\`"

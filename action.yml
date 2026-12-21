@@ -41,6 +41,9 @@ inputs:
   language:
     description: 요약의 제목과 표 머리글 언어. ko 또는 en
     default: "ko"
+  label:
+    description: 요약 제목에 붙일 이름. 한 PR에서 점검을 여러 개 돌릴 때 구분하려고 쓴다
+    default: ""
   version:
     description: 쓸 MergeGuard 판(예 0.10.0). 빼면 이 Action과 같은 판의 릴리스 묶음을 받고, 받지 못하면 소스에서 빌드한다. source 면 처음부터 소스에서 빌드한다
     default: ""
@@ -257,6 +260,7 @@ runs:
         MG_A: ${{ steps.refs.outputs.a }}
         MG_B: ${{ steps.refs.outputs.b }}
         MG_LANG: ${{ inputs.language }}
+        MG_LABEL: ${{ inputs.label }}
         MG_RULES_NOTE: ${{ steps.rules.outputs.note }}
         INPUT: ${{ inputs.input }}
         FIXED: ${{ inputs.fixed }}

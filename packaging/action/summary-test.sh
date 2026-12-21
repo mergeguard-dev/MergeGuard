@@ -36,8 +36,8 @@ has "충돌" "$S" 'Git 충돌입니다'
 has "충돌" "$S" '- `src/main/java/lab/booking/RoomSchedule.java`'
 lacks "충돌" "$S" '| 규칙 |'
 
-S="$(./summary.sh PASS "$TMP/out.txt" testdata/run-violation.json)"
-has "통과" "$S" '합쳐도 규칙을 지킵니다'
+S="$(MG_LABEL=stockroom ./summary.sh PASS "$TMP/out.txt" testdata/run-violation.json)"
+has "통과" "$S" '### MergeGuard (stockroom): ✅ 이 입력에서는 합쳐도 규칙을 지킵니다'
 
 # 실행 기록을 읽지 못해도 점검 출력은 붙는다. 통과로 보이면 안 된다.
 S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/없는-파일.json")"
