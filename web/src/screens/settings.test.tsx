@@ -32,10 +32,12 @@ it('연결 화면에서 키를 넣어 AI를 연결하고, 넣은 키는 화면�
   )
   expect(await screen.findByText('AI 없이 쓰는 중')).toBeTruthy()
   expect(screen.getByText('로그인 안 함')).toBeTruthy()
-  // 처음 고른 서비스(OpenRouter)에는 로그인 버튼이 있다.
+  // 로그인으로 연결하는 길은 늘 보이고, 키를 넣는 곳은 "고급" 안에 접혀 있다.
   expect(screen.getByRole('button', { name: '로그인해서 연결' })).toBeTruthy()
+  const advanced = screen.getByText('고급: API 키로 직접 연결').closest('details') as HTMLDetailsElement
+  expect(advanced.open).toBe(false)
+  expect(advanced.contains(screen.getByLabelText(/^키/))).toBe(true)
   fireEvent.change(screen.getByLabelText('서비스'), { target: { value: 'anthropic' } })
-  expect(screen.queryByRole('button', { name: '로그인해서 연결' })).toBeNull()
   expect(screen.queryByLabelText('주소')).toBeNull()
   const key = screen.getByLabelText(/^키/) as HTMLInputElement
   expect(key.type).toBe('password')
@@ -97,10 +99,9 @@ it('가진 AI가 없으면 이 PC에 무료 모델을 받아 연결한다', asyn
       })}
     />,
   )
-  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
-  // 누르기 전에 무엇을 얼마나 받는지 알려 준다.
+  // 서비스를 고르지 않아도 맨 위에 있다. 누르기 전에 무엇을 얼마나 받는지 알려 준다.
   expect(await screen.findByText(/qwen2.5-coder:1.5b 모델을 이 PC에 내려받습니다\(약 1GB\)/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '무료 모델 받아서 연결' }))
+  fireEvent.click(screen.getByRole('button', { name: '무료 모델 설치하고 연결' }))
   expect(await screen.findByText(/받는 중 40%/)).toBeTruthy()
   // 받기가 끝나면 서버가 연결해 둔다.
   lm = { ...lm, state: 'ready', status: undefined }
@@ -126,7 +127,6 @@ it('다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다
       })}
     />,
   )
-  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
   fireEvent.click(await screen.findByRole('button', { name: '받아 둔 무료 모델로 연결' }))
   expect(await screen.findByText(/이미 OpenRouter에 연결돼 있습니다.*저장된 키가 지워집니다\. 바꿀까요\?/)).toBeTruthy()
   // 그대로 두면 바꾸는 요청이 나가지 않는다.
@@ -139,7 +139,7 @@ it('다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다
   await waitFor(() => expect(calls).toEqual([false, false, true]))
 })
 
-it('Ollama가 꺼져 있으면 받기 버튼 대신 설치할 곳을 알려 준다', async () => {
+it('서버가 실행기를 직접 받을 수 없는 PC에서는 받기 버튼 대신 Ollama를 설치할 곳을 알려 준다', async () => {
   const local = [{ id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
   window.location.hash = '#/settings'
   render(
@@ -151,8 +151,63 @@ it('Ollama가 꺼져 있으면 받기 버튼 대신 설치할 곳을 알려 준�
       })}
     />,
   )
-  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
   expect(await screen.findByText(/Ollama가 켜져 있지 않습니다/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'ollama.com/download' }).getAttribute('href')).toBe('https://ollama.com/download')
-  expect(screen.queryByRole('button', { name: '무료 모델 받아서 연결' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '무료 모델 설치하고 연결' })).toBeNull()
+})
+
+it('Ollama가 없어도 버튼 하나로 실행기와 모델을 받아 연결한다', async () => {
+  const local = [...providers, { id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  let ai: AiStatus = { connected: false, providers: local }
+  let lm: LocalAiStatus = { state: 'not_running', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434', runtime: { installed: false, canInstall: true, bytes: 1_808_000_000 } }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ai,
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => lm,
+        setupLocalAi: async () => (lm = { ...lm, state: 'installing', status: '모델 실행기를 받는 중', completed: 452_000_000, total: 1_808_000_000 }),
+      })}
+    />,
+  )
+  // 누르기 전에 받는 것 두 가지와 크기를 알려 준다. Ollama를 따로 설치하라고 하지 않는다.
+  expect(await screen.findByText(/Ollama, 약 1\.8GB.*qwen2.5-coder:1.5b 모델\(약 1GB\)을 이 PC에 받아 켭니다/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'ollama.com/download' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '무료 모델 설치하고 연결' }))
+  expect(await screen.findByText(/모델을 돌리는 프로그램 받는 중 25%/)).toBeTruthy()
+  expect(screen.getByText(/0\.5 \/ 1\.8GB/)).toBeTruthy()
+  lm = { ...lm, state: 'starting', status: undefined, completed: 0, total: 0 }
+  await waitFor(() => expect(screen.getByText(/프로그램을 켜는 중/)).toBeTruthy(), { timeout: 4000 })
+  lm = { ...lm, state: 'pulling', status: 'pulling abc', completed: 400, total: 1000 }
+  await waitFor(() => expect(screen.getByText(/qwen2.5-coder:1.5b 받는 중 40%/)).toBeTruthy(), { timeout: 4000 })
+  lm = { ...lm, state: 'ready', status: undefined, runtime: { installed: true, canInstall: true, bytes: 0 } }
+  ai = { connected: true, provider: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', model: 'qwen2.5-coder:1.5b', baseUrl: 'http://127.0.0.1:11434/v1', keySet: false, providers: local }
+  await waitFor(() => expect(screen.getByText(/연결됨: 이 PC에서 도는 모델/)).toBeTruthy(), { timeout: 4000 })
+  expect(screen.getByText(/qwen2.5-coder:1.5b 모델로 연결돼 있습니다/)).toBeTruthy()
+})
+
+it('Claude Code가 있으면 쓰는 순서를, 없으면 설치와 로그인 순서를 보여 준다', async () => {
+  let cc = { installed: false, os: 'windows' as const, install: 'irm https://claude.ai/install.ps1 | iex', start: 'claude --plugin-dir "C:\\mg\\plugin\\mergeguard"', check: '/mergeguard:check' }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers }),
+        getGithub: async () => ({ connected: false }),
+        getClaudeCode: async () => cc,
+      })}
+    />,
+  )
+  expect(await screen.findByText(/Claude Code를 찾지 못했습니다/)).toBeTruthy()
+  expect(screen.getByText('irm https://claude.ai/install.ps1 | iex')).toBeTruthy()
+  expect(screen.getByText(/PowerShell을 열고/)).toBeTruthy()
+  // MergeGuard가 Claude 로그인을 받지 않는다는 것을 적어 둔다.
+  expect(screen.getByText(/Claude 로그인을 받거나 대신 쓰지 않습니다/)).toBeTruthy()
+  cc = { ...cc, installed: true, version: '2.1.353' } as typeof cc
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  expect(await screen.findByText(/Claude Code 2\.1\.353가 있습니다/)).toBeTruthy()
+  expect(screen.getByText('claude --plugin-dir "C:\\mg\\plugin\\mergeguard"')).toBeTruthy()
+  expect(screen.getByText('/mergeguard:check')).toBeTruthy()
+  expect(screen.queryByText(/찾지 못했습니다/)).toBeNull()
 })

@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, SetupState } from './types'
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState } from './types'
 
 /**
  * 이 서버의 터미널 명령과 플러그인 위치, 격리 방식.
@@ -70,6 +70,7 @@ export interface MergeGuardApi {
    * 다른 AI가 연결돼 있으면 replace 없이는 AI_ALREADY_CONNECTED로 거절된다
    */
   setupLocalAi?(replace?: boolean): Promise<LocalAiStatus>
+  getClaudeCode?(): Promise<ClaudeCodeStatus | null>
   getGithub?(): Promise<GithubStatus | null>
   githubLogin?(): Promise<GithubStatus>
   githubLogout?(): Promise<GithubStatus>

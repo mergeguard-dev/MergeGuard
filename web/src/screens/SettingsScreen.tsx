@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
-import type { AiProvider, AiStatus, GithubStatus, LocalAiStatus } from '../api/types'
+import type { AiProvider, AiStatus, ClaudeCodeStatus, GithubStatus, LocalAiStatus } from '../api/types'
+import { CommandLine } from '../components/Ai'
 import { ActionButton, Badge, ErrorBox, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
@@ -70,6 +71,16 @@ function AiPanel({ back }: { back: string | null }) {
       setModel(next.model ?? '')
       setNote('저장했습니다. "연결 시험"으로 실제로 답이 오는지 확인할 수 있습니다.')
     })
+  const refresh = () =>
+    void api.getAi!().then((n) => {
+      if (!n) return
+      setStatus(n)
+      if (n.connected && n.provider) {
+        setProvider(n.provider)
+        setModel(n.model ?? '')
+        setBaseUrl(n.baseUrl ?? '')
+      }
+    })
   const sameProvider = status.connected && status.provider === provider
   // 저장된 키는 같은 서비스의 같은 주소에서만 다시 쓴다. 주소를 바꾸면 키를 다시 넣어야 한다.
   const keyKept = sameProvider && !!status.keySet && (!baseUrl.trim() || baseUrl.trim().replace(/\/$/, '') === (status.baseUrl ?? ''))
@@ -81,9 +92,8 @@ function AiPanel({ back }: { back: string | null }) {
         {status.connected ? <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge> : <Badge tone="muted">AI 없이 쓰는 중</Badge>}
       </div>
       <p className="settings-lead">
-        가진 AI를 연결하면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 그때 입력 형식, 승인한 규칙, 두 브랜치의 변경 내용이
-        연결한 서비스로 전송되고, 요금은 그 서비스의 내 계정에서 나갑니다. 가진 AI가 없다면 서비스에서 "이 PC에서 도는 모델"을 고르면 무료 모델을 받아 쓸 수
-        있습니다. Claude Code를 쓴다면 연결 없이 <code>/mergeguard:check</code>로도 됩니다.
+        아래에서 하나를 고르면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 고르지 않아도 점검과 시험 상황 자동 만들기는 그대로
+        됩니다.
       </p>
       {back === 'failed' && !note && !error && (
         <p className="banner banner-warn" role="alert">
@@ -97,6 +107,86 @@ function AiPanel({ back }: { back: string | null }) {
       )}
       {error && <ErrorBox error={error} title="하지 못했습니다" />}
 
+      {status.connected && (
+        <div className="settings-row">
+            <ActionButton
+              className="btn"
+              busyLabel="보내는 중…"
+              title="짧은 글 하나를 보내 봅니다. 요금이 아주 조금 들 수 있습니다"
+              run={() =>
+                attempt(async () => {
+                  const r = await api.testAi!()
+                  setNote(`${r.model}에서 답이 왔습니다.`)
+                })
+              }
+            >
+              연결 시험
+            </ActionButton>
+            <ActionButton
+              className="btn"
+              busyLabel="끊는 중…"
+              run={() =>
+                attempt(async () => {
+                  setStatus(await api.disconnectAi!())
+                  setNote('연결을 끊고 이 PC에서 키를 지웠습니다.')
+                })
+              }
+            >
+              AI 없이 쓰기
+            </ActionButton>
+        </div>
+      )}
+
+      <div className="connect-ways">
+        {api.getLocalAi && (
+          <div className="connect-way">
+            <h3>
+              무료 모델 쓰기 <small>키와 계정 없이, 요금 없음</small>
+            </h3>
+            <LocalModel connected={status.connected && status.provider === 'local'} onConnected={refresh} />
+          </div>
+        )}
+        {api.getClaudeCode && (
+          <div className="connect-way">
+            <h3>
+              Claude Code로 쓰기 <small>Claude Code를 쓰고 있다면</small>
+            </h3>
+            <ClaudeCodeWay />
+          </div>
+        )}
+        <div className="connect-way">
+          <h3>
+            OpenRouter 계정으로 로그인 <small>계정 하나로 여러 회사의 모델</small>
+          </h3>
+          <div className="settings-row">
+            <ActionButton
+              className="btn"
+              busyLabel="여는 중…"
+              run={() =>
+                attempt(async () => {
+                  const r = await api.openRouterLogin!()
+                  window.location.assign(r.url)
+                })
+              }
+            >
+              로그인해서 연결
+            </ActionButton>
+            <span className="field-help">
+              OpenRouter 페이지에서 로그인하고 허락하면 이 화면으로 돌아옵니다. 변경 내용이 그 서비스로 전송되고, 요금은 OpenRouter의 내 계정에서 나갑니다.
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <details className="fold" open={status.connected && status.provider !== 'local' ? true : undefined}>
+        <summary>
+          <span className="fold-title">고급: API 키로 직접 연결</span>
+          <span className="dim">Anthropic, OpenAI, Gemini 같은 서비스의 키가 이미 있을 때</span>
+        </summary>
+        <div className="fold-body connect-advanced">
+          <p className="field-help">
+            키를 넣어 연결하면 입력 형식, 승인한 규칙, 두 브랜치의 변경 내용이 그 서비스로 전송되고, 요금은 그 서비스의 내 계정에서 나갑니다.
+          </p>
       <div className="field">
         <label className="field-label" htmlFor="ai-provider">
           서비스
@@ -109,25 +199,6 @@ function AiPanel({ back }: { back: string | null }) {
               </option>
             ))}
           </select>
-          {provider === 'openrouter' && (
-            <div className="settings-row">
-              <ActionButton
-                className="btn btn-primary"
-                busyLabel="여는 중…"
-                run={() =>
-                  attempt(async () => {
-                    const r = await api.openRouterLogin!()
-                    window.location.assign(r.url)
-                  })
-                }
-              >
-                로그인해서 연결
-              </ActionButton>
-              <span className="field-help">OpenRouter 페이지에서 로그인하고 허락하면 이 화면으로 돌아옵니다. 계정 하나로 여러 회사의 모델을 고를 수 있습니다. 아래에 키를 직접 넣어도 됩니다.</span>
-            </div>
-          )}
-          {provider === 'local' && api.getLocalAi && <LocalModel onConnected={() => void api.getAi!().then((s) => s && (setStatus(s), setModel(s.model ?? ''), setBaseUrl(s.baseUrl ?? '')))} />}
-          {provider === 'local' && <span className="field-help">Ollama처럼 이 PC에서 도는 모델 서버에 연결합니다. localhost나 127.0.0.1 주소만 받으므로 변경 내용이 이 PC 밖으로 나가지 않습니다. 모델 서버는 따로 설치해 켜 두어야 합니다.</span>}
         </div>
       </div>
       {editableUrl && (
@@ -170,42 +241,20 @@ function AiPanel({ back }: { back: string | null }) {
         <ActionButton className="btn btn-primary" busyLabel="저장 중…" run={save}>
           {sameProvider ? '바꾼 내용 저장' : '연결'}
         </ActionButton>
-        {status.connected && (
-          <>
-            <ActionButton
-              className="btn"
-              busyLabel="보내는 중…"
-              title="짧은 글 하나를 보내 봅니다. 요금이 아주 조금 들 수 있습니다"
-              run={() =>
-                attempt(async () => {
-                  const r = await api.testAi!()
-                  setNote(`${r.model}에서 답이 왔습니다.`)
-                })
-              }
-            >
-              연결 시험
-            </ActionButton>
-            <ActionButton
-              className="btn"
-              busyLabel="끊는 중…"
-              run={() =>
-                attempt(async () => {
-                  setStatus(await api.disconnectAi!())
-                  setNote('연결을 끊고 이 PC에서 키를 지웠습니다.')
-                })
-              }
-            >
-              AI 없이 쓰기
-            </ActionButton>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      </details>
     </section>
   )
 }
 
-/** 키도 계정도 없이 쓰는 무료 모델. Ollama가 켜져 있으면 작은 모델을 받아 연결한다. */
-function LocalModel({ onConnected }: { onConnected: () => void }) {
+const gb = (bytes: number) => (bytes / 1e9).toFixed(1)
+
+/**
+ * 키도 계정도 없이 쓰는 무료 모델. 누름 한 번으로 끝까지 간다: 모델을 돌리는 프로그램(Ollama)이 없으면 서버가 받아 켜고,
+ * 작은 모델을 받아 연결한다. 서버가 직접 받을 수 없는 PC에서는 Ollama를 설치할 곳을 알려 준다.
+ */
+function LocalModel({ connected, onConnected }: { connected: boolean; onConnected: () => void }) {
   const api = useApi()
   const [s, setS] = useState<LocalAiStatus | null>(null)
   const [error, setError] = useState<Error | null>(null)
@@ -215,14 +264,14 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
   useEffect(() => {
     void api.getLocalAi!().then(setS).catch(() => undefined)
   }, [api])
-  const pulling = s?.state === 'pulling'
+  const working = s?.state === 'installing' || s?.state === 'starting' || s?.state === 'pulling'
   useEffect(() => {
-    if (!pulling) return
+    if (!working) return
     const t = window.setInterval(() => {
       void api.getLocalAi!().then((n) => n && setS(n)).catch(() => undefined)
     }, 1500)
     return () => window.clearInterval(t)
-  }, [pulling, api])
+  }, [working, api])
   // 받기가 끝나면 서버가 연결까지 해 둔다. 위쪽 상태를 다시 읽게 한다.
   useEffect(() => {
     if (asked && s?.state === 'ready') {
@@ -248,9 +297,12 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
   }
   const setup = () => start(false)
   const pct = s.total ? Math.floor(((s.completed ?? 0) / s.total) * 100) : null
+  const canInstall = !!s.runtime?.canInstall
+  const runtimeGb = s.runtime && !s.runtime.installed && s.runtime.bytes > 0 ? gb(s.runtime.bytes) : null
+  const caution = '작은 모델이라 제안이 서툴고 설명이 틀릴 수 있습니다. 입력 값을 직접 보고 실행할지 정하세요.'
   return (
     <div className="local-model">
-      {s.state === 'not_running' && (
+      {s.state === 'not_running' && !canInstall && (
         <p>
           이 PC에서 Ollama가 켜져 있지 않습니다.{' '}
           <a href="https://ollama.com/download" target="_blank" rel="noreferrer">
@@ -259,27 +311,44 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
           에서 설치해 켠 뒤 이 화면을 다시 열어 주세요. 무료이고 계정이 필요 없습니다.
         </p>
       )}
-      {s.state === 'no_model' && (
+      {((s.state === 'not_running' && canInstall) || s.state === 'no_model') && (
         <div className="settings-row">
           <ActionButton className="btn btn-primary" busyLabel="시작하는 중…" run={setup}>
-            무료 모델 받아서 연결
+            무료 모델 설치하고 연결
           </ActionButton>
           <span className="field-help">
-            {s.model} 모델을 이 PC에 내려받습니다(약 1GB). 작은 모델이라 제안이 서툴고 설명이 틀릴 수 있습니다. 입력 값을 직접 보고 실행할지 정하세요.
+            {s.state === 'not_running'
+              ? `모델을 돌리는 프로그램(Ollama${runtimeGb ? `, 약 ${runtimeGb}GB` : ''})${runtimeGb ? '과' : '을 켜고'} ${s.model} 모델(약 1GB)을 이 PC에 ${runtimeGb ? '받아 켭니다' : '받습니다'}. `
+              : `${s.model} 모델을 이 PC에 내려받습니다(약 1GB). `}
+            변경 내용이 이 PC 밖으로 나가지 않습니다. {caution}
           </span>
         </div>
+      )}
+      {s.state === 'installing' && (
+        <p role="status">
+          <span className="spinner" aria-hidden /> 모델을 돌리는 프로그램 받는 중{pct != null ? ` ${pct}%` : ''}{' '}
+          {s.total ? <span className="dim">{gb(s.completed ?? 0)} / {gb(s.total)}GB. 이 화면을 닫아도 계속 받습니다.</span> : null}
+        </p>
+      )}
+      {s.state === 'starting' && (
+        <p role="status">
+          <span className="spinner" aria-hidden /> 모델을 돌리는 프로그램을 켜는 중
+        </p>
       )}
       {s.state === 'pulling' && (
         <p role="status">
           <span className="spinner" aria-hidden /> {s.model} 받는 중{pct != null ? ` ${pct}%` : ''} <span className="dim">{s.status}</span>
         </p>
       )}
-      {s.state === 'ready' && (
+      {s.state === 'ready' && connected && <p>{s.model} 모델로 연결돼 있습니다. 변경 내용이 이 PC 밖으로 나가지 않습니다.</p>}
+      {s.state === 'ready' && !connected && (
         <div className="settings-row">
-          <ActionButton className="btn" busyLabel="연결하는 중…" run={setup}>
+          <ActionButton className="btn btn-primary" busyLabel="연결하는 중…" run={setup}>
             받아 둔 무료 모델로 연결
           </ActionButton>
-          <span className="field-help">{s.model} 모델이 이 PC에 있습니다.</span>
+          <span className="field-help">
+            {s.model} 모델이 이 PC에 있습니다. {caution}
+          </span>
         </div>
       )}
       {confirming && (
@@ -293,12 +362,69 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
           </button>
         </div>
       )}
-      {s.error && s.state !== 'pulling' && (
+      {s.error && !working && (
         <p className="field-error" role="alert">
           {s.error}
         </p>
       )}
       {error && <ErrorBox error={error} title="하지 못했습니다" />}
+    </div>
+  )
+}
+
+/**
+ * Claude Code를 쓰는 사람을 위한 길. MergeGuard가 Claude 로그인을 받거나 대신 쓰지 않는다:
+ * 로그인은 Claude Code가 맡고, 사용자가 그 안에서 플러그인 명령을 친다. 여기서는 있는지 보고 순서만 알려 준다.
+ */
+function ClaudeCodeWay() {
+  const api = useApi()
+  const [tick, setTick] = useState(0)
+  const [loaded] = useAsync(() => api.getClaudeCode!(), [api, tick])
+  const [last, setLast] = useState<ClaudeCodeStatus | null>(null)
+  useEffect(() => {
+    if (loaded.state === 'ready' && loaded.data) setLast(loaded.data)
+  }, [loaded])
+  const c = last
+  if (!c) return loaded.state === 'ready' ? <p className="field-help">이 서버에서는 Claude Code가 있는지 확인할 수 없습니다.</p> : null
+  return (
+    <div className="local-model">
+      {c.installed ? (
+        <>
+          <p>
+            이 PC에 Claude Code{c.version ? ` ${c.version}` : ''}가 있습니다. 로그인은 Claude Code가 맡으므로 여기서 따로 연결할 것은 없습니다.
+          </p>
+          <ol className="connect-steps">
+            <li>
+              점검할 저장소 폴더에서 터미널을 열고 아래 명령으로 Claude Code를 엽니다.
+              <CommandLine text={c.start} />
+            </li>
+            <li>
+              열린 Claude Code에 아래 명령을 칩니다. 두 브랜치를 읽고 시험할 상황을 제안한 뒤 결과를 이 화면에 남깁니다.
+              <CommandLine text={c.check} />
+            </li>
+          </ol>
+        </>
+      ) : (
+        <>
+          <p>이 PC에서 Claude Code를 찾지 못했습니다. 쓰려면 아래 순서로 설치하고 로그인합니다.</p>
+          <ol className="connect-steps">
+            <li>
+              {c.os === 'windows' ? 'PowerShell을 열고' : '터미널을 열고'} 아래 명령으로 설치합니다.
+              <CommandLine text={c.install} />
+            </li>
+            <li>
+              새 터미널에서 <code>claude</code>를 실행하고, 열리는 브라우저에서 로그인합니다. Claude Pro 이상의 요금제나 Console 계정이 있어야 합니다.
+            </li>
+            <li>
+              <button type="button" className="btn btn-sm" onClick={() => setTick((x) => x + 1)}>
+                다시 확인
+              </button>{' '}
+              을 누르면 다음 순서가 나옵니다.
+            </li>
+          </ol>
+        </>
+      )}
+      <p className="field-help">MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. 요금과 사용량은 내 Claude Code 계정의 것입니다.</p>
     </div>
   )
 }

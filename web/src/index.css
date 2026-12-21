@@ -722,6 +722,14 @@ input.text:hover { border-color: var(--ink-3); }
 .device-code { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
 .device-code-value { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: 0.12em; user-select: all; }
 .local-model { display: flex; flex-direction: column; gap: var(--s2); max-width: 46em; }
+.connect-ways { display: flex; flex-direction: column; }
+.connect-way { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4) 0; border-top: 1px solid var(--line); }
+.connect-way:first-child { padding-top: 0; border-top: 0; }
+.connect-way > h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); margin: 0; font-size: var(--fs-md, 15px); }
+.connect-way > h3 > small { font-weight: 400; font-size: var(--fs-sm); color: var(--ink-3); }
+.connect-steps { display: flex; flex-direction: column; gap: var(--s3); margin: 0; padding-left: 1.4em; }
+.connect-steps > li > .cmd { margin-top: var(--s2); }
+.connect-advanced { display: flex; flex-direction: column; gap: var(--s4); padding-bottom: var(--s2); }
 
 /* 안내: 오류의 원인과 할 일, 첫 실행 단계. 기존 블록과 목록 모양을 그대로 쓴다 */
 .guide { display: flex; flex-direction: column; gap: var(--s4); max-width: 60em; }
