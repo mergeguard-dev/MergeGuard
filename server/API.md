@@ -397,14 +397,16 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 # AI 연결과 GitHub 로그인 (v1.7)
 
-둘 다 선택이다. 바꾸는 요청(PUT, POST, DELETE)은 브라우저가 보냈다면 이 서버의 화면에서 온 것만 받는다(`403 FORBIDDEN_ORIGIN`). 키와 토큰은 어떤 응답에도 넣지 않는다.
+둘 다 선택이다. 이 절의 바꾸는 요청(PUT, POST, DELETE)과 `engine: "connected"` 분석은 이 서버의 화면에서 온 것만 받는다. Origin이 없거나 다르면 `403 FORBIDDEN_ORIGIN`이다(스크립트와 다른 프로그램도 거절). 키와 토큰은 어떤 응답에도 넣지 않는다.
+
+모든 요청은 Host가 이 PC의 이름(`localhost`, `127.0.0.1`, `[::1]`)이어야 한다. 아니면 `403 FORBIDDEN_HOST`다. 바깥 도메인 이름을 이 PC 주소로 돌려 같은 출처인 척하는 공격을 막는다.
 
 ## AI 연결
 
 | 요청 | 설명 |
 |---|---|
 | `GET /api/ai` | `{connected, provider, title, model, baseUrl, keySet, providers[]}`. `providers[]`는 고를 수 있는 서비스(`id, title, baseUrl, defaultModel, keyRequired, keyPage`) |
-| `PUT /api/ai` | `{provider, model?, baseUrl?, apiKey?}`. `provider`는 `openrouter`, `anthropic`, `openai`, `gemini`, `local`, `compatible`. 키를 비우면 같은 서비스에 저장된 키를 그대로 쓴다. 주소는 `local`, `compatible`만 받고 https여야 한다(이 PC 안의 주소는 http 가능) |
+| `PUT /api/ai` | `{provider, model?, baseUrl?, apiKey?}`. `provider`는 `openrouter`, `anthropic`, `openai`, `gemini`, `local`, `compatible`. 키를 비우면 같은 서비스의 같은 주소에 저장된 키를 그대로 쓴다. 서비스나 주소가 바뀌면 저장된 키는 버린다. 주소는 `local`(이 PC 안의 주소만), `compatible`(https, 이 PC 안의 주소는 http 가능)만 받는다 |
 | `DELETE /api/ai` | 연결을 끊고 키 파일을 지운다 |
 | `POST /api/ai/test` | 연결한 서비스에 짧은 글 하나를 보내 본다. `{ok, provider, model}` |
 | `POST /api/ai/openrouter/login` | OpenRouter 로그인(OAuth PKCE)을 시작한다. `{url}`로 브라우저를 옮긴다 |
