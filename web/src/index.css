@@ -557,6 +557,8 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 .setup-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); max-width: 36em; }
 .setup-pick label, .setup-req { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); font-weight: 600; }
 .setup-req { max-width: 46em; }
+/* 맡기는 버튼 바로 위: 누르기 전에 알아 둘 것(AI 호출 횟수와 요금, 읽기 전의 초안으로 앱을 띄움) */
+.setup-know { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); color: var(--ink-2); max-width: 46em; }
 .setup-req small { font-weight: 400; color: var(--ink-3); }
 .setup-req input { min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); font-weight: 400; }
 .setup-result { display: flex; flex-direction: column; gap: var(--s2); }

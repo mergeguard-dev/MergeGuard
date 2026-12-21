@@ -380,6 +380,8 @@ export interface SetupState {
   filesSent?: number
   filesNotSent?: number
   aiCalls?: number
+  /** 한 번 맡기면 AI를 부르는 최대 횟수. 누르기 전에 알려 준다 */
+  maxAiCalls?: number
   error?: { code: string; message: string }
 }
 

@@ -143,6 +143,10 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
     // 무엇이 어디로 나가는지와 실제로 빌드해 띄운다는 것을 누르기 전에 알린다. Claude Code에 맡기는 길도 그대로 있다.
     expect(await within(prep).findByText(/소스 일부.*연결한 AI\(OpenRouter, some-model\)에 보내고.*실제로 빌드해 띄워 봅니다/)).toBeInTheDocument()
+    // 버튼 바로 위에서: AI를 몇 번까지 부르는지와 요금, 읽기 전의 초안으로 앱을 띄운다는 것
+    const know = within(prep).getByRole('list', { name: '누르기 전에 알아 둘 것' })
+    expect(within(know).getByText(/연결한 AI를 최대 4번 부릅니다.*유료 서비스면 그만큼 요금이 나갈 수 있습니다/)).toBeInTheDocument()
+    expect(within(know).getByText(/사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다/)).toBeInTheDocument()
     expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
     expect(within(prep).getByLabelText('자동 준비 브랜치 A')).toHaveValue('feature/coupon')
     expect(within(prep).getByLabelText('자동 준비 브랜치 B')).toHaveValue('feature/point')
