@@ -624,3 +624,9 @@
 - 하지 않은 것 — 빈 뼈대를 실제로 등록해 "작성 필요"를 화면에서 보는 것, PR 3 병합 뒤 상태의 테스트 재실행, 화면 캡처, Docker 회귀, 제출 묶음 재작성(제출물이 아니라 만들지 않음).
 - 다음 한 가지 — 8080이 아닌 다른 포트와 임시 폴더에서 `mergeguard init` 뼈대를 등록해 프로젝트 화면과 doctor에 "작성 필요"가 나오는지 직접 본다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 2: AI 없이 시험 입력 만들기) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — inputgen `TargetedInputGenerator.java`, `DiffHints.java`, `Main.java`, 테스트 `TargetedInputGeneratorTest`. server `AnalysisService.java`, `AnalysisController.java`, `InputValidator.java`, `RunService.java`, `RunController.java`, 테스트 `AiFlowTest`(+1). web `RunSetup.tsx`, `AnalysisScreen.tsx`, `Ai.tsx`, `AiSection.tsx`, `client.ts`, `index.css`, 테스트 `custom.test.tsx`(+1). 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.6), `inputgen/README.md`. 브랜치 `feature/inputgen-targeted`.
+- 테스트 — inputgen 37 → 44, server 77 → 78(PR 5와 합치면 80), web 75 → 76.
+- 멈춘 곳 — 디스크 여유 1.1GB(스왑 8GB)로 내려가 실제 실행 비교를 멈췄다. 무작위 방식 비교와 고친 판의 shop-lab 실행이 남았다.
