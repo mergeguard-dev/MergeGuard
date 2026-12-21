@@ -70,5 +70,7 @@ class WebAndSystemTest {
         assertTrue(s.path("cli").asString().endsWith("/bin/mergeguard"), s.toString());
         assertTrue(Path.of(s.path("cli").asString()).isAbsolute());
         assertTrue(s.path("plugin").asString().endsWith("/plugin"), s.toString());
+        // 화면이 약한 격리(process)일 때 안내를 띄울 수 있게 지금 방식을 알려 준다. 설정의 기본값은 docker다.
+        assertEquals("docker", s.path("isolation").asString(), s.toString());
     }
 }

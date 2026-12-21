@@ -33,8 +33,10 @@ class RunController {
     private final RunService runs;
     private final ProjectRegistry projects;
     private final AnalysisService analyses;
+    private final MergeGuardProperties props;
 
-    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses) {
+    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses, MergeGuardProperties props) {
+        this.props = props;
         this.runs = runs;
         this.projects = projects;
         this.analyses = analyses;
@@ -50,6 +52,8 @@ class RunController {
         m.put("version", Install.version(app));
         m.put("cli", Install.cli(app).toString());
         m.put("plugin", Install.plugin(app).toString());
+        // 각 버전을 어떻게 띄우는지. process면 화면이 격리가 약하다고 알린다.
+        m.put("isolation", props.isolation());
         return m;
     }
 
