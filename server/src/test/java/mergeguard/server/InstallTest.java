@@ -26,4 +26,14 @@ class InstallTest {
         assertEquals(Path.of("/x/runner/build/install/mergeguard-run/bin/mergeguard-run"), Install.runner(null, Path.of("/x/server")));
         assertEquals("dev", Install.version(null));
     }
+
+    @Test
+    void 윈도우에서는_같은_이름의_윈도우용_스크립트를_쓴다() {
+        Path run = Path.of("/app/runner/bin/mergeguard-run");
+        assertEquals(Path.of("/app/runner/bin/mergeguard-run.bat"), Install.script(run, ".bat", true));
+        assertEquals(Path.of("/app/bin/mergeguard.cmd"), Install.script(Path.of("/app/bin/mergeguard"), ".cmd", true));
+        assertEquals(run, Install.script(run, ".bat", false));
+        // 설정에 확장자까지 적어 두었으면 건드리지 않는다.
+        assertEquals(Path.of("/x/run.cmd"), Install.script(Path.of("/x/run.cmd"), ".bat", true));
+    }
 }

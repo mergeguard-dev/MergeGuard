@@ -29,6 +29,7 @@ cp -R web/dist "$STAGE/web"
 rm -rf "${STAGE:?}/web/fixtures"
 
 cp packaging/mergeguard "$STAGE/bin/mergeguard"
+cp packaging/mergeguard.cmd packaging/mergeguard.ps1 "$STAGE/bin/"   # 윈도우용
 chmod +x "$STAGE/bin/mergeguard" "$STAGE/runner/bin/mergeguard-run"
 cp -R examples "$STAGE/examples"
 cp -R plugin "$STAGE/plugin"

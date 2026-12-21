@@ -116,7 +116,7 @@ AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 �
 
 ## 써 보기
 
-**설치본으로**: Java 21, Git 2.38 이상, Docker가 필요합니다. 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켭니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다.
+**설치본으로**: macOS, Linux, Windows에서 됩니다. Java 21, Git 2.38 이상, Docker가 필요합니다. 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켭니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다. Windows는 PowerShell용 설치 스크립트(`install.ps1`)를 쓰고, Docker Desktop이 없으면 격리가 약한 프로세스 방식으로 시작할 수 있습니다. Windows에서 확인한 범위와 확인하지 못한 범위도 같은 문서에 적어 두었습니다.
 
 **소스 폴더에서**: 위에 더해 Node 20 이상이 필요합니다.
 

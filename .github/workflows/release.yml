@@ -67,6 +67,26 @@ jobs:
           curl -sf http://127.0.0.1:18080/ | grep -qi "<!doctype html" || { echo "화면이 나오지 않습니다"; exit 1; }
           test "$(curl -sf http://127.0.0.1:18080/api/projects)" = "[]"
 
+      # 손댄 묶음(VERSION에 ".." 같은 값)을 주면 설치 폴더 바깥을 지울 수 있었다. 거절하고 아무것도 지우지 않는지 본다.
+      - name: 판 이름이 이상한 묶음은 설치하지 않는다
+        run: |
+          W="$RUNNER_TEMP/victim"; mkdir -p "$W/share/mergeguard/0.1.0" "$W/bin"
+          echo keep > "$W/share/keep.txt"; echo keep > "$W/share/mergeguard/0.1.0/keep.txt"
+          export MERGEGUARD_PREFIX="$W/share/mergeguard" MERGEGUARD_BIN="$W/bin"
+          for bad in '..' '.' '0.9.0/../..' '0.9' 'abc'; do
+            E="$RUNNER_TEMP/evil"; rm -rf "${E:?}"; mkdir -p "$E/mergeguard-evil/bin"
+            printf '#!/bin/sh\n' > "$E/mergeguard-evil/bin/mergeguard"; chmod +x "$E/mergeguard-evil/bin/mergeguard"
+            printf '%s\n' "$bad" > "$E/mergeguard-evil/VERSION"
+            tar -czf "$E/evil.tar.gz" -C "$E" mergeguard-evil
+            if bash packaging/install.sh --from "$E/evil.tar.gz" > "$E/out.txt" 2>&1; then echo "판 이름 '$bad' 인 묶음이 설치됐습니다"; cat "$E/out.txt"; exit 1; fi
+            grep -q "판 이름이 이상합니다" "$E/out.txt" || { cat "$E/out.txt"; exit 1; }
+            test -f "$W/share/keep.txt" && test -f "$W/share/mergeguard/0.1.0/keep.txt" || { echo "판 이름 '$bad' 에서 있던 파일이 지워졌습니다"; exit 1; }
+            test ! -e "$W/bin/mergeguard"
+          done
+          # --version 으로 준 값도 같은 검사를 거친다.
+          code=0; bash packaging/install.sh --version '../x' > /dev/null 2>&1 || code=$?
+          test "$code" = 64
+
       - uses: actions/upload-artifact@v4
         with:
           name: mergeguard-${{ steps.v.outputs.version }}
@@ -93,6 +113,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.bundle.outputs.version }}
         run: |
-          cp packaging/install.sh build/dist/install.sh
-          gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh \
+          cp packaging/install.sh packaging/install.ps1 build/dist/
+          gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh build/dist/install.ps1 \
             --title "MergeGuard $VERSION" --generate-notes
