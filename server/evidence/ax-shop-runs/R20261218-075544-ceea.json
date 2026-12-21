@@ -1,0 +1,204 @@
+{
+  "runId" : "R20261218-075644-674b",
+  "parentRunId" : null,
+  "kind" : "run",
+  "startedAt" : "2026-12-18T07:56:44.636739Z",
+  "adapterSha256" : "58d24193077b517fd28ba12a2d84f42a7b6de693966fbd14d33b47494ebecaa9",
+  "rulesSha256" : "6c6fe4294645e495bc99e32486a87b6e5bb73166a584c924bb429fda68197943",
+  "domain" : "custom",
+  "source" : "~/Development/MergeGuard-ax-work/server/data/runs/R20261218-075544-ceea/input.json",
+  "inputFile" : "input.json",
+  "inputSha256" : "84b1c6c32be41d65f5047accb217e6af71e7995212856eca8c01405c9a874c41",
+  "caseId" : "coupon-point-within",
+  "project" : {
+    "repo" : "~/Development/MergeGuard-lab/shop-lab",
+    "refA" : "feature/coupon",
+    "refB" : "feature/point",
+    "refFixed" : null
+  },
+  "ruleVersion" : "custom@6c6fe4294645",
+  "versions" : {
+    "A" : "2279d046a4c636b560bb36ab1f77314f7e9fe144",
+    "B" : "fd4253f00dbafef40d4bd142567857bef0ba5bf2",
+    "BASE" : "f0b2bae809b6eacdbc903673a27c64de8bf4322e",
+    "MERGED" : "7279be316db9c3449beca4ae1b7722224d8f2f20"
+  },
+  "merge" : {
+    "clean" : true,
+    "conflictFiles" : [ ],
+    "gitOutput" : "Merge made by the 'ort' strategy.\n src/main/java/shop/PointController.java  | 24 ++++++++++++++++++++++++\n src/main/java/shop/PointService.java     | 28 ++++++++++++++++++++++++++++\n src/test/java/shop/PointServiceTest.java | 20 ++++++++++++++++++++\n 3 files changed, 72 insertions(+)\n create mode 100644 src/main/java/shop/PointController.java\n create mode 100644 src/main/java/shop/PointService.java\n create mode 100644 src/test/java/shop/PointServiceTest.java"
+  },
+  "environment" : {
+    "isolation" : "docker",
+    "id" : "eclipse-temurin@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b",
+    "timezone" : "UTC",
+    "seed" : null,
+    "seedNote" : "실험 앱에 난수 사용 없음",
+    "buildCommand" : "sh gradlew --no-daemon --quiet --console=plain bootJar test --continue",
+    "limits" : {
+      "buildSeconds" : 300,
+      "readySeconds" : 60,
+      "runSeconds" : 120
+    }
+  },
+  "executions" : {
+    "BASE" : {
+      "expectedFeatures" : null,
+      "buildMs" : 10922,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 1,
+        "failed" : 0
+      },
+      "runMs" : 2876,
+      "observationFile" : "BASE/observation.json",
+      "features" : [ ],
+      "status" : "OK",
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "SKIPPED",
+        "포인트 사용" : "SKIPPED"
+      },
+      "rowCounts" : {
+        "orders" : 1
+      },
+      "observationSha256" : "9c526ec2ef4b3e72196ee09b0ca910449dbab7cb973755b1184c262308ca90bb"
+    },
+    "A" : {
+      "expectedFeatures" : null,
+      "buildMs" : 8103,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 2,
+        "failed" : 0
+      },
+      "runMs" : 2832,
+      "observationFile" : "A/observation.json",
+      "features" : [ "COUPON" ],
+      "status" : "OK",
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "200",
+        "포인트 사용" : "SKIPPED"
+      },
+      "rowCounts" : {
+        "orders" : 1
+      },
+      "observationSha256" : "d7f29d4f5ce559b066874dcad0f7e86965811b15a3b1e9a98b32623b1073d740"
+    },
+    "B" : {
+      "expectedFeatures" : null,
+      "buildMs" : 6151,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 2,
+        "failed" : 0
+      },
+      "runMs" : 2742,
+      "observationFile" : "B/observation.json",
+      "features" : [ "POINT" ],
+      "status" : "OK",
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "SKIPPED",
+        "포인트 사용" : "200"
+      },
+      "rowCounts" : {
+        "orders" : 1
+      },
+      "observationSha256" : "92dba0d217db2c0cbe13f89c3bc9b9e01542c436fbf16665b8878fa9a0c0413a"
+    },
+    "MERGED" : {
+      "expectedFeatures" : [ "COUPON", "POINT" ],
+      "buildMs" : 6488,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 3,
+        "failed" : 0
+      },
+      "runMs" : 2996,
+      "observationFile" : "MERGED/observation.json",
+      "features" : [ "COUPON", "POINT" ],
+      "status" : "OK",
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "200",
+        "포인트 사용" : "200"
+      },
+      "rowCounts" : {
+        "orders" : 1
+      },
+      "observationSha256" : "1f26d774ff8e788d1ed4affa7e7b4bdc2a6409899fd84f1e3cce5cf08bc55e51"
+    }
+  },
+  "checks" : {
+    "BASE" : {
+      "passed" : true,
+      "features" : [ ],
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "SKIPPED",
+        "포인트 사용" : "SKIPPED"
+      },
+      "tables" : {
+        "orders" : 1
+      },
+      "violations" : [ ]
+    },
+    "A" : {
+      "passed" : true,
+      "features" : [ "COUPON" ],
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "200",
+        "포인트 사용" : "SKIPPED"
+      },
+      "tables" : {
+        "orders" : 1
+      },
+      "violations" : [ ]
+    },
+    "B" : {
+      "passed" : true,
+      "features" : [ "POINT" ],
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "SKIPPED",
+        "포인트 사용" : "200"
+      },
+      "tables" : {
+        "orders" : 1
+      },
+      "violations" : [ ]
+    },
+    "MERGED" : {
+      "passed" : true,
+      "features" : [ "COUPON", "POINT" ],
+      "responses" : {
+        "주문 생성" : "201",
+        "쿠폰 사용" : "200",
+        "포인트 사용" : "200"
+      },
+      "tables" : {
+        "orders" : 1
+      },
+      "violations" : [ ]
+    }
+  },
+  "verdict" : {
+    "outcome" : "PASS",
+    "reasons" : [ ],
+    "findings" : [ ],
+    "fixedOnlyViolations" : [ ]
+  },
+  "verdictSha256" : "2f9acb02faa121bb2a3621951f57b4c690655337edee2e5ac350be2b3be88ea8",
+  "observationSha256" : {
+    "A" : "d7f29d4f5ce559b066874dcad0f7e86965811b15a3b1e9a98b32623b1073d740",
+    "B" : "92dba0d217db2c0cbe13f89c3bc9b9e01542c436fbf16665b8878fa9a0c0413a",
+    "BASE" : "9c526ec2ef4b3e72196ee09b0ca910449dbab7cb973755b1184c262308ca90bb",
+    "MERGED" : "1f26d774ff8e788d1ed4affa7e7b4bdc2a6409899fd84f1e3cce5cf08bc55e51"
+  },
+  "durationMs" : 44832,
+  "sourceRepoUnchanged" : true,
+  "workspaceRemoved" : true
+}

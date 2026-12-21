@@ -1,0 +1,30 @@
+notice-lab runId R20261218-190253-92db new=true
+notice-lab running#1 w=1440 nodes=["갈라지기 전=대기 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#2 w=390 nodes=["갈라지기 전=대기 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#3 w=1440 nodes=["갈라지기 전=실행 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#4 w=390 nodes=["갈라지기 전=실행 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#5 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=실행 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#6 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=실행 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#7 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=실행 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#8 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=실행 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#9 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=관측 완료","합친 결과=실행 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab running#10 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=관측 완료","합친 결과=실행 중"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab status done after 67.3s
+notice-lab result w=1440 nodes=["갈라지기 전=팀 테스트 통과 1/1|규칙 지킴","브랜치 A=팀 테스트 통과 2/2|규칙 지킴","브랜치 B=팀 테스트 통과 2/2|규칙 지킴","합친 결과=팀 테스트 통과 3/3|위반 8"] clipped=[] outside=[] overlap=[] hscroll=false
+notice-lab result w=390 nodes=["갈라지기 전=팀 테스트 통과 1/1|규칙 지킴","브랜치 A=팀 테스트 통과 2/2|규칙 지킴","브랜치 B=팀 테스트 통과 2/2|규칙 지킴","합친 결과=팀 테스트 통과 3/3|위반 8"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab runId R20261218-190405-4487 new=true
+booking-lab running#1 w=1440 nodes=["갈라지기 전=대기 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#2 w=390 nodes=["갈라지기 전=대기 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#3 w=1440 nodes=["갈라지기 전=실행 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#4 w=390 nodes=["갈라지기 전=실행 중","브랜치 A=대기 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#5 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=실행 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#6 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=실행 중","브랜치 B=대기 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#7 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=실행 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#8 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=실행 중","합친 결과=대기 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#9 w=1440 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=관측 완료","합친 결과=실행 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab running#10 w=390 nodes=["갈라지기 전=관측 완료","브랜치 A=관측 완료","브랜치 B=관측 완료","합친 결과=실행 중"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab status done after 68.8s
+booking-lab result w=1440 nodes=["갈라지기 전=팀 테스트 통과 3/3|규칙 지킴","브랜치 A=팀 테스트 통과 5/5|규칙 지킴","브랜치 B=팀 테스트 통과 6/6|규칙 지킴","합친 결과=팀 테스트 통과 8/8|위반 3"] clipped=[] outside=[] overlap=[] hscroll=false
+booking-lab result w=390 nodes=["갈라지기 전=팀 테스트 통과 3/3|규칙 지킴","브랜치 A=팀 테스트 통과 5/5|규칙 지킴","브랜치 B=팀 테스트 통과 6/6|규칙 지킴","합친 결과=팀 테스트 통과 8/8|위반 3"] clipped=[] outside=[] overlap=[] hscroll=false
+console errors []
+bad requests []
