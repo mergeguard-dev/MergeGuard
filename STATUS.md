@@ -732,3 +732,10 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기.
 - 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면을 점검한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 7: 앱 안의 자동 준비) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
+- 한 것 — AI를 연결해 두면 프로젝트 화면의 버튼 하나로 연결 파일 초안과 규칙 후보를 받는다. 서버가 두 브랜치를 실제로 띄워 시험하고 실패하면 AI에게 고치게 한다. 승인은 사람이 한다. 플러그인 설치 없이 된다.
+- 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
+- 남은 것 — 실제 AI로 맡겨 보기(유료 호출이 필요해 하지 않음). Java 자동 받기, Docker가 없을 때 자동으로 약한 격리 쓰기, 시작할 때 브라우저 열기.
