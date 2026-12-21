@@ -6,7 +6,7 @@
 # 바꿀 수 있는 것: MERGEGUARD_PREFIX(설치 폴더), MERGEGUARD_BIN(명령을 걸 폴더), MERGEGUARD_REPO(owner/name)
 # 지우려면 설치 폴더(~/.local/share/mergeguard)와 ~/.local/bin/mergeguard 를 지운다. 등록한 프로젝트와 기록은 ~/.mergeguard 에 있다.
 set -euo pipefail
-REPO="${MERGEGUARD_REPO:-qlsl1198/MergeGuard}"
+REPO="${MERGEGUARD_REPO:-mergeguard-dev/MergeGuard}"
 PREFIX="${MERGEGUARD_PREFIX:-$HOME/.local/share/mergeguard}"
 BIN="${MERGEGUARD_BIN:-$HOME/.local/bin}"
 FROM=""; VERSION=""

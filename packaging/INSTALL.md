@@ -50,4 +50,4 @@ mergeguard start
 
 ## Homebrew (준비 중)
 
-`packaging/homebrew/mergeguard.rb`에 포뮬러 초안이 있다. 저장소를 공개하고 Release를 만든 뒤 tap 저장소에 올리면 `brew install qlsl1198/tap/mergeguard`로 설치할 수 있다. 아직 올리지 않았으므로 지금은 위의 설치 스크립트를 쓴다.
+`packaging/homebrew/mergeguard.rb`에 포뮬러 초안이 있다. 저장소를 공개하고 Release를 만든 뒤 tap 저장소에 올리면 `brew install mergeguard-dev/tap/mergeguard`로 설치할 수 있다. 아직 올리지 않았으므로 지금은 위의 설치 스크립트를 쓴다.

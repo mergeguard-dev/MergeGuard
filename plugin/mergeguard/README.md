@@ -12,13 +12,13 @@ AI는 제안만 한다. 채택과 규칙 승인은 화면이나 사람이 연 �
 ## 설치
 
 ```text
-/plugin install mergeguard --marketplace qlsl1198/MergeGuard
+/plugin install mergeguard --marketplace mergeguard-dev/MergeGuard
 ```
 
 Claude Code가 이 한 줄 설치를 지원하지 않는 판이면 두 줄로 나눠 입력한다.
 
 ```text
-/plugin marketplace add qlsl1198/MergeGuard
+/plugin marketplace add mergeguard-dev/MergeGuard
 /plugin install mergeguard@mergeguard
 ```
 

@@ -28,7 +28,7 @@
 6. **공개로 전환.** Settings > General > Change visibility.
 7. **공개 뒤에 하는 것.**
    - 데모 사이트: Settings > Pages에서 Source를 GitHub Actions로, 저장소 변수 `PAGES_DEPLOY=true`
-   - Homebrew: `qlsl1198/homebrew-tap` 저장소를 만들고 `packaging/homebrew/mergeguard.rb`를 `Formula/`에 올린다. sha256은 `packaging/homebrew/update-formula.sh`로 채운다.
-   - 플러그인: `/plugin marketplace add qlsl1198/MergeGuard`로 실제 설치해 본다.
-   - 다른 저장소에서 `uses: qlsl1198/MergeGuard@v<판>`으로 Action을 불러 본다.
+   - Homebrew: `mergeguard-dev/homebrew-tap` 저장소를 만들고 `packaging/homebrew/mergeguard.rb`를 `Formula/`에 올린다. sha256은 `packaging/homebrew/update-formula.sh`로 채운다.
+   - 플러그인: `/plugin marketplace add mergeguard-dev/MergeGuard`로 실제 설치해 본다.
+   - 다른 저장소에서 `uses: mergeguard-dev/MergeGuard@v<판>`으로 Action을 불러 본다.
 8. **옛 저장소 지우기.** 새 저장소가 멀쩡한 것을 확인한 뒤 `MergeGuard-private`를 지운다. 각자 PC의 예전 복제본도 지우고 새로 받는다. 예전 복제본에서 푸시하면 지운 이력이 다시 올라간다.

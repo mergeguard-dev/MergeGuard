@@ -44,7 +44,7 @@ alias mergeguard="<MergeGuard 폴더>/server/bin/mergeguard"
 GitHub 저장소에서 바로 설치할 수도 있다. 저장소 맨 위의 `.claude-plugin/marketplace.json`이 목록이다. 저장소가 비공개인 동안은 이 PC의 git이 그 저장소를 받을 수 있어야 한다.
 
 ```text
-/plugin marketplace add qlsl1198/MergeGuard
+/plugin marketplace add mergeguard-dev/MergeGuard
 /plugin install mergeguard@mergeguard
 ```
 
