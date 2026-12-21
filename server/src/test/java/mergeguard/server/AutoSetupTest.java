@@ -86,6 +86,8 @@ class AutoSetupTest {
                 TestRepos.git(UPSTREAM, "commit", "-q", "-m", f[1]);
             }
             TestRepos.git(UPSTREAM, "switch", "-q", "main");
+            // 윈도우의 .bat에 넘기면 cmd.exe가 &를 명령 구분으로 읽는 이름. git은 이 이름을 허락한다.
+            TestRepos.git(UPSTREAM, "branch", "a&calc", "feature/coupon");
 
             AI = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             AI.createContext("/", x -> {
@@ -249,6 +251,8 @@ class AutoSetupTest {
         // 화면이 아닌 곳에서는 시험을 띄울 수 없고, 없는 브랜치는 받지 않는다
         call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"feature/coupon\"}", false, 403);
         assertEquals("UNKNOWN_BRANCH", call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"nope\"}", true, 400).path("error").asString());
+        // 저장소에 있는 브랜치여도 이름에 명령으로 읽힐 글자가 있으면 실행기에 넘기지 않는다
+        assertEquals("INVALID_BRANCH", call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"a&calc\"}", true, 400).path("error").asString());
         assertTrue(TRIED.isEmpty(), TRIED.toString());
 
         TRIALS.add(new AutoSetup.Trial.Result(false, "create: 500 Internal Server Error"));
@@ -287,6 +291,7 @@ class AutoSetupTest {
         connect();
         call("POST", "/api/projects/" + id + "/setup", ask, false, 403);
         call("POST", "/api/projects/" + id + "/setup", "{\"a\":\"feature/coupon\",\"b\":\"feature/coupon\"}", true, 400);
+        assertEquals("INVALID_BRANCH", call("POST", "/api/projects/" + id + "/setup", "{\"a\":\"a&calc\",\"b\":\"feature/point\"}", true, 400).path("error").asString());
         assertTrue(ASKED.isEmpty(), "거절한 요청으로는 AI를 부르지 않는다");
 
         // 첫 답은 형식이 틀리고(예시 입력 없음), 둘째 답은 한 브랜치의 연결 시험에서 실패하고, 셋째 답이 통과한다.

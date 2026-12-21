@@ -2,6 +2,7 @@ package mergeguard.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,5 +36,18 @@ class InstallTest {
         assertEquals(run, Install.script(run, ".bat", false));
         // 설정에 확장자까지 적어 두었으면 건드리지 않는다.
         assertEquals(Path.of("/x/run.cmd"), Install.script(Path.of("/x/run.cmd"), ".bat", true));
+    }
+
+    @Test
+    void 배치_파일에는_cmd가_명령으로_읽을_글자가_든_인자를_넘기지_않는다() {
+        // 평범한 값(한글, 띄어쓰기가 든 경로 포함)은 그대로 넘긴다
+        java.util.List<String> ok = java.util.List.of("C:\\MG\\runner\\bin\\mergeguard-run.bat", "try", "--ref", "feature/coupon", "--repo", "C:\\Users\\김수빈\\바탕 화면\\shop");
+        assertEquals(ok, Install.batSafe(ok));
+        for (String bad : new String[] { "a&calc", "a|b", "a>b", "a<b", "a^b", "%PATH%", "a!b", "a\"b", "a\nb" }) {
+            assertThrows(IllegalArgumentException.class, () -> Install.batSafe(java.util.List.of("x\\run.BAT", "try", "--ref", bad)), bad);
+            assertThrows(IllegalArgumentException.class, () -> Install.batSafe(java.util.List.of("x\\mergeguard.cmd", bad)), bad);
+        }
+        // 배치 파일이 아니면(맥, 리눅스의 셸 스크립트, git.exe) 셸을 거치지 않으므로 그대로 둔다
+        assertEquals(java.util.List.of("/app/mergeguard-run", "a&calc"), Install.batSafe(java.util.List.of("/app/mergeguard-run", "a&calc")));
     }
 }

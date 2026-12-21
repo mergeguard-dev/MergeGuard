@@ -18,3 +18,15 @@
 
 - 변경 파일 — `AppConfig.java`.
 - 한 것 — 윈도우에서 화면의 연결 시험이 실행기를 띄우지 못하던 것을 고쳤다.
+
+## 덧붙임: 배치 파일 인자 검사 (통합 검토에서 나온 것, 같은 PR)
+
+- 통합 담당 지적(BatBadBut): 윈도우에서 .bat을 띄우면 cmd.exe가 인자를 다시 읽어 `&`, `|`, `%`, `<`, `>`가 명령이 된다. 점검(RunService)과 `mergeguard try`는 브랜치 이름을 `ProjectRegistry.BRANCH`로 걸렀지만, 화면의 연결 시험(`AutoSetup.startTrial`)과 자동 준비의 브랜치 선택(`AutoSetup.start`)은 저장소에 있는 브랜치인지만 봤다. 그래서 불러온 저장소에 `a&calc` 같은 브랜치가 있으면, 이 PR로 연결 시험이 .bat을 부르게 된 뒤에는 그 이름으로 이 PC에서 명령이 돌 수 있었다.
+- 고친 것:
+  - 두 곳 모두 같은 형식 검사를 하고, 어긋나면 400 `INVALID_BRANCH`로 거절한다. 안내 화면(guides.json)도 더했다.
+  - 이에 더해 실행기를 띄우는 세 곳(점검 `ProcessRunnerLauncher`, 연결 시험 `RunnerTrial`, `mergeguard try`)에서 `Install.batSafe`로 마지막 검사를 한다. 띄울 것이 .bat이나 .cmd이면, 인자에 `& | < > ^ % ! "`나 줄바꿈이 있을 때 띄우지 않는다. 브랜치뿐 아니라 저장소 경로, 입력 파일 경로 같은 다른 인자도 이것으로 막힌다.
+  - 한계: 사용자 폴더 이름 자체에 이런 글자가 있는 윈도우 PC에서는 점검이 띄워지지 않고, 이유를 알리는 오류가 난다.
+- 다른 곳도 확인했다. git, docker, tar, zstd, ollama는 .exe를 바로 띄우므로 cmd.exe를 거치지 않는다. `cmd.exe /c claude --version`은 인자가 고정돼 있다. 서버는 `mergeguard.cmd`를 띄우지 않는다.
+- 테스트:
+  - `AutoSetupTest`의 저장소에 `a&calc` 브랜치를 만들었다. 연결 시험과 자동 준비 모두 `INVALID_BRANCH`로 거절하고, 실행기는 한 번도 부르지 않는 것을 본다.
+  - `InstallTest`는 `batSafe`가 위험한 글자 아홉 가지를 .bat과 .cmd 모두에서 거절하는지 본다. 한글과 띄어쓰기가 든 경로는 통과시키고, 배치 파일이 아니면 건드리지 않는 것도 본다.
