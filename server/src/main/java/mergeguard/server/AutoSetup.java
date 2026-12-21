@@ -329,8 +329,11 @@ public class AutoSetup {
     static final class RunnerTrial implements Trial {
         private final Path runner;
         private final CustomProjects custom;
+        private final String isolation;
 
-        RunnerTrial(Path runner, CustomProjects custom) {
+        /** @param isolation 서버의 격리 설정(docker 또는 process). 점검과 같은 방식으로 띄운다. */
+        RunnerTrial(Path runner, CustomProjects custom, String isolation) {
+            this.isolation = isolation;
             // 윈도우 설치본의 실행기는 같은 이름에 .bat이 붙는다.
             Path bat = runner.resolveSibling(runner.getFileName() + ".bat");
             this.runner = !Files.isRegularFile(runner) && Files.isRegularFile(bat) ? bat : runner;
@@ -352,15 +355,8 @@ public class AutoSetup {
                 input = Files.createTempFile("mergeguard-setup-", ".json");
                 log = Files.createTempFile("mergeguard-setup-", ".log");
                 JSON.writeValue(input.toFile(), a.value().exampleInput());
-                boolean docker = false;
-                try {
-                    docker = new ProcessBuilder("docker", "info").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                            .start().waitFor() == 0;
-                } catch (IOException e) {
-                    // Docker가 없으면 이 PC의 프로세스로 띄운다.
-                }
                 Process proc = new ProcessBuilder(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
-                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", docker ? "docker" : "process")
+                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", isolation)
                         .redirectErrorStream(true).redirectOutput(log.toFile()).start();
                 if (!proc.waitFor(20, TimeUnit.MINUTES)) {
                     proc.descendants().forEach(ProcessHandle::destroyForcibly);

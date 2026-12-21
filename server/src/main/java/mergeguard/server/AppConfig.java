@@ -76,7 +76,7 @@ class AppConfig implements WebMvcConfigurer {
     @Bean
     AutoSetup.Trial setupTrial(CustomProjects custom) {
         return new AutoSetup.RunnerTrial(Path.of(props.runnerCommand() == null
-                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand()).toAbsolutePath().normalize(), custom);
+                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand()).toAbsolutePath().normalize(), custom, props.isolation());
     }
 
     @Bean
