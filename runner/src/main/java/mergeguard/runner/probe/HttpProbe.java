@@ -1,0 +1,277 @@
+package mergeguard.runner.probe;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import mergeguard.custom.Adapter;
+import mergeguard.custom.CustomObservation;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 직접 등록한 프로젝트용 관측 프로그램. 연결 파일에서 펼친 요청을 순서대로 보내고 관측 표를 읽는다.
+ * 판정은 하지 않는다. 약속하지 않은 응답은 모두 관측 실패다.
+ */
+public final class HttpProbe {
+    /**
+     * @param featuresPath null이면 앱에 묻지 않고 features(소스 파일로 정한 기능)를 그대로 쓴다
+     * @param resetPath    null이면 초기화 요청을 보내지 않는다
+     * @param readyPath    featuresPath가 없을 때 앱이 켜졌는지 물어볼 주소
+     * @param headers      모든 요청에 붙일 헤더. {saved.이름}은 앞 단계가 저장한 값으로 바뀌고, 아직 없으면 그 헤더를 뺀다
+     */
+    public record Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
+            List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
+            Map<String, String> headers) {
+        public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
+                List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath) {
+            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, Map.of());
+        }
+    }
+
+    /** 저장한 값이 없어 요청을 만들 수 없을 때. */
+    private static final class MissingSaved extends RuntimeException {
+        MissingSaved(String name) {
+            super(name);
+        }
+    }
+
+    /** responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED. */
+    public record Result(String status, String detail, List<String> features, Map<String, String> responses,
+            Map<String, List<JsonNode>> tables, List<String> steps) implements ProbeResult {
+    }
+
+    private static final ObjectMapper JSON = JsonMapper.builder().build();
+    private static final int MAX_ROWS = 10_000;
+
+    private HttpProbe() {
+    }
+
+    public static void main(String[] args) {
+        Input input = JSON.readValue(Path.of(args[1]).toFile(), Input.class);
+        JSON.writerWithDefaultPrettyPrinter().writeValue(Path.of(args[2]).toFile(), run(args[0], input));
+    }
+
+    public static Result run(String base, Input in) {
+        // 세션 쿠키로 로그인하는 앱도 이어서 부를 수 있게 쿠키를 기억한다(이 실행 안에서만).
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+                .cookieHandler(new java.net.CookieManager()).build();
+        Map<String, String> global = in.headers() == null ? Map.of() : in.headers();
+        Map<String, String> saved = new LinkedHashMap<>();
+        List<String> steps = new ArrayList<>();
+        List<String> features = null;
+        try {
+            String readyPath = in.featuresPath() != null ? in.featuresPath() : in.readyPath();
+            HttpResponse<String> ready = null;
+            long deadline = System.nanoTime() + Duration.ofSeconds(in.readySeconds()).toNanos();
+            while (ready == null && System.nanoTime() < deadline) {
+                try {
+                    ready = send(http, "GET", base + readyPath, null, Map.of());
+                } catch (java.io.IOException notYet) {
+                    Thread.sleep(250);
+                }
+            }
+            if (ready == null) {
+                return new Result("NOT_READY", in.readySeconds() + "초 안에 앱이 응답하지 않음", null, Map.of(), Map.of(), steps);
+            }
+            steps.add("GET " + readyPath + " -> " + ready.statusCode());
+            if (in.featuresPath() == null) {
+                // 기능은 실행기가 이 버전의 소스 파일로 이미 정했다. 앱은 켜졌는지만 확인한다.
+                features = new ArrayList<>(in.features() == null ? List.of() : in.features());
+            } else {
+                if (ready.statusCode() != 200) {
+                    return failed("기능 목록 " + in.featuresPath() + " 응답 " + ready.statusCode(), null, steps);
+                }
+                JsonNode list = JSON.readTree(ready.body()).path("features");
+                if (!list.isArray()) {
+                    return failed(in.featuresPath() + " 응답에 features 배열이 없음", null, steps);
+                }
+                features = new ArrayList<>();
+                for (JsonNode f : list) {
+                    features.add(f.asString());
+                }
+            }
+
+            if (in.resetPath() != null) {
+                boolean noBody = in.resetBody() == null || in.resetBody().isNull();
+                HttpResponse<String> reset = send(http, "POST", base + in.resetPath(),
+                        noBody ? "" : JSON.writeValueAsString(in.resetBody()), headers(global, Map.of(), saved));
+                steps.add("POST " + in.resetPath() + " -> " + reset.statusCode());
+                if (reset.statusCode() / 100 != 2) {
+                    return failed("초기화 " + in.resetPath() + " 응답 " + reset.statusCode(), features, steps);
+                }
+            }
+
+            Map<String, String> responses = new LinkedHashMap<>();
+            for (Adapter.Call c : in.calls()) {
+                if (c.feature() != null && !features.contains(c.feature())) {
+                    responses.put(c.step(), CustomObservation.SKIPPED);
+                    continue;
+                }
+                HttpResponse<String> r;
+                try {
+                    JsonNode body = withSaved(c.body(), saved);
+                    r = send(http, c.method(), base + pathWithSaved(c.path(), saved),
+                            body == null || body.isNull() ? null : JSON.writeValueAsString(body),
+                            headers(global, c.headers(), saved));
+                } catch (MissingSaved e) {
+                    return failed("단계 \"" + c.step() + "\"에 쓸 saved." + e.getMessage() + " 값이 없음. 그 값을 저장하는 단계가 이 버전에서 "
+                            + "건너뛰어졌거나 거절됐는지 본다", features, steps);
+                }
+                int s = r.statusCode();
+                steps.add(c.method() + " " + c.path() + " -> " + s);
+                if (s / 100 != 2 && !c.accept().contains(s)) {
+                    return failed("단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
+                            + ". 정상적인 거절이면 연결 파일의 accept에 적는다", features, steps);
+                }
+                if (s / 100 == 2 && c.save() != null && !c.save().isEmpty()) {
+                    JsonNode json;
+                    try {
+                        json = JSON.readTree(r.body());
+                    } catch (RuntimeException notJson) {
+                        return failed("단계 \"" + c.step() + "\" 응답이 JSON이 아니라 save로 값을 꺼낼 수 없음", features, steps);
+                    }
+                    for (Map.Entry<String, String> e : c.save().entrySet()) {
+                        JsonNode v = json;
+                        for (String f : e.getValue().split("\\.")) {
+                            v = v == null ? null : v.get(f);
+                        }
+                        if (v == null || !v.isValueNode() || v.isNull()) {
+                            return failed("단계 \"" + c.step() + "\" 응답에 " + e.getValue() + " 값이 없음 (응답의 필드: "
+                                    + (json != null && json.isObject() ? String.join(", ", json.propertyNames()) : "객체 아님") + ")",
+                                    features, steps);
+                        }
+                        saved.put(e.getKey(), v.asString());
+                    }
+                }
+                responses.merge(c.step(), String.valueOf(s),
+                        (old, now) -> List.of(old.split(",")).contains(now) ? old : old + "," + now);
+            }
+
+            Map<String, List<JsonNode>> tables = new LinkedHashMap<>();
+            for (Adapter.Observe o : in.observe()) {
+                HttpResponse<String> r = send(http, "GET", base + o.path(), null, headers(global, Map.of(), saved));
+                steps.add("GET " + o.path() + " -> " + r.statusCode());
+                if (r.statusCode() != 200) {
+                    return failed("관측 " + o.path() + " 응답 " + r.statusCode() + (r.statusCode() == 401 || r.statusCode() == 403
+                            ? ". 로그인이 필요한 주소면 연결 파일의 headers와 로그인 단계의 save를 본다" : ""), features, steps);
+                }
+                JsonNode rows = JSON.readTree(r.body());
+                if (o.rowsAt() != null) {
+                    for (String f : o.rowsAt().split("\\.")) {
+                        rows = rows == null ? null : rows.get(f);
+                    }
+                    if (rows == null) {
+                        return failed("관측 " + o.path() + " 응답에 " + o.rowsAt() + " 필드가 없음", features, steps);
+                    }
+                } else if (rows.isObject()) {
+                    return failed("관측 " + o.path() + " 응답이 배열이 아니라 객체임. 행 배열이 들어 있는 필드를 연결 파일의 "
+                            + "observe.rowsAt에 적는다 (응답의 필드: " + String.join(", ", rows.propertyNames()) + ")", features, steps);
+                }
+                if (!rows.isArray() || rows.size() > MAX_ROWS) {
+                    return failed("관측 " + o.path() + "은 행 " + MAX_ROWS + "개 이하의 배열이어야 함", features, steps);
+                }
+                List<JsonNode> out = new ArrayList<>();
+                for (JsonNode row : rows) {
+                    if (!row.isObject()) {
+                        return failed("관측 " + o.path() + "의 원소가 객체가 아님", features, steps);
+                    }
+                    out.add(row);
+                }
+                tables.put(o.name(), out);
+            }
+            return new Result("OK", "", features, responses, tables, steps);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return failed("중단됨", features, steps);
+        } catch (Exception e) {
+            return failed(e.getClass().getSimpleName() + ": " + e.getMessage(), features, steps);
+        }
+    }
+
+    private static Result failed(String detail, List<String> features, List<String> steps) {
+        return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps);
+    }
+
+    /** 공통 헤더 위에 단계 헤더를 덮는다. 공통 헤더는 저장한 값이 아직 없으면 빼고, 단계 헤더는 없으면 실패다. */
+    private static Map<String, String> headers(Map<String, String> global, Map<String, String> step, Map<String, String> saved) {
+        Map<String, String> out = new LinkedHashMap<>();
+        global.forEach((k, v) -> {
+            try {
+                out.put(k, textWithSaved(v, saved, false));
+            } catch (MissingSaved notYet) {
+                // 로그인 전 요청이다. 이 헤더 없이 보낸다.
+            }
+        });
+        if (step != null) {
+            step.forEach((k, v) -> out.put(k, textWithSaved(v, saved, false)));
+        }
+        return out;
+    }
+
+    private static String pathWithSaved(String path, Map<String, String> saved) {
+        return textWithSaved(path, saved, true);
+    }
+
+    private static String textWithSaved(String text, Map<String, String> saved, boolean encode) {
+        java.util.regex.Matcher m = Adapter.SAVED_REF.matcher(text);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String v = saved.get(m.group(1));
+            if (v == null) {
+                throw new MissingSaved(m.group(1));
+            }
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(encode
+                    ? java.net.URLEncoder.encode(v, StandardCharsets.UTF_8).replace("+", "%20") : v));
+        }
+        return m.appendTail(sb).toString();
+    }
+
+    /** 본문의 "$saved.이름" 문자열을 저장한 값으로 바꾼 사본. */
+    private static JsonNode withSaved(JsonNode t, Map<String, String> saved) {
+        if (t == null) {
+            return null;
+        }
+        if (t.isString() && t.asString().startsWith("$" + Adapter.SAVED + ".")) {
+            String name = t.asString().substring(Adapter.SAVED.length() + 2);
+            String v = saved.get(name);
+            if (v == null) {
+                throw new MissingSaved(name);
+            }
+            return JSON.getNodeFactory().stringNode(v);
+        }
+        if (t.isObject()) {
+            tools.jackson.databind.node.ObjectNode o = JSON.createObjectNode();
+            t.properties().forEach(e -> o.set(e.getKey(), withSaved(e.getValue(), saved)));
+            return o;
+        }
+        if (t.isArray()) {
+            tools.jackson.databind.node.ArrayNode a = JSON.createArrayNode();
+            t.forEach(x -> a.add(withSaved(x, saved)));
+            return a;
+        }
+        return t;
+    }
+
+    private static HttpResponse<String> send(HttpClient http, String method, String url, String body,
+            Map<String, String> headers) throws java.io.IOException, InterruptedException {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10));
+        headers.forEach(b::header);
+        if (body == null) {
+            b.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            b.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+}
