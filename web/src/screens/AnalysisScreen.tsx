@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import type { Analysis, StateAccess } from '../api/types'
 import { CommandLine, EvidenceList, ProposalCard, engineName } from '../components/Ai'
-import { Badge, Branch, Empty, ErrorBox, Fold, Loading, StatusIcon } from '../components/ui'
+import { GuideHint } from '../components/Guide'
+import { ActionButton, Badge, Branch, Empty, ErrorBox, Fold, Loading, StatusIcon } from '../components/ui'
+import { guidePath } from '../guides/guides'
 import { useAnalysis, useApi, useAsync } from '../hooks'
 import { formatMs, formatTime } from '../model/labels'
-import { href } from '../router'
+import { href, navigate } from '../router'
 
 /** #/analyses/<id>: Claude가 두 브랜치를 읽고 제안한 것과 사람이 정할 것 */
-export function AnalysisScreen({ id }: { id: string }) {
+export function AnalysisScreen({ id, without = null }: { id: string; without?: string | null }) {
   const [a, set] = useAnalysis(id)
   if (a.state === 'loading') return <Loading what="분석을 불러오는 중" />
   if (a.state === 'error')
@@ -15,11 +18,22 @@ export function AnalysisScreen({ id }: { id: string }) {
         <ErrorBox error={a.error} />
       </div>
     )
-  return <AnalysisView a={a.data} onChange={set} />
+  return <AnalysisView a={a.data} onChange={set} without={without} />
 }
 
-export function AnalysisView({ a, onChange }: { a: Analysis; onChange: (a: Analysis) => void }) {
+export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onChange: (a: Analysis) => void; without?: string | null }) {
   const api = useApi()
+  const [fallbackErr, setFallbackErr] = useState<Error | null>(null)
+  // 연결한 AI가 답하지 못했을 때 같은 두 브랜치로 AI 없이 이어 간다
+  const goWithoutAi = async () => {
+    setFallbackErr(null)
+    try {
+      const n = await api.createAnalysis({ projectId: a.projectId, a: a.refs.a, b: a.refs.b, engine: 'builtin' })
+      navigate(`/analyses/${n.id}?without=${encodeURIComponent(a.error?.code ?? 'AI_FAILED')}`)
+    } catch (e) {
+      setFallbackErr(e as Error)
+    }
+  }
   // 제안으로 돌린 점검의 결과를 제안 옆에 적기 위해 이력을 읽는다. 못 읽어도 화면은 그대로 쓴다
   const [runList] = useAsync(() => api.listRuns().catch(() => []), [api, a.proposals.map((p) => p.runIds.join()).join('|')])
   const runs = runList.state === 'ready' ? runList.data : undefined
@@ -76,12 +90,29 @@ export function AnalysisView({ a, onChange }: { a: Analysis; onChange: (a: Analy
         )}
       </section>
 
+      {without && a.status !== 'failed' && (
+        <div className="banner banner-warn" role="status">
+          <strong>AI 없이 만들었습니다.</strong>
+          <span>
+            AI가 답하지 못해 멈추지 않고 MergeGuard가 직접 시험 입력을 만들었습니다. 판정은 어느 쪽이든 실행 결과로 합니다. <a href={href(guidePath(without, `/analyses/${a.id}`))}>AI가 왜 답하지 못했는지 보기</a>
+          </span>
+        </div>
+      )}
       {a.status === 'failed' && (
-        <p>
-          <a className="btn btn-primary" href={href(`/new?project=${a.projectId}&a=${encodeURIComponent(a.refs.a)}&b=${encodeURIComponent(a.refs.b)}`)}>
-            다시 맡기기
-          </a>
-        </p>
+        <div className="fail-next">
+          {a.error?.code && <GuideHint code={a.error.code} from={`/analyses/${a.id}`} />}
+          <div className="proposal-actions">
+            {connected && (
+              <ActionButton run={goWithoutAi} busyLabel="만드는 중…" className="btn btn-primary">
+                AI 없이 이어 가기
+              </ActionButton>
+            )}
+            <a className={connected ? 'btn' : 'btn btn-primary'} href={href(`/new?project=${a.projectId}&a=${encodeURIComponent(a.refs.a)}&b=${encodeURIComponent(a.refs.b)}`)}>
+              다시 맡기기
+            </a>
+          </div>
+          {fallbackErr && <ErrorBox error={fallbackErr} title="AI 없이 만들지 못했습니다" />}
+        </div>
       )}
 
       {(a.git || a.ai) && (

@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createApi, type MergeGuardApi } from './api'
 import { ApiContext, useAsync, useTheme, type Theme } from './hooks'
-import { href, useRoute } from './router'
+import { href, navigate, useRoute } from './router'
 import { AnalysisScreen } from './screens/AnalysisScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
 import { RunCompare } from './screens/RunCompare'
@@ -10,6 +10,9 @@ import { RunList } from './screens/RunList'
 import { RunSetup } from './screens/RunSetup'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { Empty, Icon } from './components/ui'
+import { ErrorBoundary } from './components/Guide'
+import { currentPath, guidePath, markStartSeen, rememberError, startSeen } from './guides/guides'
+import { ErrorGuideScreen, HelpScreen, StartGuideScreen } from './screens/GuideScreens'
 import { PairScreen } from './screens/booking'
 
 const THEMES: [Theme, string, 'monitor' | 'sun' | 'moon'][] = [
@@ -24,6 +27,26 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
   const [theme, setTheme] = useTheme()
   const [sys] = useAsync(() => api.getSystem?.() ?? Promise.resolve(null), [api])
   const weak = sys.state === 'ready' && sys.data?.isolation === 'process'
+  // 처음 켠 사람에게는 한 번, 단계별 안내를 먼저 보여 준다. 저장된 기록만 보는 화면에는 할 일이 없으므로 띄우지 않는다
+  useEffect(() => {
+    if (api.mode === 'http' && route.name === 'list' && !startSeen()) {
+      markStartSeen()
+      navigate('/start')
+    }
+  }, [api, route.name])
+  // 어디서도 잡지 않은 요청 오류가 조용히 사라지지 않게, 그 오류의 안내 화면으로 보낸다
+  useEffect(() => {
+    const on = (ev: PromiseRejectionEvent) => {
+      const e = ev.reason as { code?: unknown; message?: string; details?: string[] } | null
+      if (!e || typeof e.code !== 'string') return
+      ev.preventDefault()
+      rememberError({ code: e.code, message: e.message, details: e.details })
+      navigate(guidePath(e.code, currentPath()))
+    }
+    window.addEventListener('unhandledrejection', on)
+    return () => window.removeEventListener('unhandledrejection', on)
+  }, [])
+  const hash = typeof window === 'undefined' ? '' : window.location.hash.replace(/^#/, '') || '/'
   return (
     <ApiContext.Provider value={api}>
       <div className="app">
@@ -49,6 +72,15 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
               {api.mode === 'http' && (
                 <a className={route.name === 'settings' ? 'active' : ''} aria-current={route.name === 'settings' ? 'page' : undefined} href={href('/settings')}>
                   연결
+                </a>
+              )}
+              {api.mode === 'http' && (
+                <a
+                  className={route.name === 'start' || route.name === 'help' || route.name === 'errorGuide' ? 'active' : ''}
+                  aria-current={route.name === 'start' ? 'page' : undefined}
+                  href={href('/start')}
+                >
+                  도움말
                 </a>
               )}
             </nav>
@@ -78,20 +110,25 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
               </span>
             </div>
           )}
-          {route.name === 'list' && <RunList />}
-          {route.name === 'examples' && <RunList examples />}
-          {route.name === 'new' && <RunSetup params={route.params} />}
-          {route.name === 'compare' && <RunCompare key={route.runId} runId={route.runId} />}
-          {route.name === 'detail' && <RunDetailScreen key={route.runId} runId={route.runId} params={route.params} />}
-          {route.name === 'pair' && <PairScreen params={route.params} />}
-          {route.name === 'analysis' && <AnalysisScreen key={route.id} id={route.id} />}
-          {route.name === 'project' && <ProjectScreen key={route.id} id={route.id} />}
-          {route.name === 'settings' && <SettingsScreen params={route.params} />}
-          {route.name === 'notFound' && (
-            <Empty title="없는 화면입니다">
-              <a href={href('/')}>처음으로</a>
-            </Empty>
-          )}
+          <ErrorBoundary resetKey={hash}>
+            {route.name === 'list' && <RunList />}
+            {route.name === 'examples' && <RunList examples />}
+            {route.name === 'new' && <RunSetup params={route.params} />}
+            {route.name === 'compare' && <RunCompare key={route.runId} runId={route.runId} />}
+            {route.name === 'detail' && <RunDetailScreen key={route.runId} runId={route.runId} params={route.params} />}
+            {route.name === 'pair' && <PairScreen params={route.params} />}
+            {route.name === 'analysis' && <AnalysisScreen key={route.id} id={route.id} without={route.params.get('without')} />}
+            {route.name === 'project' && <ProjectScreen key={route.id} id={route.id} />}
+            {route.name === 'settings' && <SettingsScreen params={route.params} />}
+            {route.name === 'start' && <StartGuideScreen />}
+            {route.name === 'help' && <HelpScreen />}
+            {route.name === 'errorGuide' && <ErrorGuideScreen key={route.code} code={route.code} params={route.params} />}
+            {route.name === 'notFound' && (
+              <Empty title="없는 화면입니다">
+                <a href={href('/')}>처음으로</a>
+              </Empty>
+            )}
+          </ErrorBoundary>
         </main>
       </div>
     </ApiContext.Provider>

@@ -3,6 +3,8 @@ import type { Analysis, CaseInput, NoticeInput, RunDetail, RunSummary, VersionNa
 import { AiSection } from '../components/AiSection'
 import { MergeRail } from '../components/MergeRail'
 import { Recipients } from '../components/Recipients'
+import { hasGuide } from '../guides/guides'
+import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, Branch, Empty, ErrorBox, Fold, IdChips, KV, Loading, Mono, StatusIcon } from '../components/ui'
 import { useApi, useAsync, useRun } from '../hooks'
 import {
@@ -113,6 +115,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
                 {run.error?.message ?? '실행기가 기록을 남기지 못했습니다.'} {run.error?.code && <Mono>{run.error.code}</Mono>} 판정이 없으므로 "통과"로 보지 않습니다.
               </p>
             )}
+            {run.status === 'failed' && run.error?.code && <GuideHint code={run.error.code} from={`/runs/${run.runId}`} />}
             <p className="verdict-branches">
               <Branch side="A" name={run.refs.a} />
               <span className="dim">와</span>
@@ -519,6 +522,14 @@ function TeamTests({ t }: { t?: { status: string; tests?: number; failed?: numbe
   )
 }
 
+/** 판정하지 못한 이유에서 안내가 있는 코드만, 겹치지 않게. "B:BUILD_FAILED"처럼 버전이 붙은 것도 읽는다 */
+function reasonCodes(run: RunDetail) {
+  if (run.outcome === 'TEXT_CONFLICT') return ['TEXT_CONFLICT']
+  // "MERGED:BUILD_FAILED", "RULE_NOT_EVALUATED:R1", "B:OBSERVATION_INVALID(...)"처럼 코드가 놓인 자리가 제각각이다
+  const codes = run.reasons.map((r) => r.split(/[:( ]/).find((part) => hasGuide(part)))
+  return [...new Set(codes.filter((c): c is string => !!c))]
+}
+
 function Findings({ run }: { run: RunDetail }) {
   if (run.status !== 'done') return null
   const fixedOnly = run.record?.verdict?.fixedOnlyViolations ?? []
@@ -534,6 +545,9 @@ function Findings({ run }: { run: RunDetail }) {
               ? `이유: ${run.reasons.map(reasonLabel).join(', ')}`
               : '관측값이 부족합니다'}. 빈 목록은 "문제 없음"이 아닙니다.
         </Empty>
+        {reasonCodes(run).map((code) => (
+          <GuideHint key={code} code={code} from={`/runs/${run.runId}`} />
+        ))}
       </Fold>
     )
   }
