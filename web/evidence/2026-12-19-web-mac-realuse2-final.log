@@ -1,0 +1,34 @@
+# 2026-12-19 01:55:47 KST web npm test && npm run build (node 22; npm ci는 01:40에 실행, package-lock 변경 없음)
+Now using node v22.23.3 (npm v10.9.9)
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  9 passed (9)
+      Tests  64 passed (64)
+   Start at  01:55:49
+   Duration  2.97s (environment 50%, tests 33%, setup 9%, transform 5%, import 3%)
+
+Environment  jsdom was created 9 times · 8.87s total, 50% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.52 kB
+dist/assets/index-laDSumVY.css   40.64 kB │ gzip:   9.01 kB
+dist/assets/index-DFxrucgA.js   353.00 kB │ gzip: 107.81 kB
+
+✓ built in 515ms
+exit=0

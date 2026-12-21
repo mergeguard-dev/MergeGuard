@@ -1,0 +1,47 @@
+v22.23.3
+
+> mergeguard-web@0.1.0 pretest
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 58건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  8 passed (8)
+      Tests  52 passed (52)
+   Start at  17:26:08
+   Duration  2.61s (environment 60%, tests 23%, setup 11%, import 3%, transform 3%)
+
+
+> mergeguard-web@0.1.0 prebuild
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 58건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 45 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.52 kB
+dist/assets/index-BjYiqHAs.css   40.30 kB │ gzip:   9.13 kB
+dist/assets/index-F0n30g51.js   345.30 kB │ gzip: 105.29 kB
+
+✓ built in 633ms
+exit=0

@@ -1,0 +1,39 @@
+
+ RUN  v5.1.2 /home/user/work/web
+
+ ✓ src/model/booking.test.ts > 예약 화면 계산 > 시작 포함·끝 미포함: 맞닿으면 겹치지 않는다 2ms
+ ✓ src/model/booking.test.ts > 예약 화면 계산 > 화면이 그리는 겹침은 실행기 검사의 겹침 목록과 같다 1ms
+ ✓ src/model/booking.test.ts > 예약 화면 계산 > 입력 설명: 겹침 입력은 음수 간격, 경계 입력은 0 0ms
+ ✓ src/model/booking.test.ts > 예약 화면 계산 > 실제 MERGED 기록의 응답과 DB는 서로 일치한다(수락한 신규 예약이 DB에 있음) 1ms
+ ✓ src/model/model.test.ts > 공지 기대값과 발송 순서 > 켜진 기능에 따라 기대 수신자를 계산한다 (계약 표) 2ms
+ ✓ src/model/model.test.ts > 공지 기대값과 발송 순서 > 입력 요약의 겹침은 D∩K와 같다 1ms
+ ✓ src/model/model.test.ts > 공지 기대값과 발송 순서 > MERGED 발송 기록에서 처음 위반한 기록은 판정 모듈이 찾은 중복 학생의 두 번째 수신이다 1ms
+ ✓ src/model/model.test.ts > 공지 기대값과 발송 순서 > BASE·A·B는 위반 기록이 없다 0ms
+ ✓ src/model/model.test.ts > 공지 기대값과 발송 순서 > 규칙 행은 실행기 검사 요약과 일치한다 0ms
+ ✓ src/model/model.test.ts > 세 질문 > 병합 전용 위반이면 "기존 버전에서 생기지 않음" 1ms
+ ✓ src/model/model.test.ts > 세 질문 > 브랜치 단독·기존 위반이 섞이면 "예"로 답한다 0ms
+ ✓ src/model/model.test.ts > 세 질문 > 수정본이 모두 해결하면 질문 3이 "예" 0ms
+ ✓ src/model/model.test.ts > 세 질문 > 수정본이 없으면 연결된 재검증 실행을 가리킨다 1ms
+ ✓ src/model/model.test.ts > 세 질문 > 판정 보류·충돌·실행 중·실패는 답하지 않는다 1ms
+ ✓ src/model/model.test.ts > 열 상태 > 빈 결과·실행 중·빌드 실패·텍스트 충돌을 서로 다르게 표시한다 1ms
+ ✓ src/model/model.test.ts > 빠른 입력 검사 > 실제 입력은 통과하고 집합 안 중복·형식 오류를 잡는다 1ms
+ ✓ src/screens/screens.test.tsx > 비교 화면 > 네 버전과 위반 대상, 세 질문을 기록에서 그린다 158ms
+ ✓ src/screens/screens.test.tsx > 비교 화면 > 실행 중이면 진행 표시와 함께 결과를 비워 둔다 27ms
+ ✓ src/screens/screens.test.tsx > 비교 화면 > 실행 실패를 통과와 구분해 보여 준다 43ms
+ ✓ src/screens/screens.test.tsx > 비교 화면 > 판정 보류 실행은 빌드 실패 열과 "문제 없음이 아님" 안내를 보인다 54ms
+ ✓ src/screens/screens.test.tsx > 비교 화면 > 재실행 버튼은 같은 실행 ID로 replay를 요청한다 89ms
+ ✓ src/model/partial.test.ts > 판정이 없는 실행 기록 > 실패로 보이고 예외 없이 처리된다 2ms
+ ✓ src/model/http.test.ts > 실행 서버 응답 정규화 > 판정 전 null 목록(실제 서버 응답 모양)을 빈 목록으로 바꾼다 2ms
+ ✓ src/screens/screens.test.tsx > 상세 화면 > 최초 위반 기록과 수정본 비교를 보여 준다 77ms
+ ✓ src/screens/screens.test.tsx > 실행 설정 화면 > 입력을 붙여 넣으면 요약을 보이고 서버에 실행을 요청한다 88ms
+ ✓ src/screens/screens.test.tsx > 예약 화면 > 비교 화면에 요청별 응답과 DB 상태, 다른 입력 링크가 나온다 39ms
+ ✓ src/screens/screens.test.tsx > 예약 화면 > 두 입력 나란히: 겹침과 맞닿음을 구별한다 14ms
+
+ Test Files  5 passed (5)
+      Tests  27 passed (27)
+   Start at  07:02:09
+   Duration  1.26s (environment 57%, tests 19%, setup 13%, transform 7%, import 3%)
+
+    Isolate  5 workers spawned · ~440ms startup each (spawn + environment, per file)
+             at least ~294ms faster with isolate: false — reuses workers across files instead of one per file
+

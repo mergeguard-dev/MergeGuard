@@ -1,0 +1,23 @@
+
+> mergeguard-web@0.1.0 prebuild
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 43건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.71 kB │ gzip:  0.45 kB
+dist/assets/index-DwAEVCAF.css   16.80 kB │ gzip:  4.20 kB
+dist/assets/index-BEt-7XNq.js   278.95 kB │ gzip: 86.44 kB
+
+✓ built in 560ms

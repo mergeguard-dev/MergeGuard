@@ -1,0 +1,20 @@
+# 2026-12-19 03:31:31 KST web npm test (node 22; npm ci는 다시 하지 않음)
+Now using node v22.23.3 (npm v10.9.9)
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  9 passed (9)
+      Tests  65 passed (65)
+   Start at  03:31:33
+   Duration  3.43s (environment 47%, tests 31%, setup 15%, transform 4%, import 3%)
+
+Environment  jsdom was created 9 times · 9.28s total, 47% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+exit=0

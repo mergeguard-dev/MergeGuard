@@ -1,0 +1,267 @@
+
+  VITE v8.4.4  ready in 517 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+5:04:08 PM [vite] http proxy error: /api/projects
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:08 PM [vite] http proxy error: /api/runs?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:08 PM [vite] http proxy error: /api/analyses?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:08 PM [vite] http proxy error: /api/projects
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:08 PM [vite] http proxy error: /api/runs?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:08 PM [vite] http proxy error: /api/analyses?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:04:09 PM [vite] http proxy error: /api/runs
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:05:34 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx
+5:05:34 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:18:23 PM [vite] (client) hmr update /src/index.css
+5:19:32 PM [vite] (client) hmr update /src/components/ui.tsx
+5:19:32 PM [vite] (client) hmr update /src/App.tsx
+5:19:32 PM [vite] (client) hmr update /src/components/MergeRail.tsx
+5:19:32 PM [vite] (client) hmr update /src/screens/RunList.tsx
+5:19:32 PM [vite] (client) hmr update /src/components/Ai.tsx
+5:19:32 PM [vite] (client) hmr update /src/components/AiSection.tsx
+5:19:32 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:19:32 PM [vite] (client) page reload index.html
+5:19:32 PM [vite] (client) hmr invalidate /src/components/ui.tsx Could not Fast Refresh (export "GhostGraph" added)
+5:19:32 PM [vite] (client) hmr update /src/App.tsx, /src/screens/ProjectScreen.tsx, /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/RunList.tsx, /src/screens/booking.tsx, /src/screens/AnalysisScreen.tsx, /src/components/Ai.tsx, /src/components/AiSection.tsx, /src/components/MergeRail.tsx, /src/screens/custom.tsx
+5:19:32 PM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh ("engineName" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+5:19:32 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/screens/AnalysisScreen.tsx, /src/components/AiSection.tsx, /src/screens/RunList.tsx, /src/screens/RunSetup.tsx
+5:19:47 PM [vite] (client) hmr update /src/components/MergeRail.tsx
+5:19:47 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+5:20:43 PM [vite] (client) hmr update /src/components/MergeRail.tsx
+5:20:43 PM [vite] (client) hmr update /src/screens/RunList.tsx
+5:20:43 PM [vite] (client) hmr update /src/index.css
+5:21:37 PM [vite] (client) hmr update /src/index.css
+5:22:16 PM [vite] (client) hmr update /src/screens/booking.tsx
+5:22:16 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+5:22:16 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx
+5:29:50 PM [vite] (client) hmr update /src/index.css
+5:30:39 PM [vite] (client) hmr update /src/components/Ai.tsx
+5:30:39 PM [vite] (client) hmr update /src/components/AiSection.tsx
+5:30:39 PM [vite] (client) hmr update /src/App.tsx
+5:30:39 PM [vite] (client) hmr update /src/screens/RunList.tsx
+5:30:39 PM [vite] (client) hmr update /src/components/ui.tsx
+5:30:39 PM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh (export "AiMark" removed)
+5:30:39 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/screens/AnalysisScreen.tsx, /src/components/AiSection.tsx, /src/screens/RunList.tsx, /src/screens/RunSetup.tsx
+5:30:39 PM [vite] (client) [console.error] [vite] SyntaxError: Importing binding name 'AiMark' is not found.
+5:30:39 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+5:30:39 PM [vite] (client) [console.error] [vite] SyntaxError: Importing binding name 'AiMark' is not found.
+5:30:39 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+5:30:44 PM [vite] (client) hmr update /src/screens/RunList.tsx
+5:32:03 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:32:12 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:32:27 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:32:48 PM [vite] (client) hmr update /src/App.tsx, /src/screens/ProjectScreen.tsx, /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/RunList.tsx, /src/screens/booking.tsx, /src/screens/AnalysisScreen.tsx, /src/components/Ai.tsx, /src/components/AiSection.tsx, /src/screens/custom.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx
+5:32:48 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+5:32:48 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx
+5:32:48 PM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh ("engineName" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+5:32:48 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/screens/AnalysisScreen.tsx, /src/components/AiSection.tsx
+5:33:41 PM [vite] (client) hmr update /src/index.css
+5:34:39 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:35:09 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:35:28 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:35:28 PM [vite] (client) hmr update /src/index.css
+5:35:34 PM [vite] http proxy error: /api/runs/R20261218-065553-fdc6/input
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:34 PM [vite] http proxy error: /api/runs/R20261218-065553-fdc6
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:34 PM [vite] http proxy error: /api/runs?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:34 PM [vite] http proxy error: /api/runs/R20261218-065553-fdc6/input
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:34 PM [vite] http proxy error: /api/runs/R20261218-065553-fdc6
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:34 PM [vite] http proxy error: /api/runs?limit=50
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects/shop-lab/rules
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects/shop-lab
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects/shop-lab/rules
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:35 PM [vite] http proxy error: /api/projects/shop-lab
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:36 PM [vite] http proxy error: /api/analyses/A20261218-080446-ee03
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:35:36 PM [vite] http proxy error: /api/analyses/A20261218-080446-ee03
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1135:18)
+    at afterConnectMultiple (node:net:1716:7)
+5:36:01 PM [vite] (client) hmr update /src/App.tsx
+5:36:59 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+5:40:51 PM [vite] (client) hmr update /src/index.css
+5:45:23 PM [vite] (client) hmr update /src/components/ui.tsx
+5:45:23 PM [vite] (client) hmr update /src/App.tsx
+5:54:13 PM [vite] (client) hmr update /src/components/Ai.tsx
+5:54:13 PM [vite] (client) hmr update /src/screens/AnalysisScreen.tsx
+5:54:13 PM [vite] (client) hmr update /src/index.css
+5:54:14 PM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh ("engineName" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+5:54:14 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/screens/AnalysisScreen.tsx, /src/components/AiSection.tsx
+5:54:22 PM [vite] (client) hmr update /src/screens/AnalysisScreen.tsx
+5:54:55 PM [vite] (client) hmr update /src/screens/AnalysisScreen.tsx
+5:54:55 PM [vite] (client) hmr update /src/components/Ai.tsx
+5:55:07 PM [vite] (client) hmr update /src/screens/AnalysisScreen.tsx
+5:55:07 PM [vite] (client) hmr update /src/index.css
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/Ai.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/AiSection.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunList.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/ui.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/ProjectScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/AiSection.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunList.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunList.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/ProjectScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunCompare.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunDetail.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunList.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/booking.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/Ai.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/AiSection.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/custom.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/MergeRail.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/Recipients.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunCompare.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunDetail.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/ProjectScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/AiSection.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/RunSetup.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/ui.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/App.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/Ai.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/ProjectScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/AiSection.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/components/Ai.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/screens/AnalysisScreen.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above)
+6:02:07 PM [vite] (client) [console.error] [vite] TypeError: Importing a module script failed.
+6:02:07 PM [vite] (client) [console.error] [vite] Failed to reload /src/index.css. This could be due to syntax errors or importing non-existent modules. (see errors above)
+8:03:12 PM [vite] (client) hmr update /src/App.tsx
+8:03:12 PM [vite] (client) hmr update /src/components/AiSection.tsx
+8:03:12 PM [vite] (client) hmr update /src/screens/RunSetup.tsx

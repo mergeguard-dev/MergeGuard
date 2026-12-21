@@ -1,0 +1,17 @@
+
+  VITE v8.4.4  ready in 311 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+12:34:07 AM [vite] (client) hmr update /src/screens/ProjectScreen.tsx
+1:16:35 AM [vite] (client) hmr update /src/components/Ai.tsx
+1:16:35 AM [vite] (client) hmr update /src/screens/ProjectScreen.tsx
+1:16:35 AM [vite] (client) hmr update /src/App.tsx
+1:16:35 AM [vite] (client) hmr update /src/App.tsx
+1:16:35 AM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh (export "customGist" added)
+1:16:35 AM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/screens/AnalysisScreen.tsx, /src/components/AiSection.tsx
+1:16:54 AM [vite] (client) hmr update /src/index.css
+1:16:54 AM [vite] (client) hmr update /src/screens/ProjectScreen.tsx
+1:20:49 AM [vite] (client) hmr update /src/index.css
+1:20:58 AM [vite] (client) hmr update /src/index.css
+1:45:11 AM [vite] (client) hmr update /src/screens/ProjectScreen.tsx

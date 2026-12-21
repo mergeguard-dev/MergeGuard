@@ -1,0 +1,9 @@
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../private/tmp/claude-501/s/975084163180/scratchpad/build-v3/index.html                   0.87 kB │ gzip:   0.52 kB
+../../../../../private/tmp/claude-501/s/975084163180/scratchpad/build-v3/assets/index-BzYn8e0V.css   40.15 kB │ gzip:   8.91 kB
+../../../../../private/tmp/claude-501/s/975084163180/scratchpad/build-v3/assets/index-BdAAI2Gh.js   351.05 kB │ gzip: 107.20 kB
+
+✓ built in 410ms
+oxlint: 0 errors, 16 warnings
