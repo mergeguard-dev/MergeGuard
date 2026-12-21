@@ -89,6 +89,8 @@ jobs:
           # 실행기는 시스템에 설치하지 않고 작업 폴더 아래에만 둔다.
           if (-not (Get-ChildItem "$env:MERGEGUARD_HOME\data\ollama" -Recurse -Filter ollama.exe)) { throw '작업 폴더에 실행기가 없습니다' }
           if (Get-ChildItem "$env:MERGEGUARD_HOME\data\ollama" -Filter 'download-*') { throw '받은 압축 파일이 남아 있습니다' }
+          $mb = [math]::Round(((Get-ChildItem "$env:MERGEGUARD_HOME\data\ollama" -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
+          Write-Host "푼 실행기 크기: $mb MB"
           exit 0
 
   mac:
@@ -124,3 +126,4 @@ jobs:
           # 실행기는 시스템에 설치하지 않고 작업 폴더 아래에만 둔다.
           test -n "$(find "$RUNNER_TEMP/mg/work/data/ollama" -name ollama -type f)"
           test -z "$(find "$RUNNER_TEMP/mg/work/data/ollama" -maxdepth 1 -name 'download-*')"
+          echo "푼 실행기 크기: $(du -sm "$RUNNER_TEMP/mg/work/data/ollama" | cut -f1) MB"
