@@ -1,0 +1,241 @@
+# 내 프로젝트에서 MergeGuard 쓰기
+
+두 기능 브랜치를 합치기 전에, 함께 있을 때만 생기는 오류를 Claude Code와 찾는 순서다. 처음 연결에 시간이 들고, 그다음부터는 `/mergeguard:check` 한 줄이면 된다.
+
+## 준비물
+
+- Java 21, Git 2.38 이상, Docker(켜져 있어야 함), Claude Code. 화면을 처음 빌드할 때만 Node 20 이상이 필요하다.
+- 시험할 저장소: **Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)**. 이 PC에 복제한 폴더여야 하고 원격 주소는 받지 않는다. **저장소에 MergeGuard용 코드를 넣지 않아도 된다.**
+- 앱은 컨테이너 안에서 바깥 네트워크 없이 돈다. DB가 필요한 앱은 연결 파일에 DB 컨테이너를 적어 함께 띄운다(3번). 외부 API(메일, 결제 등)가 있어야 켜지는 앱은 시험용 프로필에서 가짜 구현으로 바꿔야 한다. 빌드는 컨테이너 밖 이 PC에서 그 저장소의 빌드 도구로 돈다(Maven은 저장소의 `mvnw`, 없으면 PC의 `mvn`).
+
+## 1. 서버 켜기
+
+```bash
+server/bin/mergeguard start
+```
+
+실행기, 서버, 화면을 빌드한 뒤 켜고, 브라우저에서 `http://127.0.0.1:8080`을 열면 화면이 나온다. 화면을 따로 켤 필요가 없다. Docker나 포트에 문제가 있으면 이유를 알려 준다. 이 터미널은 켜 둔다.
+
+8080을 다른 프로그램이 쓰고 있으면 다른 포트로 켠다. 이때 다른 터미널에서 치는 `mergeguard` 명령과 Claude Code가 그 주소를 알도록 `MERGEGUARD_URL`도 맞춘다.
+
+```bash
+server/bin/mergeguard start --server.port=8081
+```
+
+```bash
+export MERGEGUARD_URL=http://127.0.0.1:8081
+```
+
+어느 폴더에서든 쓰려면 셸 설정(`~/.zshrc` 등)에 한 줄을 더한다. 아래부터는 `mergeguard`라고만 적는다.
+
+```bash
+alias mergeguard="<MergeGuard 폴더>/server/bin/mergeguard"
+```
+
+## 2. Claude Code에 플러그인 설치
+
+서버를 켠 다음 Claude Code에서 입력한다. 화면의 "프로젝트 추가"를 펼치면 이 PC의 경로가 채워진 명령을 복사할 수 있다.
+
+```text
+/plugin marketplace add <MergeGuard 폴더>/plugin
+/plugin install mergeguard@mergeguard-local
+```
+
+`/mcp`에 mergeguard가 connected로 보이면 된다. 서버를 나중에 켰다면 `/mcp`에서 다시 연결한다. 설치 없이 한 번만 써 보려면 `claude --plugin-dir <MergeGuard 폴더>/plugin/mergeguard`.
+
+## 3. 저장소 연결
+
+내 저장소에서 Claude Code를 열고 `/mergeguard:setup`을 입력한다. Claude가 API와 두 브랜치를 읽어 연결 파일을 쓰고, 등록하고, 한 브랜치를 실제로 띄워 연결을 확인한다. 직접 써도 된다.
+
+Claude Code 없이 시작한다면 저장소 폴더에서 뼈대부터 만든다. 소스에서 JSON API 주소(`@RestController`의 `@GetMapping` 등)를 찾아 `mergeguard/adapter.json`을 쓰고, 고칠 곳을 알려 준다. 소스를 글자로만 읽고 빌드하거나 실행하지 않으며, 이미 파일이 있으면 덮어쓰지 않는다. 뼈대의 요청 본문과 예시 입력은 비어 있으니 아래 표를 보고 채운다.
+
+```bash
+mergeguard init
+```
+
+### 연결 파일 `adapter.json`
+
+네 버전에 똑같이 보낼 요청과, 결과로 읽을 주소를 적는다. 앱이 원래 가진 API만 쓴다. 저장소 안 `mergeguard/adapter.json`에 두거나, 저장소 밖에 두고 등록할 때 `--adapter`로 알려 준다. 전체 예시는 `lab/stockroom-src/mergeguard/adapter.json`(MergeGuard 코드가 전혀 없는 재고 주문 서비스).
+
+| 필드 | 뜻 |
+|---|---|
+| `schemaVersion` | 1 |
+| `features[]` | 기능 이름과, 그 기능이 있는 버전에만 있는 소스 파일. `{"name":"CANCEL","whenFile":"src/main/java/…/CancelController.java"}`. 버전마다 이 파일이 있는지로 기능 유무를 정한다 |
+| `features[].whenText` | 새 파일 없이 기존 파일에 메서드나 주소를 더한 기능일 때 쓴다. 그 파일에 이 글자가 있는 버전에서만 기능이 켜진 것으로 본다. `{"name":"LOST","whenFile":"src/main/java/…/LoanController.java","whenText":"/{id}/lost"}` |
+| `steps[]` | 순서대로 보낼 요청. `name`, `method`, `path`, `body`. `feature`를 적으면 그 기능이 있는 버전에만 보낸다 |
+| `steps[].forEach` | `"$orders"`처럼 입력 배열을 적으면 항목마다 한 번. `"$item.id"`, 경로에서는 `{item.id}`로 쓴다 |
+| `steps[].accept` | 정상적인 거절로 볼 4xx(404 제외). 2xx는 늘 정상이고 5xx는 늘 실행 실패다 |
+| `observe[]` | 관측 표 이름과 읽을 GET 주소. 응답은 행의 배열이어야 한다. `{"content":[…]}`처럼 감싸져 있으면 `rowsAt: "content"`로 배열 위치를 적는다. 한 행이 대상 하나, 값은 숫자·문자열·참거짓 |
+| `inputSchema` | 입력 `values`의 JSON Schema. AI가 낸 입력도 이걸로 검사한다 |
+| `exampleInput` | 예시 입력. 등록과 연결 시험에 쓴다 |
+| `readyPath` | 앱이 켜졌는지 볼 GET 주소. 빼면 첫 관측 주소를 쓴다(2xx가 올 때까지 기다린다) |
+| `profile` | 켤 Spring 프로필(선택) |
+| `runTests` | `false`면 빌드에서 팀 테스트를 건너뛴다. 기본은 실행. 빌드와 팀 테스트는 컨테이너 안이 아니라 이 PC에서 그 저장소의 빌드 도구로 돈다. 테스트가 Docker 이미지를 받거나(Testcontainers 등) 외부 서비스에 접속하면 그대로 일어나므로, 원치 않으면 `false`로 둔다 |
+| `buildSeconds` | 버전 하나의 빌드 제한(60~1800초) |
+| `buildParallel` | 함께 빌드할 버전 수(1~4, 기본 2). 요청 실행과 관측은 언제나 한 버전씩 한다. PC 메모리가 모자라면 1 |
+| `artifact` | 실행 jar 경로. 빼면 `build/libs` 또는 `target`에서 하나를 찾는다 |
+| `headers` | 모든 요청에 붙일 헤더. `{"Authorization": "Bearer {saved.token}"}`처럼 앞 단계가 저장한 값을 쓸 수 있다 |
+| `steps[].save` | 응답 JSON에서 꺼내 둘 값. `{"token": "data.accessToken"}`. 뒤 단계의 경로 `{saved.token}`, 본문 `"$saved.token"`, 헤더에서 쓴다 |
+| `steps[].saveKey` | 반복 단계에서 항목마다 따로 저장할 때의 열쇠. `"saveKey": "$item.ref"`. 뒤에서는 `{saved.orderId[item]}`, `"$saved.orderId[item.ref]"`처럼 열쇠를 붙여 고른다 |
+| `steps[].headers` | 그 요청에만 붙일 헤더 |
+| `env` | 앱을 켤 때 줄 환경변수. `{"DB_URL": "jdbc:postgresql://db:5432/app"}` |
+| `services[]` | 앱과 함께 띄울 컨테이너. `{"name": "db", "image": "postgres:16-alpine", "port": 5432, "env": {…}}` |
+
+버전마다 새 컨테이너에서 빈 상태로 켜므로 초기화 주소가 없어도 된다. 앱이 시작할 때 넣는 기본 데이터가 있으면 네 버전에 똑같이 들어간다.
+
+**서버가 ID를 만들어 주는 API.** 주문을 만들면 서버가 번호를 정하고 뒤 요청이 그 번호를 써야 하는 경우, 입력에는 내가 붙인 이름(`ref`)을 적고 `saveKey`로 번호를 이름별로 저장한다.
+
+```json
+{"name": "order", "method": "POST", "path": "/api/orders", "forEach": "$orders",
+ "body": {"qty": "$item.qty"}, "save": {"orderId": "id"}, "saveKey": "$item.ref"},
+{"name": "cancel", "method": "POST", "path": "/api/orders/{saved.orderId[item]}/cancel", "forEach": "$cancels"}
+```
+
+입력이 `{"orders": [{"ref": "A", "qty": 1}, {"ref": "B", "qty": 2}], "cancels": ["B"]}`이면 취소 요청은 B 주문이 받은 번호로 간다. 버전마다 번호가 달라도 규칙은 관측한 표의 값으로 판정하므로, 번호 자체를 규칙의 대상(`subject`)으로 쓰면 버전 사이 비교가 어긋날 수 있다. 상품 코드처럼 입력이 정한 값을 대상으로 삼는다.
+
+**로그인이 필요한 API.** 로그인 요청을 첫 단계로 적고 `save`로 토큰을 꺼낸 뒤 `headers`에 쓴다. 로그인 전 요청에는 그 헤더가 빠진다. 세션 쿠키로 로그인하는 앱은 쿠키를 자동으로 이어 보내므로 로그인 단계만 적으면 된다. 저장한 값은 실행 기록에 남기지 않는다. 계정과 비밀번호는 시험용 값만 적는다(연결 파일은 실행 기록에 그대로 복사된다). 전체 예시는 `lab/stockroom-src/mergeguard/adapter-auth-db.json`.
+
+```json
+"steps": [
+  {"name": "로그인", "method": "POST", "path": "/login",
+   "body": {"user": "tester", "password": "test-only"}, "save": {"token": "data.accessToken"}}
+],
+"headers": {"Authorization": "Bearer {saved.token}"}
+```
+
+**DB가 있어야 켜지는 앱.** `services`에 DB 이미지를 적으면 버전마다 새 DB 컨테이너를 앱과 같은 전용 네트워크에 띄운다. 이 네트워크는 바깥으로 나가지 못한다. 앱은 `name`을 호스트 이름으로 접속하고, 접속 정보는 `env`로 준다. `port`를 적으면 그 포트가 열린 뒤에 앱을 켠다. MergeGuard는 이미지를 내려받지 않는다. 없으면 `docker pull <이미지>`를 직접 실행한다. 서비스는 3개까지, Docker 격리에서만 된다. 버전마다 빈 DB에서 시작하므로 스키마는 앱이 켜질 때 만들어야 한다(Flyway, `schema.sql` 등).
+
+```json
+"env": {"DB_URL": "jdbc:postgresql://db:5432/app", "DB_USER": "app", "DB_PASSWORD": "test-only"},
+"services": [{"name": "db", "image": "postgres:16-alpine", "port": 5432,
+              "env": {"POSTGRES_DB": "app", "POSTGRES_USER": "app", "POSTGRES_PASSWORD": "test-only"}}]
+```
+
+**앱 안에 연결 코드를 두는 방식(선택).** 기능 유무를 파일로 구분하기 어렵거나, 관측할 값을 내주는 API가 없으면 `mergeguard` 프로필에서만 켜지는 컨트롤러를 공통 조상에 두고 `featuresPath`(`{"features":["COUPON"]}` 응답), `resetPath`, `resetBody`를 적는다. `features[]`와 `featuresPath`는 함께 쓰지 않는다. 예시는 `lab/shop-lab-src/`.
+
+### 등록과 연결 시험
+
+저장소 폴더에서 실행한다. ID는 폴더 이름에서 정해지고, 다르게 하려면 `mergeguard register <ID> <폴더>`로 적는다.
+
+```bash
+mergeguard register
+```
+
+연결 파일이 저장소 밖에 있으면 처음 한 번 `--adapter <경로>`를 붙인다. 파일을 고쳤으면 같은 명령으로 다시 등록한다. 무엇이 빠졌는지는 `mergeguard doctor <ID>`가 알려 준다.
+
+네 버전을 돌리기 전에, 한 브랜치만 빌드해 띄우고 예시 입력을 보내 연결이 맞는지 본다. 30초쯤 걸린다.
+
+```bash
+mergeguard try <ID> feature/cancel-order
+```
+
+요청마다 응답 코드, 관측한 행, 빌드와 실행 시간이 나온다. 실패하면 어느 요청이 어떤 응답으로 막혔는지와 로그 끝부분을 보여 준다.
+
+## 4. 규칙 정하기
+
+```text
+/mergeguard:rules my-shop 쿠폰과 포인트를 함께 써도 결제 금액은 0원보다 작아지면 안 된다
+```
+
+Claude가 초안을 만들면, 사람이 읽고 승인한 것만 판정에 쓰인다. 화면에서 승인하거나 직접 연 터미널에서 승인한다. 규칙을 직접 쓰려면 파일로 만들어 초안으로 넣는다(승인은 똑같이 따로 한다).
+
+```json
+{"requirement": "쿠폰과 포인트를 함께 써도 결제 금액은 0원보다 작아지면 안 된다",
+ "rule": {"id": "PAYABLE_NOT_NEGATIVE", "title": "결제 금액은 음수가 될 수 없다", "type": "each",
+          "table": "orders", "subject": ["id"], "field": "payable", "op": ">=", "right": 0}}
+```
+
+```bash
+mergeguard draft-rule my-shop rule.json
+```
+
+```bash
+mergeguard approve-rule my-shop PAYABLE_NOT_NEGATIVE
+```
+
+| 종류 | 예 |
+|---|---|
+| `unique` | 같은 학생에게 같은 알림이 두 번 없다 |
+| `each` | 모든 주문의 결제 금액은 0 이상이다. 오른쪽 값에 `"$stock"`처럼 입력값을 쓸 수 있다 |
+| `group` | 상품별 예약 수량 합은 재고 이하다 |
+| `perInput` | 입력한 주문마다 결제 기록이 정확히 하나다 |
+| `noOverlap` | 같은 방의 예약 시간은 겹치지 않는다 |
+
+이 다섯으로 표현할 수 없는 요구사항(여러 표 비교, 시간에 따른 변화 등)은 아직 판정하지 못한다.
+
+## 5. 합치기 전에 확인
+
+```text
+/mergeguard:check feature/coupon feature/point
+```
+
+Claude가 두 변경을 읽고, 시험할 입력을 제안하고, 네 버전을 실행해 결과와 원인을 설명한다. 실행 한 번에 보통 1~3분 걸린다. 수정안이 나오면 diff를 읽고 결정한다.
+
+```bash
+mergeguard approve <분석 ID> <제안 ID>
+```
+
+Claude Code 없이 터미널에서 바로 점검할 수도 있다. 서버가 켜져 있어야 하고, 입력을 빼면 연결 파일의 예시 입력을 쓴다. 종료 코드는 문제 없음 0, 규칙 위반 1, Git 충돌 2, 판정 보류나 시작 실패 3이라 스크립트에서 쓸 수 있다.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --input case.json
+```
+
+위반이 나와 고친 브랜치를 만들었다면 같은 입력으로 함께 돌려 본다. 위반이 모두 사라졌으면 종료 코드 0, 남았거나 새로 생겼으면 1이다.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --input case.json --fixed fix/coupon-point
+```
+
+채택하면 `mergeguard/fix-…` 브랜치가 새로 생기고, Claude에게 "채택했어"라고 하면 같은 입력으로 다시 검증한다. 기존 브랜치는 바뀌지 않는다. 병합과 푸시는 직접 한다.
+
+## 예시로 먼저 해 보기
+
+```bash
+lab/build-shop-lab.sh ../MergeGuard-lab/shop-lab
+```
+
+```bash
+server/bin/mergeguard register shop-lab ../MergeGuard-lab/shop-lab --adapter lab/shop-lab-src/mergeguard/adapter.json
+```
+
+쿠폰과 포인트 기능이 각자 테스트를 통과하지만 합치면 결제 금액이 음수가 될 수 있는 작은 쇼핑몰이다.
+
+두 명령은 서버가 켜져 있어도 된다. 서버는 프로젝트 목록을 요청마다 다시 읽으므로 재시작하지 않아도 보인다. 등록은 저장소의 절대 경로를 기억한다. MergeGuard 폴더를 옮겼거나 다른 PC에서 받아 화면에 "사용할 수 없음"으로 보이면 위 `register`를 다시 실행한다(예전 경로에 저장소가 없으면 새 경로로 바꿔 준다).
+
+## AI와 사람의 역할
+
+| AI가 하는 일 | 기계가 확인하는 일 | 사람이 하는 일 |
+|---|---|---|
+| 변경 요약, 만나는 지점 | 인용한 코드가 그 커밋에 있는지 | |
+| 입력 제안 | 스키마, 중복, 실행과 판정 | 채택·수정·기각 |
+| 원인 설명 | 관측 건수가 기록과 같은지 | |
+| 수정안 | 같은 입력으로 재검증 | diff 검토와 채택 |
+| 규칙 초안 | 표와 필드 형식 | 요구사항과 맞는지 승인 |
+
+서버는 모델을 부르지 않는다. AI는 사용자가 연 Claude Code에서만 움직인다.
+
+## 알아 둘 한계
+
+- 위반이 없다는 결과는 시험한 입력에서 문제가 없었다는 뜻이다. 안전을 보장하지 않는다.
+- 빌드(Gradle, Maven)는 이 PC에서 바로 돈다. 믿는 저장소만 등록한다. AI 수정안은 `src/main`, `src/test` 파일만 바꿀 수 있지만 테스트 코드는 빌드할 때 실행되므로 채택 전에 diff를 읽어야 한다.
+- 서버는 이 PC에서만 열리고 로그인이 없다. 같은 PC의 다른 프로그램은 결정 API를 부를 수 있다. 플러그인에는 결정 도구가 없지만 강제 장치는 아니다.
+- 한 번에 한 건만 실행한다.
+
+## 막혔을 때
+
+| 보이는 것 | 할 일 |
+|---|---|
+| Claude가 mergeguard 도구를 못 찾음 | 서버를 켜고 `/mcp`에서 다시 연결 |
+| 프로젝트가 "사용할 수 없음" | `server/bin/mergeguard doctor <id>`로 등록된 경로 확인. 저장소를 만들거나 `register`를 다시 실행. 서버 재시작은 필요 없다 |
+| `NO_APPROVED_RULES` | 4번에서 규칙을 승인 |
+| `BRANCH_MOVED` | 분석 뒤 커밋이 생겼다. `/mergeguard:check`를 새로 |
+| `BUILD_FAILED` | 실행 화면의 build.log 확인. 저장소에서 `./gradlew bootJar test`(Maven은 `mvn package`)가 되는지 본다. `mergeguard try`로 한 브랜치만 먼저 본다 |
+| 연결 시험에서 404나 5xx | `steps`의 주소와 본문을 그 브랜치의 컨트롤러와 맞춘다. 그 브랜치에 없는 기능의 요청에는 `feature`를 적는다 |
+| "기능 구분" 점검이 필요로 나옴 | `features[].whenFile`의 경로가 어느 브랜치에도 없거나, `whenText`의 글자가 어느 브랜치의 그 파일에도 없다. 오타인지 본다 |
+| 일부 버전에만 있는 주소라 404가 남 | `accept`에 404는 적을 수 없다. 그 단계에 `feature`를 적고 `features`에서 그 기능이 있는 버전을 구분한다(새 파일이 없으면 `whenText`) |
+| 연결 시험 중에 모르는 Docker 이미지가 받아짐 | 그 저장소의 팀 테스트가 받은 것이다(Testcontainers 등). 연결 파일에 `"runTests": false`를 적으면 테스트를 건너뛴다 |
+| 요청이나 관측이 401, 403 | 로그인 단계의 `save`와 `headers`를 본다. 로그인 단계가 그 버전에서 건너뛰어지지 않았는지 확인 |
+| 서비스 이미지가 없다는 메시지 | `docker pull <이미지>`를 직접 실행 |
+| `ENVIRONMENT_ERROR`, `TIMEOUT` | app.log 확인. DB를 함께 띄웠다면 실행 화면의 service-<이름>.log도 본다. 기능 목록이 기대와 다르다는 메시지면 `features`를 본다. 외부 DB나 네트워크를 찾고 있지 않은지 본다 |
+| `TEXT_CONFLICT` | Git 충돌이다. 먼저 충돌을 풀어야 시험할 수 있다 |
