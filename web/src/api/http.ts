@@ -1,5 +1,5 @@
 import { ApiError, type MergeGuardApi } from './client'
-import type { AiStatus, GithubStatus, LocalAiStatus, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
+import type { AiStatus, GithubStatus, LocalAiStatus, SetupState, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
 
 /** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
 export function createHttpApi(base = ''): MergeGuardApi {
@@ -48,6 +48,8 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getSystem: () => optional<{ cli: string; plugin: string; import?: boolean }>('/api/system'),
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
     decideAdapter: (id, decision) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter/decision`, { decision }),
+    getSetup: (id) => optional<SetupState>(`/api/projects/${enc(id)}/setup`),
+    startSetup: (id, a, b, requirement) => post<SetupState>(`/api/projects/${enc(id)}/setup`, requirement ? { a, b, requirement } : { a, b }),
     refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),
     getAi: () => optional<AiStatus>('/api/ai'),
     connectAi: (req) => request<AiStatus>('/api/ai', { method: 'PUT', body: JSON.stringify(req) }),
