@@ -3,7 +3,7 @@ import type { Analysis, RunDetail } from '../api/types'
 import { useApi, useAsync } from '../hooks'
 import { href, navigate } from '../router'
 import { CommandLine, DecisionLine, EvidenceList, ProposalCard, engineName } from './Ai'
-import { ActionButton, ErrorBox } from './ui'
+import { ActionButton, ErrorBox, Fold } from './ui'
 
 /** 결과 화면에서 이 점검에 대해 Claude가 한 일. 기록이 있는 것만 보여 준다. */
 export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analysis | null) => void }) {
@@ -20,6 +20,8 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
     return linked ? api.getRunAi(run.runId) : null
   }, [api, run.runId, run.analysisId, run.parentRunId, run.status, tick])
   const [support] = useAsync(() => api.listAnalyses().then((l) => l !== null, () => false), [api])
+  // AI를 연결하지 않은 사람에게는 빠진 것이 있는 것처럼 보이지 않게, 접힌 한 줄 안내만 보인다
+  const [ai] = useAsync(() => (api.getAi ? api.getAi().catch(() => null) : Promise.resolve(null)), [api])
   const [err, setErr] = useState<Error | null>(null)
   useEffect(() => {
     if (loaded.state !== 'ready') return
@@ -36,7 +38,18 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
 
   if (loaded.state === 'error') return <ErrorBox error={loaded.error} title="AI 작업 기록을 불러오지 못했습니다" />
   if (!a) {
-    if (loaded.state !== 'ready' || support.state !== 'ready' || !support.data || run.status !== 'done') return null
+    if (loaded.state !== 'ready' || support.state !== 'ready' || !support.data || run.status !== 'done' || ai.state === 'loading') return null
+    if (!(ai.state === 'ready' && ai.data?.connected)) {
+      return (
+        <div className="ai-hint">
+          <Fold title="AI를 연결하면 변경 분석도 받을 수 있어요" hint="선택">
+            <p>
+              이 점검 결과는 AI 없이도 그대로 쓸 수 있습니다. AI를 연결하면 두 브랜치의 변경을 읽어 왜 깨졌는지 설명하고 고칠 방법을 제안합니다. <a href={href('/settings')}>AI 연결하기</a>
+            </p>
+          </Fold>
+        </div>
+      )
+    }
     const ask = async () => {
       setErr(null)
       try {
