@@ -184,6 +184,20 @@ class AnalysisController {
         return custom.rules(find(id));
     }
 
+    /**
+     * 사람이 화면의 양식으로 쓴 규칙을 초안으로 넣는다. AI 없이 규칙을 만드는 길이다. 승인은 따로 한다(넣은 문장을 읽어 보고 승인한다).
+     * 형식이나 연결 파일과 맞지 않으면 INVALID_RULE과 틀린 곳을 돌려준다.
+     */
+    @PostMapping(path = "/projects/{id}/rules", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    JsonNode draftRule(@PathVariable String id, @RequestBody JsonNode body, jakarta.servlet.http.HttpServletRequest req) {
+        origin.check(req);
+        ProjectRegistry.Project p = find(id);
+        JsonNode requirement = body == null ? null : body.get("requirement");
+        custom.draft(p, requirement != null && requirement.isString() ? requirement.asString() : null, body == null ? null : body.get("rule"),
+                tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("tool", "screen").putNull("model"));
+        return custom.rules(p);
+    }
+
     @PostMapping("/projects/{id}/rules/{ruleId}/decision")
     JsonNode decideRule(@PathVariable String id, @PathVariable String ruleId, @RequestBody Decision.Body body) {
         ProjectRegistry.Project p = find(id);

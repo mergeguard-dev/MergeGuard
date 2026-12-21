@@ -182,6 +182,37 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(prep).getByText('create: 500 Internal Server Error')).toBeInTheDocument()
   })
 
+  it('AI 없이 양식으로 규칙을 넣으면 초안이 되고, 문장을 읽고 승인한다', async () => {
+    go('#/projects/order-service')
+    const calls: string[] = []
+    const human = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], adapterState: { source: 'human' as const }, checks: [{ name: 'adapter', ok: true, message: '연결 파일 정상' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const drafted = { id: 'RULE_1', requirement: '결제 금액은 음수가 될 수 없다', readable: 'orders의 각 행에서 payable은(는) 0 이상이어야 한다', draftedBy: { tool: 'screen', model: null }, createdAt: null, decision: { status: 'pending' as const, by: null, at: null, note: null, via: null } }
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => human,
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      draftRule: async (id, requirement, rule) => {
+        calls.push(`rule:${id}:${requirement}:${JSON.stringify(rule)}`)
+        if (calls.filter((c) => c.startsWith('rule:')).length === 1) throw new ApiError(400, 'INVALID_RULE', '규칙 초안이 형식에 맞지 않습니다', ['field: 필드 이름 형식이 아니다'])
+        return { projectId: mine.id, editable: true, ruleVersion: null, rules: [drafted] }
+      },
+    })
+    render(<App api={api} />)
+    const section = (await screen.findByRole('heading', { name: '지켜야 할 규칙' })).closest('section') as HTMLElement
+    await userEvent.type(await within(section).findByLabelText('지켜야 할 것'), '결제 금액은 음수가 될 수 없다')
+    await userEvent.type(within(section).getByLabelText('행을 구분하는 필드'), 'id')
+    // 처음에는 필드를 비워 서버가 거절한 이유를 보여 준다
+    await userEvent.click(within(section).getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(await within(section).findByText('field: 필드 이름 형식이 아니다')).toBeInTheDocument()
+    await userEvent.type(within(section).getByLabelText('확인할 필드'), 'payable')
+    await userEvent.type(within(section).getByLabelText('비교할 값'), '0')
+    await userEvent.click(within(section).getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(await within(section).findByText('검사 방법: orders의 각 행에서 payable은(는) 0 이상이어야 한다')).toBeInTheDocument()
+    expect(within(section).getByText(/RULE_1를 넣었습니다/)).toBeInTheDocument()
+    expect(calls.at(-1)).toBe('rule:order-service:결제 금액은 음수가 될 수 없다:{"id":"RULE_1","title":"결제 금액은 음수가 될 수 없다","type":"each","table":"orders","subject":["id"],"field":"payable","op":">=","right":0}')
+    expect(within(section).getByText(/직접 작성\(화면에서 넣음\)/)).toBeInTheDocument()
+  })
+
   it('AI를 연결했으면 화면에서 바로 준비를 맡기고, 끝나면 초안을 사람이 승인하게 한다', async () => {
     go('#/projects/order-service')
     const calls: string[] = []

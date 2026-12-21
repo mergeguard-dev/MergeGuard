@@ -53,6 +53,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     saveAdapter: (id, adapter) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter`, { adapter }),
     getTrial: (id) => optional<TrialState>(`/api/projects/${enc(id)}/trial`),
     startTrial: (id, branch) => post<TrialState>(`/api/projects/${enc(id)}/trial`, { branch }),
+    draftRule: (id, requirement, rule) => post<RuleSet>(`/api/projects/${enc(id)}/rules`, { requirement, rule }),
     getSetup: (id) => optional<SetupState>(`/api/projects/${enc(id)}/setup`),
     startSetup: (id, a, b, requirement) => post<SetupState>(`/api/projects/${enc(id)}/setup`, requirement ? { a, b, requirement } : { a, b }),
     refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),
