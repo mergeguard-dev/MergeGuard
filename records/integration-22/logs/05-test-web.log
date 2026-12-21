@@ -1,0 +1,25 @@
+
+added 103 packages, and audited 104 packages in 2s
+
+23 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /private/var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard/web
+
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  11:25:19
+   Duration  4.19s (environment 39%, tests 39%, transform 12%, setup 8%, import 2%)
+
+Environment  jsdom was created 10 times · 9.66s total, 39% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+( cd web && npm ci && npm test; )  15.72s user 2.68s system 255% cpu 7.206 total

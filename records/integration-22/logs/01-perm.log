@@ -1,0 +1,11 @@
+-rwxr-xr-x 1 USER staff 8656 Dec 18 05:49 backend/gradlew
+-rwxr-xr-x 1 USER staff 8656 Dec 18 06:53 inputgen/gradlew
+-rwxr-xr-x 1 USER staff 2755 Dec 18 06:37 lab/build-booking-lab.sh
+-rwxr-xr-x 1 USER staff 2889 Dec 18 06:07 lab/build-notice-lab.sh
+-rwxr-xr-x 1 USER staff 2161 Dec 18 16:41 lab/build-shop-lab.sh
+-rwxr-xr-x 1 USER staff 1830 Dec 19 01:01 lab/build-stockroom-lab.sh
+-rwxr-xr-x 1 USER staff 8656 Dec 18 06:07 runner/gradlew
+-rwxr-xr-x 1 USER staff 2065 Dec 18 06:37 runner/verify-booking.sh
+-rwxr-xr-x 1 USER staff 2190 Dec 18 06:07 runner/verify-m2.sh
+-rwxr-xr-x 1 USER staff 4878 Dec 21 01:56 server/bin/mergeguard
+-rwxr-xr-x 1 USER staff 8656 Dec 18 06:40 server/gradlew

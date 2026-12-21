@@ -1,0 +1,40 @@
+== register shop-lab
+등록했습니다: shop-lab → /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/shop-lab
+shop-lab (custom, shop-lab) /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/shop-lab
+  정상 repo: 로컬 브랜치 4개
+  정상 gradle: Gradle Wrapper 있음
+  정상 adapter: 연결 파일 정상, 요청 단계 3개, 앱의 연결 코드 사용
+  정상 exampleInput: 예시 입력 정상
+  필요 rules: 승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요
+등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.
+연결이 실제로 되는지는 'mergeguard try shop-lab <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).
+exit=0
+== register stockroom
+등록했습니다: stockroom → /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/stockroom
+stockroom (custom, stockroom) /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/stockroom
+  정상 repo: 로컬 브랜치 3개
+  정상 gradle: Gradle Wrapper 있음
+  정상 adapter: 연결 파일 정상, 요청 단계 4개, 저장소 코드 변경 없이 연결
+  정상 features: 기능 2개를 소스 파일로 구분
+  정상 exampleInput: 예시 입력 정상
+  필요 rules: 승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요
+등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.
+연결이 실제로 되는지는 'mergeguard try stockroom <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).
+exit=0
+== doctor shop-lab
+shop-lab (custom, shop-lab) /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/shop-lab
+  정상 repo: 로컬 브랜치 4개
+  정상 gradle: Gradle Wrapper 있음
+  정상 adapter: 연결 파일 정상, 요청 단계 3개, 앱의 연결 코드 사용
+  정상 exampleInput: 예시 입력 정상
+  필요 rules: 승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요
+exit=2
+== doctor stockroom
+stockroom (custom, stockroom) /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/MergeGuard-lab/stockroom
+  정상 repo: 로컬 브랜치 3개
+  정상 gradle: Gradle Wrapper 있음
+  정상 adapter: 연결 파일 정상, 요청 단계 4개, 저장소 코드 변경 없이 연결
+  정상 features: 기능 2개를 소스 파일로 구분
+  정상 exampleInput: 예시 입력 정상
+  필요 rules: 승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요
+exit=2

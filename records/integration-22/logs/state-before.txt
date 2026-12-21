@@ -1,0 +1,22 @@
+9331b11a9bf7f42eb3f968377f0702c337811358
+main
+0
+59
+954
+201c45055f9d1c9cdbf62cf0ef77be8fc0bd0ab4c7794538dc726bbd258e479a  -
+1797818079 21708781 server/build/libs/mergeguard-server.jar
+905d362c24354e99f1900ac8b8cf3bf198b55bc96e90e70d91ad84ec028be0b1  -
+/Users/USER/Development/MergeGuard-lab/booking-lab 3d9a76f 0 050a7ea4cae3
+/Users/USER/Development/MergeGuard-lab/notice-lab 7e53e90 0 ffb6071abac5
+/Users/USER/Development/MergeGuard-lab/shop-lab f0b2bae 0 ad250c45c9f6
+/Users/USER/Development/MergeGuard-lab/stockroom 3a48117 0 b6cb0823ef45
+java    81692 USER    9u  IPv6 0x391fd02fe5748b51      0t0  TCP 127.0.0.1:8080 (LISTEN)
+799669acd9c8 7cfaff2aa6ee 7dbd7d4c3f4e b0a35fc9bc9e ec43e85b2347 
+careerflow-validation-api:latest 5a270a2ef9de
+careerflow-validation-web:latest 401bf76ef7d8
+eclipse-temurin:21-jre 29a28010cbba
+moby/buildkit:buildx-stable-1 79cc6476ab1a
+mysql:8.0 3e646bcda0d9
+postgres:16-alpine 721873c34ceb
+1228bc5b9cf5a8c823de0c78f8f824ff941a442d96fd466d7cdc821be509e6a7 50dbb3e7df1cf47004f3fef9fb3465a180c867bf34d6a0133392f47aec6aa84e 802fbdd6eb00f189628c69f70b9bc0fb572856386c2c7d16fddea531ec8757eb buildx_buildkit_agitated_chatelet0_state buildx_buildkit_mybuilder0_state careerflow-validation_careerflow-db d1a172f27b0be99510e169220816dba5edec5df4df94fdbe4b89d9c8697f1558 
+bridge careerflow-validation_default host none 

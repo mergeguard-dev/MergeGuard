@@ -1,0 +1,18 @@
+== draft-rule
+초안 STOCK_NOT_ABOVE_RECEIVED: products의 각 행에서 stock은(는) 입력 $stock 이하여야 한다
+초안 1개를 넣었습니다. 아직 판정에 쓰이지 않습니다. 화면의 프로젝트 페이지나 'mergeguard approve-rule stockroom <규칙 ID>'로 승인하세요.
+exit=0
+== check (규칙 승인 전, 승인 단추는 누르지 않음)
+오류: 승인된 규칙이 없어 판정할 수 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 승인하세요
+exit=3
+== register init-try (init 뼈대 그대로, 내 저장소로)
+등록했습니다: init-try → /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/init-try
+init-try (custom, init-try) /var/folders/80/fqrswl9j6r56cvy1d33g1z3w0000gn/T/mg-integ22.WON5jE/init-try
+  정상 repo: 로컬 브랜치 1개
+  정상 gradle: Gradle Wrapper 있음
+  정상 adapter: 연결 파일 정상, 요청 단계 2개, 저장소 코드 변경 없이 연결
+  정상 exampleInput: 예시 입력 정상
+  필요 rules: 승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요
+등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.
+연결이 실제로 되는지는 'mergeguard try init-try <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).
+exit=0
