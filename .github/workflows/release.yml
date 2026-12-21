@@ -93,6 +93,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.bundle.outputs.version }}
         run: |
-          cp packaging/install.sh build/dist/install.sh
-          gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh \
+          cp packaging/install.sh packaging/install.ps1 build/dist/
+          gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh build/dist/install.ps1 \
             --title "MergeGuard $VERSION" --generate-notes
