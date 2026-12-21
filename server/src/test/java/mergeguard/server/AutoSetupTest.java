@@ -240,6 +240,8 @@ class AutoSetupTest {
     void 연결한_AI로_초안을_쓰고_시험하고_실패하면_고치게_한_뒤_사람의_승인을_기다린다() throws Exception {
         String id = imported();
         assertEquals("idle", call("GET", "/api/projects/" + id + "/setup", null, false, 200).path("status").asString());
+        // 화면이 누르기 전에 알려 주도록, AI를 부르는 최대 횟수가 상태에 들어 있다
+        assertEquals(AutoSetup.MAX_CALLS, call("GET", "/api/projects/" + id + "/setup", null, false, 200).path("maxAiCalls").asInt());
         String ask = "{\"a\":\"feature/coupon\",\"b\":\"feature/point\"}";
 
         // AI를 연결하지 않았으면 시작하지 않는다. 화면이 아닌 곳에서 온 요청도 받지 않는다.
