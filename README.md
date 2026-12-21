@@ -140,7 +140,21 @@ server/bin/mergeguard start
 
 ## PR마다 자동으로 점검하기
 
-GitHub Actions에서 두 브랜치를 점검하는 Action이 들어 있습니다. 대상 저장소에 연결 파일과 규칙 파일을 두고 워크플로에 한 단계를 더하면, 합친 결과에서만 규칙이 깨질 때 그 PR의 검사가 실패합니다. 쓰는 방법은 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
+GitHub Actions에서 쓰는 Action이 들어 있습니다. 대상 저장소에 연결 파일(`mergeguard/adapter.json`)과 규칙 파일(`mergeguard/rules.json`)을 두고 워크플로에 한 단계를 더하면, PR이 올라올 때마다 그 브랜치와 합칠 대상 브랜치를 점검합니다.
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: mergeguard-dev/MergeGuard@main
+```
+
+- 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
+- 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
+- MergeGuard는 마지막 릴리스의 묶음을 받아 설치합니다(`@main`으로 불러도 그렇습니다). `on: pull_request`로 돌립니다. `pull_request_target`에서는 쓸 수 없습니다.
+- 저장소가 비공개인 동안에는 다른 저장소에서 불러 쓸 수 없습니다.
+
+입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 
 ## 구성
 

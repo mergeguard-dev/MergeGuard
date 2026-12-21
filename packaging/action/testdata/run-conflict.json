@@ -1,0 +1,31 @@
+{
+  "runId": "R20261221-142120-c18a",
+  "status": "done",
+  "caseId": "booking-overlap",
+  "outcome": "TEXT_CONFLICT",
+  "violationCount": 0,
+  "versions": {
+    "BASE": "3d9a76f655fd9faef01c01abdacb4afb8dfe1d24",
+    "A": "c59aa1d2b6643162159a83e74741521a86fcc07c",
+    "B": "452efa0cacfdc46fa63e337e73d2195f2d53643f",
+    "MERGED": "7291f6e73c1551dd7c147b608dfa52227cd0315c",
+    "FIXED": null
+  },
+  "violations": [],
+  "reasons": [],
+  "record": {
+    "versions": {
+      "A": "c59aa1d2b6643162159a83e74741521a86fcc07c",
+      "B": "452efa0cacfdc46fa63e337e73d2195f2d53643f",
+      "BASE": "3d9a76f655fd9faef01c01abdacb4afb8dfe1d24",
+      "MERGED": "7291f6e73c1551dd7c147b608dfa52227cd0315c"
+    },
+    "merge": {
+      "clean": false,
+      "conflictFiles": [
+        "src/main/java/lab/booking/RoomSchedule.java"
+      ]
+    },
+    "executions": {}
+  }
+}
