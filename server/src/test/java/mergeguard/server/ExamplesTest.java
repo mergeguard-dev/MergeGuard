@@ -25,7 +25,7 @@ class ExamplesTest {
         return dir;
     }
 
-    private static final String NOTICE = "[{\"id\":\"notice-lab\",\"domain\":\"notice\",\"title\":\"공지 알림 예제\"}]";
+    private static final String NOTICE = "[{\"id\":\"notice-lab\",\"domain\":\"notice\",\"title\":\"공지 알림 예제\",\"pair\":[\"feature/keyword\",\"feature/department\"]}]";
 
     @Test
     void 묶음을_풀어_모든_브랜치를_가진_예제로_등록한다() throws Exception {
@@ -41,6 +41,8 @@ class ExamplesTest {
         assertEquals("공지 알림 예제", p.title());
         assertEquals(tmp.resolve("data/examples/notice-lab"), p.repo());
         assertTrue(registry.available(p));
+        // 목록에 적은 쌍이 화면이 처음 골라 둘 두 브랜치가 된다(이름순으로 고른 것과 다르게 적어 본다).
+        assertEquals(new ProjectRegistry.Pair("feature/keyword", "feature/department"), registry.suggested(p, registry.branches(p)));
         assertEquals(List.of("feature/department", "feature/keyword", "fix/dedupe-recipients", "main"), registry.branches(p));
         // 묶음 파일의 경로가 저장소 설정에 남지 않는다.
         assertFalse(Files.readString(p.repo().resolve(".git/config")).contains("bundle"));

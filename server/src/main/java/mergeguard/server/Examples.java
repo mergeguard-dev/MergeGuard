@@ -88,6 +88,9 @@ class Examples implements ApplicationRunner {
                 Files.createDirectories(dir);
                 ObjectNode n = JSON.createObjectNode().put("id", id).put("domain", domain)
                         .put("title", e.path("title").asString(id)).put("repo", repo.toString()).put("example", true);
+                if (e.path("pair").isArray() && e.path("pair").size() == 2) {
+                    n.set("pair", e.path("pair"));
+                }
                 CustomProjects.replace(dir.resolve("project.json"), JSON.writeValueAsBytes(n));
                 out.add("예제를 준비했습니다: " + id + " (" + repo + ")");
             } catch (IOException | RuntimeException ex) {
