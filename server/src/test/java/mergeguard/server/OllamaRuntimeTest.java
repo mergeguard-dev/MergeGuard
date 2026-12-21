@@ -55,6 +55,12 @@ class OllamaRuntimeTest {
             String range = x.getRequestHeaders().getFirst("Range");
             ranges.add(range == null ? "" : range);
             int from = range != null && rangeOk ? Integer.parseInt(range.replaceAll("\\D+", "")) : 0;
+            if (from >= archive.length) {
+                // 진짜 GitHub처럼: 파일 끝 이후를 달라면 416
+                x.sendResponseHeaders(416, -1);
+                x.close();
+                return;
+            }
             if (from > 0) {
                 x.getResponseHeaders().add("Content-Range", "bytes " + from + "-" + (archive.length - 1) + "/" + archive.length);
             }
@@ -117,7 +123,11 @@ class OllamaRuntimeTest {
     }
 
     private OllamaRuntime runtime(String sha) {
-        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/release.zip", sha, archive.length, "zip"), "9.9.9", url());
+        return runtime(sha, archive.length);
+    }
+
+    private OllamaRuntime runtime(String sha, long declared) {
+        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/release.zip", sha, declared, "zip"), "9.9.9", url());
         rt.retryWait = java.time.Duration.ofMillis(10);
         return rt;
     }
@@ -176,6 +186,38 @@ class OllamaRuntimeTest {
         rt.install((a, b) -> { });
         assertTrue(rt.installed());
         assertEquals(java.util.List.of("bytes=" + kept + "-"), ranges);
+    }
+
+    /** 2026-12-22 윈도우 CI: 적어 둔 크기가 어림값(1808000000)이라 끝까지 받고도 "끊겼다"고 멈췄다. 끝은 서버가 알려 준 길이로 본다. */
+    @Test
+    void 적어_둔_크기가_실제와_달라도_서버가_알려_준_길이만큼_받으면_끝난_것이다() throws Exception {
+        OllamaRuntime rt = runtime(sha(archive), archive.length + 5000L);
+        rt.install((a, b) -> { });
+        assertTrue(rt.installed());
+        assertEquals(java.util.List.of(""), ranges, "한 번에 받는다");
+    }
+
+    /** 2026-12-22 맥 CI: 끝까지 받은 파일에 이어 받기를 하려다 GitHub가 416을 주자 실패로 멈췄다. 416이면 이미 다 받은 것이고 sha256이 가린다. */
+    @Test
+    void 이미_끝까지_받은_파일에_이어_받기를_청해_416이_오면_받은_파일을_쓴다() throws Exception {
+        Path part = Files.createDirectories(tmp.resolve("data/ollama")).resolve("download-9.9.9.part");
+        Files.write(part, archive);
+        OllamaRuntime rt = runtime(sha(archive), archive.length + 5000L);
+        rt.install((a, b) -> { });
+        assertTrue(rt.installed());
+        assertEquals(java.util.List.of("bytes=" + archive.length + "-"), ranges);
+    }
+
+    @Test
+    void 끝까지_받은_파일이_틀렸으면_지우고_알린다() throws Exception {
+        Path part = Files.createDirectories(tmp.resolve("data/ollama")).resolve("download-9.9.9.part");
+        byte[] wrong = archive.clone();
+        wrong[0] ^= 1;
+        Files.write(part, wrong);
+        OllamaRuntime rt = runtime(sha(archive), archive.length + 5000L);
+        IOException e = assertThrows(IOException.class, () -> rt.install((a, b) -> { }));
+        assertTrue(e.getMessage().contains("sha256"), e.getMessage());
+        assertFalse(Files.exists(part), "틀린 파일은 지워 다음에 처음부터 받는다");
     }
 
     @Test
