@@ -97,7 +97,8 @@ echo "<details><summary>$(t '점검 출력' 'Check output')</summary>"
 echo
 echo '```text'
 # 댓글은 65536자를 넘길 수 없다. 끝의 200줄만 붙이고, 닫는 표시와 겹치는 글자는 바꾼다.
-tail -200 "$OUTPUT" | sed 's/```/` ` `/g'
+# 화면 주소(자세히: http://127.0.0.1...)는 CI의 서버가 꺼지면 열 수 없으므로 뺀다.
+tail -200 "$OUTPUT" | sed -e '/^자세히: http:\/\/127\.0\.0\.1/d' -e 's/```/` ` `/g'
 echo '```'
 echo
 echo "</details>"

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP:?}"' EXIT
-printf '점검 R20261221-142120-c18a 시작\n결과: 규칙 위반 3건\n코드 ```울타리``` 가 든 줄\n' > "$TMP/out.txt"
+printf '점검 R20261221-142120-c18a 시작\n결과: 규칙 위반 3건\n코드 ```울타리``` 가 든 줄\n자세히: http://127.0.0.1:8080/#/runs/R20261221-142120-c18a\n' > "$TMP/out.txt"
 FAILED=0
 has() { # has <이름> <글> <있어야 할 글자>
   if ! grep -qF -- "$3" <<< "$2"; then echo "실패: $1 — 없음: $3"; FAILED=1; fi
@@ -21,6 +21,7 @@ has "위반" "$S" '`feature/extend` + `main` · 입력 `booking-overlap`'
 has "위반" "$S" '| MERGED (합친 결과) | `7291f6e` | OK | 8개 통과 |'
 has "위반" "$S" '| `BOOKING_RESPONSE` | BOOK | REJECTED | ACCEPTED | **합친 결과에서만** |'
 has "위반" "$S" 'MergeGuard 0.10.0'
+lacks "위반" "$S" '127.0.0.1'
 # 점검 출력에 든 코드 울타리가 요약의 울타리를 닫지 않아야 한다. 울타리는 여는 것과 닫는 것 둘뿐이다.
 [ "$(grep -c '```' <<< "$S")" = 2 ] || { echo "실패: 위반 — 코드 울타리 수가 2가 아님"; FAILED=1; }
 [ "$(head -1 <<< "$S")" = '<!-- mergeguard-check:booking -->' ] || { echo "실패: 위반 — 첫 줄이 표시가 아님"; FAILED=1; }
