@@ -187,7 +187,7 @@ Only files with a pinned version and sha256 are downloaded. If the connection dr
 MergeGuard starts and stops the Ollama it downloaded:
 
 - If the free model is connected, Ollama starts together with MergeGuard.
-- It stops as soon as you press "연결 해제" ("Disconnect") on the Connect screen or switch to another AI.
+- It stops as soon as you press "AI 없이 쓰기" ("Use without AI") on the Connect screen or switch to another AI.
 - An Ollama you installed and started yourself is never stopped by MergeGuard.
 - To turn off downloading and starting Ollama entirely, start with `mergeguard start --mergeguard.local-runtime=off` or set `MERGEGUARD_LOCAL_RUNTIME=off`.
 
