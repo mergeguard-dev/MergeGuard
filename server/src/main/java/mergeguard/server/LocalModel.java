@@ -88,7 +88,7 @@ public class LocalModel {
             return view();
         }
         progress = new Progress("받을 준비 중", 0, 0);
-        background.execute(this::pull);
+        background.execute(() -> pull(now));
         return view();
     }
 
@@ -119,7 +119,8 @@ public class LocalModel {
         }
     }
 
-    private void pull() {
+    /** @param atStart 받기를 시작할 때의 연결(없으면 null). 받는 동안 연결이 달라졌으면 끝났을 때 묻지 않고 덮어쓰지 않는다. */
+    private void pull(AiSettings.Config atStart) {
         try {
             byte[] body = JSON.writeValueAsBytes(JSON.createObjectNode().put("model", model).put("stream", true));
             HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(ollama + "/api/pull")).header("Content-Type", "application/json")
@@ -148,7 +149,16 @@ public class LocalModel {
             if (!ok) {
                 throw new IOException(last == null ? "받기가 중간에 끊겼습니다" : last);
             }
-            connect();
+            synchronized (this) {
+                AiSettings.Config now = settings.get().orElse(null);
+                // 받는 동안 연결을 끊었으면 지워지는 것이 없으니 그대로 연결한다.
+                if (now == null || now.equals(atStart)) {
+                    connect();
+                } else {
+                    error = "모델은 받았습니다. 받는 동안 " + AiSettings.provider(now.provider()).title()
+                            + "에 연결되어 무료 모델로 바꾸지 않았습니다. 바꾸려면 다시 눌러 주세요";
+                }
+            }
         } catch (IOException | RuntimeException e) {
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
             error = "모델을 받지 못했습니다: " + (m.length() > 200 ? m.substring(0, 200) : m);
