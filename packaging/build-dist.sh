@@ -36,6 +36,16 @@ cp -R plugin "$STAGE/plugin"
 cp docs/QUICKSTART.md packaging/INSTALL.md "$STAGE/docs/"
 cp README.md "$STAGE/"
 [ ! -f LICENSE ] || cp LICENSE "$STAGE/"
+# 함께 들어가는 다른 사람의 라이브러리와 그 라이선스 고지. 실제로 묶음에 들어간 파일에서 읽어 만든다.
+# 라이선스 표시를 찾지 못한 것이 있으면 여기서 멈춘다(확인하지 않은 것을 넣지 않는다).
+echo "제3자 라이선스 고지를 만듭니다..." >&2
+{
+  cat packaging/THIRD_PARTY_HEADER.txt
+  echo
+  java packaging/ThirdPartyNotices.java "$STAGE/lib/mergeguard-server.jar" "$STAGE/runner/lib"
+  echo
+  node packaging/third-party-web.mjs web
+} > "$STAGE/THIRD_PARTY_NOTICES"
 echo "$VERSION" > "$STAGE/VERSION"
 
 # 개인 경로나 실행 중 생긴 자료가 섞이지 않았는지 확인한다.
