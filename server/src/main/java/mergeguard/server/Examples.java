@@ -8,9 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.JsonNode;
@@ -23,11 +22,16 @@ import tools.jackson.databind.node.ObjectNode;
  * 설치 묶음에는 예제 저장소가 Git 묶음 파일(git bundle)로 들어 있다. 서버를 켤 때 아직 없는 예제만
  * 작업 폴더의 {@code data/examples/<id>}로 풀고 {@code projects/<id>/project.json}에 예제로 등록한다.
  * 네트워크를 쓰지 않고, 이미 있는 프로젝트나 폴더는 건드리지 않는다. 실패해도 서버는 그대로 켜진다.
+ * 서버가 요청을 받기 전에 끝낸다. 포트가 열린 뒤에 풀면 처음 연 화면이나 첫 요청이 빈 목록을 볼 수 있다.
  * 소스 폴더에서 켤 때는 묶음 폴더 설정이 없어 아무 일도 하지 않는다(설정에 적은 실험 저장소를 쓴다).
  */
 @Component
-class Examples implements ApplicationRunner {
+class Examples implements SmartInitializingSingleton {
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+    /** 예제 풀기는 포트를 열기 전에 돈다. git이 응답하지 않아도 서버 시작을 이보다 오래 붙잡지 않는다. */
+    static final long BUDGET_SECONDS = 30;
+    /** 테스트가 멈춘 git을 흉내 낼 때만 바꾼다. */
+    static String GIT = "git";
     private final String bundles;
     private final MergeGuardProperties props;
 
@@ -36,15 +40,21 @@ class Examples implements ApplicationRunner {
         this.props = props;
     }
 
+    /** 모든 빈이 만들어진 뒤, 웹 서버가 포트를 열기 전에 불린다. */
     @Override
-    public void run(ApplicationArguments args) {
+    public void afterSingletonsInstantiated() {
         if (bundles == null || bundles.isBlank()) {
             return;
         }
-        Path data = Path.of(props.dataDir() == null ? "data" : props.dataDir()).toAbsolutePath().normalize();
-        Path projects = Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()).toAbsolutePath().normalize();
-        for (String line : install(Path.of(bundles), data.resolve("examples"), projects)) {
-            System.err.println(line);
+        try {
+            Path data = Path.of(props.dataDir() == null ? "data" : props.dataDir()).toAbsolutePath().normalize();
+            Path projects = Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()).toAbsolutePath().normalize();
+            for (String line : install(Path.of(bundles), data.resolve("examples"), projects)) {
+                System.err.println(line);
+            }
+        } catch (RuntimeException e) {
+            // 여기서 던지면 서버가 켜지지 않는다. 예제가 없어도 서버는 쓸 수 있어야 한다.
+            System.err.println("예제를 준비하지 못했습니다: " + e);
         }
     }
 
@@ -55,6 +65,12 @@ class Examples implements ApplicationRunner {
      * @return 사람이 읽을 결과 줄. 새로 한 일이나 못 한 일이 없으면 빈 목록
      */
     static List<String> install(Path bundles, Path repos, Path projects) {
+        return install(bundles, repos, projects, BUDGET_SECONDS);
+    }
+
+    /** @param budgetSeconds 예제 전체에 쓸 시간. 넘으면 남은 예제는 다음에 켤 때 다시 한다. */
+    static List<String> install(Path bundles, Path repos, Path projects, long budgetSeconds) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSeconds);
         List<String> out = new ArrayList<>();
         Path manifest = bundles.resolve("examples.json");
         if (!Files.isRegularFile(manifest)) {
@@ -83,7 +99,7 @@ class Examples implements ApplicationRunner {
             Path tmp = repos.resolve(id + ".tmp-" + Long.toHexString(System.nanoTime()));
             try {
                 Files.createDirectories(repos);
-                unpack(bundle, tmp);
+                unpack(bundle, tmp, deadline);
                 Files.move(tmp, repo);
                 Files.createDirectories(dir);
                 ObjectNode n = JSON.createObjectNode().put("id", id).put("domain", domain)
@@ -93,6 +109,10 @@ class Examples implements ApplicationRunner {
                 }
                 CustomProjects.replace(dir.resolve("project.json"), JSON.writeValueAsBytes(n));
                 out.add("예제를 준비했습니다: " + id + " (" + repo + ")");
+            } catch (TimedOut ex) {
+                deleteQuietly(tmp);
+                out.add("예제 " + id + "을(를) 준비하지 못했습니다: " + ex.getMessage() + " 남은 예제는 다음에 켤 때 다시 준비합니다.");
+                return out;
             } catch (IOException | RuntimeException ex) {
                 deleteQuietly(tmp);
                 out.add("예제 " + id + "을(를) 준비하지 못했습니다: " + ex.getMessage());
@@ -106,43 +126,57 @@ class Examples implements ApplicationRunner {
     }
 
     /** 묶음 파일을 저장소로 풀고, 묶음에 든 모든 브랜치를 같은 이름의 로컬 브랜치로 만든다. 묶음 파일을 가리키는 원격은 지운다. */
-    private static void unpack(Path bundle, Path target) throws IOException, InterruptedException {
-        git(null, "clone", "-q", "--no-hardlinks", bundle.toString(), target.toString());
-        for (String ref : git(target, "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin").split("\\R")) {
+    private static void unpack(Path bundle, Path target, long deadline) throws IOException, InterruptedException {
+        git(deadline, null, "clone", "-q", "--no-hardlinks", bundle.toString(), target.toString());
+        for (String ref : git(deadline, target, "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin").split("\\R")) {
             String name = ref.startsWith("origin/") ? ref.substring("origin/".length()) : "";
             if (name.isEmpty() || name.equals("HEAD") || !ProjectRegistry.BRANCH.matcher(name).matches()) {
                 continue;
             }
-            if (git(target, "branch", "--list", name).isBlank()) {
-                git(target, "branch", "-q", "--no-track", name, ref);
+            if (git(deadline, target, "branch", "--list", name).isBlank()) {
+                git(deadline, target, "branch", "-q", "--no-track", name, ref);
             }
         }
-        git(target, "remote", "remove", "origin");
+        git(deadline, target, "remote", "remove", "origin");
     }
 
-    private static String git(Path repo, String... args) throws IOException, InterruptedException {
-        List<String> cmd = new ArrayList<>(List.of("git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never",
+    /** 시간 안에 끝나지 않은 git. 뒤의 예제도 같을 것이므로 더 시도하지 않는다. */
+    static final class TimedOut extends IOException {
+        TimedOut(String message) {
+            super(message);
+        }
+    }
+
+    private static String git(long deadline, Path repo, String... args) throws IOException, InterruptedException {
+        List<String> cmd = new ArrayList<>(List.of(GIT, "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never",
                 "-c", "core.autocrlf=false"));
         if (repo != null) {
             cmd.add("-C");
             cmd.add(repo.toString());
         }
         cmd.addAll(List.of(args));
-        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
-        pb.environment().put("GIT_TERMINAL_PROMPT", "0");
-        Process p = pb.start();
-        p.getOutputStream().close();
-        byte[] bytes = p.getInputStream().readAllBytes();
-        if (!p.waitFor(60, TimeUnit.SECONDS)) {
-            p.destroyForcibly();
-            throw new IOException("git이 60초 안에 끝나지 않았습니다");
+        // 출력은 파일로 받는다. 파이프로 읽으면 git이 멈췄을 때 읽기에서 막혀 시간 제한이 듣지 않는다.
+        Path log = Files.createTempFile("mg-example-git", ".log");
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
+            pb.environment().put("GIT_TERMINAL_PROMPT", "0");
+            Process p = pb.start();
+            p.getOutputStream().close();
+            long left = deadline - System.nanoTime();
+            if (left <= 0 || !p.waitFor(left, TimeUnit.NANOSECONDS)) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+                throw new TimedOut("git이 제한 시간 안에 끝나지 않았습니다.");
+            }
+            String text = Files.readString(log, StandardCharsets.UTF_8);
+            if (p.exitValue() != 0) {
+                String t = text.strip();
+                throw new IOException("git " + args[0] + " 실패: " + (t.length() > 300 ? t.substring(t.length() - 300) : t));
+            }
+            return text;
+        } finally {
+            Files.deleteIfExists(log);
         }
-        String text = new String(bytes, StandardCharsets.UTF_8);
-        if (p.exitValue() != 0) {
-            String t = text.strip();
-            throw new IOException("git " + args[0] + " 실패: " + (t.length() > 300 ? t.substring(t.length() - 300) : t));
-        }
-        return text;
     }
 
     private static void deleteQuietly(Path dir) {

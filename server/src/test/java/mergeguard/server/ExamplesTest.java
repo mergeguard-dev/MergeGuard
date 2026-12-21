@@ -96,4 +96,32 @@ class ExamplesTest {
             assertEquals(0, s.count());
         }
     }
+
+    @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void git이_멈춰도_정한_시간만_기다리고_남은_예제는_미룬다() throws Exception {
+        Path bundles = bundles("[{\"id\":\"notice-lab\",\"domain\":\"notice\"},{\"id\":\"second-lab\",\"domain\":\"notice\"}]");
+        Files.copy(bundles.resolve("notice-lab.bundle"), bundles.resolve("second-lab.bundle"));
+        Path fake = tmp.resolve("slow-git");
+        Files.writeString(fake, "#!/bin/sh\nsleep 30\n");
+        fake.toFile().setExecutable(true);
+        Path projects = tmp.resolve("projects");
+        String real = Examples.GIT;
+        Examples.GIT = fake.toString();
+        long start = System.nanoTime();
+        List<String> out;
+        try {
+            out = Examples.install(bundles, tmp.resolve("data/examples"), projects, 2);
+        } finally {
+            Examples.GIT = real;
+        }
+        long seconds = java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+
+        assertTrue(seconds < 10, "기다린 시간(초): " + seconds);
+        // 첫 예제에서 멈추고 둘째는 시도하지 않는다.
+        assertEquals(1, out.size(), out.toString());
+        assertTrue(out.get(0).contains("제한 시간"), out.toString());
+        assertFalse(Files.exists(projects.resolve("notice-lab")));
+        assertFalse(Files.exists(projects.resolve("second-lab")));
+    }
 }

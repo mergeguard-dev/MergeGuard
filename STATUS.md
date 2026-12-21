@@ -944,4 +944,13 @@
 - 디스크: 여유 5.8GB.
 - 하지 않은 것: PR 39 병합, 태그, 릴리스(v0.10.0), 공개 전환.
 - 다음 한 가지: PR 39 병합 여부를 김수빈에게 묻고, 승인되면 main을 합친 head의 검사를 보고 병합한다.
+
+### 2026-12-21 (설치본 예제 풀기를 포트 열기 전으로, AUDIT-02) / Claude Code(Fable 5.2, 조율 담당 전달) / 기준: main `5e351f3`
+
+- 문제 — 설치본을 켠 직후 `/api/projects`가 빈 목록을 돌려줄 수 있었다. 예제 풀기(`Examples`)가 서버가 요청을 받기 시작한 뒤에 돌았기 때문이다(AUDIT-01에서 `ApplicationRunner`로 만든 탓). 통합 쪽이 release 워크플로의 bundle 검사에서 찾았다(실행 50820603715, `/api/system`이 뜨자마자 `/api/projects`를 물어 `[]`). 사용자도 처음 연 화면에서 빈 목록을 볼 수 있었다.
+- 한 것 — `Examples`를 `SmartInitializingSingleton`으로 바꿔 웹 서버가 포트를 열기 전에 예제 풀기를 끝낸다. 여기서 예외가 나도 서버는 켜지도록 잡는다. 켜지는 시간은 예제를 처음 푸는 한 번만 그만큼(git clone 두 번) 늘어난다.
+- 테스트(맥, `server`에서 `./gradlew --no-daemon test --tests ...`) — 새 `ExamplesStartupTest` 1건(가장 먼저 시작하는 생명주기 빈이 볼 때 이미 예제가 등록되어 있고, 첫 `/api/projects`에 예제가 나온다), `ExamplesTest` 5건, `WebAndSystemTest` 3건 통과. 새 테스트는 고치기 전 코드에서 실패하는 것을 확인했다(expected true but was false).
+- 확인하지 못한 것 — 설치 묶음으로 직접 켜서 본 것은 아니다. GitHub Actions의 bundle 검사가 본다.
+- 평가 스냅샷 영향 — 없음(server만 바뀜).
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 덧붙임(검토 뒤) — 포트를 열기 전에 도는 만큼 git이 응답하지 않으면 서버 시작이 늦어진다(호출마다 60초, 통합 쪽 지적). 예제 전체에 30초 한도를 두고, 넘으면 남은 예제는 다음에 켤 때 다시 하게 했다. git 출력을 파이프로 읽던 것은 멈춘 git에서 시간 제한이 듣지 않아 파일로 받게 고쳤다. `ExamplesTest`에 멈춘 git 테스트 1건을 더했다(맥에서 통과, 윈도우에서는 건너뜀). release 워크플로의 bundle 검사가 `server/**` 변경에도 돌게 했다.
