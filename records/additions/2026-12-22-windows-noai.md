@@ -20,3 +20,8 @@
 - 변경 파일 — `.github/workflows/windows.yml`, `tools/e2e-noai.sh`.
 - 한 것 — 윈도우에서 한글 경로 설치와 AI 없이 화면으로 점검까지를 PR마다 돌린다.
 - 남은 것 — CI가 찾은 문제 고치기.
+
+## 덧붙임: CI가 찾은 것 (같은 PR)
+
+- 첫 실행에서 한글 경로 설치가 실패했다. `tar.exe: Error opening archive: Failed to open 'D:\a\_temp\OneDrive\?? ??\MergeGuard ??\...'`. 윈도우의 tar.exe는 인자 경로를 시스템 코드 페이지로 바꿔 읽어서, 영문 윈도우(코드 페이지 1252)에서는 한글이 `?`로 깨진다. 김수빈의 PC는 한국어 윈도우(949)라 통과했지만, 사용자 이름이나 폴더에 코드 페이지 밖의 글자가 있는 PC에서는 설치가 안 된다. 이는 실행 묶음과 받아 둔 JDK 둘 다에 해당한다.
+- 고친 것: `install.ps1`에 `Expand-Tar`를 두었다. 압축 파일을 풀 폴더 안에 영문 이름(`.mg-archive`)으로 복사하고, 그 폴더로 들어가 상대 경로로만 tar를 부른 뒤 복사본을 지운다. 묶음과 JDK 둘 다 이것으로 푼다.
