@@ -12,6 +12,10 @@ $Repo = if ($env:MERGEGUARD_REPO) { $env:MERGEGUARD_REPO } else { 'mergeguard-de
 $Prefix = if ($env:MERGEGUARD_PREFIX) { $env:MERGEGUARD_PREFIX } else { Join-Path $env:LOCALAPPDATA 'MergeGuard' }
 $Bin = if ($env:MERGEGUARD_BIN) { $env:MERGEGUARD_BIN } else { Join-Path $Prefix 'bin' }
 $Version = $Version -replace '^v', ''
+# 판 이름은 폴더 이름과 받는 주소에 그대로 쓰인다. 숫자.숫자.숫자 꼴(뒤에 -dev.12 같은 꼬리)만 받는다.
+# ".." 이나 "." 같은 값이 통과하면 설치 폴더의 바깥을 지우거나 덮어쓸 수 있다.
+$VersionRe = '\A[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z'
+if ($Version -and ($Version -notmatch $VersionRe)) { [Console]::Error.WriteLine("판 이름이 이상합니다: $Version (예: 0.9.0)"); exit 64 }
 
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("mergeguard-install-" + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $Tmp | Out-Null
@@ -23,7 +27,7 @@ try {
                 $r = Invoke-WebRequest -UseBasicParsing -Method Head -Uri "https://github.com/$Repo/releases/latest"
                 $u = $r.BaseResponse.ResponseUri
                 if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
-                if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$') { $Version = $Matches[1] }
+                if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] }
             } catch { }
             if (-not $Version) { throw '최신 판을 찾지 못했습니다. -Version 으로 판을 적거나 -From 으로 받은 묶음을 주세요' }
         }
@@ -55,9 +59,12 @@ try {
         throw "윈도우용 명령이 든 MergeGuard 묶음이 아닙니다: $From"
     }
     $Version = (Get-Content (Join-Path $Src.FullName 'VERSION') -Raw).Trim()
-    if ($Version -notmatch '^[0-9A-Za-z.-]+$') { throw "판 이름이 이상합니다: $Version" }
+    if ($Version -notmatch $VersionRe) { throw "묶음의 판 이름이 이상합니다: $Version. 설치하지 않습니다" }
     New-Item -ItemType Directory -Force -Path $Prefix, $Bin | Out-Null
     $Dest = Join-Path $Prefix $Version
+    # 한 번 더: 지우고 옮길 곳이 설치 폴더 바로 아래여야 한다.
+    $destParent = (Split-Path -Parent ([System.IO.Path]::GetFullPath($Dest))).TrimEnd('\')
+    if ($destParent -ne ([System.IO.Path]::GetFullPath($Prefix)).TrimEnd('\')) { throw "설치할 곳이 설치 폴더 밖입니다: $Dest" }
     if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force }
     Move-Item -LiteralPath $Src.FullName -Destination $Dest
     # 판이 바뀌어도 같은 명령으로 부르도록 얇은 명령 파일을 둔다.
