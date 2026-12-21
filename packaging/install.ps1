@@ -22,10 +22,12 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
 $ErrorActionPreference = 'Stop'
 # 사람이 터미널에서 직접 돌리는지. 아니면(입력을 돌려 받음, CI) 묻지 않는다.
 $Interactive = (-not [Console]::IsInputRedirected) -and [Environment]::UserInteractive -and (-not $env:CI)
-function Ask-Yes([string]$Question) {
+# Enter의 뜻을 물음마다 정한다. 무언가를 설치하는 물음은 Enter가 "아니요"다.
+function Ask-Yes([string]$Question, [bool]$EnterMeansYes = $true) {
     if (-not $Interactive) { return $false }
-    $a = Read-Host "$Question [Y/n]"
-    return ("$a".Trim() -eq '' -or "$a".Trim() -match '^(y|yes|예|네|ㅇ)$')
+    $a = "$(Read-Host ($Question + $(if ($EnterMeansYes) { ' [Y/n]' } else { ' [y/N]' })))".Trim()
+    if ($a -eq '') { return $EnterMeansYes }
+    return ($a -match '^(?i:y|yes|예|네)$')
 }
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -205,7 +207,7 @@ try {
         return $null
     }
     $gitDir = Find-GitDir
-    if ($null -eq $gitDir -and (Get-Command winget -ErrorAction SilentlyContinue) -and (Ask-Yes 'Git이 없습니다. MergeGuard는 저장소를 읽을 때 Git을 씁니다. 지금 winget으로 Git을 설치할까요?')) {
+    if ($null -eq $gitDir -and (Get-Command winget -ErrorAction SilentlyContinue) -and (Ask-Yes 'Git이 없습니다. MergeGuard는 저장소를 읽을 때 Git을 씁니다. 지금 winget으로 Git을 설치할까요? 설치하려면 y' $false)) {
         # winget이 약관과 관리자 권한을 직접 묻는다. 끝나면 이 창의 PATH는 옛것이어도 설치 위치에서 다시 찾는다.
         $ErrorActionPreference = 'Continue'
         & winget install --id Git.Git -e --source winget

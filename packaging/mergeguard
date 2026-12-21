@@ -129,7 +129,8 @@ case "${1:-}" in
               printf '약한 격리로 점검할까요? (yes / Enter): ' >&2
               read -r ANSWER || ANSWER=''
               case "$ANSWER" in
-                yes|YES|Yes|y|Y|예|네)
+                # 점검하는 앱을 격리 없이 이 PC에서 돌리게 하는 유일한 동의라, 정확히 yes만 받는다(대소문자는 가리지 않음).
+                [Yy][Ee][Ss])
                   mkdir -p "$DATA/data"
                   printf '{"confirmedAt":"%s","via":"terminal"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CONSENT" ;;
                 *)

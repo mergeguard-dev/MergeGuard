@@ -171,7 +171,8 @@ switch -Regex ($cmd) {
                     [Console]::Error.WriteLine('  그냥 Enter: 켜기만 하고 점검은 막아 둡니다. 화면 위 알림에서 나중에 확인할 수 있습니다.')
                     [Console]::Error.WriteLine('  컨테이너로 격리하려면 Ctrl+C로 끄고 Docker Desktop을 켠 뒤 다시 시작하세요 (설치: winget install Docker.DockerDesktop).')
                     $answer = Read-Host '약한 격리로 점검할까요? (yes / Enter)'
-                    if ("$answer".Trim() -match '^(?i:yes|y|예|네)$') {
+                    # 점검하는 앱을 격리 없이 이 PC에서 돌리게 하는 유일한 동의라, 정확히 yes만 받는다(대소문자는 가리지 않음).
+                    if ("$answer".Trim() -ieq 'yes') {
                         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $consent) | Out-Null
                         $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
                         [System.IO.File]::WriteAllText($consent, "{`"confirmedAt`":`"$stamp`",`"via`":`"terminal`"}`n", (New-Object System.Text.UTF8Encoding($false)))
