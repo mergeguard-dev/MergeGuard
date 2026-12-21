@@ -53,4 +53,4 @@ AI 작업과 프로젝트 규칙은 서버 API v1.2가 필요하다. 예전 서�
 
 ## 데모 사이트
 
-`.github/workflows/pages.yml`이 저장된 기록 보기 모드(`VITE_API_MODE=fixtures`)로 정적 사이트를 빌드한다. 서버 없이 `runs/`의 실제 실행 기록을 읽기 전용으로 보여 준다. PR과 main에서는 빌드만 하고 결과물 `pages-demo`를 남긴다. 저장소 변수 `PAGES_DEPLOY`를 `true`로 두면 GitHub Pages에 올린다.
+`.github/workflows/pages.yml`이 저장된 기록 보기 모드(`VITE_API_MODE=fixtures`)로 정적 사이트를 빌드한다. 서버 없이 `runs/`의 실제 실행 기록을 읽기 전용으로 보여 준다. PR과 main에서는 빌드만 하고 결과물 `pages-demo`를 남긴다. 저장소 변수 `PAGES_DEPLOY`를 `true`로 두면 GitHub Pages에 올린다. 데모에는 `runs/`의 기록을 다 올리지 않고 `web/demo-runs.txt`에 골라 둔 것만 넣는다(`node scripts/sync-fixtures.mjs ../runs --only demo-runs.txt`). 결과의 종류마다 하나씩이고, 첫 화면의 "최근 점검"이 예약 위반으로 시작하게 골랐다.
