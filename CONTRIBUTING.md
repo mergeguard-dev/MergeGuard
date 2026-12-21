@@ -1,0 +1,51 @@
+# MergeGuard 작업 규칙
+
+이 규칙은 사람과 AI 모두에게 똑같이 적용한다.
+
+## 브랜치
+
+- `main` 은 보호 브랜치다. 직접 커밋하거나 직접 푸시하지 않는다. 항상 병합으로만 바뀐다.
+- 모든 작업은 `main` 에서 새 브랜치를 만들어 시작한다.
+- 이름은 `<종류>/<영역>-<주제>` 로 쓴다. 영문 소문자와 하이픈만 쓴다.
+
+| 종류 | 쓰는 때 | 예 |
+| --- | --- | --- |
+| `feature/` | 기능 추가 | `feature/server-run-history` |
+| `fix/` | 버그 수정 | `fix/runner-timeout` |
+| `docs/` | 문서, 제출물, 기록 | `docs/records-eval-run` |
+| `chore/` | 설정, 빌드, 정리 | `chore/repo-setup` |
+| `refactor/` | 동작이 같은 구조 변경 | `refactor/backend-verdict-model` |
+| `test/` | 테스트만 추가하거나 고침 | `test/inputgen-schema` |
+
+영역은 폴더와 맞춘다: `backend`, `runner`, `lab`, `server`, `web`, `inputgen`, `plugin`, `docs`, `submission`, `records`, `repo`.
+
+## 커밋
+
+Conventional Commits 형식을 쓴다. 설명은 한국어나 영어 어느 쪽이든 좋다.
+
+```
+<종류>(<영역>): <무엇을 했는지 한 줄>
+
+왜 바꿨는지, 무엇을 확인했는지 (필요할 때)
+```
+
+- 종류: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `build`
+- 한 커밋에는 한 가지 일만 담는다. 서로 다른 영역의 변경은 커밋을 나눈다.
+- 제목은 72자 안쪽으로 쓴다.
+- 커밋 날짜는 실제 커밋한 시각 그대로 둔다. 과거 날짜로 고치지 않는다.
+
+예: `feat(runner): 두 변경을 차례로 적용해 재현하는 실행기 추가`
+
+## 병합
+
+1. 브랜치를 푸시한다.
+2. `main` 으로 가는 PR 을 연다.
+3. 해당 영역의 검증 스크립트나 테스트가 통과한 것을 PR 에 적는다.
+4. 병합 커밋을 남기는 방식(merge commit)으로 합친다. 기능 단위가 이력에 보이게 하기 위해서다.
+
+## 올리지 않는 것
+
+- 비밀 값 (`.env`, 토큰, 키)
+- 평가 정답지와 비공개 평가 자료 (`private-evaluation/`, `MergeGuard-eval-private`)
+- 빌드 결과물 (`build/`, `dist/`, `*.jar`), `node_modules/`, `.gradle/` 같은 캐시
+- 실행 중 생기는 데이터 (`server/data/`, `workspaces/`, `runtime-data/`)
