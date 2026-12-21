@@ -34,10 +34,16 @@ jobs:
       - name: Ollama 설치하고 켜기
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
+          command -v ollama
+          # 설치 스크립트가 서비스를 켜지 못한 환경이면 직접 켠다.
+          if ! curl -fsS http://127.0.0.1:11434/api/version > /dev/null 2>&1; then
+            nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
           for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:11434/api/version && break
+            curl -fsS http://127.0.0.1:11434/api/version > /dev/null 2>&1 && break
             sleep 2
           done
+          cat "$RUNNER_TEMP/ollama.log" 2>/dev/null | tail -5 || true
           curl -fsS http://127.0.0.1:11434/api/version
       - name: 모델 받기, 연결, 시험 상황 제안
         working-directory: server
