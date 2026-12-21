@@ -26,6 +26,7 @@ Docker가 없으면 `java -jar build/libs/mergeguard-server.jar --mergeguard.iso
 `bin/mergeguard start|init|register|try|draft-rule|check|doctor|approve|reject|approve-rule|reject-rule`. 처음부터 쓰는 순서는 [docs/QUICKSTART.md](../docs/QUICKSTART.md), 플러그인은 `plugin/`.
 
 - `start`는 실행기, 서버, 화면(`web/dist`, Node 20 이상)을 빌드해 켠다. 서버가 화면도 같은 주소에서 내보내므로 `http://127.0.0.1:8080` 하나만 열면 된다. 이미 빌드한 jar를 쓰려면 `MERGEGUARD_JAR=<경로>`.
+- 화면 첫 화면에서 GitHub 저장소 주소를 넣으면 `data/repos/<id>`로 받아 등록한다(API.md "저장소 받기"). `register --example`은 예제로 표시한다.
 - `init [저장소 폴더]`는 소스에서 JSON API 주소를 찾아 `mergeguard/adapter.json` 뼈대를 만든다(이미 있으면 그대로 둠, 본문과 입력은 사람이 채움).
 - `draft-rule <id> <파일>`은 직접 쓴 규칙을 초안으로 넣는다(승인은 따로). `check <id> <A> <B> [--input 파일] [--fixed 고친 브랜치]`는 켜져 있는 서버에 점검을 맡기고 결과를 출력한다. 종료 코드: 문제 없음 0, 규칙 위반 1, Git 충돌 2, 판정 보류나 시작 실패 3.
 - `try <id> [브랜치]`는 한 브랜치만 빌드해 띄우고 예시 입력을 보내 연결 파일이 맞는지 본다.

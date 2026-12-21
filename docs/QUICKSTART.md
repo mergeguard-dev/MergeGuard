@@ -45,6 +45,20 @@ alias mergeguard="<MergeGuard 폴더>/server/bin/mergeguard"
 
 ## 3. 저장소 연결
 
+### 화면에서 GitHub 저장소 불러오기
+
+서버를 켜고 첫 화면의 "GitHub 저장소 주소"에 `https://github.com/소유자/저장소`를 넣고 "불러오기"를 누른다. 서버가 이 PC의 `server/data/repos/<id>`로 받아 와 등록하고, 원격의 모든 브랜치를 고를 수 있게 한다. 저장소를 바꾸거나 어디로 올리지 않는다.
+
+- 받는 주소는 `https://github.com/…` 꼴뿐이다. 다른 곳의 저장소는 직접 복제한 뒤 아래의 `mergeguard register`로 등록한다.
+- 비공개 저장소는 이 PC의 git에 로그인이 저장되어 있을 때만 받는다. 화면에서 토큰이나 비밀번호를 받지 않는다.
+- 저장소에 `mergeguard/adapter.json`이 있으면 그것을 쓴다. 없으면 소스에서 JSON API 주소를 찾아 뼈대를 `server/projects/<id>/adapter.json`에 만든다. 뼈대는 요청 본문과 예시 입력이 비어 있어 그대로는 점검할 수 없고, 프로젝트 화면이 그렇게 알려 준다. 그 파일을 아래 표를 보고 채우거나, 받아 둔 폴더에서 Claude Code를 열어 `/mergeguard:setup`을 쓴다. 고치면 프로젝트 화면에 바로 반영된다.
+- 새 브랜치나 커밋이 올라오면 프로젝트 화면의 "GitHub에서 다시 받기"를 누른다. 받아 둔 폴더에서 직접 고친 파일이 있으면 덮어쓰지 않고 멈춘다.
+- 받기는 코드를 실행하지 않는다. 빌드와 실행은 연결 시험이나 점검을 시작할 때 일어난다(아래 `runTests` 주의 참고).
+
+첫 화면에는 내 저장소만 나온다. MergeGuard에 들어 있는 실험 저장소는 "예제로 써 보기" 버튼으로 들어간다.
+
+### 이 PC에 있는 저장소 등록하기
+
 내 저장소에서 Claude Code를 열고 `/mergeguard:setup`을 입력한다. Claude가 API와 두 브랜치를 읽어 연결 파일을 쓰고, 등록하고, 한 브랜치를 실제로 띄워 연결을 확인한다. 직접 써도 된다.
 
 Claude Code 없이 시작한다면 저장소 폴더에서 뼈대부터 만든다. 소스에서 JSON API 주소(`@RestController`의 `@GetMapping` 등)를 찾아 `mergeguard/adapter.json`을 쓰고, 고칠 곳을 알려 준다. 소스를 글자로만 읽고 빌드하거나 실행하지 않으며, 이미 파일이 있으면 덮어쓰지 않는다. 뼈대의 요청 본문과 예시 입력은 비어 있으니 아래 표를 보고 채운다.
@@ -196,8 +210,10 @@ lab/build-shop-lab.sh ../MergeGuard-lab/shop-lab
 ```
 
 ```bash
-server/bin/mergeguard register shop-lab ../MergeGuard-lab/shop-lab --adapter lab/shop-lab-src/mergeguard/adapter.json
+server/bin/mergeguard register shop-lab ../MergeGuard-lab/shop-lab --adapter lab/shop-lab-src/mergeguard/adapter.json --example
 ```
+
+`--example`을 붙이면 화면의 "예제로 써 보기" 쪽에 나온다. 빼면 내 저장소 쪽에 나온다.
 
 쿠폰과 포인트 기능이 각자 테스트를 통과하지만 합치면 결제 금액이 음수가 될 수 있는 작은 쇼핑몰이다.
 

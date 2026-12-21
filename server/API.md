@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.3)
+# MergeGuard 실행 서버 API (v1.4)
+
+v1.4 (2026-12-21): GitHub 저장소 받기(`POST /api/projects/import`, `POST /api/projects/{id}/refresh`)를 더했고, Project에 `example`, `origin`이 생겼다. 맨 아래 "저장소 받기 (v1.4)" 참고. v1.3 필드는 그대로다.
 
 v1.3 (2026-12-19): `GET /api/system`을 더했고, 프로젝트 점검 항목에 `features`(기능 구분)가 생겼다. 서버가 빌드한 화면을 `/`에서 내보낸다(`/api`, `/mcp`는 그대로). v1.2 필드는 그대로다.
 
@@ -335,3 +337,37 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 ## 프로젝트 점검 항목 `features`
 
 연결 파일이 기능을 소스 파일로 구분할 때(`features[].whenFile`) 나온다. 적힌 파일이 저장소의 어느 로컬 브랜치 기록에도 없으면 `ok: false`와 함께 해당 기능과 경로를 알려 준다.
+
+
+# 저장소 받기 (v1.4)
+
+화면에서 주소를 받는 유일한 곳이다. 그 밖의 요청은 지금처럼 프로젝트 ID와 브랜치 이름만 받는다.
+
+## POST /api/projects/import
+
+본문 `{"url": "https://github.com/소유자/저장소"}` (`Content-Type: application/json` 필수, 끝의 `.git`과 `/`는 있어도 된다).
+
+- 받는 주소는 `https://github.com/소유자/저장소` 꼴뿐이다. 아니면 400 `IMPORT_URL`.
+- 서버의 `data/repos/<id>`로 받고(`git clone`, 훅과 하위 모듈 끔, 로그인 창 끔), 원격의 모든 브랜치를 같은 이름의 로컬 브랜치로 만든다. id는 저장소 이름에서 만들고, 겹치면 소유자를 붙인다. 같은 저장소를 다시 보내면 새로 받아 맞춘다.
+- 받지 못하면 502 `IMPORT`(주소가 틀렸거나 비공개인데 로그인이 없음, 연결 실패), 10분이 넘으면 504, 받아 둔 폴더에 직접 고친 파일이 있으면 409.
+- 요청에 `Origin`이 있으면 이 서버의 주소이거나 `cors-origins`에 있어야 한다. 아니면 403 `FORBIDDEN_ORIGIN`.
+
+응답 200:
+
+```json
+{"id": "order-service", "created": true, "repoDir": "/…/server/data/repos/order-service",
+ "adapter": "skeleton", "endpoints": 5, "adapterFile": "/…/server/projects/order-service/adapter.json"}
+```
+
+`adapter`: `repo`(저장소의 `mergeguard/adapter.json`을 씀), `repo-invalid`(있지만 형식 오류), `skeleton`(소스에서 주소를 찾아 뼈대를 만듦. 아직 고치지 않은 뼈대도 이 값), `kept`(전에 고쳐 둔 파일을 그대로 둠), `none`(JSON API 주소를 찾지 못해 만들지 못함).
+
+## POST /api/projects/{id}/refresh
+
+받아 온 프로젝트를 GitHub의 지금 상태로 맞춘다. 응답 `{"id", "branches"}`. 받아 온 프로젝트가 아니면 400 `IMPORT`.
+
+## Project에 더한 필드
+
+- `example` (boolean): 써 보기용 예제. 설정(application.yml)에 적은 저장소와 `register --example`로 등록한 것.
+- `origin` (string|null): 받아 온 주소.
+- `GET /api/projects/{id}`는 받아 온 프로젝트에 한해 `repoDir`, `adapterFile`(이 PC의 경로)을 더한다. 그 밖의 프로젝트는 지금처럼 경로를 내보내지 않는다.
+- 점검 항목 `adapter`: 뼈대를 고치지 않았으면 `ok: false`이고 채울 파일의 경로를 알려 준다.
