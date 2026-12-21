@@ -58,6 +58,8 @@ class ConnectTest {
     static final Map<String, Object[]> ONCE = new ConcurrentHashMap<>();
     /** 있으면 모델 받기 요청의 답을 이것이 풀릴 때까지 붙잡는다. */
     static volatile java.util.concurrent.CountDownLatch holdPull;
+    /** 있으면 GitHub 계정 이름 요청(/user)의 답을 이것이 풀릴 때까지 붙잡는다. */
+    static volatile java.util.concurrent.CountDownLatch holdUser;
     static final AtomicInteger TOKEN_CALLS = new AtomicInteger();
     static volatile boolean DENY;
 
@@ -90,6 +92,14 @@ class ConnectTest {
         if (hold != null && path.endsWith("/api/pull")) {
             try {
                 hold.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        java.util.concurrent.CountDownLatch user = holdUser;
+        if (user != null && path.equals("/user")) {
+            try {
+                user.await(10, java.util.concurrent.TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -154,6 +164,7 @@ class ConnectTest {
         REPLY.clear();
         ONCE.clear();
         holdPull = null;
+        holdUser = null;
         TOKEN_CALLS.set(0);
         DENY = false;
         settings.clear();
@@ -562,6 +573,29 @@ class ConnectTest {
 
         assertFalse(send("DELETE", "/api/github", null).json.path("connected").asBoolean());
         assertFalse(Files.exists(file));
+        assertTrue(github.token().isEmpty());
+    }
+
+    @Test
+    void 허락을_기다리는_사이에_로그아웃하면_뒤늦게_온_토큰을_저장하지_않는다() throws Exception {
+        REPLY.put("/login/device/code", new Object[] { 200, "{\"device_code\":\"dev-3\",\"user_code\":\"CCCC-DDDD\",\"expires_in\":900,\"interval\":1}" });
+        REPLY.put("/user", new Object[] { 200, "{\"login\":\"octo\"}" });
+        holdUser = new java.util.concurrent.CountDownLatch(1);
+        assertEquals(200, send("POST", "/api/github/login", "").status);
+        // 토큰은 이미 받았고, 계정 이름을 묻는 중이다.
+        for (int i = 0; i < 200 && SEEN.stream().noneMatch(x -> x.path().equals("/user")); i++) {
+            Thread.sleep(25);
+        }
+        assertTrue(SEEN.stream().anyMatch(x -> x.path().equals("/user")));
+
+        assertFalse(send("DELETE", "/api/github", null).json.path("connected").asBoolean());
+        holdUser.countDown();
+        Thread.sleep(300);
+
+        Res after = send("GET", "/api/github", null);
+        assertFalse(after.json.path("connected").asBoolean(), after.body);
+        assertFalse(after.json.has("pending"), after.body);
+        assertFalse(Files.exists(TMP.resolve("data/github.json")));
         assertTrue(github.token().isEmpty());
     }
 

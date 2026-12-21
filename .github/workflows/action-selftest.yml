@@ -1,5 +1,7 @@
 # 이 저장소의 GitHub Action(action.yml)을 예제 저장소에 실제로 돌려 본다.
 # 주문 취소와 결제 확정 때 재고 차감을 합치면 재고가 입고 수량보다 많아지는 예제라서, 결과가 VIOLATION 이어야 통과다.
+# 설치 경로 둘을 모두 본다: 지금 소스에서 빌드한 것(source), 가장 최근 릴리스의 묶음(release).
+# PR에서는 하나를 더 본다(pr-mode): 브랜치를 적지 않아도 PR의 브랜치와 대상 브랜치를 고르는지, 대상 브랜치의 규칙 파일을 쓰는지, PR에 댓글이 남는지.
 name: action-selftest
 
 on:
@@ -15,15 +17,42 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: action-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  summary:
+    name: 요약 만들기 시험
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/action/summary-test.sh
+
   selftest:
-    name: 예제 저장소 점검
+    name: 예제 저장소 점검 (${{ matrix.install }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [source, release]
     steps:
       - uses: actions/checkout@v4
       - name: 예제 저장소 만들기
         run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+      - name: 쓸 판 정하기
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ matrix.install }}" = source ]; then
+            echo "version=source" >> "$GITHUB_OUTPUT"
+          else
+            V="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+            echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+          fi
       - id: mg
         uses: ./
         with:
@@ -34,7 +63,87 @@ jobs:
           branch-a: feature/cancel-order
           branch-b: feature/deferred-stock
           fail-on-violation: "false"
+          comment: "false"     # 이 저장소의 PR에 예제 점검 결과를 달지 않는다
+          version: ${{ steps.v.outputs.version }}
       - name: 결과 확인
+        env:
+          VERDICT: ${{ steps.mg.outputs.verdict }}
+          FROM: ${{ steps.mg.outputs.installed-from }}
+          RUN_ID: ${{ steps.mg.outputs.run-id }}
+          SUMMARY: ${{ steps.mg.outputs.summary-file }}
         run: |
-          echo "verdict=${{ steps.mg.outputs.verdict }}"
-          test "${{ steps.mg.outputs.verdict }}" = "VIOLATION"
+          echo "verdict=$VERDICT installed-from=$FROM run-id=$RUN_ID"
+          test "$VERDICT" = "VIOLATION"
+          test "$FROM" = "${{ matrix.install }}"
+          test -n "$RUN_ID"
+          # 요약에 네 버전의 표와 위반한 규칙이 있어야 한다.
+          grep -qF '| MERGED (합친 결과) |' "$SUMMARY"
+          grep -qF '`STOCK_NOT_ABOVE_INITIAL`' "$SUMMARY"
+          grep -qF '합친 결과에서만' "$SUMMARY"
+
+  # PR에서 브랜치를 적지 않고 쓰는 경로. 예제 저장소의 원격에 이 PR과 같은 이름의 브랜치와 refs/pull/<번호>/head 를 만들어 두고,
+  # actions/checkout 이 하듯 로컬 브랜치 없이 체크아웃한 폴더를 Action에 준다.
+  # 대상 브랜치 main 에는 엄격한 규칙이, PR 브랜치에는 느슨하게 바꾼 규칙이 있다. main 의 규칙으로 점검해야 VIOLATION 이 나온다.
+  pr-mode:
+    name: PR에서 쓰는 경로
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write   # 요약 댓글
+    steps:
+      - uses: actions/checkout@v4
+      - name: PR이 올라온 예제 저장소 만들기
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          SRC="$PWD/lab/stockroom-src"
+          W="$RUNNER_TEMP/stockroom-work"
+          lab/build-stockroom-lab.sh "$W"
+          cd "$W"
+          g() { git -c user.name=ci -c user.email=ci@example.invalid "$@"; }
+          # 대상 브랜치 main: 연결 파일과 엄격한 규칙이 있고, 결제 확정 때 재고 차감이 이미 합쳐져 있다.
+          g switch -q main
+          mkdir -p mergeguard && cp "$SRC/mergeguard/adapter.json" "$SRC/mergeguard/rules.json" mergeguard/
+          g add -A && g commit -q -m "MergeGuard 연결 파일과 규칙"
+          WITH_RULES="$(git rev-parse HEAD)"
+          g merge -q --no-ff feature/deferred-stock -m "결제 확정 때 재고 차감을 합친다"
+          # PR 브랜치: 주문 취소에 더해 규칙을 느슨하게 바꿨다. 이 규칙으로 점검하면 통과해 버린다.
+          g switch -q -c pr-head feature/cancel-order
+          g merge -q --no-ff "$WITH_RULES" -m "연결 파일과 규칙을 받아 온다"
+          jq '.[0].rule.op = ">="' "$SRC/mergeguard/rules.json" > mergeguard/rules.json
+          g commit -q -am "규칙을 느슨하게 바꾼다"
+          git init -q --bare "$RUNNER_TEMP/stockroom-origin.git"
+          git push -q "$RUNNER_TEMP/stockroom-origin.git" main "pr-head:refs/heads/$GITHUB_HEAD_REF" "pr-head:refs/pull/$PR/head"
+          git clone -q "$RUNNER_TEMP/stockroom-origin.git" "$RUNNER_TEMP/stockroom"
+          cd "$RUNNER_TEMP/stockroom"
+          git checkout -q --detach "origin/$GITHUB_HEAD_REF"
+          git for-each-ref --format='%(refname:short)' refs/heads | xargs -r -n1 git branch -q -D
+      - id: mg
+        uses: ./
+        with:
+          project-dir: ${{ runner.temp }}/stockroom
+          project-id: stockroom
+          fail-on-violation: "false"
+          label: "Action 자체 시험. 예제 저장소 stockroom의 결과이고 이 PR의 점검 결과가 아님"
+          version: source
+      - name: 결과 확인
+        env:
+          VERDICT: ${{ steps.mg.outputs.verdict }}
+          SUMMARY: ${{ steps.mg.outputs.summary-file }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          echo "verdict=$VERDICT"
+          cat "$SUMMARY"
+          test "$VERDICT" = "VIOLATION"
+          grep -qF '이 PR이 규칙 파일을 바꿨습니다' "$SUMMARY"
+          grep -qF ' + `main`' "$SUMMARY"
+          # 포크에서 온 PR은 댓글을 쓸 권한이 없다. 이 저장소의 브랜치에서 온 PR일 때만 댓글이 하나 있는지 본다.
+          if [ "${{ github.event.pull_request.head.repo.full_name }}" = "$GITHUB_REPOSITORY" ]; then
+            N="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '[.[] | select(.body | startswith("<!-- mergeguard-check:stockroom -->"))] | length')"
+            echo "요약 댓글 수: $N"
+            test "$N" = 1
+          fi

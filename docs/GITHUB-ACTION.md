@@ -1,6 +1,6 @@
 # GitHub Actions에서 MergeGuard 돌리기
 
-PR이 올라오면 그 브랜치와 합칠 대상 브랜치를 MergeGuard로 점검하는 방법이다. 합친 결과에서만 규칙이 깨지면 그 단계가 실패한다.
+PR이 올라오면 그 브랜치와 합칠 대상 브랜치를 MergeGuard로 점검하는 방법이다. 합친 결과에서만 규칙이 깨지면 그 단계가 실패하고, PR에 요약 댓글이 남는다.
 
 ## 저장소에 둘 파일
 
@@ -11,12 +11,18 @@ PR이 올라오면 그 브랜치와 합칠 대상 브랜치를 MergeGuard로 점
 
 PC에서는 사람이 화면이나 터미널에서 규칙을 승인해야 판정에 쓴다. CI에는 승인할 사람이 없으므로, **저장소에 리뷰를 거쳐 올라온 규칙 파일을 승인된 규칙으로 본다.** 그래서 `mergeguard/rules.json`을 바꾸는 PR은 사람이 읽고 합쳐야 한다. 실행 기록에는 어느 커밋의 규칙 파일을 썼는지 남는다.
 
+PR에서는 **합칠 대상 브랜치에 있는 규칙 파일**로 점검한다. PR이 규칙 파일을 느슨하게 바꿔도 그 PR의 점검에는 쓰이지 않고, 요약에 "이 PR이 규칙 파일을 바꿨습니다"라고 나온다. 대상 브랜치에 규칙 파일이 아직 없으면(규칙을 처음 넣는 PR) 그 PR의 파일로 점검하고 경고를 남긴다. 체크아웃된 파일을 그대로 쓰려면 `rules-from: checkout`을 준다.
+
 ## 워크플로 예시
 
 ```yaml
 name: mergeguard
 on:
   pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write      # 결과 요약을 PR 댓글로 남긴다. 댓글이 필요 없으면 빼고 comment: "false"
 
 jobs:
   check:
@@ -26,23 +32,48 @@ jobs:
         with:
           fetch-depth: 0          # 갈라지기 전 커밋을 찾으려면 전체 이력이 필요하다
       - uses: mergeguard-dev/MergeGuard@main
-        with:
-          branch-a: ${{ github.head_ref }}
-          branch-b: ${{ github.base_ref }}
 ```
+
+PR에서 돌면 브랜치를 적지 않아도 된다. 그 PR의 브랜치와 대상 브랜치를 점검한다. 포크에서 온 PR은 `refs/pull/<번호>/head`를 `pr-<번호>`라는 이름으로 받아 점검한다.
+
+PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 보려면 직접 적는다.
+
+```yaml
+      - uses: mergeguard-dev/MergeGuard@main
+        with:
+          branch-a: feature/coupon
+          branch-b: feature/point
+```
+
+## PR에 남는 요약
+
+같은 내용이 그 실행의 요약(Summary)에도 붙는다. 같은 PR에 다시 돌면 댓글을 새로 달지 않고 전에 단 것을 고친다.
+
+- 제목: 통과, 규칙 위반 건수, Git 충돌, 점검을 끝내지 못함 중 하나
+- 네 버전(갈라지기 전, A, B, 합친 결과)의 커밋, 실행 상태, 프로젝트의 테스트 결과
+- 위반한 규칙마다 대상, 기대한 값, 실제 값, 합친 결과에서만 생겼는지
+- 접어 둔 점검 출력
+
+포크에서 온 PR은 GitHub이 쓰기 권한을 주지 않아 댓글이 남지 않는다. 그때는 경고만 남고 점검 결과는 그대로다.
 
 ## 입력
 
 | 이름 | 기본값 | 뜻 |
 |---|---|---|
-| `branch-a`, `branch-b` | 필수 | 점검할 두 브랜치 |
+| `branch-a`, `branch-b` | PR에서는 그 PR의 브랜치와 대상 브랜치 | 점검할 두 브랜치. PR이 아니면 꼭 적는다 |
 | `project-dir` | `.` | 점검할 저장소 폴더 |
 | `project-id` | `project` | 프로젝트 ID |
 | `adapter` | 저장소의 `mergeguard/adapter.json` | 연결 파일 경로 |
 | `rules` | 저장소의 `mergeguard/rules.json` | 규칙 파일 경로 |
+| `rules-from` | `base` | `base`면 PR에서 대상 브랜치의 규칙 파일을 쓴다. `checkout`이면 체크아웃된 파일을 쓴다 |
 | `input` | 연결 파일의 `exampleInput` | 입력 파일 경로 |
 | `fixed` | 없음 | 고친 브랜치. 주면 위반이 사라졌는지도 본다 |
 | `fail-on-violation` | `true` | 위반이나 Git 충돌이면 단계를 실패로 끝낸다 |
+| `comment` | `true` | PR이면 요약을 댓글로 남긴다 |
+| `language` | `ko` | 요약의 제목과 표 머리글 언어. `ko` 또는 `en`. 규칙 이름과 점검 출력은 바뀌지 않는다 |
+| `label` | 없음 | 요약 제목에 붙일 이름. 한 PR에서 점검을 여러 개 돌릴 때 구분한다(이때 `project-id`도 서로 다르게 준다) |
+| `version` | 이 Action과 같은 판 | 쓸 MergeGuard 판(예 `0.10.0`). `source`면 소스에서 빌드한다 |
+| `token` | `github.token` | 릴리스 묶음을 받고 댓글을 남길 때 쓰는 토큰 |
 | `port` | `8080` | MergeGuard 서버 포트 |
 
 ## 출력
@@ -51,12 +82,43 @@ jobs:
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
 | `exit-code` | `mergeguard check`의 종료 코드. 0 통과, 1 위반, 2 Git 충돌, 3 시작 못 함 |
+| `run-id` | 점검의 실행 ID |
+| `summary-file` | 요약(Markdown) 파일의 경로 |
+| `installed-from` | `release`(릴리스 묶음) 또는 `source`(소스에서 빌드) |
 
-점검 결과 글은 그 실행의 요약(Summary)에도 붙는다.
+## MergeGuard를 어디서 받나
+
+Action은 자기 저장소의 `VERSION` 파일에 적힌 판의 릴리스 묶음을 GitHub Releases에서 받아 설치한다. sha256을 대조한다.
+
+- `@main`으로 불러도 마찬가지다. 지금 main의 `VERSION`은 0.10.0이고 그 릴리스가 있으므로 **v0.10.0 묶음**을 받는다. 그래서 `@main`이어도 점검에 쓰이는 MergeGuard(서버, 실행기, 판정)는 마지막 릴리스의 것이고, main에 그 뒤로 들어간 변경은 들어 있지 않다. Action의 단계(`action.yml`, `packaging/action/`)만 main의 것이다.
+- main의 최신 소스로 돌리려면 `version: source`를 준다. Action 저장소의 소스를 빌드하므로 몇 분이 더 걸린다.
+- `version: 0.10.0`처럼 판을 적으면 그 판만 쓰고, 받지 못하면 실패한다.
+- 판을 적지 않았는데 묶음을 받지 못하면 소스에서 빌드한다. `VERSION`만 먼저 올리고 릴리스는 아직 없는 동안, 또는 MergeGuard 저장소가 비공개인 동안 다른 저장소에서 쓸 때(그 저장소의 토큰으로는 릴리스를 읽을 수 없다) 그렇게 된다.
+
+어느 쪽으로 설치했는지는 출력 `installed-from`으로 알 수 있다.
+
+## 쓰면 안 되는 트리거
+
+`pull_request_target`에서는 쓰지 않는다. Action이 그 트리거를 만나면 바로 실패한다. 이 Action은 PR의 코드를 빌드하고 실행하는데, `pull_request_target`은 쓰기 토큰과 비밀 값이 있는 채로 돌기 때문에 포크에서 온 코드가 그 권한을 쓸 수 있다. `on: pull_request`로 돌린다. 그러면 포크에서 온 PR은 읽기 권한만 받아 점검은 되고 댓글만 남지 않는다.
+
+## 확인한 것
+
+이 저장소의 자체 시험(`.github/workflows/action-selftest.yml`)이 PR마다 예제 저장소 stockroom으로 아래를 돌린다.
+
+| 시험 | 보는 것 |
+|---|---|
+| 요약 만들기 | 저장해 둔 실행 기록으로 위반, Git 충돌, 통과, 기록 없음의 요약이 맞게 나오는지 (`packaging/action/summary-test.sh`) |
+| 예제 저장소 점검 (source) | 지금 소스에서 빌드해 설치하고 두 브랜치를 점검하면 `VIOLATION`이 나오는지 |
+| 예제 저장소 점검 (release) | 가장 최근 릴리스의 묶음을 받아 설치해도 같은 결과인지 |
+| PR에서 쓰는 경로 | 브랜치를 적지 않아도 PR의 브랜치와 대상 브랜치를 고르는지, PR이 느슨하게 바꾼 규칙 대신 대상 브랜치의 규칙으로 점검하는지, 요약 댓글이 하나만 남는지 |
+
+"PR에서 쓰는 경로"는 예제 저장소의 원격에 그 PR과 같은 이름의 브랜치를 만들어 놓고 돌린다. 그래서 Action을 고치는 PR에는 "Action 자체 시험"이라고 적힌 요약 댓글이 하나 달린다. 그 댓글은 예제 저장소의 결과이고 그 PR의 점검 결과가 아니다.
+
+아직 확인하지 못한 것: 다른 저장소에서 `uses: mergeguard-dev/MergeGuard@...`로 불러 쓰는 것, 포크에서 온 PR.
 
 ## 알아 둘 점
 
-- 지금은 Action을 쓸 때마다 MergeGuard를 소스에서 빌드한다. 그만큼 몇 분이 더 걸린다.
 - 네 버전을 각각 빌드하고 실행하므로 대상 저장소의 빌드 시간의 네 배쯤이 든다.
-- MergeGuard 저장소가 비공개인 동안에는 다른 저장소에서 `uses:`로 불러올 수 없다. 이 저장소 안의 자체 시험(`.github/workflows/action-selftest.yml`)으로만 확인했다.
+- Action이 쓰는 `actions/setup-java`와 `actions/setup-node`는 커밋 ID로 고정해 두었다.
+- MergeGuard 저장소가 비공개인 동안에는 다른 저장소에서 `uses:`로 불러올 수 없다(저장소 설정에서 조직 안의 저장소에 열어 주면 조직 안에서는 된다).
 - 한 번에 입력 하나로 점검한다. 이 입력에서 통과했다고 다른 입력까지 보장하지는 않는다.

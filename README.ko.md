@@ -1,0 +1,237 @@
+<div align="center">
+
+# MergeGuard
+
+**합치기 전에, 합친 뒤를 먼저 확인하세요**
+
+Git이 충돌 없이 합쳐 주고 테스트도 모두 통과했는데, 합친 뒤에야 드러나는 오류가 있습니다.<br>
+MergeGuard는 두 브랜치를 실제로 합쳐서 돌려 보고, 병합본에서 처음 깨지는 규칙을 근거와 함께 보여 줍니다.
+
+계명대학교 AI+X WINTER CHALLENGE 2027 · 장복이들
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[English](README.md) · 한국어
+
+</div>
+
+![공지 알림 예제의 점검 결과 화면. 합치면 학생 8명이 같은 알림을 2번 받는다](docs/images/result-notice.png)
+
+## 어떤 문제를 푸나
+
+한 팀에서 두 사람이 공지 알림 기능을 각자 고친다고 해 봅시다.
+
+- **브랜치 A**는 학과를 구독한 학생에게 알림을 보냅니다.
+- **브랜치 B**는 키워드를 구독한 학생에게 알림을 보냅니다.
+
+두 브랜치는 서로 다른 파일을 고쳤기 때문에 Git은 충돌 없이 합칩니다. 각자의 테스트도 통과하고, 합친 뒤의 테스트도 통과합니다. 그런데 학과와 키워드를 둘 다 구독한 학생 8명은 같은 공지를 두 번 받습니다.
+
+이런 오류는 코드 줄이 겹쳐서 생기는 충돌이 아니라 **기능이 겹쳐서 생기는 충돌**입니다. Git은 줄만 보고, 테스트는 각자 자기 기능만 확인하기 때문에 둘 다 놓칩니다. MergeGuard는 이 틈을 병합 전에 메웁니다.
+
+## 어떻게 찾나
+
+핵심은 **같은 입력을 네 버전에 똑같이 넣고 비교하는 것**입니다.
+
+```mermaid
+flowchart LR
+    BASE["갈라지기 전<br>BASE"] --> A["브랜치 A"]
+    BASE --> B["브랜치 B"]
+    A --> M["합친 결과<br>MERGED"]
+    B --> M
+    M -.->|고친 뒤 다시 확인| F["수정본<br>FIXED"]
+
+    classDef ok fill:#1f3a2d,stroke:#3fb950,color:#e6edf3
+    classDef bad fill:#4a1f1f,stroke:#f85149,color:#e6edf3
+    classDef fix fill:#1f2f4a,stroke:#58a6ff,color:#e6edf3
+    class BASE,A,B ok
+    class M bad
+    class F fix
+```
+
+1. 두 브랜치를 고르면 갈라지기 전, 브랜치 A, 브랜치 B, 합친 결과 네 버전을 각각 빌드합니다.
+2. 버전마다 새 컨테이너에서 앱을 켜고 같은 요청을 순서대로 보냅니다.
+3. 앱이 원래 가진 API로 결과를 읽어 옵니다.
+4. 사람이 미리 승인한 규칙으로 네 버전을 판정합니다.
+5. A와 B에서는 지켜지다가 합친 결과에서만 깨진 규칙이 있으면 "지금 합치면 안 됩니다"라고 알려 줍니다.
+6. 고친 브랜치를 넣으면 같은 입력으로 다시 돌려 문제가 사라졌는지 확인합니다.
+
+이미 한쪽 브랜치에서부터 깨져 있던 규칙은 병합 때문에 생긴 문제가 아니므로 따로 구분합니다. 빌드가 실패했거나 결과를 읽지 못한 경우는 통과로 치지 않습니다.
+
+## 화면으로 보기
+
+### 내 저장소에서 시작
+
+첫 화면에 GitHub 저장소 주소를 넣으면 이 PC로 받아 와 등록합니다. 받아 온 저장소를 바꾸거나 어디로 올리지 않습니다.
+
+![첫 화면. GitHub 저장소 주소를 넣어 불러온다](docs/images/home.png)
+
+처음 켜면 한 번, 단계별 안내(`#/start`)가 먼저 뜹니다. GitHub 로그인(비공개 저장소에만), AI 연결(없어도 됨), 저장소 불러오기, 연결 파일과 규칙 승인, 첫 점검 순서로, 지금 어디까지 했는지와 다음에 누를 곳을 보여 줍니다. 위 메뉴의 "도움말"에서 다시 볼 수 있습니다.
+
+오류가 나면 그 자리에 원인 한 줄과 "해결 방법 보기"가 붙고, 누르면 그 오류의 안내 화면(`#/help/errors/<코드>`)으로 갑니다. 안내 화면은 왜 생겼는지, 할 일(맥, 윈도우, 리눅스에 맞춰), 바로 가기 버튼을 보여 줍니다. 터미널 명령도 오류 아래에 같은 안내를 적습니다. 안내는 고정된 글이라 AI 없이, 서버가 꺼져 있어도 보입니다. 연결한 AI가 없거나 답하지 못하면 멈추지 않고 AI 없이 만드는 길로 이어 갑니다.
+
+### 점검 준비 3단계
+
+불러온 저장소는 연결 파일, 규칙, 점검 순서로 준비합니다. 연결 파일에는 네 버전에 똑같이 보낼 요청과 결과를 읽을 주소를 적습니다. 규칙은 Claude가 초안을 쓰거나 사람이 직접 쓰고, **사람이 승인한 규칙만** 판정에 씁니다.
+
+AI를 연결해 두었으면 이 화면의 "AI에게 준비 맡기기" 하나로 연결 파일 초안과 규칙 후보를 받습니다. 서버가 소스를 읽어 연결한 AI에게 맡기고, 두 브랜치를 실제로 띄워 시험한 뒤, 실패하면 AI에게 고치게 합니다. 한 번 누르면 AI를 최대 4번 부르므로 유료 서비스면 그만큼 요금이 나갈 수 있고, 사람이 읽기 전의 AI 초안으로 그 저장소의 앱을 이 PC에서 실제로 띄웁니다. 두 가지는 버튼 바로 위에도 적혀 있습니다. 믿을 수 있는 저장소에서만 누르세요. 플러그인을 설치하거나 터미널을 열 필요가 없습니다. 사용자가 하는 일은 초안과 후보를 읽고 승인하는 것입니다. Claude Code에 맡기는 길과 직접 쓰는 길도 그대로 있습니다.
+
+![프로젝트 화면. 연결 파일, 규칙, 점검 순서로 준비 상태를 보여 준다](docs/images/prepare.png)
+
+### 점검 결과
+
+결과 화면은 어느 버전에서 처음 깨졌는지, 누구에게 무엇이 잘못됐는지, 고친 뒤 사라졌는지를 차례로 보여 줍니다. 아래는 실습실 예약 예제입니다. 기존 예약을 10분 연장하는 기능과 새 예약을 받는 기능을 합치면 같은 실습실 예약이 10분 겹칩니다.
+
+![실습실 예약 예제의 점검 결과 화면. 합치면 같은 실습실 예약이 10분 겹친다](docs/images/result-booking.png)
+
+화면의 숫자는 모두 실행 기록과 입력 파일에서 읽거나 계산한 값입니다. 코드에 시연용 숫자를 적어 두지 않았습니다.
+
+## 들어 있는 예제
+
+설치본은 처음 켤 때 공지 알림과 실습실 예약 예제 저장소를 작업 폴더(`~/.mergeguard/data/examples`)에 풀어 둡니다. 첫 화면의 "예제로 써 보기"를 누르면 설치 직후 바로 돌려 볼 수 있습니다.
+
+| 예제 | 두 브랜치 | 합친 뒤 생기는 문제 |
+|---|---|---|
+| 공지 알림 | 학과 구독, 키워드 구독 | 둘 다 구독한 학생이 같은 알림을 두 번 받는다 |
+| 실습실 예약 | 예약 연장, 새 예약 | 같은 실습실 예약 시간이 겹친다 |
+| 쇼핑, 재고 | 실험용 저장소 | 내 프로젝트를 연결하는 방법을 보여 주는 예시 |
+
+설치본에는 공지 알림과 실습실 예약 예제가 들어 있습니다. 쇼핑과 재고 예제는 소스 폴더에서 [lab/](lab)의 스크립트로 제품 폴더 밖에 따로 만들어 등록합니다([docs/QUICKSTART.md](docs/QUICKSTART.md)의 "예시로 먼저 해 보기").
+
+## AI는 어디까지 하나
+
+Claude Code 플러그인이 세 가지 명령을 제공합니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `/mergeguard:setup` | 저장소의 API와 두 브랜치를 읽어 연결 파일 초안을 쓰고 한 번 띄워 시험한다 |
+| `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
+| `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
+
+AI의 역할은 **제안까지**입니다. 판정은 AI와 독립된 검증기가 규칙대로 하고, 규칙을 승인하거나 제안을 채택하는 일은 사람이 화면이나 터미널에서 직접 합니다.
+
+AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 됩니다.
+
+| 길 | 설명 |
+|---|---|
+| AI 없이 | 화면의 "시험 상황 자동으로 만들기"가 두 브랜치의 변경과 입력 형식만 읽어 시험 입력을 만듭니다. 코드의 뜻은 읽지 못해 원인 설명과 수정안은 나오지 않습니다 |
+| Claude Code | 위의 플러그인 명령. 별도의 유료 API 호출 없이 Claude Code 안에서 동작합니다 |
+| 다른 AI 도구 | Cursor, VS Code(Copilot), Gemini CLI, Codex처럼 MCP를 쓰는 도구에서 붙습니다. [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) |
+| 연결한 AI | 화면 위쪽 "연결"에서 무료 모델을 설치하거나 가진 AI를 연결하면 "병합 전 점검"의 "연결한 AI에게 맡기기"로 시험 상황을 제안받습니다 |
+
+"연결" 화면은 위에서부터 무료 모델 쓰기(버튼 하나), Claude Code로 쓰기(이 PC에 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다), OpenRouter 계정으로 로그인 순으로 나옵니다. Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 "고급: API 키로 직접 연결"에 접혀 있습니다. MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다. 외부 AI 연결은 사용자가 직접 켜는 선택 기능이고, 연결하지 않으면 유료 호출이 없습니다. 연결한 뒤에도 사용자가 눌렀을 때만 그 서비스를 부릅니다.
+
+가진 AI가 없으면 이 PC의 무료 모델을 쓸 수 있습니다. "무료 모델 설치하고 연결"을 누르면 `qwen2.5-coder:1.5b`(약 1GB)를 받아 연결합니다. 모델을 돌리는 [Ollama](https://ollama.com)가 없는 PC에서는 설치본이 같은 누름으로 Ollama 릴리스 파일까지 받아 켭니다(윈도우는 1.8GB를 받아 2.3GB로 풀리고, 맥은 0.2GB를 받습니다. 받는 동안 디스크 여유가 윈도우 기준 7GB쯤 필요합니다. 판과 sha256을 정해 둔 파일만 받고, 시스템에 설치하지 않고 작업 폴더의 `data/ollama`에 풀어 둡니다. 지우려면 그 폴더를 지웁니다). 리눅스와 소스 폴더에서 켠 서버는 Ollama를 직접 설치해 켜 두어야 합니다. 계정과 키가 필요 없고 변경 내용이 이 PC 밖으로 나가지 않습니다. 다만 작은 모델이라 제안이 서툽니다. 형식에 맞지 않는 제안이 섞이고, 예제에서 충돌을 드러내는 입력은 만들지 못했습니다. 다른 AI가 이미 연결돼 있으면 바꾸기 전에 묻습니다.
+
+비공개 저장소를 주소로 불러오려면 "연결"에서 GitHub 로그인을 합니다. GitHub의 OAuth 앱에는 읽기 전용 권한이 따로 없어서 `repo` 권한을 요청하지만, 토큰은 이 PC에만 저장하고 저장소를 받아 오고 새로 고치는 데에만 씁니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다.
+
+## 써 보기
+
+**설치본으로**: macOS, Linux, Windows에서 됩니다. Git 2.38 이상이 필요합니다. Java 21이 없으면 설치 스크립트가 받아 둡니다(판과 sha256을 고정해 둔 Eclipse Temurin). 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켜고, 켜지면 브라우저가 열립니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다. Windows는 PowerShell용 설치 스크립트(`install.ps1`)를 씁니다. Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. Windows에서 확인한 범위와 확인하지 못한 범위도 같은 문서에 적어 두었습니다.
+
+**Docker가 꺼져 있으면** 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 띄우는 "약한 격리"로 점검할 수 있습니다. 약한 격리에서는 점검하는 앱이 네트워크와 이 PC의 파일에 그대로 닿고 자원 사용에도 제한이 없습니다. 그래서 **믿을 수 있는 저장소에만 쓰세요.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검해야 합니다. MergeGuard는 약한 격리로 점검해도 되는지 처음 한 번 묻습니다. 터미널에서 `mergeguard start`를 켤 때 묻고, 거기서 답하지 않았으면 화면 맨 위의 알림에서 확인할 수 있습니다. 확인하기 전에는 점검이 접수되지 않아 점검하는 앱이 뜨지 않습니다. 답은 이 PC(`~/.mergeguard/data/weak-isolation.json`)에 기억하고, 화면의 "확인 취소"로 되돌립니다. 스크립트나 CI처럼 터미널이 아닌 곳에서 켜면 묻지 않고 약한 격리로 바꾸지도 않습니다. 그런 곳에서는 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적었을 때만 약한 격리로 켭니다.
+
+**소스 폴더에서**: 위에 더해 Node 20 이상이 필요합니다.
+
+```bash
+server/bin/mergeguard start
+```
+
+실행기, 서버, 화면을 빌드해 켭니다. 브라우저에서 `http://127.0.0.1:8080`을 열면 됩니다.
+
+내 Spring Boot 프로젝트에 연결하는 순서, 플러그인 설치, 로그인이나 DB가 필요한 앱의 설정은 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있습니다.
+
+## PR마다 자동으로 점검하기
+
+GitHub Actions에서 쓰는 Action이 들어 있습니다. 대상 저장소에 연결 파일(`mergeguard/adapter.json`)과 규칙 파일(`mergeguard/rules.json`)을 두고 워크플로에 한 단계를 더하면, PR이 올라올 때마다 그 브랜치와 합칠 대상 브랜치를 점검합니다.
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: mergeguard-dev/MergeGuard@main
+```
+
+- 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
+- 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
+- MergeGuard는 마지막 릴리스의 묶음을 받아 설치합니다(`@main`으로 불러도 그렇습니다). `on: pull_request`로 돌립니다. `pull_request_target`에서는 쓸 수 없습니다.
+- 저장소가 비공개인 동안에는 다른 저장소에서 불러 쓸 수 없습니다.
+
+입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
+
+## 구성
+
+```mermaid
+flowchart TB
+    subgraph 사용자
+        WEB["web<br>결과 비교 화면"]
+        PLUGIN["plugin<br>Claude Code 명령"]
+    end
+    SERVER["server<br>HTTP API, mergeguard 명령"]
+    RUNNER["runner<br>네 버전 빌드와 실행"]
+    BACKEND["backend<br>규칙 판정"]
+    INPUTGEN["inputgen<br>입력 생성과 평가 집계"]
+    REPO[("점검할 저장소<br>Docker 컨테이너")]
+
+    WEB --> SERVER
+    PLUGIN --> SERVER
+    SERVER --> RUNNER
+    RUNNER --> BACKEND
+    RUNNER --> REPO
+    INPUTGEN --> RUNNER
+    INPUTGEN --> BACKEND
+```
+
+| 폴더 | 내용 |
+|---|---|
+| [backend/](backend) | 판정 모듈. 공지 알림, 실습실 예약, 사용자 정의 규칙 |
+| [runner/](runner/README.md) | 네 버전을 빌드하고 실행해 관측값을 모으는 실행기 |
+| [server/](server/README.md) | 화면과 플러그인이 부르는 HTTP API와 `mergeguard` 명령. API는 [server/API.md](server/API.md) |
+| [web/](web/README.md) | 실행 결과를 비교하는 React 화면 |
+| [inputgen/](inputgen/README.md) | AI 제안 입력 가져오기, 무작위 입력 생성, 방식별 일괄 실행과 집계 |
+| [plugin/](plugin/mergeguard/README.md) | Claude Code 플러그인 |
+| [lab/](lab) | 실험용 Spring Boot 저장소를 만드는 스크립트 |
+| [examples/](examples/README.md), [prompts/](prompts) | 입력 스키마와 예시 입력, 입력 생성 요청문 |
+| [docs/](docs) | 계획, 판정 계약, 평가 방법, 빠른 시작 |
+| [records/](records), [runs/](runs) | AI 활용 기록, 결정 기록, 실행 기록과 화면 캡처 |
+
+판정 규칙은 `backend/` 한 곳에만 있습니다. 실행기와 서버는 규칙을 다시 구현하지 않고 가져다 씁니다.
+
+기술은 Java 21, Spring Boot, Gradle, JUnit, React, TypeScript, Vite, Docker를 씁니다.
+
+## 테스트
+
+모듈마다 자기 폴더에서 돌립니다.
+
+```bash
+(cd backend && ./gradlew test)
+(cd runner && ./gradlew test)
+(cd inputgen && ./gradlew test)
+(cd server && ./gradlew test)
+(cd web && npm install && npm test)
+```
+
+오류 코드를 새로 만들면 `server/src/main/resources/guides.json`에 그 코드의 원인, 할 일, 바로 가기를 함께 적습니다. 화면과 터미널 명령이 이 파일 하나를 씁니다. 안내가 빠진 코드가 있으면 서버의 `GuidesTest`와 화면의 `guides.test.tsx`가 실패합니다.
+
+Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/verify-m2.sh`, `runner/verify-booking.sh`, `server/verify-server.sh`입니다. 실행 로그는 각 모듈의 `evidence/` 폴더에 남깁니다.
+
+## 범위와 주의
+
+- 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)입니다. 점검하는 저장소의 코드는 바꾸지 않습니다.
+- 앱은 바깥 네트워크가 없는 컨테이너에서 켭니다. 다만 빌드와 팀 테스트는 이 PC에서 그 저장소의 빌드 도구로 돕니다.
+- 합성 데이터와 모의 알림만 씁니다. 실제 메일, 문자, 푸시는 보내지 않습니다.
+- MergeGuard는 승인된 규칙이 깨지는지를 확인합니다. 규칙으로 적지 않은 문제까지 찾아 주지는 않습니다.
+- 서버는 이 PC에서 온 요청만 받습니다(`localhost`, `127.0.0.1`). 다른 사이트가 브라우저를 통해 보낸 요청은 거절하고, 키와 토큰을 다루는 요청은 MergeGuard 화면에서 보낸 것만 받습니다.
+- AI 키와 GitHub 토큰은 이 PC의 파일에만 저장합니다. 응답, 기록, 로그에 남기지 않습니다.
+- 평가 정답 자료, 비밀 값, 제출 문서는 이 저장소에 두지 않습니다.
+
+## 작업 규칙
+
+`main`에는 직접 커밋하지 않습니다. `feature/server-repo-import`처럼 기능별 브랜치를 만들고 `feat(server): ...` 형식으로 커밋한 뒤 PR로 합칩니다. 자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+진행 상황은 [STATUS.md](STATUS.md), Claude Code와 작업할 때의 기준은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+## 라이선스
+
+[MIT 라이선스](LICENSE)로 배포합니다. 저작권 표시와 라이선스 글을 함께 두면 누구나 쓰고, 고치고, 다시 배포할 수 있습니다. 보증은 없습니다.
+
+설치 묶음에는 Spring Boot, Jackson, React 같은 다른 사람의 라이브러리가 함께 들어 있고, 각자의 라이선스(대부분 Apache License 2.0과 MIT)를 따릅니다. 목록과 라이선스 원문은 묶음 안의 `THIRD_PARTY_NOTICES` 파일에 있습니다. 이 파일은 묶음을 만들 때 실제로 들어간 파일에서 읽어 만들고, 라이선스 표시를 확인하지 못한 라이브러리가 있으면 묶음을 만들지 않습니다.
