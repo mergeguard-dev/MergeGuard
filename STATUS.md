@@ -640,6 +640,11 @@
 - 덧붙임 2(같은 날, 무작위 방식 비교 재실행) — 앞선 실패 원인은 비교 스크립트가 요청 필드 이름을 `branchA`/`branchB`로 보낸 것이었다(서버는 `a`/`b`). 고쳐서 임시 서버 8095에서 다시 돌렸다. notice-lab(department + keyword) 무작위 5개(seed 20261221): 규칙 위반 4, 문제 없음 1. 같은 조합에서 자동 생성(targeted-v1)도 위반 4, 문제 없음 1이었으므로 이 예제에서는 차이가 없다. 무작위 생성기가 처음부터 학과와 키워드 대상을 겹치게 만드는 경우가 많기 때문으로 보인다(추정). booking-lab 무작위 5개와 고친 판의 shop-lab 5개는 대기 중에 디스크 여유가 1,997MB로 내려가 규칙대로 멈췄고 결과가 없다. 고친 판이 shop-lab에 낸 입력은 확인했다: 가격 10000에 쿠폰 3000, 포인트 10000처럼 한 주문 안의 값을 서로 맞춘 것 5개다. 실행은 하지 못했다.
 - 알게 된 결함 — 내장 생성기가 만든 제안을 실행하면 실행 기록의 source가 `claude-code:...`로 남는다. AI가 만든 것이 아니므로 고쳐야 한다(아직 고치지 않음).
 
+### 2026-12-21 (폼 요청 차단) / Claude Code(Fable 5.2, 통합 작업의 검토에서 나옴)
+
+- 변경 파일 — server `FormPostGuard.java`, 테스트 `FormPostGuardTest.java`, `server/API.md`.
+- 테스트 — server 80 → 83.
+
 ### 2026-12-21 (통합 24차, 흔들리는 테스트 수정, release 권한 축소, PR 9·13·12 병합) / Claude Code(Fable 5.2, 김수빈 결정 카드 "모두 병합", 조율 담당 전달) / 기준: main `f9203cf`
 
 - 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080(PID 83830)은 건드리지 않았다. server 테스트는 임의 포트만 쓰고 8080을 쓰지 않는다(`RANDOM_PORT`).
