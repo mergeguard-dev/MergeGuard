@@ -1,13 +1,13 @@
 # Homebrew 포뮬러 초안. 아직 어디에도 올리지 않았다.
 # 쓰려면: (1) 저장소를 공개로 바꾸고 v<판> 태그로 Release를 만든다.
 #         (2) 아래 url 의 판과 sha256 을 Release의 mergeguard-<판>.tar.gz.sha256 값으로 바꾼다.
-#         (3) 이 파일을 qlsl1198/homebrew-tap 저장소의 Formula/mergeguard.rb 로 올린다.
-#         그러면 `brew install qlsl1198/tap/mergeguard` 로 설치된다.
+#         (3) 이 파일을 mergeguard-dev/homebrew-tap 저장소의 Formula/mergeguard.rb 로 올린다.
+#         그러면 `brew install mergeguard-dev/tap/mergeguard` 로 설치된다.
 # 갱신은 packaging/homebrew/update-formula.sh <판> <sha256> 로 한다.
 class Mergeguard < Formula
   desc "Find feature conflicts between two branches before merging, by running four versions"
-  homepage "https://github.com/qlsl1198/MergeGuard"
-  url "https://github.com/qlsl1198/MergeGuard/releases/download/v0.9.0/mergeguard-0.9.0.tar.gz"
+  homepage "https://github.com/mergeguard-dev/MergeGuard"
+  url "https://github.com/mergeguard-dev/MergeGuard/releases/download/v0.9.0/mergeguard-0.9.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   depends_on "openjdk@21"
