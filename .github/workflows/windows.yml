@@ -78,14 +78,17 @@ jobs:
       - name: 판 이름이 이상한 묶음 만들기
         shell: bash
         run: |
+          # Git Bash의 tar는 "D:\..." 의 "D:"를 원격 호스트로 읽는다. 폴더로 옮겨 상대 경로로 묶는다.
+          cd "$RUNNER_TEMP"
           for n in 1 2 3; do
-            E="$RUNNER_TEMP/evil$n"; mkdir -p "$E/mergeguard-evil/bin"
-            echo '@echo off' > "$E/mergeguard-evil/bin/mergeguard.cmd"
+            mkdir -p "evil$n/mergeguard-evil/bin"
+            echo '@echo off' > "evil$n/mergeguard-evil/bin/mergeguard.cmd"
           done
-          printf '..\n' > "$RUNNER_TEMP/evil1/mergeguard-evil/VERSION"
-          printf '.\n' > "$RUNNER_TEMP/evil2/mergeguard-evil/VERSION"
-          printf '0.9\n' > "$RUNNER_TEMP/evil3/mergeguard-evil/VERSION"
-          for n in 1 2 3; do tar -czf "$RUNNER_TEMP/evil$n.tar.gz" -C "$RUNNER_TEMP/evil$n" mergeguard-evil; done
+          printf '..\n' > evil1/mergeguard-evil/VERSION
+          printf '.\n' > evil2/mergeguard-evil/VERSION
+          printf '0.9\n' > evil3/mergeguard-evil/VERSION
+          for n in 1 2 3; do tar -czf "evil$n.tar.gz" -C "evil$n" mergeguard-evil; done
+          ls -l evil*.tar.gz
       - name: 판 이름이 이상한 묶음은 설치하지 않는다
         shell: powershell
         run: |
