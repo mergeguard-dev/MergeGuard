@@ -293,6 +293,22 @@ jobs:
           }
           exit 0
 
+      # 원인 확인용(확인 뒤 지운다): 예전 "서버 켜기"는 포트 값 확인에서 mergeguard가 64로 끝난 뒤
+      # 단계 끝에 exit를 적지 않았다. 그 남은 종료 코드만으로 단계가 실패하는지 본다.
+      - name: 남은 종료 코드만으로 단계가 실패하는지 보기
+        id: leftover
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmd /c "mergeguard start --server.port=0 > `"$env:RUNNER_TEMP\port2.log`" 2>&1"
+          Write-Host "mergeguard의 종료 코드: $LASTEXITCODE"
+          $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
+          Write-Host "여기까지 오류 없이 왔다(화면 길이 $($page.Content.Length))"
+
+      - name: 위 단계의 결과 적기
+        shell: pwsh
+        run: Write-Host "남은 종료 코드만 있는 단계의 결과 = ${{ steps.leftover.outcome }}"
+
       - name: 실패하면 기록 보기
         if: failure()
         shell: bash
