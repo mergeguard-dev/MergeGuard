@@ -635,3 +635,4 @@
 - 변경 파일 — inputgen `TargetedInputGenerator.java`, `DiffHints.java`, `Main.java`, 테스트 `TargetedInputGeneratorTest`. server `AnalysisService.java`, `AnalysisController.java`, `InputValidator.java`, `RunService.java`, `RunController.java`, 테스트 `AiFlowTest`(+1). web `RunSetup.tsx`, `AnalysisScreen.tsx`, `Ai.tsx`, `AiSection.tsx`, `client.ts`, `index.css`, 테스트 `custom.test.tsx`(+1). 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.6), `inputgen/README.md`. 브랜치 `feature/inputgen-targeted`.
 - 테스트 — inputgen 37 → 44, server 77 → 78(PR 5와 합치면 80), web 75 → 76.
 - 멈춘 곳 — 디스크 여유 1.1GB(스왑 8GB)로 내려가 실제 실행 비교를 멈췄다. 무작위 방식 비교와 고친 판의 shop-lab 실행이 남았다.
+- 덧붙임(같은 날) — main(PR 5)을 합친 뒤 server 테스트 80건이 통과했다. inputgen의 마지막 수정(한 묶음 안의 값 맞추기)이 들어간 상태다.
