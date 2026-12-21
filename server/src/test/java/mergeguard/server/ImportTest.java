@@ -109,7 +109,7 @@ class ImportTest {
             }
         }
         assertFalse(adapterCheck.path("ok").asBoolean(), "뼈대 그대로면 준비되지 않은 것으로 알린다");
-        assertTrue(adapterCheck.path("message").asString().contains("뼈대 그대로"), adapterCheck.toString());
+        assertTrue(adapterCheck.path("message").asString().contains("작성 필요"), adapterCheck.toString());
         assertTrue(detail.path("adapterFile").asString().endsWith("projects/order-service/adapter.json"));
 
         // 사람이 연결 파일을 고치면 뼈대 경고가 사라지고, 다시 받아도 고친 파일을 덮어쓰지 않는다.

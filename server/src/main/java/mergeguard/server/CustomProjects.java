@@ -130,7 +130,7 @@ public class CustomProjects {
             return m;
         }
         JsonNode draft = meta.path("adapterDraft");
-        if (meta.path("skeletonSha").asString("").equals(sha)) {
+        if (meta.path("skeletonSha").asString("").equals(sha) || emptySkeleton(file)) {
             m.put("source", "skeleton");
         } else if (draft.path("sha").asString("").equals(sha)) {
             m.put("source", meta.path("adapterApproved").asString("").equals(sha) ? "ai-approved"
@@ -147,7 +147,7 @@ public class CustomProjects {
     /** 점검에 쓸 수 없는 연결 파일이면 그 이유. 쓸 수 있으면 null. */
     public String adapterBlock(ProjectRegistry.Project p) {
         return switch ((String) adapterState(p).get("source")) {
-            case "skeleton" -> "연결 파일이 자동으로 만든 뼈대 그대로입니다. 요청 본문과 예시 입력을 채워야 점검할 수 있습니다";
+            case "skeleton" -> "연결 파일이 내용 없는 뼈대입니다. 요청 본문과 입력 형식, 예시 입력을 채워야 점검할 수 있습니다";
             case "ai-draft" -> "연결 파일이 AI가 쓴 초안입니다. 프로젝트 화면에서 내용을 확인하고 승인하면 점검에 씁니다";
             case "ai-rejected" -> "연결 파일 초안을 거절한 상태입니다. 새 초안을 받거나 직접 고쳐야 점검할 수 있습니다";
             default -> null;
@@ -340,11 +340,11 @@ public class CustomProjects {
             ParseResult<Adapter> a = adapter(p);
             Path adapterFile = p.dir() == null ? null : p.dir().resolve("adapter.json");
             String blocked = adapterBlock(p);
-            if (blocked != null && !skeletonUntouched(p)) {
+            if (blocked != null && !"skeleton".equals(adapterState(p).get("source"))) {
                 add(out, "adapter", false, blocked);
-            } else if (skeletonUntouched(p)) {
+            } else if (blocked != null) {
                 // 자동으로 만든 뼈대는 형식은 맞지만 요청 본문과 입력이 비어 있어 그대로는 점검이 뜻이 없다.
-                add(out, "adapter", false, "자동으로 만든 뼈대 그대로입니다. 요청 본문과 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
+                add(out, "adapter", false, "작성 필요: 내용 없는 뼈대입니다. 요청 본문과 입력 형식, 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
                         + " (저장소 폴더에서 Claude Code의 /mergeguard:setup을 쓰거나 docs/QUICKSTART.md의 표를 보고 직접 고칩니다)");
             } else if (p.origin() != null && adapterFile != null && !Files.isRegularFile(adapterFile)) {
                 add(out, "adapter", false, "연결 파일이 없습니다. 저장소에서 JSON API 주소를 찾지 못해 뼈대를 만들지 못했습니다. 직접 써서 여기에 두세요: "
@@ -378,13 +378,37 @@ public class CustomProjects {
             }
             if (a.ok() && a.value().exampleInput() != null) {
                 List<String> e = check(a.value(), a.value().exampleInput()).errors();
-                add(out, "exampleInput", e.isEmpty(), e.isEmpty() ? "예시 입력 정상" : String.join(" / ", e));
+                boolean skeleton = "skeleton".equals(adapterState(p).get("source"));
+                add(out, "exampleInput", e.isEmpty() && !skeleton, skeleton ? "작성 필요: 뼈대의 예시 입력은 자리만 잡아 둔 것입니다. 실제 입력 한 건을 합성 값으로 적으세요"
+                        : e.isEmpty() ? "예시 입력 정상" : String.join(" / ", e));
             }
             int n = JSON.readTree(approved(p)).size();
             add(out, "rules", n > 0, n > 0 ? "승인된 규칙 " + n + "개"
                     : "승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요");
         }
         return out;
+    }
+
+    /**
+     * 내용이 빈 뼈대인지: 입력 형식에 정의한 값이 하나도 없고, 본문을 보내는 요청의 본문이 모두 비어 있다.
+     * mergeguard init이 저장소에 만든 뼈대는 표시가 따로 없으므로 내용으로 알아본다. 고쳐서 본문이나 입력 형식을 채우면 풀린다.
+     */
+    static boolean emptySkeleton(Path adapterFile) {
+        try {
+            JsonNode a = JSON.readTree(adapterFile.toFile());
+            JsonNode props = a.path("inputSchema").path("properties");
+            if (props.isObject() && !props.isEmpty()) {
+                return false;
+            }
+            for (JsonNode s : a.path("steps")) {
+                if (s.has("body") && !(s.get("body").isObject() && s.get("body").isEmpty())) {
+                    return false;
+                }
+            }
+            return a.path("steps").isArray() && a.path("observe").isArray();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** GitHub에서 받을 때 만든 뼈대를 아직 고치지 않았는지. */
