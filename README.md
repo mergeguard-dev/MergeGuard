@@ -1,33 +1,138 @@
+<div align="center">
+
 # MergeGuard
+
+**합치기 전에, 합친 뒤를 먼저 확인하세요**
+
+Git이 충돌 없이 합쳐 주고 테스트도 모두 통과했는데, 합친 뒤에야 드러나는 오류가 있습니다.<br>
+MergeGuard는 두 브랜치를 실제로 합쳐서 돌려 보고, 병합본에서 처음 깨지는 규칙을 근거와 함께 보여 줍니다.
 
 계명대학교 AI+X WINTER CHALLENGE 2027 · 장복이들
 
-Git이 충돌 없이 합쳐 준 두 기능이 함께 있을 때만 생기는 오류를, 합치기 전에 실제로 실행해서 찾아내는 도구다.
+</div>
 
-예를 들어 공지 알림에 구독 조건을 하나씩 더한 두 브랜치는 각각 정상이고 병합도 깨끗하게 된다. 그런데 합친 뒤에는 두 조건에 모두 해당하는 학생이 같은 공지를 두 번 받는다. MergeGuard는 이런 경우를 병합 전에 재현하고, 어떤 규칙이 병합본에서 처음 깨졌는지 근거와 함께 보여 준다.
+![공지 알림 예제의 점검 결과 화면. 합치면 학생 8명이 같은 알림을 2번 받는다](docs/images/result-notice.png)
 
-## 어떻게 동작하나
+## 어떤 문제를 푸나
 
-1. 두 브랜치를 고르면 BASE, A, B, MERGED 네 버전을 각각 빌드해 격리된 환경에서 실행한다.
-2. 네 버전에 같은 입력을 넣고 결과를 관측한다.
-3. 사람이 먼저 정해 둔 규칙으로 판정한다. A와 B에서는 지켜지다가 MERGED에서 처음 깨진 규칙이 기능 충돌이다.
-4. 수정본을 넣으면 같은 입력으로 다시 실행해 고쳐졌는지 확인한다.
+한 팀에서 두 사람이 공지 알림 기능을 각자 고친다고 해 봅시다.
 
-AI는 시험 입력과 규칙 초안을 제안하는 데까지만 쓴다. 판정은 규칙과 독립된 검증기가 하고, 제안을 채택할지는 사람이 정한다.
+- **브랜치 A**는 학과를 구독한 학생에게 알림을 보냅니다.
+- **브랜치 B**는 키워드를 구독한 학생에게 알림을 보냅니다.
 
-## 빠르게 써 보기
+두 브랜치는 서로 다른 파일을 고쳤기 때문에 Git은 충돌 없이 합칩니다. 각자의 테스트도 통과하고, 합친 뒤의 테스트도 통과합니다. 그런데 학과와 키워드를 둘 다 구독한 학생 8명은 같은 공지를 두 번 받습니다.
 
-Java 21, Git 2.38 이상, Docker, Node 20 이상이 필요하다.
+이런 오류는 코드 줄이 겹쳐서 생기는 충돌이 아니라 **기능이 겹쳐서 생기는 충돌**입니다. Git은 줄만 보고, 테스트는 각자 자기 기능만 확인하기 때문에 둘 다 놓칩니다. MergeGuard는 이 틈을 병합 전에 메웁니다.
+
+## 어떻게 찾나
+
+핵심은 **같은 입력을 네 버전에 똑같이 넣고 비교하는 것**입니다.
+
+```mermaid
+flowchart LR
+    BASE["갈라지기 전<br>BASE"] --> A["브랜치 A"]
+    BASE --> B["브랜치 B"]
+    A --> M["합친 결과<br>MERGED"]
+    B --> M
+    M -.->|고친 뒤 다시 확인| F["수정본<br>FIXED"]
+
+    classDef ok fill:#1f3a2d,stroke:#3fb950,color:#e6edf3
+    classDef bad fill:#4a1f1f,stroke:#f85149,color:#e6edf3
+    classDef fix fill:#1f2f4a,stroke:#58a6ff,color:#e6edf3
+    class BASE,A,B ok
+    class M bad
+    class F fix
+```
+
+1. 두 브랜치를 고르면 갈라지기 전, 브랜치 A, 브랜치 B, 합친 결과 네 버전을 각각 빌드합니다.
+2. 버전마다 새 컨테이너에서 앱을 켜고 같은 요청을 순서대로 보냅니다.
+3. 앱이 원래 가진 API로 결과를 읽어 옵니다.
+4. 사람이 미리 승인한 규칙으로 네 버전을 판정합니다.
+5. A와 B에서는 지켜지다가 합친 결과에서만 깨진 규칙이 있으면 "지금 합치면 안 됩니다"라고 알려 줍니다.
+6. 고친 브랜치를 넣으면 같은 입력으로 다시 돌려 문제가 사라졌는지 확인합니다.
+
+이미 한쪽 브랜치에서부터 깨져 있던 규칙은 병합 때문에 생긴 문제가 아니므로 따로 구분합니다. 빌드가 실패했거나 결과를 읽지 못한 경우는 통과로 치지 않습니다.
+
+## 화면으로 보기
+
+### 내 저장소에서 시작
+
+첫 화면에 GitHub 저장소 주소를 넣으면 이 PC로 받아 와 등록합니다. 받아 온 저장소를 바꾸거나 어디로 올리지 않습니다.
+
+![첫 화면. GitHub 저장소 주소를 넣어 불러온다](docs/images/home.png)
+
+### 점검 준비 3단계
+
+불러온 저장소는 연결 파일, 규칙, 점검 순서로 준비합니다. 연결 파일에는 네 버전에 똑같이 보낼 요청과 결과를 읽을 주소를 적습니다. 규칙은 Claude가 초안을 쓰거나 사람이 직접 쓰고, **사람이 승인한 규칙만** 판정에 씁니다.
+
+![프로젝트 화면. 연결 파일, 규칙, 점검 순서로 준비 상태를 보여 준다](docs/images/prepare.png)
+
+### 점검 결과
+
+결과 화면은 어느 버전에서 처음 깨졌는지, 누구에게 무엇이 잘못됐는지, 고친 뒤 사라졌는지를 차례로 보여 줍니다. 아래는 실습실 예약 예제입니다. 기존 예약을 10분 연장하는 기능과 새 예약을 받는 기능을 합치면 같은 실습실 예약이 10분 겹칩니다.
+
+![실습실 예약 예제의 점검 결과 화면. 합치면 같은 실습실 예약이 10분 겹친다](docs/images/result-booking.png)
+
+화면의 숫자는 모두 실행 기록과 입력 파일에서 읽거나 계산한 값입니다. 코드에 시연용 숫자를 적어 두지 않았습니다.
+
+## 들어 있는 예제
+
+"예제로 써 보기"를 누르면 설치 직후 바로 돌려 볼 수 있습니다.
+
+| 예제 | 두 브랜치 | 합친 뒤 생기는 문제 |
+|---|---|---|
+| 공지 알림 | 학과 구독, 키워드 구독 | 둘 다 구독한 학생이 같은 알림을 두 번 받는다 |
+| 실습실 예약 | 예약 연장, 새 예약 | 같은 실습실 예약 시간이 겹친다 |
+| 쇼핑, 재고 | 실험용 저장소 | 내 프로젝트를 연결하는 방법을 보여 주는 예시 |
+
+예제 저장소는 [lab/](lab)의 스크립트가 제품 폴더 밖에 따로 만듭니다.
+
+## AI는 어디까지 하나
+
+Claude Code 플러그인이 세 가지 명령을 제공합니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `/mergeguard:setup` | 저장소의 API와 두 브랜치를 읽어 연결 파일 초안을 쓰고 한 번 띄워 시험한다 |
+| `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
+| `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
+
+AI의 역할은 **제안까지**입니다. 판정은 AI와 독립된 검증기가 규칙대로 하고, 규칙을 승인하거나 제안을 채택하는 일은 사람이 화면이나 터미널에서 직접 합니다. 별도의 유료 API 호출 없이 Claude Code 안에서 동작합니다.
+
+## 써 보기
+
+Java 21, Git 2.38 이상, Docker, Node 20 이상이 필요합니다.
 
 ```bash
 server/bin/mergeguard start
 ```
 
-실행기, 서버, 화면을 빌드해 켠다. 브라우저에서 `http://127.0.0.1:8080`을 열고 첫 화면에 GitHub 저장소 주소를 넣으면 그 저장소를 받아 와 브랜치를 고를 수 있다.
+실행기, 서버, 화면을 빌드해 켭니다. 브라우저에서 `http://127.0.0.1:8080`을 열면 됩니다.
 
-내 Spring Boot 프로젝트에 연결하는 순서와 Claude Code 플러그인 설치는 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있다.
+내 Spring Boot 프로젝트에 연결하는 순서, 플러그인 설치, 로그인이나 DB가 필요한 앱의 설정은 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있습니다.
 
-## 폴더 구성
+## 구성
+
+```mermaid
+flowchart TB
+    subgraph 사용자
+        WEB["web<br>결과 비교 화면"]
+        PLUGIN["plugin<br>Claude Code 명령"]
+    end
+    SERVER["server<br>HTTP API, mergeguard 명령"]
+    RUNNER["runner<br>네 버전 빌드와 실행"]
+    BACKEND["backend<br>규칙 판정"]
+    INPUTGEN["inputgen<br>입력 생성과 평가 집계"]
+    REPO[("점검할 저장소<br>Docker 컨테이너")]
+
+    WEB --> SERVER
+    PLUGIN --> SERVER
+    SERVER --> RUNNER
+    RUNNER --> BACKEND
+    RUNNER --> REPO
+    INPUTGEN --> RUNNER
+    INPUTGEN --> BACKEND
+```
 
 | 폴더 | 내용 |
 |---|---|
@@ -36,15 +141,19 @@ server/bin/mergeguard start
 | [server/](server/README.md) | 화면과 플러그인이 부르는 HTTP API와 `mergeguard` 명령. API는 [server/API.md](server/API.md) |
 | [web/](web/README.md) | 실행 결과를 비교하는 React 화면 |
 | [inputgen/](inputgen/README.md) | AI 제안 입력 가져오기, 무작위 입력 생성, 방식별 일괄 실행과 집계 |
-| [plugin/](plugin/mergeguard/README.md) | Claude Code 플러그인 (`/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`) |
-| [lab/](lab) | 실험용 Spring Boot 저장소 네 종을 만드는 스크립트 |
+| [plugin/](plugin/mergeguard/README.md) | Claude Code 플러그인 |
+| [lab/](lab) | 실험용 Spring Boot 저장소를 만드는 스크립트 |
 | [examples/](examples/README.md), [prompts/](prompts) | 입력 스키마와 예시 입력, 입력 생성 요청문 |
-| [docs/](docs) | 계획, 판정 계약, 평가 방법, 제출 일정 |
+| [docs/](docs) | 계획, 판정 계약, 평가 방법, 빠른 시작 |
 | [records/](records), [runs/](runs) | AI 활용 기록, 결정 기록, 실행 기록과 화면 캡처 |
+
+판정 규칙은 `backend/` 한 곳에만 있습니다. 실행기와 서버는 규칙을 다시 구현하지 않고 가져다 씁니다.
+
+기술은 Java 21, Spring Boot, Gradle, JUnit, React, TypeScript, Vite, Docker를 씁니다.
 
 ## 테스트
 
-모듈마다 자기 폴더에서 돌린다.
+모듈마다 자기 폴더에서 돌립니다.
 
 ```bash
 (cd backend && ./gradlew test)
@@ -54,18 +163,18 @@ server/bin/mergeguard start
 (cd web && npm install && npm test)
 ```
 
-Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/verify-m2.sh`, `runner/verify-booking.sh`, `server/verify-server.sh`다.
-
-## 작업 규칙
-
-`main`에는 직접 커밋하지 않는다. `feature/server-repo-import`처럼 기능별 브랜치를 만들고 `feat(server): ...` 형식으로 커밋한 뒤 PR로 합친다. 자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다.
-
-진행 상황은 [STATUS.md](STATUS.md), Claude Code와 작업할 때의 기준은 [CLAUDE.md](CLAUDE.md)와 [START.md](START.md)를 본다.
+Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/verify-m2.sh`, `runner/verify-booking.sh`, `server/verify-server.sh`입니다. 실행 로그는 각 모듈의 `evidence/` 폴더에 남깁니다.
 
 ## 범위와 주의
 
-- 합성 데이터와 모의 알림만 쓴다. 실제 메일, 문자, 푸시는 보내지 않는다.
-- 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)다. 시험하는 저장소의 코드는 바꾸지 않는다.
-- 평가 정답 자료와 비밀 값은 이 저장소에 두지 않는다.
-- 수행계획서, 활용보고서, 발표자료 같은 제출 문서도 저장소에 올리지 않는다. 각자 PC의 `submission/` 폴더에만 둔다.
-- 팀원 이름과 실행 기록의 개인 경로가 들어 있어 비공개 저장소로 둔다. 공개로 바꾸기 전에 공개 범위를 다시 확인한다.
+- 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)입니다. 점검하는 저장소의 코드는 바꾸지 않습니다.
+- 앱은 바깥 네트워크가 없는 컨테이너에서 켭니다. 다만 빌드와 팀 테스트는 이 PC에서 그 저장소의 빌드 도구로 돕니다.
+- 합성 데이터와 모의 알림만 씁니다. 실제 메일, 문자, 푸시는 보내지 않습니다.
+- MergeGuard는 승인된 규칙이 깨지는지를 확인합니다. 규칙으로 적지 않은 문제까지 찾아 주지는 않습니다.
+- 평가 정답 자료, 비밀 값, 제출 문서는 이 저장소에 두지 않습니다.
+
+## 작업 규칙
+
+`main`에는 직접 커밋하지 않습니다. `feature/server-repo-import`처럼 기능별 브랜치를 만들고 `feat(server): ...` 형식으로 커밋한 뒤 PR로 합칩니다. 자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+진행 상황은 [STATUS.md](STATUS.md), Claude Code와 작업할 때의 기준은 [CLAUDE.md](CLAUDE.md)에 있습니다.
