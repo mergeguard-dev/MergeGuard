@@ -54,6 +54,18 @@ class AppConfig implements WebMvcConfigurer {
         return new AiSettings(dataDir().resolve("ai.json"));
     }
 
+    /**
+     * 이 PC에서 도는 무료 모델. Ollama가 켜져 있으면 작은 모델 하나를 받아 연결한다.
+     *
+     * @param model 받을 모델. 기본은 1GB 안팎의 코드용 모델
+     */
+    @Bean
+    LocalModel localModel(AiSettings settings,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.ollama-url:http://127.0.0.1:11434}") String ollama,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.local-model:qwen2.5-coder:1.5b}") String model) {
+        return new LocalModel(settings, ollama, model, waiting);
+    }
+
     /** @param anthropicBaseUrl 테스트에서만 채운다 */
     @Bean
     AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl) {

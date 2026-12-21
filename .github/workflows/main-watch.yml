@@ -1,0 +1,36 @@
+name: main 직접 푸시 감시
+# 무료 조직의 비공개 저장소에는 브랜치 보호를 걸 수 없다. 막지는 못하므로, PR 없이 main 에 올라온 커밋이 있으면 이슈로 알린다.
+# 저장소를 공개해 보호를 건 뒤에는 이 파일을 지운다.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR 로 들어온 커밋인지 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          set -euo pipefail
+          n=0
+          for i in 1 2 3; do
+            n="$(gh api "repos/$REPO/commits/$SHA/pulls" -q '[.[]|select(.merged_at!=null)]|length')"
+            [ "$n" -gt 0 ] && break
+            sleep 10
+          done
+          if [ "$n" -gt 0 ] && [ "$FORCED" != "true" ]; then echo "PR 로 합쳐진 커밋입니다."; exit 0; fi
+          why="PR 없이 main 에 직접 올라온 커밋입니다."
+          [ "$FORCED" = "true" ] && why="main 이 강제 푸시로 바뀌었습니다."
+          gh issue create -R "$REPO" --title "main 직접 푸시: ${SHA:0:7}" \
+            --body "$why 올린 계정: $ACTOR, 커밋: $SHA. 의도한 것이 아니면 되돌리고 PR 로 다시 올려 주세요. 규칙은 CONTRIBUTING.md 에 있습니다."
+          echo "::error::$why"
+          exit 1

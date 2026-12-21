@@ -48,14 +48,16 @@ class ConnectController {
     private final AiClient client;
     private final GitHubLogin github;
     private final SameOrigin origin;
+    private final LocalModel local;
     /** OpenRouter 주소. 테스트에서 가짜 서버로 바꾼다. */
     private final String openRouter;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
     private volatile Login login;
 
-    ConnectController(AiSettings ai, AiClient client, GitHubLogin github, SameOrigin origin,
+    ConnectController(AiSettings ai, AiClient client, GitHubLogin github, SameOrigin origin, LocalModel local,
             @org.springframework.beans.factory.annotation.Value("${mergeguard.openrouter-url:https://openrouter.ai}") String openRouter) {
         this.openRouter = openRouter;
+        this.local = local;
         this.ai = ai;
         this.client = client;
         this.github = github;
@@ -63,6 +65,19 @@ class ConnectController {
     }
 
     // ---------------------------------------------------------------- AI 연결
+
+    /** 이 PC의 무료 모델(Ollama)이 준비됐는지. */
+    @GetMapping("/ai/local")
+    Map<String, Object> local() {
+        return local.view();
+    }
+
+    /** 작은 모델을 받아 연결한다. 내려받기가 시작되므로 화면에서 누른 것만 받는다. */
+    @PostMapping("/ai/local/setup")
+    Map<String, Object> localSetup(HttpServletRequest req) {
+        origin.screenOnly(req);
+        return local.setup();
+    }
 
     @GetMapping("/ai")
     Map<String, Object> ai() {
