@@ -159,6 +159,7 @@ function Prepare({
           <p className="dim">네 버전에 똑같이 보낼 요청과, 결과로 읽을 주소를 적은 파일입니다.</p>
           {/* 초안이 생겨 상태가 바뀌어도 같은 자리에 두어 진행과 결과가 이어지게 한다 */}
           {(needsDraft || src === 'ai-draft') && <AutoSetup id={id} branches={branches} onDone={onSetupDone} again={src === 'ai-draft'} />}
+          <AdapterEditor id={id} open={needsDraft} onSaved={onChange} />
           {needsDraft && (
             <div className="prep-body">
               <p>Claude Code를 쓴다면 거기에 맡겨도 됩니다. 저장소의 소스와 두 브랜치를 읽어 초안을 쓰고 한 브랜치를 실제로 띄워 시험합니다. 초안은 여기에 올라오고, 승인해야 점검에 쓰입니다.</p>
@@ -171,7 +172,6 @@ function Prepare({
               )}
             </div>
           )}
-          <AdapterEditor id={id} open={needsDraft} onSaved={onChange} />
           {!needsDraft && <TrialBox id={id} branches={branches} />}
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
@@ -349,7 +349,7 @@ function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean; onSav
     }
   }
   return (
-    <Fold title="화면에서 직접 쓰기" hint="AI 없이 연결 파일을 고칩니다" open={open}>
+    <Fold title="화면에서 직접 쓰기" hint="AI 없이 연결 파일을 고칩니다" open={open || saved || !!err}>
       <p>
         아래 내용을 채우고 저장합니다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 씁니다. 형식이 틀리면 저장하지 않고 틀린 곳을 알려 드립니다.
       </p>
@@ -755,7 +755,7 @@ function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tables: st
     </>
   )
   return (
-    <Fold title="양식으로 규칙 쓰기" hint="AI 없이 종류를 고르고 칸을 채웁니다" open={open}>
+    <Fold title="양식으로 규칙 쓰기" hint="AI 없이 종류를 고르고 칸을 채웁니다" open={open || !!added || !!err}>
       <div className="rule-form">
         <label className="rule-field">
           <span>지켜야 할 것</span>
