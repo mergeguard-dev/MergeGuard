@@ -501,10 +501,12 @@ public class AutoSetup {
                 synchronized (s) {
                     s.put("aiCalls", call);
                 }
-                String reply = client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA);
                 try {
-                    answer = AiAssist.parse(reply);
+                    answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
                 } catch (ApiException e) {
+                    if (!(e instanceof AiClient.Repeated) && !AiAssist.isUnreadable(e)) {
+                        throw e;
+                    }
                     if (call == MAX_CALLS) {
                         throw e;
                     }

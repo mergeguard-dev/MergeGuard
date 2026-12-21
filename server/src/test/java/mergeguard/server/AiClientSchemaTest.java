@@ -39,6 +39,7 @@ class AiClientSchemaTest {
             Integer status = statuses.poll();
             byte[] out = (status == null
                     ? "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"ok\\\":true}\"}}]}"
+                    : status == 500 ? "{\"error\":{\"message\":\"prediction aborted, token repeat limit reached\"}}"
                     : "{\"error\":\"unsupported\"}").getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(status == null ? 200 : status, out.length);
             x.getResponseBody().write(out);
@@ -210,5 +211,17 @@ class AiClientSchemaTest {
         assertTrue(fed.contains("ERROR 7 --- [main] o.s.web : Request failed"), fed);
         assertFalse(fed.contains("Spring Boot") || fed.contains("INFO"), fed);
         assertEquals("요약만", AutoSetup.trialFeedback("요약만"), "앱 로그가 없으면 그대로");
+    }
+
+    @Test
+    void 같은_글자를_되풀이해_끊긴_답은_다시_물을_만한_실패로_가른다() {
+        statuses.add(500);
+        AiClient client = new AiClient(null, Duration.ofSeconds(5));
+        org.junit.jupiter.api.Assertions.assertThrows(AiClient.Repeated.class, () -> client.complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA));
+        statuses.add(502);
+        ApiException other = org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> client.complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA));
+        assertFalse(other instanceof AiClient.Repeated, "다른 서버 오류는 그대로 실패다");
+        assertTrue(AiAssist.isUnreadable(org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> AiAssist.parse("{\"adapter\": {"))));
+        assertFalse(AiAssist.isUnreadable(other));
     }
 }
