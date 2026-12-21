@@ -50,11 +50,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      MERGEGUARD_HOME: ${{ runner.temp }}\mg-home
-      MERGEGUARD_PREFIX: ${{ runner.temp }}\mg
       MERGEGUARD_URL: http://127.0.0.1:18080
     steps:
       - uses: actions/checkout@v4
+      - name: 설치 폴더와 작업 폴더 정하기
+        shell: bash
+        run: |
+          echo "MERGEGUARD_HOME=$RUNNER_TEMP\\mg-home" >> "$GITHUB_ENV"
+          echo "MERGEGUARD_PREFIX=$RUNNER_TEMP\\mg" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
