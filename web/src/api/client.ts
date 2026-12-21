@@ -22,7 +22,8 @@ export interface MergeGuardApi {
   /** null이면 이 서버가 AI 작업을 지원하지 않는다 */
   listAnalyses(): Promise<Analysis[] | null>
   getAnalysis(id: string): Promise<Analysis>
-  createAnalysis(req: { projectId: string; a: string; b: string }): Promise<Analysis>
+  /** engine이 builtin이면 AI 없이 서버가 시험 입력을 만들어 끝난 분석을 돌려준다. */
+  createAnalysis(req: { projectId: string; a: string; b: string; engine?: 'builtin'; k?: number }): Promise<Analysis>
   decideProposal(id: string, proposalId: string, decision: 'adopted' | 'rejected', note?: string): Promise<Analysis>
   runProposal(id: string, proposalId: string): Promise<RunDetail>
   /** 이 실행과 연결된 분석. 연결이 없으면 null */

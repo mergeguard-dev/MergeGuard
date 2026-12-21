@@ -173,6 +173,15 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
       setSubmitErr(e as Error)
     }
   }
+  const generate = async () => {
+    setSubmitErr(null)
+    try {
+      const n = await api.createAnalysis({ projectId, a, b, engine: 'builtin' })
+      navigate(`/analyses/${n.id}`)
+    } catch (e) {
+      setSubmitErr(e as Error)
+    }
+  }
   const chooseProject = (id: string) => {
     setProjectId(id)
     setA('')
@@ -314,11 +323,17 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
             <div className="ask-claude">
               <p>
                 <strong>어떤 상황을 시험할지 모르겠다면</strong>
-                Claude가 두 브랜치의 변경을 읽고 부딪힐 만한 곳과 시험할 상황을 제안합니다. 실행할지는 제안을 보고 정합니다.
+                두 브랜치의 변경을 읽어 시험할 상황을 만들어 줍니다. AI 없이도 되고, Claude Code가 있으면 변경의 뜻까지 읽어 제안합니다. 실행할지는
+                제안을 보고 정합니다.
               </p>
-              <ActionButton run={askClaude} busyLabel="요청 중…" className="btn" disabled={!branchesReady}>
-                Claude에게 변경 분석 맡기기
-              </ActionButton>
+              <span className="ask-actions">
+                <ActionButton run={generate} busyLabel="만드는 중…" className="btn" disabled={!branchesReady}>
+                  시험 상황 자동으로 만들기
+                </ActionButton>
+                <ActionButton run={askClaude} busyLabel="요청 중…" className="btn" disabled={!branchesReady}>
+                  Claude에게 변경 분석 맡기기
+                </ActionButton>
+              </span>
             </div>
           )}
         </div>
