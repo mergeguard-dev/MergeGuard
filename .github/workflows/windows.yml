@@ -153,6 +153,23 @@ jobs:
           if not "%ERRORLEVEL%"=="64" exit /b 1
           exit /b 0
 
+      - name: 설치 폴더에 라이선스와 제3자 고지가 있는지 확인
+        shell: pwsh
+        run: |
+          $app = "$env:MERGEGUARD_PREFIX\0.0.0-win"
+          foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES') {
+            if (-not (Test-Path "$app\$f") -or (Get-Item "$app\$f").Length -eq 0) { throw "$f 가 설치 폴더에 없습니다" }
+          }
+          $notices = Get-Content "$app\THIRD_PARTY_NOTICES" -Raw -Encoding UTF8
+          # 실행기 폴더에 실제로 들어 있는 라이브러리가 모두 고지에 적혀 있어야 한다.
+          foreach ($jar in (Get-ChildItem "$app\runner\lib" -Filter *.jar | Where-Object { $_.Name -notlike 'mergeguard*' })) {
+            if (-not $notices.Contains("$($jar.Name) |")) { throw "고지에 빠진 라이브러리: $($jar.Name)" }
+          }
+          if ($notices -notmatch '(?m)^spring-boot-.*\| Apache License 2\.0') { throw '고지에 Spring Boot가 없습니다' }
+          if ($notices -notmatch '(?m)^react .*\| MIT') { throw '고지에 React가 없습니다' }
+          if ($notices.Contains('표시 없음')) { throw '라이선스 표시를 찾지 못한 것이 고지에 있습니다' }
+          Write-Host "고지 파일 확인: 통과 ($((Get-Item "$app\THIRD_PARTY_NOTICES").Length) 바이트)"
+
       - name: 예제 저장소 만들기
         shell: bash
         run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
@@ -213,7 +230,8 @@ jobs:
             if (@($p.branches).Count -lt 4) { throw "예제 $id 의 브랜치가 모자랍니다: $($p.branches -join ', ')" }
             Write-Host "예제 ${id}: 브랜치 $(@($p.branches).Count)개"
           }
-          # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다.
+          # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다. 이 줄이 없으면 위가 다 통과해도
+          # 단계가 오류 문구 없이 "exit code 1"로 실패한다(실행 50750674408의 원인, 50755576360에서 확인).
           exit 0
 
       - name: 등록, 규칙 적용, 점검
@@ -239,6 +257,52 @@ jobs:
           "### 윈도우 점검 결과: 종료 코드 $code (1이면 위반을 찾은 것)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           if ($code -ne 1) { throw "위반(종료 코드 1)이 나와야 하는데 $code 입니다" }
           # 마지막 명령의 종료 코드(1)가 이 단계의 결과가 되지 않게 한다.
+          exit 0
+
+      # 켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜도 되는지 본다. 대상은 "서버 켜기"가 18079에 켜 둔 서버다.
+      # 점검에 쓴 18080 서버는 건드리지 않는다.
+      # 예전에 "서버 켜기"가 오류 문구 없이 종료 코드 1로 끝난 적이 있어(실행 50750674408) 이 순서를 의심했는데,
+      # 원인은 이것이 아니었다(실행 50754628939에서 오류 없이 통과). 실제 원인은 포트 값 확인에서 mergeguard가
+      # 64로 끝난 뒤 그 종료 코드가 남아, 단계가 끝날 때 러너가 그것을 단계의 결과로 삼은 것이다
+      # (실행 50755576360에서 그것만으로 같은 증상이 나오는 것을 확인). 그래서 그런 단계는 끝에 exit 0을 적는다.
+      - name: 서버를 끄고 같은 포트로 바로 다시 켜기
+        shell: pwsh
+        run: |
+          $port = 18079
+          $log = "$env:RUNNER_TEMP\server-restart.log"
+          try {
+            $listen = @(Get-NetTCPConnection -LocalPort $port -State Listen)
+            Write-Host "듣는 항목 $($listen.Count)개"
+            foreach ($c in $listen) {
+              $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
+              Write-Host "  주소 $($c.LocalAddress) 프로세스 $($c.OwningProcess) $($proc.Name) 부모 $($proc.ParentProcessId)"
+            }
+            Write-Host "이 단계의 셸: $PID"
+            # 예전 방식 그대로: 듣는 항목마다 그 프로세스를 끈다(같은 프로세스가 두 번 나오면 두 번째는 이미 없다).
+            $old = $null
+            try { $listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force } } catch { $old = $_.Exception.Message }
+            Write-Host "예전 방식으로 끄기: $(if ($old) { "오류: $old" } else { '오류 없음' })"
+            $freed = $false
+            foreach ($i in 1..30) {
+              if (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)) { $freed = $true; break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $freed) { throw "30초가 지나도 포트 $port 가 비지 않았습니다" }
+            Write-Host "포트가 빈 것을 확인: $i 번째 확인에서"
+            Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=$port --mergeguard.isolation=process > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
+            $sys = $null
+            foreach ($i in 1..60) {
+              try { $sys = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/system"; break } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $sys) { throw "같은 포트에 다시 켠 서버가 뜨지 않았습니다($port)" }
+            Write-Host "같은 포트에 다시 켠 서버: isolation=$($sys.isolation) version=$($sys.version) ($i 번째 확인에서)"
+            if ($sys.isolation -ne 'process') { throw "다시 켠 서버의 상태가 다릅니다: $($sys.isolation)" }
+          } catch {
+            Write-Host "실패: $($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            if (Test-Path $log) { Write-Host "== $log"; Get-Content $log -Tail 40 -Encoding UTF8 }
+            exit 1
+          }
           exit 0
 
       - name: 실패하면 기록 보기
