@@ -222,7 +222,7 @@ public class AiClient {
         String waited = s >= 60 ? (s / 60) + "분" : Math.max(1, s) + "초";
         String head = "AI에 연결은 됐지만 " + waited + " 안에 답이 오지 않아 기다리기를 그만두었습니다(" + URI.create(c.baseUrl()).getHost() + "). ";
         return c.provider().equals("local")
-                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 설정에서 다른 AI를 연결해 보세요"
+                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 더 기다리려면 MERGEGUARD_AI_TIMEOUT=20m 처럼 기다릴 시간을 늘려 켜거나, 설정에서 다른 AI를 연결해 보세요"
                 : head + "잠시 뒤 다시 해 주세요";
     }
 

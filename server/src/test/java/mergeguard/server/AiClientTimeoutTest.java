@@ -55,6 +55,7 @@ class AiClientTimeoutTest {
         assertEquals("AI_FAILED", local.code());
         assertTrue(local.getMessage().contains("연결은 됐지만"), local.getMessage());
         assertTrue(local.getMessage().contains("이 PC의 모델"), local.getMessage());
+        assertTrue(local.getMessage().contains("MERGEGUARD_AI_TIMEOUT"), "더 기다리는 방법을 알려야 한다: " + local.getMessage());
         assertFalse(local.getMessage().contains("닿지 못했습니다"), local.getMessage());
         assertFalse(local.getMessage().contains("네트워크"), local.getMessage());
 

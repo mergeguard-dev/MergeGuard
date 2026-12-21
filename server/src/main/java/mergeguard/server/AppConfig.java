@@ -2,6 +2,7 @@ package mergeguard.server;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -76,10 +77,14 @@ class AppConfig implements WebMvcConfigurer {
         return new ClaudeCode(Install.plugin(Install.app()));
     }
 
-    /** @param anthropicBaseUrl 테스트에서만 채운다 */
+    /**
+     * @param anthropicBaseUrl 테스트에서만 채운다
+     * @param timeout AI 요청 하나를 기다리는 시간. 그래픽 카드 없이 큰 무료 모델을 돌리는 PC는 5분으로 모자라 늘릴 수 있다(예: --mergeguard.ai-timeout=20m)
+     */
     @Bean
-    AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl) {
-        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl);
+    AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.ai-timeout:5m}") Duration timeout) {
+        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl, timeout);
     }
 
     /** 자동 준비와 화면의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. 윈도우에서는 점검과 같이 .bat을 부른다. */
