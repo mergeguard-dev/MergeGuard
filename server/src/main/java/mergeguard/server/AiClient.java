@@ -121,14 +121,10 @@ public class AiClient {
         if (c.provider().equals("openrouter")) {
             req.header("X-Title", "MergeGuard");
         }
-        HttpResponse<String> res;
-        try {
-            res = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw failed("AI 서비스에 닿지 못했습니다(" + URI.create(c.baseUrl()).getHost() + "). 주소와 네트워크를 확인해 주세요");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw failed("AI 요청이 중단됐습니다");
+        HttpResponse<String> res = send(c, req.build());
+        // 이 PC의 작은 모델은 같은 글자를 되풀이하다 스스로 멈추고 5xx를 돌려줄 때가 있다. 비용이 들지 않으므로 한 번만 더 물어본다.
+        if (c.provider().equals("local") && res.statusCode() / 100 == 5) {
+            res = send(c, req.build());
         }
         if (res.statusCode() == 401 || res.statusCode() == 403) {
             throw failed("키가 맞지 않거나 권한이 없습니다(" + res.statusCode() + "). 설정에서 다시 연결해 주세요");
@@ -144,6 +140,17 @@ public class AiClient {
             return content.isString() ? content.asString() : null;
         } catch (RuntimeException e) {
             throw failed("AI 서비스의 답을 읽지 못했습니다(형식이 다름)");
+        }
+    }
+
+    private HttpResponse<String> send(AiSettings.Config c, HttpRequest req) {
+        try {
+            return http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw failed("AI 서비스에 닿지 못했습니다(" + URI.create(c.baseUrl()).getHost() + "). 주소와 네트워크를 확인해 주세요");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failed("AI 요청이 중단됐습니다");
         }
     }
 

@@ -732,3 +732,10 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기.
 - 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면을 점검한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+### 2026-12-21 (배포 5: 무료 모델 후속) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `LocalModel.java`, `ConnectController.java`, 테스트 `ConnectTest`. web `SettingsScreen.tsx`, `api/client.ts`, `api/http.ts`, `settings.test.tsx`. `.github/workflows/local-model.yml`. `docs/QUICKSTART.md`, `server/API.md`.
+- 한 것 — 다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다. 자동 확인 작업은 Ollama 판과 해시를 고정하고 직접 실행할 때만 돈다. 1.5b와 3b를 세 번씩 비교해 1.5b를 유지했다(둘 다 충돌을 찾는 입력을 내지 못함, 3b는 비상업 연구용 라이선스).
+- 테스트 — server 92 → 93(1건은 GitHub Actions에서만), web 82 → 83.
+- 덧붙임 — 작은 모델이 5xx를 주면 한 번 더 묻는다(`AiClient`). 받는 동안 연결이 바뀌면 끝났을 때 덮어쓰지 않는다. README에 AI 연결, 무료 모델, GitHub 로그인, 요청을 받는 범위를 적었다. 테스트 server 93 → 95.
+- 남은 것 — 실제 화면에서 바꾸기 확인 눌러 보기.
