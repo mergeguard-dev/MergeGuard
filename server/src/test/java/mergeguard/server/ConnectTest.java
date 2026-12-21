@@ -400,6 +400,29 @@ class ConnectTest {
         assertEquals("ready", ready.json.path("state").asString(), ready.body);
         assertTrue(send("GET", "/api/ai", null).json.path("connected").asBoolean());
         assertTrue(SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")));
+        // 이미 그 모델로 연결돼 있으면 다시 눌러도 묻지 않는다.
+        assertEquals(200, send("POST", "/api/ai/local/setup", "").status);
+    }
+
+    @Test
+    void 다른_AI가_연결돼_있으면_무료_모델로_바꾸기_전에_묻는다() throws Exception {
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"}]}" });
+
+        // 확인 없이는 바꾸지 않는다. 있던 연결과 키가 그대로다.
+        Res asked = send("POST", "/api/ai/local/setup", "{\"replace\":false}");
+        assertError(asked, 409, "AI_ALREADY_CONNECTED");
+        assertFalse(asked.body.contains(KEY));
+        assertError(send("POST", "/api/ai/local/setup", ""), 409, "AI_ALREADY_CONNECTED");
+        JsonNode kept = send("GET", "/api/ai", null).json;
+        assertEquals("compatible", kept.path("provider").asString());
+        assertTrue(kept.path("keySet").asBoolean());
+
+        // 바꾸겠다고 하면 바꾼다. 예전 키는 남지 않는다.
+        assertEquals(200, send("POST", "/api/ai/local/setup", "{\"replace\":true}").status);
+        JsonNode now = send("GET", "/api/ai", null).json;
+        assertEquals("local", now.path("provider").asString());
+        assertFalse(now.path("keySet").asBoolean());
     }
 
     @Test

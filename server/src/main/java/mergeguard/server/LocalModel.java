@@ -66,9 +66,17 @@ public class LocalModel {
     }
 
     /** 모델을 받고(이미 있으면 바로) "이 PC의 모델"로 연결한다. 받는 일은 뒤에서 하고 진행은 view()로 본다. */
-    public synchronized Map<String, Object> setup() {
+    /**
+     * @param replace 다른 AI가 이미 연결돼 있을 때 그 연결과 저장된 키를 지우고 바꿔도 되는지. false인데 다른 연결이 있으면 409로 묻는다.
+     */
+    public synchronized Map<String, Object> setup(boolean replace) {
         if (progress != null) {
             return view();
+        }
+        AiSettings.Config now = settings.get().orElse(null);
+        if (now != null && !replace && !(now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1") && now.model().equals(model))) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_ALREADY_CONNECTED", "이미 " + AiSettings.provider(now.provider()).title()
+                    + "에 연결돼 있습니다. 무료 모델로 바꾸면 그 연결과 저장된 키가 지워집니다");
         }
         Boolean has = hasModel();
         if (has == null) {
