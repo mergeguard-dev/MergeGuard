@@ -182,6 +182,24 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(prep).getByText('create: 500 Internal Server Error')).toBeInTheDocument()
   })
 
+  it('규칙이 없으면 준비 단계에서 아래의 규칙 양식으로 바로 옮겨 간다', async () => {
+    go('#/projects/order-service')
+    const human = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], adapterState: { source: 'human' as const }, checks: [{ name: 'adapter', ok: true, message: '연결 파일 정상' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const api = fakeApi({}, [], {
+      listProjects: async () => [mine],
+      getProject: async () => human,
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      draftRule: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    const fold = (await screen.findByLabelText('지켜야 할 것')).closest('details') as HTMLDetailsElement
+    fold.open = false
+    await userEvent.click(within(prep).getByRole('link', { name: '양식으로 규칙 쓰러 가기' }))
+    expect(fold.open).toBe(true)
+    expect(screen.getByLabelText('지켜야 할 것')).toHaveFocus()
+  })
+
   it('AI 없이 양식으로 규칙을 넣으면 초안이 되고, 문장을 읽고 승인한다', async () => {
     go('#/projects/order-service')
     const calls: string[] = []
