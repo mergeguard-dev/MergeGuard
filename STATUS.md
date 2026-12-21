@@ -639,3 +639,9 @@
 
 - 덧붙임 2(같은 날, 무작위 방식 비교 재실행) — 앞선 실패 원인은 비교 스크립트가 요청 필드 이름을 `branchA`/`branchB`로 보낸 것이었다(서버는 `a`/`b`). 고쳐서 임시 서버 8095에서 다시 돌렸다. notice-lab(department + keyword) 무작위 5개(seed 20261221): 규칙 위반 4, 문제 없음 1. 같은 조합에서 자동 생성(targeted-v1)도 위반 4, 문제 없음 1이었으므로 이 예제에서는 차이가 없다. 무작위 생성기가 처음부터 학과와 키워드 대상을 겹치게 만드는 경우가 많기 때문으로 보인다(추정). booking-lab 무작위 5개와 고친 판의 shop-lab 5개는 대기 중에 디스크 여유가 1,997MB로 내려가 규칙대로 멈췄고 결과가 없다. 고친 판이 shop-lab에 낸 입력은 확인했다: 가격 10000에 쿠폰 3000, 포인트 10000처럼 한 주문 안의 값을 서로 맞춘 것 5개다. 실행은 하지 못했다.
 - 알게 된 결함 — 내장 생성기가 만든 제안을 실행하면 실행 기록의 source가 `claude-code:...`로 남는다. AI가 만든 것이 아니므로 고쳐야 한다(아직 고치지 않음).
+
+### 2026-12-21 (배포 3: AI 연결과 GitHub 로그인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`, `AnalysisService`, `AnalysisController`, `RepoImporter`, `AppConfig`, `RunController`, `build.gradle.kts`, 테스트 `ConnectTest`. web `SettingsScreen`, `RunSetup`, `AnalysisScreen`, `App`, `router`, `api/*`, `components/Ai`, `index.css`, 테스트 2개. `server/API.md`, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`.
+- 테스트 — server 80 → 88, web 76 → 80. inputgen 44, backend, runner는 그대로.
+- 남은 것 — 실제 계정으로 OpenRouter 로그인과 GitHub 로그인을 끝까지 해 보기(김수빈), 내장 무료 모델, 데모 페이지, 8080을 새 판으로 바꾸기.

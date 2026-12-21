@@ -1146,3 +1146,25 @@
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 - 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
 - 검토 담당자 및 검토 일자 — 검토 대기(김수빈)
+
+## 2026-12-21 DEPLOY-03 AI 연결과 GitHub 로그인 김수빈(요청)
+
+- 해결하려던 문제 — 김수빈: "사용자가 가지고 있는 ai 아무거나 바로 연결되게 해도 되고", "바로 ai 연결 누르면 ai 로그인 창 뜨면서 로그인 하고 연결되게 가능?", "그러면 이 앱에서 로그인이 필요한건 ai 로그인, 깃허브 로그인 두개네?"(2026-12-21, 조율 담당이 원문을 붙여 전달). Claude Code가 없는 사람도 가진 AI로 변경의 뜻을 읽은 시험 상황을 받을 수 있어야 하고, 비공개 저장소를 주소만으로 가져올 수 있어야 한다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥.
+- 바꾼 것
+  1. server: `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`. `/api/ai*`(연결 저장, 시험, 끊기, OpenRouter OAuth PKCE 로그인), `POST /api/analyses`의 `engine: "connected"`, `/api/github*`(기기 인증), 로그인 토큰으로 저장소 받기. API 1.7.
+  2. web: 위쪽 메뉴 "연결"(AI 연결, GitHub 로그인), "병합 전 점검"의 "연결한 AI에게 맡기기", 분석 화면의 서비스 이름 표시.
+  3. 문서: `server/API.md` 1.7, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`(Cursor, VS Code, Gemini CLI, Codex).
+  4. 결함 수정: 내장 생성기 제안을 실행한 기록의 source가 `claude-code:`로 남던 것을 제안을 만든 도구 이름으로 적게 했다.
+- 근거로 읽은 공식 문서 — OpenRouter OAuth PKCE(`openrouter.ai/docs/guides/overview/auth/oauth`), Gemini의 OpenAI 호환 주소(`ai.google.dev/gemini-api/docs/openai`), GitHub 기기 인증(`docs.github.com`의 "Authorizing OAuth apps" device flow), Anthropic 호출은 공식 Java SDK 3.24.0.
+- 확인한 것
+  - 테스트: server 88건(+8, `ConnectTest`), web 80건(+4), 타입 검사 통과. 이 PC에서 실행했다. 바깥 서비스(OpenRouter, Anthropic, OpenAI 호환, GitHub)는 테스트 안의 가짜 서버가 답했고 유료 호출은 없다.
+  - 테스트가 보는 것: 키가 응답과 다시 읽은 설정에 나오지 않음, 키 파일 권한 rw-------, 다른 출처 요청 403, state가 틀리거나 다시 쓴 OpenRouter 코드 거절, AI가 낸 틀린 입력은 invalid로 남고 실행되지 않음, AI 실패 메시지에 키가 섞이지 않음, GitHub 토큰이 응답에 없음, 만료 시 새로 받기.
+  - 실제 화면(임시 서버 8096): "연결" 화면이 뜨고, "GitHub 로그인"을 누르면 GitHub가 실제 코드를 내줬다(등록한 OAuth 앱의 기기 인증이 켜져 있다는 뜻. 코드는 넣지 않고 취소했다). OpenRouter 로그인 주소가 열린다(HTTP 200). 틀린 state의 콜백은 실패 화면으로 돌아간다.
+  - `/mcp`가 Claude Code가 아닌 일반 요청에 답함. Codex CLI 0.165.0이 주소 설정을 streamable_http로 읽음(설정 파일은 바꾸지 않았다).
+  - 무작위 방식 비교(남은 것): booking-lab은 무작위 5개 중 1개 위반, 맞춘 방식도 5개 중 1개 위반으로 같다. shop-lab은 고친 뒤 4개 중 1개 위반(다섯째는 못 돌림). 앞서 notice-lab도 4 대 4였다. 공개 예제 셋 가운데 맞춘 방식이 무작위보다 낫다는 결과는 하나도 없다. shop-lab은 무작위 생성기가 없어 비교하지 못했다.
+- 확인하지 못한 것 — 실제 OpenRouter 로그인 끝까지(계정 필요), 실제 키로 한 AI 호출과 그 제안의 품질, Anthropic의 대체 모델(fallbacks) 경로가 실제 API에서 도는지, GitHub 로그인을 끝낸 뒤 비공개 저장소 받기, Cursor·VS Code·Gemini CLI에서의 실제 연결, Codex에서 도구를 실제로 부르기. 내장 무료 모델(2b)은 아직 없다.
+- 평가 스냅샷에 미치는 영향 — backend, runner, inputgen의 판정과 실행 코드는 바꾸지 않았다. server에서 바뀐 실행 관련 동작은 제안 실행 기록의 `source` 글자뿐이고(판정과 무관), 새 엔진은 `engine: "connected"`를 줄 때만 돈다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — GitHub OAuth 앱 등록과 Client ID 전달(김수빈). 그 밖은 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)
