@@ -148,9 +148,39 @@ You can use MergeGuard with no AI at all. The options:
 | No AI | "Generate test situations" reads only the diff and the input format. It cannot explain causes or suggest fixes |
 | Claude Code | A plugin with `/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`. No separate paid API calls |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
-| Your own AI | Connect OpenRouter, Anthropic, OpenAI, Gemini, any OpenAI-compatible endpoint, or a local model through Ollama |
+| Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "ask the connected AI" on the check screen proposes test situations |
+
+The Connect screen lists, from the top:
+
+1. **Use a free model** (one button, "무료 모델 설치하고 연결")
+2. **Use Claude Code**. It checks whether Claude Code is on this machine and shows how to use it, or how to install it
+3. **Sign in with OpenRouter**
+
+Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
 
 Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service and press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs.
+
+### The free local model
+
+"무료 모델 설치하고 연결" downloads `qwen2.5-coder:1.5b` (about 1GB) and connects it. No account, no key, and your code never leaves the machine. It is a small model, so its proposals are weak: some do not match the input format, and on the examples it did not find the inputs that expose the conflict.
+
+The model runs on [Ollama](https://ollama.com). If Ollama is not running, the installed build downloads it with the same click:
+
+- **Windows** downloads 1.8GB that unpacks to 2.3GB. Keep about 7GB free while it downloads.
+- **macOS** downloads 0.2GB.
+- **Linux** downloads 1.8GB, but only if `zstd` is installed. Without `zstd`, install and start Ollama yourself.
+- A server started from the source folder never downloads Ollama. Install and start it yourself.
+
+Only files with a pinned version and sha256 are downloaded. If the connection drops, the download resumes where it stopped. Nothing is installed system-wide: Ollama is unpacked into `data/ollama` in the work folder. Delete that folder to remove it.
+
+MergeGuard starts and stops the Ollama it downloaded:
+
+- If the free model is connected, Ollama starts together with MergeGuard.
+- It stops as soon as you press "연결 해제" ("Disconnect") on the Connect screen or switch to another AI.
+- An Ollama you installed and started yourself is never stopped by MergeGuard.
+- To turn off downloading and starting Ollama entirely, start with `mergeguard start --mergeguard.local-runtime=off` or set `MERGEGUARD_LOCAL_RUNTIME=off`.
+
+If another AI is already connected, MergeGuard asks before switching.
 
 ## Scope and limits
 
