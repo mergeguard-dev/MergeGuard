@@ -13,6 +13,7 @@ on:
       - "lab/stockroom-src/**"
       - "lab/build-stockroom-lab.sh"
       - ".gitattributes"
+      - "tools/e2e-noai.sh"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -71,6 +72,18 @@ jobs:
           key: jdk-${{ runner.os }}-${{ hashFiles('packaging/install.ps1') }}
           restore-keys: jdk-${{ runner.os }}-
 
+      # 실제 윈도우 PC에서 한 설치(2026-12-22)처럼, 받은 묶음을 OneDrive 바탕 화면 아래 한글과 띄어쓰기가 든 폴더에 두고 설치한다.
+      # 경로는 다음 단계(PowerShell 5.1, 영문만)에 환경 변수로 넘긴다.
+      - name: 묶음을 한글 경로에 두기
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/OneDrive/바탕 화면/MergeGuard 설치"
+          mkdir -p "$dir"
+          cp bundle/mergeguard-0.0.0-win.tar.gz bundle/mergeguard-0.0.0-win.tar.gz.sha256 "$dir/" 2>/dev/null || cp bundle/mergeguard-0.0.0-win.tar.gz "$dir/"
+          echo "MG_BUNDLE=$(cygpath -w "$dir/mergeguard-0.0.0-win.tar.gz")" >> "$GITHUB_ENV"
+          ls -l "$dir"
+
       # 러너에 Java 21이 이미 있어도 받는 길을 확인하려고, 이 단계에서만 PATH에서 Java 폴더를 뺀다.
       # 윈도우 PowerShell 5.1은 BOM 없는 스크립트의 한글을 깨뜨리므로 이 단계 안의 글은 영문으로만 쓴다.
       - name: 설치 (윈도우에 기본으로 있는 PowerShell 5.1)
@@ -79,7 +92,8 @@ jobs:
           $env:Path = (($env:Path -split ';') | Where-Object { $_ -and (-not (Test-Path (Join-Path $_ 'java.exe'))) }) -join ';'
           $env:JAVA_HOME = ''
           $env:MERGEGUARD_JDK_ARCHIVE = "$env:USERPROFILE\mergeguard-jdk-cache\jdk.zip"
-          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath
+          if (-not (Test-Path -LiteralPath $env:MG_BUNDLE)) { throw "bundle not found at $env:MG_BUNDLE" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From $env:MG_BUNDLE -NoPath
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $marker = "$env:MERGEGUARD_PREFIX\java-home"
           if (-not (Test-Path $marker)) { throw 'the installer did not fetch a JDK' }
@@ -299,6 +313,17 @@ jobs:
           if ($code -ne 1) { throw "위반(종료 코드 1)이 나와야 하는데 $code 입니다" }
           # 마지막 명령의 종료 코드(1)가 이 단계의 결과가 되지 않게 한다.
           exit 0
+
+      # AI 없이 화면으로 가는 길(저장소 받기, 화면에서 연결 파일 쓰기, 연결 시험, 규칙 양식, 승인, 점검)을 화면이 부르는 API 그대로 돌린다.
+      # 예제 저장소는 GitHub 주소로 받게 하고 git의 insteadOf로 이 러너의 사본을 받는다. 위 18080 서버(프로세스 격리)를 쓴다.
+      - name: AI 없이 화면으로 처음부터 점검까지
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global url."file:///$(cygpath -m "$RUNNER_TEMP/stockroom")".insteadOf "https://github.com/mergeguard-lab/stockroom"
+          tools/e2e-noai.sh "$MERGEGUARD_URL" https://github.com/mergeguard-lab/stockroom \
+            lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
+            main feature/cancel-order feature/deferred-stock VIOLATION
 
       # 켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜도 되는지 본다. 대상은 "서버 켜기"가 18079에 켜 둔 서버다.
       # 점검에 쓴 18080 서버는 건드리지 않는다.

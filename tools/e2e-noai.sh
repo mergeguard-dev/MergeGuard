@@ -14,6 +14,8 @@
 #   브랜치 A를 비우면 4번까지만 한다(규칙과 점검을 하지 않음).
 # 필요: curl, jq. 서버는 미리 켜 둔다.
 set -euo pipefail
+# 윈도우의 jq는 줄 끝에 CR을 붙인다. 비교가 어긋나지 않게 뗀다(종료 코드는 pipefail로 jq의 것이 남는다).
+jq() { command jq "$@" | tr -d '\r'; }
 
 if [ $# -ne 8 ]; then
   sed -n '2,16p' "$0" >&2
