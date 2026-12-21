@@ -1,0 +1,120 @@
+package mergeguard.custom;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import mergeguard.verdict.ParseResult;
+
+/** 연결 파일의 두 가지 모양: 앱에 넣은 연결 코드에 묻는 방식과, 저장소에 코드를 더하지 않는 방식. */
+class AdapterTest {
+    private static String adapter(String extra) {
+        return """
+                {"schemaVersion":1,%s
+                 "steps":[{"name":"order","method":"POST","path":"/api/orders","body":{"id":"$id"}},
+                          {"name":"cancel","feature":"CANCEL","method":"POST","path":"/api/orders/{id}/cancel"}],
+                 "observe":[{"name":"orders","path":"/api/orders"}],
+                 "inputSchema":{"type":"object"}}""".formatted(extra);
+    }
+
+    private static final String FILE_FEATURES = """
+            "features":[{"name":"CANCEL","whenFile":"src/main/java/shop/CancelService.java"}],""";
+
+    @Test
+    void 연결_코드_주소가_없어도_파일로_기능을_정하면_유효하다() {
+        ParseResult<Adapter> a = Adapter.parse(adapter(FILE_FEATURES));
+        assertTrue(a.ok(), a.errors().toString());
+        assertTrue(a.value().fileFeatures());
+        assertNull(a.value().resetPath());
+        assertEquals("/api/orders", a.value().readyProbePath(), "준비 확인은 첫 관측 주소");
+        assertTrue(a.value().runTests(), "테스트 실행은 기본으로 켜져 있다");
+        assertEquals(0, a.value().buildSeconds());
+    }
+
+    @Test
+    void 예전_모양은_그대로_읽는다() {
+        ParseResult<Adapter> a = Adapter.parse(adapter("\"featuresPath\":\"/mg/features\",\"resetPath\":\"/mg/reset\","));
+        assertTrue(a.ok(), a.errors().toString());
+        assertFalse(a.value().fileFeatures());
+        assertEquals("/mg/features", a.value().readyProbePath());
+        assertEquals("/mg/reset", a.value().resetPath());
+    }
+
+    @Test
+    void 기능을_알_방법이_없는데_단계가_기능을_가리키면_무엇을_적을지_알려_준다() {
+        ParseResult<Adapter> a = Adapter.parse(adapter(""));
+        assertFalse(a.ok());
+        assertTrue(a.errors().get(0).contains("CANCEL") && a.errors().get(0).contains("whenFile"), a.errors().toString());
+    }
+
+    @Test
+    void 두_방식을_함께_쓰거나_저장소_밖_파일을_가리키면_거절한다() {
+        assertFalse(Adapter.parse(adapter("\"featuresPath\":\"/mg/features\"," + FILE_FEATURES)).ok());
+        for (String bad : List.of("../secret.txt", "/etc/passwd", "src/../../x.java", "")) {
+            ParseResult<Adapter> a = Adapter.parse(adapter(
+                    "\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"" + bad + "\"}],"));
+            assertFalse(a.ok(), bad);
+        }
+    }
+
+    @Test
+    void 선택_필드의_형식을_검사한다() {
+        assertFalse(Adapter.parse(adapter(FILE_FEATURES + "\"runTests\":\"no\",")).ok());
+        assertFalse(Adapter.parse(adapter(FILE_FEATURES + "\"buildSeconds\":5,")).ok());
+        assertFalse(Adapter.parse(adapter(FILE_FEATURES + "\"readyPath\":\"http://example.com/\",")).ok());
+        assertFalse(Adapter.parse(adapter(FILE_FEATURES + "\"resetBody\":{},")).ok(), "resetPath 없는 resetBody");
+        ParseResult<Adapter> a = Adapter.parse(adapter(
+                FILE_FEATURES + "\"runTests\":false,\"buildSeconds\":600,\"readyPath\":\"/actuator/health\","));
+        assertTrue(a.ok(), a.errors().toString());
+        assertFalse(a.value().runTests());
+        assertEquals(600, a.value().buildSeconds());
+        assertEquals("/actuator/health", a.value().readyProbePath());
+    }
+
+    @Test
+    void 관측_응답_안쪽의_배열_위치를_적을_수_있다() {
+        String json = adapter(FILE_FEATURES).replace("\"path\":\"/api/orders\"}]", "\"path\":\"/api/orders\",\"rowsAt\":\"data.content\"}]");
+        ParseResult<Adapter> a = Adapter.parse(json);
+        assertTrue(a.ok(), a.errors().toString());
+        assertEquals("data.content", a.value().observe().get(0).rowsAt());
+        assertFalse(Adapter.parse(json.replace("data.content", "data..x")).ok());
+    }
+
+    @Test
+    void 기능은_그_버전의_소스에_파일이_있을_때만_켜진다(@TempDir Path src) throws IOException {
+        Adapter a = Adapter.parse(adapter(FILE_FEATURES)).value();
+        assertEquals(List.of(), a.detectFeatures(src));
+        Path f = src.resolve("src/main/java/shop/CancelService.java");
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, "class CancelService {}");
+        assertEquals(List.of("CANCEL"), a.detectFeatures(src));
+        Files.delete(f);
+        Files.createDirectories(f);
+        assertEquals(List.of(), a.detectFeatures(src), "폴더는 파일로 치지 않는다");
+    }
+
+    @Test
+    void 새_파일이_없는_기능은_기존_파일_안의_글자로_구분한다(@TempDir Path src) throws IOException {
+        String json = adapter(FILE_FEATURES.replace("CancelService.java\"}", "CancelService.java\",\"whenText\":\"/{id}/cancel\"}"));
+        ParseResult<Adapter> parsed = Adapter.parse(json);
+        assertTrue(parsed.ok(), parsed.errors().toString());
+        Adapter a = parsed.value();
+        Path f = src.resolve("src/main/java/shop/CancelService.java");
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, "class CancelService { /* 주문만 */ }");
+        assertEquals(List.of(), a.detectFeatures(src), "파일은 있어도 그 글자가 없으면 꺼진 것");
+        Files.writeString(f, "class CancelService { @PostMapping(\"/{id}/cancel\") void cancel() {} }");
+        assertEquals(List.of("CANCEL"), a.detectFeatures(src));
+        assertFalse(Adapter.parse(json.replace("\"whenText\":\"/{id}/cancel\"", "\"whenText\":\"\"")).ok());
+        assertFalse(Adapter.parse(json.replace("\"whenText\":\"/{id}/cancel\"", "\"whenText\":5")).ok());
+    }
+}
