@@ -256,7 +256,7 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
             무료 모델 받아서 연결
           </ActionButton>
           <span className="field-help">
-            {s.model} 모델을 이 PC에 내려받습니다(약 1GB). 작은 모델이라 큰 서비스보다 제안이 서툴 수 있습니다.
+            {s.model} 모델을 이 PC에 내려받습니다(약 1GB). 작은 모델이라 제안이 서툴고 설명이 틀릴 수 있습니다. 입력 값을 직접 보고 실행할지 정하세요.
           </span>
         </div>
       )}
