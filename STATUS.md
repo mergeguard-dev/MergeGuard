@@ -760,7 +760,7 @@
 ### 2026-12-21 (배포 9: 첫 실행 안내와 오류별 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
 
 - 변경 파일 — server `guides.json`, `Guides.java`, `Cli.java`, `ServerApplication.java`, 테스트 `GuidesTest`, `RealUseCliTest`. web `guides/guides.ts`, `components/Guide.tsx`, `screens/GuideScreens.tsx`, `App.tsx`, `router.ts`, `components/ui.tsx`, `RunSetup.tsx`, `AnalysisScreen.tsx`, `ProjectScreen.tsx`, `RunCompare.tsx`, `index.css`, 테스트 `guides.test.tsx`. 문서 `README.md`, `docs/QUICKSTART.md`.
-- 한 것 — 처음 켜면 단계별 안내가 뜬다. 오류가 나면 그 코드의 원인, 할 일, 바로 가기가 있는 안내 화면으로 이어진다(84개 코드, 터미널 명령도 같은 안내). AI가 없거나 답하지 못해도 AI 없는 길로 이어 간다.
+- 한 것 — 처음 켜면 단계별 안내가 뜬다. 오류가 나면 그 코드의 원인, 할 일, 바로 가기가 있는 안내 화면으로 이어진다(85개 코드, 터미널 명령도 같은 안내). AI가 없거나 답하지 못해도 AI 없는 길로 이어 간다.
 - 테스트 — server +6(`GuidesTest`), web 86 → 100. 안내가 빠진 코드가 있으면 양쪽 테스트가 실패한다.
 - 남은 것 — 윈도우 브라우저에서 눈으로 보기. 시작 스크립트(Java 없음, Docker 꺼짐)의 문장을 같은 안내 파일에서 읽게 하기.
 - 덧붙임 — PR 28과 PR 27을 합치며 `WEAK_ISOLATION_NOT_CONFIRMED` 안내를 더했고(85개), 자동 준비의 연결 시험도 약한 격리 확인을 거치게 고쳤다(`AutoSetup.RunnerTrial`, `AppConfig`). server +1(`WeakIsolationTest`), web 102건.
