@@ -1,0 +1,289 @@
+# [full2] 2026-12-21 10:59:17 KST node v22.23.3 npx vitest run 
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/model/model.test.ts (12 tests) 27ms
+ ✓ src/screens/custom.test.tsx (7 tests) 637ms
+ ✓ src/screens/realuse.test.tsx (3 tests) 771ms
+   ✓ 프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣을 명령을 보여 준다 512ms
+ ✓ src/model/booking.test.ts (4 tests) 4ms
+ ✓ src/screens/home.test.tsx (7 tests) 1433ms
+   ✓ 첫 화면은 내 저장소, 예제는 따로 (7)
+     ✓ 예제 화면에는 예제 저장소와 그 기록이 있고 주소 입력은 없다 387ms
+     ✓ 주소를 넣고 불러오면 그 프로젝트 화면으로 간다 459ms
+ ✓ src/screens/screens.test.tsx (9 tests) 1496ms
+   ✓ 비교 화면 (5)
+     ✓ 네 버전과 위반 대상, 세 질문을 기록에서 그린다 420ms
+     ✓ 재실행 버튼은 같은 실행 ID로 replay를 요청한다 353ms
+ ✓ src/model/partial.test.ts (1 test) 3ms
+ ✓ src/screens/visual.test.tsx (12 tests) 1847ms
+   ✓ 첫 화면 (4)
+     ✓ 가장 최근 점검을 그 기록의 병합 그림과 판정 문장으로 보여 준다 469ms
+     ✓ 테마 단추로 밝은 화면과 어두운 화면을 바꾼다 474ms
+ ✓ src/model/http.test.ts (1 test) 4ms
+ ✓ src/screens/redesign.test.tsx (19 tests) 2000ms
+   ✓ 병합 그림과 대상 (2)
+     ✓ 학생마다 받은 횟수만큼 표시가 있고 위반 학생만 강조된다 341ms
+   ✓ Claude가 한 일 (6)
+     ✓ 결과 화면에 설명과 수정안을 보이고, 채택 전에는 재검증할 수 없다 565ms
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  10:59:18
+   Duration  3.52s (environment 44%, tests 39%, setup 10%, transform 4%, import 3%)
+
+Environment  jsdom was created 10 times · 9.18s total, 44% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/full2.json
+# [full2] exit=0 2026-12-21 10:59:21 KST
+# [full3] 2026-12-21 10:59:22 KST node v22.23.3 npx vitest run 
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/model/model.test.ts (12 tests) 19ms
+ ✓ src/screens/custom.test.tsx (7 tests) 754ms
+ ✓ src/screens/realuse.test.tsx (3 tests) 1041ms
+   ✓ 프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣을 명령을 보여 준다 612ms
+   ✓ 위치를 알려 주지 않는 서버에서는 상대 경로 명령으로 안내한다 423ms
+ ✓ src/model/booking.test.ts (4 tests) 22ms
+ ✓ src/screens/home.test.tsx (7 tests) 1701ms
+   ✓ 첫 화면은 내 저장소, 예제는 따로 (7)
+     ✓ 예제 화면에는 예제 저장소와 그 기록이 있고 주소 입력은 없다 378ms
+     ✓ 주소를 넣고 불러오면 그 프로젝트 화면으로 간다 634ms
+ ✓ src/screens/screens.test.tsx (9 tests) 2019ms
+   ✓ 비교 화면 (5)
+     ✓ 네 버전과 위반 대상, 세 질문을 기록에서 그린다 622ms
+     ✓ 실행 실패를 통과와 구분해 보여 준다 379ms
+ ✓ src/model/http.test.ts (1 test) 4ms
+ ✓ src/screens/visual.test.tsx (12 tests) 2143ms
+   ✓ 첫 화면 (4)
+     ✓ 가장 최근 점검을 그 기록의 병합 그림과 판정 문장으로 보여 준다 412ms
+     ✓ 프로젝트 카드의 최근 흐름은 그 프로젝트의 점검 수만큼만 그린다 389ms
+     ✓ 테마 단추로 밝은 화면과 어두운 화면을 바꾼다 731ms
+ ✓ src/model/partial.test.ts (1 test) 2ms
+ ✓ src/screens/redesign.test.tsx (19 tests) 2358ms
+   ✓ 병합 그림과 대상 (2)
+     ✓ 학생마다 받은 횟수만큼 표시가 있고 위반 학생만 강조된다 715ms
+     ✓ 예약은 겹친 구간을 시간축에 표시한다 546ms
+   ✓ Claude가 한 일 (6)
+     ✓ 결과 화면에 설명과 수정안을 보이고, 채택 전에는 재검증할 수 없다 353ms
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  10:59:23
+   Duration  3.61s (tests 49%, environment 36%, setup 10%, import 3%, transform 2%)
+
+Environment  jsdom was created 10 times · 7.45s total, 36% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/full3.json
+# [full3] exit=0 2026-12-21 10:59:26 KST
+# [full4] 2026-12-21 10:59:27 KST node v22.23.3 npx vitest run 
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/model/booking.test.ts (4 tests) 4ms
+ ✓ src/screens/realuse.test.tsx (3 tests) 717ms
+   ✓ 프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣을 명령을 보여 준다 474ms
+ ✓ src/screens/custom.test.tsx (7 tests) 738ms
+ ✓ src/model/model.test.ts (12 tests) 12ms
+ ✓ src/screens/home.test.tsx (7 tests) 1335ms
+   ✓ 첫 화면은 내 저장소, 예제는 따로 (7)
+     ✓ 예제 화면에는 예제 저장소와 그 기록이 있고 주소 입력은 없다 399ms
+     ✓ 주소를 넣고 불러오면 그 프로젝트 화면으로 간다 394ms
+ ✓ src/screens/screens.test.tsx (9 tests) 1349ms
+   ✓ 비교 화면 (5)
+     ✓ 네 버전과 위반 대상, 세 질문을 기록에서 그린다 350ms
+ ✓ src/model/partial.test.ts (1 test) 2ms
+ ✓ src/model/http.test.ts (1 test) 3ms
+ ✓ src/screens/visual.test.tsx (12 tests) 1523ms
+   ✓ 첫 화면 (4)
+     ✓ 가장 최근 점검을 그 기록의 병합 그림과 판정 문장으로 보여 준다 410ms
+     ✓ 테마 단추로 밝은 화면과 어두운 화면을 바꾼다 372ms
+ ✓ src/screens/redesign.test.tsx (19 tests) 1611ms
+   ✓ Claude가 한 일 (6)
+     ✓ 결과 화면에 설명과 수정안을 보이고, 채택 전에는 재검증할 수 없다 507ms
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  10:59:28
+   Duration  2.98s (environment 43%, tests 41%, setup 10%, import 3%, transform 3%, worker 1%)
+
+Environment  jsdom was created 10 times · 7.67s total, 43% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/full4.json
+# [full4] exit=0 2026-12-21 10:59:31 KST
+# [full5] 2026-12-21 10:59:32 KST node v22.23.3 npx vitest run 
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/model/model.test.ts (12 tests) 14ms
+ ✓ src/screens/custom.test.tsx (7 tests) 840ms
+ ✓ src/screens/realuse.test.tsx (3 tests) 866ms
+   ✓ 프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣을 명령을 보여 준다 659ms
+ ✓ src/model/booking.test.ts (4 tests) 14ms
+ ✓ src/screens/home.test.tsx (7 tests) 1334ms
+   ✓ 첫 화면은 내 저장소, 예제는 따로 (7)
+     ✓ 주소를 넣고 불러오면 그 프로젝트 화면으로 간다 474ms
+ ✓ src/screens/screens.test.tsx (9 tests) 1568ms
+   ✓ 비교 화면 (5)
+     ✓ 네 버전과 위반 대상, 세 질문을 기록에서 그린다 483ms
+     ✓ 재실행 버튼은 같은 실행 ID로 replay를 요청한다 402ms
+ ✓ src/model/http.test.ts (1 test) 4ms
+ ✓ src/model/partial.test.ts (1 test) 2ms
+ ✓ src/screens/visual.test.tsx (12 tests) 1806ms
+   ✓ 첫 화면 (4)
+     ✓ 가장 최근 점검을 그 기록의 병합 그림과 판정 문장으로 보여 준다 663ms
+     ✓ 테마 단추로 밝은 화면과 어두운 화면을 바꾼다 377ms
+ ✓ src/screens/redesign.test.tsx (19 tests) 1878ms
+   ✓ 병합 그림과 대상 (2)
+     ✓ 학생마다 받은 횟수만큼 표시가 있고 위반 학생만 강조된다 436ms
+   ✓ Claude가 한 일 (6)
+     ✓ 결과 화면에 설명과 수정안을 보이고, 채택 전에는 재검증할 수 없다 489ms
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  10:59:32
+   Duration  3.13s (tests 45%, environment 41%, setup 8%, transform 3%, import 3%)
+
+Environment  jsdom was created 10 times · 7.72s total, 41% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/full5.json
+# [full5] exit=0 2026-12-21 10:59:36 KST
+# [custom1] 2026-12-21 10:59:36 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 243ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:37
+   Duration  697ms (environment 43%, tests 39%, setup 10%, transform 4%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom1.json
+# [custom1] exit=0 2026-12-21 10:59:38 KST
+# [custom2] 2026-12-21 10:59:38 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 254ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:39
+   Duration  721ms (environment 43%, tests 40%, setup 9%, transform 4%, import 3%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom2.json
+# [custom2] exit=0 2026-12-21 10:59:39 KST
+# [custom3] 2026-12-21 10:59:40 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 213ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:41
+   Duration  718ms (environment 47%, tests 34%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom3.json
+# [custom3] exit=0 2026-12-21 10:59:41 KST
+# [custom4] 2026-12-21 10:59:42 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 211ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:43
+   Duration  682ms (environment 46%, tests 35%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom4.json
+# [custom4] exit=0 2026-12-21 10:59:43 KST
+# [custom5] 2026-12-21 10:59:44 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 219ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:44
+   Duration  690ms (environment 46%, tests 36%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom5.json
+# [custom5] exit=0 2026-12-21 10:59:45 KST
+# [custom6] 2026-12-21 10:59:46 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 216ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:46
+   Duration  722ms (environment 47%, tests 34%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom6.json
+# [custom6] exit=0 2026-12-21 10:59:47 KST
+# [custom7] 2026-12-21 10:59:48 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 218ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:48
+   Duration  678ms (environment 45%, tests 36%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom7.json
+# [custom7] exit=0 2026-12-21 10:59:49 KST
+# [custom8] 2026-12-21 10:59:50 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 216ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:50
+   Duration  690ms (environment 46%, tests 36%, setup 10%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom8.json
+# [custom8] exit=0 2026-12-21 10:59:51 KST
+# [custom9] 2026-12-21 10:59:52 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 223ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:52
+   Duration  692ms (environment 45%, tests 36%, setup 9%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom9.json
+# [custom9] exit=0 2026-12-21 10:59:53 KST
+# [custom10] 2026-12-21 10:59:54 KST node v22.23.3 npx vitest run src/screens/custom.test.tsx
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/screens/custom.test.tsx (7 tests) 214ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  10:59:54
+   Duration  709ms (environment 46%, tests 35%, setup 10%, transform 4%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/custom10.json
+# [custom10] exit=0 2026-12-21 10:59:55 KST

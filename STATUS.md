@@ -547,3 +547,22 @@
 - git — 브랜치 `feature/server-ai-setup`에 기능 단위로 커밋했다.
 - 남은 것 — `submission/` 문서와 제출 묶음에는 REALUSE-10이 없다.
 - 확인하지 못한 것 — 별도 Claude Code에서 플러그인 명령으로 도는 것, 처음 보는 저장소에서 AI 초안의 품질, GitHub에서 받은 저장소 그대로의 한 줄기, 비공개 저장소, Windows.
+
+### 2026-12-21 (통합 21차, 실사용 연결 10 판 재검증과 PR 7 병합) / Claude Code(Fable 5.2, 김수빈 요청 "지금 완료 안된 작업들 중에서 완료 시킬 수 있는건 다 완료 시키자", 조율 담당 전달) / 기준: 실사용 연결 10(테스트 338건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 새로 생긴 것: 모듈별 테스트 로그 5개와 web 반복 실행 로그, `server/evidence/2026-12-21-realuse10-screen-log.txt`, 캡처 `records/screens/2026-12-21-realuse10-*.png`(18장), 화면 점검 기록 2건(`server/data/runs/`, 저장소에는 올리지 않음), 이 기록.
+- 시작 상태(10:56 KST) — 여유 5.0GB, 스왑 7.0GB 중 5.9GB 사용. 브랜치 `feature/server-ai-setup`, HEAD `2ab843d`, 원격과 차이 0. 미커밋은 추적 안 된 `server/evidence/2026-12-21-realuse9-8080.log`, `realuse10-8080.log` 2개. 8080은 PID 81692(12/21 10:54:35 시작, `java -jar build/libs/mergeguard-server.jar`, jar SHA-256 b895979b…).
+- 평가 스냅샷 대비(MergeGuard-eval-snapshot.zip, SHA-256 be78fa5d… 일치, 임시 폴더에 풀어 `diff -r`, `cmp`) — backend `verdict`(9개), `notice`(9개), `booking`(14개), runner `NoticeDomain`, `BookingDomain`, `probe/NoticeProbe`, `probe/BookingProbe`, inputgen `src`(28개) 모두 바이트 단위로 같다. backend에서 스냅샷과 다른 main 소스는 `custom/Adapter.java` 하나로 통합 17차와 같다.
+- 통합 17차(12/19 17:37) 뒤 변경 여부 — git 이력으로는 판단할 수 없다(backend, runner, inputgen의 커밋이 모두 저장소에 처음 올린 12/21 10:31이다). 파일 수정 시각으로 확인했고 세 모듈에 12/19 17:37 뒤 바뀐 파일이 없다(build, evidence 제외). runner 설치본 SHA-256은 기록과 같다(runner jar ac2a2c79…, 실행 스크립트 223c925b…, bat eb020592…, 안의 backend jar 1b8d1008… = 현재 `backend/build/libs` jar). 테스트 앞뒤로 설치본 전체 해시도 같다.
+- 테스트(10:57~10:59 KST, 맥, Docker 미사용) — Gradle 모듈은 `./gradlew --no-daemon cleanTest test`만(bootJar, installDist 안 함), web은 Node 22에서 `npx vitest run`만(빌드 안 함). backend 114, runner 35, inputgen 37, server 77, web 75, 합계 338건 통과, 실패 0, 오류 0, 건너뜀 0. 건수는 결과 XML과 vitest JSON 결과로 확인했다. 로그는 각 모듈 `evidence/2026-12-21-<모듈>-mac-realuse10-final.log`.
+- web 흔들림 확인 — 전체 5회 모두 75건 통과, `src/screens/custom.test.tsx` 단독 10회 모두 7건 통과. 실패 0. 출력은 `web/evidence/2026-12-21-web-mac-realuse10-flaky.log`. REALUSE-10이 적은 "다섯 번 중 한 번 실패"는 이번 15번에서 다시 나오지 않았고 원인은 여전히 모른다.
+- Docker 회귀 15경우 — 돌리지 않았다. 근거: backend, runner, inputgen 소스가 통합 17차 뒤 바뀌지 않았고 runner 설치본 해시가 같으며 판정 코드와 공지·예약 도메인이 스냅샷과 같다. 아래 화면 점검 2건이 12/18 기대값과 같다.
+- PR 7 병합 — `feature/server-ai-setup` → `main`. 병합 전 확인: 열림, 충돌 없음(CLEAN), HEAD `2ab843d`(테스트한 커밋), 체크 없음. 검증 결과를 PR 댓글로 남겼다. 김수빈이 결정 카드 "검증을 통과한 PR 7과 검증 기록 PR을 GitHub main에 병합할까요?"에서 "둘 다 병합"을 고른 뒤(11:02 KST) merge commit으로 병합했다. 병합 커밋 `fe72bc9`(11:03:08 KST). 로컬 main을 origin/main에 맞췄고 `git diff 2ab843d fe72bc9`는 비어 있다(트리 c8989909… 동일). 곧 테스트 338건과 8080의 jar는 main과 같은 소스다. 브랜치는 지우지 않았다.
+- 화면 점검(8080, PID 81692, 기본 입력 그대로, 11:03~11:07 KST) — 공지 R20261221-020430-a828: notice-overlap, 위반 8건 모두 MERGE_ONLY, 61.3초. 예약 R20261221-020548-98a4: booking-overlap, 위반 3건 모두 MERGE_ONLY, 51.7초. 12/18 기록의 기대값과 같다. 실행 ID는 화면 주소에서 읽고 API로 대조했다. 이력은 42건에서 44건, 모두 done, 이전 42건 그대로. 콘솔 오류 0, 실패한 요청 0, 가로 넘침 0. 측정 기록 `server/evidence/2026-12-21-realuse10-screen-log.txt`. 여유 4.47GB → 4.36GB → 4.26GB.
+  - 첫 화면(1440, 390)과 예제 화면, 쇼핑몰·재고 주문 프로젝트의 "점검 준비" 3단계(연결 파일, 규칙, 점검)를 캡처로 열어 확인했다. 깨진 곳은 없다. 두 프로젝트 모두 "직접 쓴 파일", 규칙 승인 상태다.
+  - 첫 화면의 "최근 점검"은 "아직 점검한 적이 없습니다"로 나온다. 불러온 저장소가 없어서이고, 기존 이력 44건은 "예제로 써 보기" 화면에 있다.
+  - 승인 전 프로젝트의 ADAPTER_NOT_READY 안내는 보지 못했다. 8080에는 승인 전 상태의 프로젝트가 없고, 새 프로젝트 등록이나 승인 단추는 누르지 않았다.
+- 8080 — 끄거나 다시 켜지 않았다. `server/build/libs` jar와 `web/dist`는 그대로다. `server/evidence/2026-12-21-realuse10-8080.log`는 켜져 있는 서버가 계속 쓰는 파일이라 저장소에는 커밋 시점 내용이 올라간다.
+- 통합 20차에서 못 한 것 중 해소된 것 — web 테스트(75건), 현재 소스 판 8080에서의 화면 점검 2건과 캡처(8080 교체는 실사용 작업이 했다). 여전히 안 한 것 — `mergeguard init` 직접 실행 확인, 8097 분리 기동 확인, Docker 회귀, 확장판 기준 새 폴더 재현, `/mergeguard:check`, `/mergeguard:setup` 슬래시 명령 경로.
+- 남은 문제와 미실행 검증 — 20건 평가는 스냅샷 기준 결과 그대로다. `submission/` 문서는 통합 담당이 고치지 않았다. 제출 묶음 재작성과 mg-sync 복사는 이 기록 뒤에 하며 결과는 보고에 적는다(이 항목에는 없다). 디스크 여유가 작업 중 5.0GB에서 4.2GB로 줄었다(runner 테스트 구간에 약 1GB, 같은 때 스왑이 7GB에서 8GB로 늘었다).
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
