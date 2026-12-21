@@ -73,6 +73,9 @@ CI 미실행(Actions 사용량), 맥 로컬 확인.
 - PR 63(`fix(server)`, 안내가 없는 버튼 이름을 가리키던 것) — 병합 커밋 `d618446`(head `fa4d216`). 새 이름 "AI 없이 쓰기", "무료 모델 쓰기", "시험 상황 자동으로 만들기", "AI 없이 이어 가기"가 모두 web 화면에 있다. main과 합친 상태에서 web 107건, `GuidesTest` 8건 통과, check_public.sh 0.
 - PR 64(`docs(docs)`, 영어 README의 버튼 이름) — PR 60을 합친 뒤 그 브랜치에 올라온 `edef272`를 따로 PR로 올려 병합했다(`b243a2e`). PR 63이 고친 것과 같은 이름이고 겹치는 파일은 없다. 문서 diff 검토.
 
+- PR 66(`docs(docs)`, PRIVACY.md "밖으로 나가는 것"에 두 줄) — CI 미실행(Actions 사용량), 문서 diff 검토. 바뀐 것은 `docs/PRIVACY.md` 두 줄과 additions 기록뿐이다. `runner`의 `Isolation.java`가 앱 이미지(기본 `eclipse-temurin:21-jre`)를 이 PC에 없을 때만 `docker pull`하고 `services` 이미지는 받지 않고 직접 받으라고 알리는 것, `FourVersionRunner`가 대상 저장소의 Gradle Wrapper나 Maven을 이 PC에서 돌리는 것과 맞다. Docker Hub라는 것은 이미지 이름에 레지스트리가 없다는 데서 나온 판단이고, 미러를 설정한 PC는 다를 수 있다(PR 기록에 적힘). PR head에서 check_public.sh 종료 0. 병합 커밋 `01e83d4`(head `74e2cf1`). PRIVACY.md는 초안이고 검토 대기(김수빈).
+- Docker 정리 — 조율 담당 제안으로 MergeGuard가 만든 것만 지우려 했지만 남아 있는 MergeGuard 컨테이너, 이미지, 빌드 캐시가 없어 지운 것은 없다. 디스크 여유는 그대로 1.8GB(purgeable 포함 1.9GB).
+
 ## AI_LOG.md에 추가
 
 ## 2026-12-22 INTEG-29 PR 48·49 뒤 정리, PR 46·51·52·53·54·56·57 맥 로컬 확인 김수빈(요청)
