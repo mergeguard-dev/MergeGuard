@@ -1,0 +1,84 @@
+# 실행 묶음을 만든다.
+# - v로 시작하는 태그를 올리면: 테스트 뒤 묶음을 만들어 그 태그의 GitHub Release에 올린다.
+# - 묶음에 영향을 주는 PR이면: 묶음이 만들어지고 설치되는지만 확인하고 결과물로 남긴다(Release는 만들지 않는다).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/release.yml"
+      - "VERSION"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # Release에 파일을 올릴 때만 쓴다
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 판 정하기
+        id: v
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+            [ "$V" = "$(tr -d '[:space:]' < VERSION)" ] || { echo "태그 v$V 와 VERSION 파일이 다릅니다"; exit 1; }
+          else
+            V="$(tr -d '[:space:]' < VERSION)-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: 테스트
+        if: github.ref_type == 'tag'
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          (cd backend && ./gradlew -q test)
+          (cd runner && ./gradlew -q test)
+          (cd server && ./gradlew -q test)
+          (cd web && npm ci --silent && npm test --silent)
+
+      - name: 묶음 만들기
+        run: packaging/build-dist.sh "${{ steps.v.outputs.version }}"
+
+      - name: 풀어서 설치해 보기
+        run: |
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin" MERGEGUARD_HOME="$RUNNER_TEMP/mg/home"
+          bash packaging/install.sh --from "build/dist/mergeguard-${{ steps.v.outputs.version }}.tar.gz"
+          "$MERGEGUARD_BIN/mergeguard" version
+          "$MERGEGUARD_BIN/mergeguard" start --server.port=18080 --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:18080/api/system && break; sleep 2; done
+          curl -sf http://127.0.0.1:18080/api/system | grep -q "\"version\":\"${{ steps.v.outputs.version }}\"" || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          curl -sf http://127.0.0.1:18080/ | grep -qi "<!doctype html" || { echo "화면이 나오지 않습니다"; exit 1; }
+          test "$(curl -sf http://127.0.0.1:18080/api/projects)" = "[]"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mergeguard-${{ steps.v.outputs.version }}
+          path: |
+            build/dist/*.tar.gz
+            build/dist/*.sha256
+          retention-days: 7
+
+      - name: Release에 올리기
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp packaging/install.sh build/dist/install.sh
+          gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh \
+            --title "MergeGuard ${{ steps.v.outputs.version }}" --generate-notes
