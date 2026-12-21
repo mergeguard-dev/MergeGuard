@@ -31,7 +31,7 @@ final class AdapterScaffold {
 
     private static final Pattern CLASS_PREFIX = Pattern.compile("@RequestMapping\\s*\\(\\s*(?:(?:value|path)\\s*=\\s*)?\"([^\"]*)\"");
     private static final Pattern MAPPING = Pattern.compile(
-            "@(Get|Post|Put|Patch|Delete)Mapping\\b\\s*(?:\\(\\s*(?:(?:value|path)\\s*=\\s*)?(?:\"([^\"]*)\")?)?");
+            "@(Get|Post|Put|Patch|Delete)Mapping\\b\\s*(?:\\(\\s*(?:(?:value|path)\\s*=\\s*)?(?:\\{\\s*)?(?:\"([^\"]*)\")?)?");
     private static final Pattern VAR = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_]*)(?::[^}]*)?}");
     private static final int MAX_FILES = 5000;
 

@@ -182,7 +182,7 @@ class RealUseCliTest {
                 public class PageController {
                     @GetMapping("/loans.html")
                     public String page() { return "loans"; }
-                    @GetMapping("/vets")
+                    @GetMapping({ "/vets" })
                     public @ResponseBody Vets vets() { return null; }
                 }
                 """);
