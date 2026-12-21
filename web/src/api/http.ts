@@ -45,7 +45,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getRunAi: (id) => optional<Analysis>(`/api/runs/${enc(id)}/ai`).then((a) => a && normalizeAnalysis(a)),
     getProject: (id) => optional<ProjectDetail>(`/api/projects/${enc(id)}`),
     getRules: (id) => optional<RuleSet>(`/api/projects/${enc(id)}/rules`),
-    getSystem: () => optional<{ cli: string; plugin: string; import?: boolean }>('/api/system'),
+    getSystem: () => optional<{ cli: string; plugin: string; import?: boolean; isolation?: string }>('/api/system'),
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
     decideAdapter: (id, decision) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter/decision`, { decision }),
     refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),

@@ -32,7 +32,7 @@ export interface MergeGuardApi {
   getRules(id: string): Promise<RuleSet | null>
   decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected', note?: string): Promise<RuleSet>
   /** API v1.3. 이 서버의 터미널 명령과 플러그인 위치. 모르면 null */
-  getSystem?(): Promise<{ cli: string; plugin: string; import?: boolean } | null>
+  getSystem?(): Promise<{ cli: string; plugin: string; import?: boolean; isolation?: string } | null>
   /** GitHub 저장소를 받아 등록한다 (API v1.4). 없으면 이 서버는 지원하지 않는다 */
   importRepo?(url: string): Promise<ImportResult>
   /** AI가 쓴 연결 파일 초안을 사람이 승인, 거절하거나 승인을 취소한다 (API v1.5) */

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { createApi, type MergeGuardApi } from './api'
-import { ApiContext, useTheme, type Theme } from './hooks'
+import { ApiContext, useAsync, useTheme, type Theme } from './hooks'
 import { href, useRoute } from './router'
 import { AnalysisScreen } from './screens/AnalysisScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
@@ -22,6 +22,8 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
   const api = useMemo(() => injected ?? createApi(), [injected])
   const route = useRoute()
   const [theme, setTheme] = useTheme()
+  const [sys] = useAsync(() => api.getSystem?.() ?? Promise.resolve(null), [api])
+  const weak = sys.state === 'ready' && sys.data?.isolation === 'process'
   return (
     <ApiContext.Provider value={api}>
       <div className="app">
@@ -67,6 +69,15 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
           </div>
         </header>
         <main className="main">
+          {weak && (
+            <div className="banner banner-warn isolation-note" role="status">
+              <strong>약한 격리로 실행 중입니다.</strong>
+              <span>
+                Docker가 꺼져 있어 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 실행합니다. 점검하는 앱이 네트워크와 이 PC의 파일에 닿을 수 있고, DB처럼 함께 띄울 서비스는 쓸 수
+                없습니다. 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작하세요.
+              </span>
+            </div>
+          )}
           {route.name === 'list' && <RunList />}
           {route.name === 'examples' && <RunList examples />}
           {route.name === 'new' && <RunSetup params={route.params} />}

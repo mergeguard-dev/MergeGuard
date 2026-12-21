@@ -26,6 +26,18 @@ it('프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣�
   expect(screen.getByText(/저장소 코드는 바꾸지 않고/)).toBeInTheDocument()
 })
 
+it('Docker 없이 약한 격리로 켜져 있으면 모든 화면 위에 알린다', async () => {
+  window.location.hash = '#/'
+  const sys = { cli: '/work/mergeguard', plugin: '/work/plugin' }
+  const weak = render(<App api={fakeApi({}, [], { listAnalyses: async () => [], getSystem: async () => ({ ...sys, isolation: 'process' }) })} />)
+  expect(await screen.findByText('약한 격리로 실행 중입니다.')).toBeInTheDocument()
+  expect(screen.getByText(/Docker를 켜고 MergeGuard를 다시 시작하세요/)).toBeInTheDocument()
+  weak.unmount()
+  render(<App api={fakeApi({}, [], { listAnalyses: async () => [], getSystem: async () => ({ ...sys, isolation: 'docker' }) })} />)
+  await screen.findByText('프로젝트 추가')
+  expect(screen.queryByText('약한 격리로 실행 중입니다.')).not.toBeInTheDocument()
+})
+
 it('위치를 알려 주지 않는 서버에서는 상대 경로 명령으로 안내한다', async () => {
   window.location.hash = '#/'
   render(<App api={fakeApi({}, [], { listAnalyses: async () => [] })} />)
