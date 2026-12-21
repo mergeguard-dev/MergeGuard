@@ -161,40 +161,51 @@ jobs:
       - name: 서버 켜기
         shell: pwsh
         run: |
-          function Start-Server([string]$log, [string]$more) {
-            Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 $more > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
+          # 어디서 멈췄는지 기록에 남도록 단계마다 한 줄씩 적고, 오류는 잡아서 내용과 서버 기록을 보여 준다.
+          function Start-Server([int]$port, [string]$log, [string]$more) {
+            Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=$port $more > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
             foreach ($i in 1..60) {
-              try { return Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system" } catch { Start-Sleep -Seconds 2 }
+              try { return Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/system" } catch { Start-Sleep -Seconds 2 }
             }
-            Get-Content $log -Tail 60; throw '서버가 켜지지 않았습니다'
+            throw "서버가 켜지지 않았습니다($port)"
           }
-          # 포트 값이 숫자가 아니면 켜지 않는다.
-          foreach ($bad in '80a', '70000', '0') {
-            cmd /c "mergeguard start --server.port=$bad > `"$env:RUNNER_TEMP\port.log`" 2>&1"
-            if ($LASTEXITCODE -ne 64) { Get-Content "$env:RUNNER_TEMP\port.log"; throw "포트 $bad 를 거절하지 않았습니다 ($LASTEXITCODE)" }
-          }
-          # 이 러너의 Docker는 윈도우 컨테이너만 된다(리눅스 컨테이너를 못 쓴다). 여기는 터미널이 아니므로
-          # 옵션 없이 켜면 약한 격리로 바꾸지 않아야 한다. 전에 한 확인이 남아 있어도 마찬가지다.
-          New-Item -ItemType Directory -Force -Path "$env:MERGEGUARD_HOME\data" | Out-Null
-          '{"confirmedAt":"2026-01-01T00:00:00Z","via":"terminal"}' | Out-File -FilePath "$env:MERGEGUARD_HOME\data\weak-isolation.json" -Encoding ascii
           $first = "$env:RUNNER_TEMP\server-noflag.log"
-          $sys = Start-Server $first ''
-          if ($sys.isolation -ne 'docker' -or $sys.isolationAsked) { Get-Content $first -Tail 30; throw "터미널이 아닌데 약한 격리로 켜졌습니다: $($sys.isolation)" }
-          if (-not (Select-String -Path $first -Pattern '약한 격리로 바꾸지 않았습니다' -Encoding UTF8 -Quiet)) { Get-Content $first -Tail 30; throw '약한 격리로 바꾸지 않았다는 안내가 없습니다' }
-          if (-not (Select-String -Path $first -Pattern '--mergeguard.isolation=process' -SimpleMatch -Encoding UTF8 -Quiet)) { throw '명시적 옵션 안내가 없습니다' }
-          # 이 서버(내가 켠 것)만 끈다: 18080에서 듣는 프로세스.
-          Get-NetTCPConnection -LocalPort 18080 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
-          foreach ($i in 1..30) { if (-not (Get-NetTCPConnection -LocalPort 18080 -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Seconds 1 }
-          Remove-Item "$env:MERGEGUARD_HOME\data\weak-isolation.json"
-
-          # 터미널이 아닌 곳에서는 옵션을 명시했을 때만 약한 격리로 켠다. 아래 점검은 이 서버로 한다.
           $log = "$env:RUNNER_TEMP\server.log"
-          $sys = Start-Server $log '--mergeguard.isolation=process'
-          if ($sys.version -ne '0.0.0-win') { throw "판이 다릅니다: $($sys.version)" }
-          if ($sys.isolation -ne 'process' -or $sys.isolationAsked) { Get-Content $log -Tail 30; throw "옵션을 줬는데 상태가 다릅니다: $($sys.isolation)" }
-          if (-not (Select-String -Path $log -Pattern '믿을 수 있는 저장소에만 쓰세요' -Encoding UTF8 -Quiet)) { Get-Content $log -Tail 30; throw '터미널에 약한 격리 경고가 없습니다' }
+          try {
+            # 포트 값이 숫자가 아니면 켜지 않는다.
+            foreach ($bad in '80a', '70000', '0') {
+              cmd /c "mergeguard start --server.port=$bad > `"$env:RUNNER_TEMP\port.log`" 2>&1"
+              if ($LASTEXITCODE -ne 64) { throw "포트 $bad 를 거절하지 않았습니다 ($LASTEXITCODE)" }
+            }
+            Write-Host '포트 값 확인: 통과'
+            # 이 러너의 Docker는 윈도우 컨테이너만 된다(리눅스 컨테이너를 못 쓴다). 여기는 터미널이 아니므로
+            # 옵션 없이 켜면 약한 격리로 바꾸지 않아야 한다. 전에 한 확인이 남아 있어도 마찬가지다.
+            # 이 서버는 18079에 켜 두고 그대로 둔다(작업이 끝나면 러너가 정리한다).
+            New-Item -ItemType Directory -Force -Path "$env:MERGEGUARD_HOME\data" | Out-Null
+            '{"confirmedAt":"2026-01-01T00:00:00Z","via":"terminal"}' | Out-File -FilePath "$env:MERGEGUARD_HOME\data\weak-isolation.json" -Encoding ascii
+            $sys = Start-Server 18079 $first ''
+            Write-Host "옵션 없이 켠 서버: isolation=$($sys.isolation) isolationAsked=$($sys.isolationAsked)"
+            if ($sys.isolation -ne 'docker' -or $sys.isolationAsked) { throw "터미널이 아닌데 약한 격리로 켜졌습니다: $($sys.isolation)" }
+            if (-not (Select-String -Path $first -Pattern '약한 격리로 바꾸지 않았습니다' -Encoding UTF8 -Quiet)) { throw '약한 격리로 바꾸지 않았다는 안내가 없습니다' }
+            if (-not (Select-String -Path $first -Pattern '--mergeguard.isolation=process' -SimpleMatch -Encoding UTF8 -Quiet)) { throw '명시적 옵션 안내가 없습니다' }
+            Remove-Item "$env:MERGEGUARD_HOME\data\weak-isolation.json"
+
+            # 터미널이 아닌 곳에서는 옵션을 명시했을 때만 약한 격리로 켠다. 아래 점검은 이 서버로 한다.
+            $sys = Start-Server 18080 $log '--mergeguard.isolation=process'
+            Write-Host "옵션을 적어 켠 서버: isolation=$($sys.isolation) isolationAsked=$($sys.isolationAsked) version=$($sys.version)"
+            if ($sys.version -ne '0.0.0-win') { throw "판이 다릅니다: $($sys.version)" }
+            if ($sys.isolation -ne 'process' -or $sys.isolationAsked) { throw "옵션을 줬는데 상태가 다릅니다: $($sys.isolation)" }
+            if (-not (Select-String -Path $log -Pattern '믿을 수 있는 저장소에만 쓰세요' -Encoding UTF8 -Quiet)) { throw '터미널에 약한 격리 경고가 없습니다' }
+          } catch {
+            Write-Host "실패: $($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            foreach ($f in "$env:RUNNER_TEMP\port.log", $first, $log) { if (Test-Path $f) { Write-Host "== $f"; Get-Content $f -Tail 40 -Encoding UTF8 } }
+            exit 1
+          }
           $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
           if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
+          # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다.
+          exit 0
 
       - name: 등록, 규칙 적용, 점검
         shell: pwsh
