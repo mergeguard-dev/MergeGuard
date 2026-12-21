@@ -483,9 +483,9 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - `POST /api/projects/{id}/adapter` 본문 `{"adapter": {연결 파일 내용}}`: 사람이 쓴 연결 파일로 저장한다. 파일을 직접 고친 것과 같아서 `adapterState.source`가 `human`이 되고 따로 승인하지 않아도 점검에 쓴다. AI 초안이나 승인한 파일 위에도 쓸 수 있다. 응답은 프로젝트 상세.
   - 형식이 틀리면 저장하지 않고 400 `INVALID_ADAPTER`, `details`에 틀린 곳을 하나씩 준다(MCP `propose_adapter`와 같은 검사: 형식, `exampleInput`이 입력 형식에 맞는지).
   - 요청 본문도 입력 형식도 없이 자동 뼈대와 다를 바 없으면 400 `INVALID_ADAPTER`로 저장하지 않는다(그대로 두면 뼈대로 보여 점검에 쓰지 않기 때문이다).
-  - `Origin` 검사는 저장소 받기와 같다(다른 사이트에서 온 요청은 403).
+  - 이 서버의 화면에서 보낸 것만 받는다. 다른 사이트와 `Origin`이 없는 요청(이 PC의 AI나 스크립트)은 403 `FORBIDDEN_ORIGIN`이다. 저장하면 승인 없이 점검에 쓰이므로, AI는 MCP `propose_adapter`로 초안을 올리고 사람이 승인한다.
 - `POST /api/projects/{id}/trial` 본문 `{"branch": "<브랜치>"}`: 지금 연결 파일로 그 브랜치를 이 PC에서 빌드해 띄우고 예시 입력을 보내 본다(터미널의 `mergeguard try`와 같다). AI를 부르지 않는다. 바로 `{"status": "running", "branch", "startedAt"}`를 돌려주고, 화면은 아래 GET을 다시 읽는다. 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 자동 준비처럼 화면에서 누른 것만 받는다(그 밖은 403).
   - 오류: 400 `UNKNOWN_BRANCH`, 400 `INVALID_ADAPTER`(형식 오류, `details`에 항목), 409 `ADAPTER_NOT_READY`(뼈대 그대로), 409 `SETUP_RUNNING`(이 프로젝트의 자동 준비나 연결 시험이 진행 중), 409 `ADAPTER_FIXED`, 409 `WEAK_ISOLATION_NOT_CONFIRMED`.
 - `GET /api/projects/{id}/trial` → `{"status": "idle" | "running" | "passed" | "failed", "branch", "startedAt", "finishedAt", "output"}`. `output`은 실행기가 쓴 글의 끝 6000자(요청별 응답, 관측한 행, 실패 이유와 로그 끝부분). 서버를 다시 켜면 `idle`로 돌아간다.
 - `POST /api/projects/{id}/rules` 본문 `{"requirement": "<지켜야 할 것 한 문장>", "rule": {id, title, type, …}}`: 사람이 화면의 양식으로 쓴 규칙을 초안(`pending`)으로 넣는다. `draftedBy`는 `{"tool": "screen", "model": null}`. 승인은 지금처럼 `POST /api/projects/{id}/rules/{ruleId}/decision`으로 따로 한다. 응답은 규칙 목록(`GET /api/projects/{id}/rules`와 같다).
-  - 오류: 400 `INVALID_RULE`(형식이 틀리거나 연결 파일의 표와 맞지 않음, `details`에 항목), 409 `RULE_EXISTS`, 409 `TOO_MANY_RULES`, 409 `RULES_FIXED`(예제 프로젝트). `Origin` 검사는 저장소 받기와 같다.
+  - 오류: 400 `INVALID_RULE`(형식이 틀리거나 연결 파일의 표와 맞지 않음, `details`에 항목), 409 `RULE_EXISTS`, 409 `TOO_MANY_RULES`, 409 `RULES_FIXED`(예제 프로젝트). 출처를 "화면에서 넣음"으로 적으므로 이 서버의 화면에서 보낸 것만 받는다(`Origin`이 없으면 403 `FORBIDDEN_ORIGIN`). AI는 MCP `draft_rules`, 터미널은 `mergeguard draft-rule`로 넣는다.

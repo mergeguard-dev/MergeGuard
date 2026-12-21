@@ -215,6 +215,11 @@ class ImportTest {
 
         // 다른 사이트는 저장할 수 없다.
         assertEquals(403, post("/api/projects/hand-made/adapter", "{\"adapter\":" + ADAPTER + "}", "https://evil.example").statusCode());
+        // Origin이 없는 요청(이 PC의 AI나 스크립트)도 사람의 파일로 저장할 수 없다. 승인을 건너뛰지 못하게 한다.
+        HttpResponse<String> noOrigin = post("/api/projects/hand-made/adapter", "{\"adapter\":" + ADAPTER + "}", null);
+        assertEquals(403, noOrigin.statusCode(), noOrigin.body());
+        assertEquals("FORBIDDEN_ORIGIN", JSON.readTree(noOrigin.body()).path("error").asString());
+        assertEquals("skeleton", custom.adapterState(p).get("source"));
         // 형식이 틀리면 저장하지 않고 틀린 곳을 하나씩 돌려준다.
         HttpResponse<String> bad = post("/api/projects/hand-made/adapter", "{\"adapter\":{\"schemaVersion\":1}}", self);
         assertEquals(400, bad.statusCode(), bad.body());
@@ -249,6 +254,9 @@ class ImportTest {
 
         // 다른 사이트는 넣을 수 없다
         assertEquals(403, post("/api/projects/hand-rules/rules", rule, "https://evil.example").statusCode());
+        // Origin이 없는 요청도 "화면에서 넣음"으로 적힌 초안을 만들 수 없다
+        assertEquals(403, post("/api/projects/hand-rules/rules", rule, null).statusCode());
+        assertEquals(0, JSON.readTree(get("/api/projects/hand-rules/rules").body()).path("rules").size());
         // 없는 표를 보면 틀린 곳을 돌려준다
         HttpResponse<String> bad = post("/api/projects/hand-rules/rules", rule.replace("\"orders\"", "\"payments\""), self);
         assertEquals(400, bad.statusCode(), bad.body());
