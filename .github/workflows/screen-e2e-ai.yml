@@ -1,0 +1,103 @@
+# 처음 쓰는 사람처럼 실제 화면을 눌러, 이 PC의 무료 모델(Ollama)로 AI 초안을 받아 점검 결과까지 간다(web/scripts/e2e-screen-ai.mjs).
+# 연결 화면의 "무료 모델 설치하고 연결" 한 번 → 저장소 불러오기 → AI에게 준비 맡기기 → 연결 파일 초안 승인 → 규칙 후보 승인 → 점검.
+# 실행기(약 1.8GB)와 모델(약 1GB)을 받고 앱을 여러 번 빌드해 30분 넘게 걸리므로, 밤마다, 직접 실행할 때, 이 파일과 스크립트를 바꾼 PR에서만 돈다. 7b는 직접 실행할 때만.
+# 작은 모델이라 초안의 품질은 합격 조건이 아니라 기록할 대상이다. 화면이 멈추거나, 오류가 뜨거나, 승인 전에 초안이 쓰이면 실패다.
+name: screen-e2e-ai
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 18 * * *" # 매일 03:30 KST
+  pull_request:
+    paths:
+      - "web/scripts/e2e-screen-ai.mjs"
+      - ".github/workflows/screen-e2e-ai.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-e2e-ai-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screen-ai:
+    name: 무료 모델로 화면에서 처음부터 결과까지 (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        # 앱이 처음에 고르는 작은 모델(qwen2.5-coder:1.5b)은 밤마다와 PR에서 돈다. 사용자가 버튼 하나로 받는 그대로다.
+        # 큰 무료 모델(qwen2.5-coder:7b)은 직접 실행할 때만 돈다. 그래픽 카드 없는 러너에서 요청 하나가 25분을 넘겨(2026-12-22 측정)
+        # 밤마다 돌려도 초안까지 가지 못하고 러너 시간만 쓰기 때문이다. 돌릴 때는 AI 대기 시간을 늘린다(mergeguard.ai-timeout, PR 28).
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"label":"기본 모델","model":""},{"label":"qwen2.5-coder 7b","model":"qwen2.5-coder:7b"}]' || '[{"label":"기본 모델","model":""}]') }}
+    env:
+      PORT: "8097"
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: 소스에서 묶음을 만들어 설치
+        run: |
+          set -euo pipefail
+          V="$(tr -d '[:space:]' < VERSION)-e2e"
+          packaging/build-dist.sh "$V"
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mergeguard/share" MERGEGUARD_BIN="$RUNNER_TEMP/mergeguard/bin"
+          bash packaging/install.sh --from "build/dist/mergeguard-$V.tar.gz"
+          echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
+      - name: 예제 저장소를 GitHub 주소로 받게 하기
+        run: |
+          set -euo pipefail
+          lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+          git config --global url."file://$RUNNER_TEMP/stockroom".insteadOf "https://github.com/mergeguard-lab/stockroom"
+      - name: 서버 켜기 (Docker 격리, Ollama는 깔지 않음)
+        run: |
+          set -euo pipefail
+          # 버튼 하나로 실행기까지 받는 길을 보려고 Ollama는 미리 깔지 않는다. 리눅스 실행기를 풀려면 zstd가 있어야 한다.
+          command -v zstd
+          ! command -v ollama
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
+          echo "MERGEGUARD_HOME=$MERGEGUARD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$MERGEGUARD_HOME"
+          extra=(); if [ -n "$MODEL" ]; then extra=("--mergeguard.local-model=$MODEL" "--mergeguard.ai-timeout=25m"); fi
+          nohup mergeguard start "--server.port=$PORT" --no-open "${extra[@]}" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf "http://127.0.0.1:$PORT/api/system" >/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/server.log"; exit 1
+      - name: Playwright 받기 (러너의 Chrome을 씀)와 한글 글꼴
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          sudo apt-get install -y -qq fonts-noto-cjk > /dev/null
+      - name: 무료 모델로 화면에서 처음부터 결과까지 (stockroom)
+        working-directory: web
+        run: |
+          node scripts/e2e-screen-ai.mjs "http://127.0.0.1:$PORT" https://github.com/mergeguard-lab/stockroom \
+            feature/cancel-order feature/deferred-stock "재고는 처음 입고한 수량보다 많아질 수 없다" "$RUNNER_TEMP/screens"
+      - name: 결과 요약
+        if: always()
+        run: |
+          { echo "### 무료 모델로 화면에서 처음부터 결과까지 (${MODEL:-기본 모델})"; echo '```'; cat "$RUNNER_TEMP/screens/report.txt" 2>/dev/null || echo "기록 없음"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 찍은 화면 남기기
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screen-e2e-ai-screens-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: warn
+          retention-days: 14
+      - name: 서버 로그
+        if: always()
+        run: |
+          echo "::group::서버 로그 (끝 300줄)"; tail -300 "$RUNNER_TEMP/server.log" || true; echo "::endgroup::"
