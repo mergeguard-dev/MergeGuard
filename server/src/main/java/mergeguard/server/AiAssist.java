@@ -76,7 +76,7 @@ public class AiAssist {
                 }
             }
             if (inputs.isEmpty()) {
-                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답에 쓸 수 있는 시험 입력이 없었습니다. 다시 해 보거나 다른 모델을 골라 주세요");
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답에 쓸 수 있는 시험 입력이 없었습니다. " + RETRY);
             }
             analyses.finishWith(id, engine, str(out, "summary"), inputs);
         } catch (ApiException e) {
@@ -101,16 +101,19 @@ public class AiAssist {
     }
 
     /** 답에서 JSON 객체 하나를 찾는다. 앞뒤에 설명이나 코드 울타리가 붙어도 읽는다. */
+    /** 연결 화면에는 모델을 고르는 칸이 없다. 실제로 할 수 있는 일만 적는다 */
+    static final String RETRY = "다시 해 보거나, 연결 화면에서 Claude Code나 API 키로 더 큰 AI를 연결해 주세요. 시험할 상황은 AI 없이 직접 고를 수도 있습니다";
+
     static JsonNode parse(String text) {
         int from = text.indexOf('{');
         int to = text.lastIndexOf('}');
         if (from < 0 || to <= from) {
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. 다시 해 보거나 다른 모델을 골라 주세요");
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. " + RETRY);
         }
         try {
             return JSON.readTree(text.substring(from, to + 1));
         } catch (RuntimeException e) {
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. 다시 해 보거나 다른 모델을 골라 주세요");
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. " + RETRY);
         }
     }
 
