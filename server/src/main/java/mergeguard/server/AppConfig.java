@@ -2,7 +2,6 @@ package mergeguard.server;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -83,8 +82,8 @@ class AppConfig implements WebMvcConfigurer {
      */
     @Bean
     AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl,
-            @org.springframework.beans.factory.annotation.Value("${mergeguard.ai-timeout:5m}") Duration timeout) {
-        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl, timeout);
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.ai-timeout:5m}") String timeout) {
+        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl, AiClient.timeout(timeout));
     }
 
     /** 자동 준비와 화면의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. 윈도우에서는 점검과 같이 .bat을 부른다. */

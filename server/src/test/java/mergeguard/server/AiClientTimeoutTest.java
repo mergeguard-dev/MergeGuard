@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 
@@ -63,6 +64,25 @@ class AiClientTimeoutTest {
         assertTrue(other.getMessage().contains("연결은 됐지만"), other.getMessage());
         assertFalse(other.getMessage().contains("이 PC의 모델"), other.getMessage());
         assertFalse(other.getMessage().contains("sk-test"), "오류 글에 키가 실렸다");
+    }
+
+    @Test
+    void 대기_시간_설정은_기본_5분이고_단위를_붙인_값을_쓴다() {
+        assertEquals(Duration.ofMinutes(5), AiClient.timeout("5m"));
+        assertEquals(Duration.ofMinutes(20), AiClient.timeout("20m"));
+        assertEquals(Duration.ofSeconds(90), AiClient.timeout(" 90s "));
+        assertEquals(Duration.ofHours(2), AiClient.timeout("2h"));
+    }
+
+    @Test
+    void 대기_시간_설정이_잘못되면_서버를_켜지_않고_고칠_방법을_알린다() {
+        IllegalArgumentException unitless = assertThrows(IllegalArgumentException.class, () -> AiClient.timeout("20"));
+        assertTrue(unitless.getMessage().contains("단위를 붙여 주세요(예: 20m, 90s)"), unitless.getMessage());
+        for (String bad : List.of("0", "-1m", "20", "abc", "0s", "500ms", "3h", "")) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> AiClient.timeout(bad), bad);
+            assertTrue(e.getMessage().contains("MERGEGUARD_AI_TIMEOUT") && e.getMessage().contains("mergeguard.ai-timeout"), e.getMessage());
+            assertTrue(e.getMessage().contains("예: 20m"), e.getMessage());
+        }
     }
 
     @Test
