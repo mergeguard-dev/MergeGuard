@@ -60,6 +60,8 @@ export interface MergeGuardApi {
   getTrial?(id: string): Promise<TrialState | null>
   /** 지금 연결 파일로 한 브랜치를 띄워 시험한다. AI를 부르지 않는다 (API v1.9) */
   startTrial?(id: string, branch: string): Promise<TrialState>
+  /** 사람이 양식으로 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다 (API v1.9) */
+  draftRule?(id: string, requirement: string, rule: Record<string, unknown>): Promise<RuleSet>
   /** 자동 준비의 진행 상태. 지원하지 않는 서버면 null */
   getSetup?(id: string): Promise<SetupState | null>
   /** 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 소스 일부가 그 AI로 나가고 두 브랜치가 이 PC에서 빌드된다 */

@@ -145,7 +145,7 @@ You can use MergeGuard with no AI at all. The options:
 
 | Option | What it is |
 |---|---|
-| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen. "Generate test situations" reads only the diff and the input format. It cannot explain causes or suggest fixes |
+| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen and try it with "이 브랜치로 연결 시험" ("Try on this branch"). Add rules with the "양식으로 규칙 쓰기" ("Rule form") form. "Generate test situations" reads only the diff and the input format. It cannot explain causes or suggest fixes |
 | Claude Code | A plugin with `/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`. No separate paid API calls. Install it as shown below |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
 | Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "ask the connected AI" on the check screen proposes test situations |

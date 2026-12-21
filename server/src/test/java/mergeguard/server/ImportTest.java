@@ -239,6 +239,33 @@ class ImportTest {
     }
 
     @Test
+    void AI가_없어도_화면의_양식으로_규칙을_넣고_사람이_승인한다() throws Exception {
+        importer.remote = url -> UPSTREAM.toString();
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        assertEquals(200, post("/api/projects/import", "{\"url\":\"https://github.com/acme/hand-rules\"}", self).statusCode());
+        assertEquals(200, post("/api/projects/hand-rules/adapter", "{\"adapter\":" + ADAPTER + "}", self).statusCode());
+        String rule = "{\"requirement\":\"주문 금액은 음수가 될 수 없다\",\"rule\":{\"id\":\"PRICE_NOT_NEGATIVE\",\"title\":\"주문 금액은 음수가 될 수 없다\","
+                + "\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"price\",\"op\":\">=\",\"right\":0}}";
+
+        // 다른 사이트는 넣을 수 없다
+        assertEquals(403, post("/api/projects/hand-rules/rules", rule, "https://evil.example").statusCode());
+        // 없는 표를 보면 틀린 곳을 돌려준다
+        HttpResponse<String> bad = post("/api/projects/hand-rules/rules", rule.replace("\"orders\"", "\"payments\""), self);
+        assertEquals(400, bad.statusCode(), bad.body());
+        assertEquals("INVALID_RULE", JSON.readTree(bad.body()).path("error").asString());
+        assertTrue(bad.body().contains("payments"), bad.body());
+
+        HttpResponse<String> ok = post("/api/projects/hand-rules/rules", rule, self);
+        assertEquals(200, ok.statusCode(), ok.body());
+        JsonNode r = JSON.readTree(ok.body()).path("rules").get(0);
+        assertEquals("pending", r.path("decision").path("status").asString());
+        assertEquals("screen", r.path("draftedBy").path("tool").asString());
+        assertEquals("orders의 각 행에서 price은(는) 0 이상이어야 한다", r.path("readable").asString());
+        // 같은 id는 다시 넣지 않는다
+        assertEquals(409, post("/api/projects/hand-rules/rules", rule, self).statusCode());
+    }
+
+    @Test
     void GitHub_주소가_아니면_받지_않는다() {
         importer.remote = url -> {
             throw new AssertionError("받으러 가면 안 된다: " + url);

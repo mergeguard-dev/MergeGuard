@@ -1,6 +1,6 @@
 # MergeGuard 실행 서버 API (v1.9)
 
-v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기와 연결 시험. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
+v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기, 연결 시험, 규칙 넣기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
 v1.8 (2026-12-21): 앱 안의 자동 준비. 맨 아래 "자동 준비 (v1.8)" 참고.
 
@@ -487,3 +487,5 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - `POST /api/projects/{id}/trial` 본문 `{"branch": "<브랜치>"}`: 지금 연결 파일로 그 브랜치를 이 PC에서 빌드해 띄우고 예시 입력을 보내 본다(터미널의 `mergeguard try`와 같다). AI를 부르지 않는다. 바로 `{"status": "running", "branch", "startedAt"}`를 돌려주고, 화면은 아래 GET을 다시 읽는다. 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 자동 준비처럼 화면에서 누른 것만 받는다(그 밖은 403).
   - 오류: 400 `UNKNOWN_BRANCH`, 400 `INVALID_ADAPTER`(형식 오류, `details`에 항목), 409 `ADAPTER_NOT_READY`(뼈대 그대로), 409 `SETUP_RUNNING`(이 프로젝트의 자동 준비나 연결 시험이 진행 중), 409 `ADAPTER_FIXED`, 409 `WEAK_ISOLATION_NOT_CONFIRMED`.
 - `GET /api/projects/{id}/trial` → `{"status": "idle" | "running" | "passed" | "failed", "branch", "startedAt", "finishedAt", "output"}`. `output`은 실행기가 쓴 글의 끝 6000자(요청별 응답, 관측한 행, 실패 이유와 로그 끝부분). 서버를 다시 켜면 `idle`로 돌아간다.
+- `POST /api/projects/{id}/rules` 본문 `{"requirement": "<지켜야 할 것 한 문장>", "rule": {id, title, type, …}}`: 사람이 화면의 양식으로 쓴 규칙을 초안(`pending`)으로 넣는다. `draftedBy`는 `{"tool": "screen", "model": null}`. 승인은 지금처럼 `POST /api/projects/{id}/rules/{ruleId}/decision`으로 따로 한다. 응답은 규칙 목록(`GET /api/projects/{id}/rules`와 같다).
+  - 오류: 400 `INVALID_RULE`(형식이 틀리거나 연결 파일의 표와 맞지 않음, `details`에 항목), 409 `RULE_EXISTS`, 409 `TOO_MANY_RULES`, 409 `RULES_FIXED`(예제 프로젝트). `Origin` 검사는 저장소 받기와 같다.
