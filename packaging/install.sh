@@ -81,26 +81,47 @@ have_java() {
   if command -v java >/dev/null && [ "$(java_major java)" -ge 21 ]; then return 0; fi
   [ -f "$PREFIX/java-home" ] && [ -x "$(cat "$PREFIX/java-home")/bin/java" ] && [ "$(java_major "$(cat "$PREFIX/java-home")/bin/java")" -ge 21 ]
 }
+# 받을 JDK는 판과 sha256을 여기 고정한다. 파일은 GitHub의 adoptium 릴리스에서 받고 해시는 이 스크립트가 들고 있으므로,
+# 받는 곳의 파일이 바뀌면 설치하지 않는다. 판을 올릴 때는 이 표와 install.ps1의 표를 함께 고친다.
+# 해시 확인: Adoptium API와 릴리스 옆의 .sha256.txt 두 곳이 같은 값을 주는 것을 2026-12-21에 봤다.
+jdk_pin() {
+  case "$1" in
+    mac-aarch64)   JDK_REL='jdk-21.0.13.1+2'; JDK_NAME='OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz';   JDK_SUM='48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14' ;;
+    mac-x64)       JDK_REL='jdk-21.0.13.1+2'; JDK_NAME='OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz';       JDK_SUM='1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d' ;;
+    linux-x64)     JDK_REL='jdk-21.0.13.1+2'; JDK_NAME='OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz';     JDK_SUM='bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e' ;;
+    linux-aarch64) JDK_REL='jdk-21.0.13.1+2'; JDK_NAME='OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz'; JDK_SUM='8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1' ;;
+    *) return 1 ;;
+  esac
+}
 fetch_java() {
-  local os arch meta pkg link sum file dir home
+  local os arch link file dir home kept
   case "$(uname -s)" in Darwin) os=mac ;; Linux) os=linux ;; *) return 1 ;; esac
   case "$(uname -m)" in arm64|aarch64) arch=aarch64 ;; x86_64|amd64) arch=x64 ;; *) return 1 ;; esac
-  # 출처: Adoptium 공개 API (https://api.adoptium.net). 파일 주소와 sha256을 함께 돌려준다.
-  meta="$(curl -fsSL --max-time 30 "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=$arch&image_type=jdk&os=$os&vendor=eclipse")" || return 1
-  pkg="$(printf '%s' "$meta" | tr -d ' \n\r\t' | grep -o '"package":{[^}]*}' | head -1)"
-  link="$(printf '%s' "$pkg" | sed -n 's/.*"link":"\([^"]*\)".*/\1/p')"
-  sum="$(printf '%s' "$pkg" | sed -n 's/.*"checksum":"\([0-9a-f]\{64\}\)".*/\1/p')"
-  case "$link" in https://github.com/adoptium/*) ;; *) return 1 ;; esac
-  [ -n "$sum" ] || return 1
+  jdk_pin "$os-$arch" || return 1
+  link="https://github.com/adoptium/temurin21-binaries/releases/download/${JDK_REL//+/%2B}/$JDK_NAME"
   file="$TMP/jdk.tar.gz"
-  echo "Java 21이 없어 Eclipse Temurin JDK 21을 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다..." >&2
-  curl -fsSL -o "$file" "$link" || return 1
-  [ "$(sha "$file")" = "$sum" ] || { echo "받은 JDK가 손상됐습니다(sha256 불일치)" >&2; return 1; }
+  # MERGEGUARD_JDK_ARCHIVE: 이미 받아 둔 파일이 있으면 그것을 쓰고, 없으면 받은 파일을 그 자리에 남긴다(CI가 다시 받지 않게).
+  # 어느 쪽이든 고정한 sha256과 같아야 쓴다.
+  kept=''
+  if [ -n "${MERGEGUARD_JDK_ARCHIVE:-}" ] && [ -f "$MERGEGUARD_JDK_ARCHIVE" ] && [ "$(sha "$MERGEGUARD_JDK_ARCHIVE")" = "$JDK_SUM" ]; then
+    echo "Java 21이 없어 받아 둔 Eclipse Temurin JDK($JDK_REL)를 씁니다. 이 PC의 다른 Java는 건드리지 않습니다..." >&2
+    cp "$MERGEGUARD_JDK_ARCHIVE" "$file" || return 1
+    kept=1
+  else
+    echo "Java 21이 없어 Eclipse Temurin JDK($JDK_REL)를 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다..." >&2
+    curl -fsSL -o "$file" "$link" || return 1
+  fi
+  [ "$(sha "$file")" = "$JDK_SUM" ] || { echo "받은 JDK가 고정해 둔 것과 다릅니다(sha256 불일치). 설치하지 않습니다" >&2; return 1; }
+  if [ -n "${MERGEGUARD_JDK_ARCHIVE:-}" ] && [ -z "$kept" ]; then
+    mkdir -p "$(dirname "$MERGEGUARD_JDK_ARCHIVE")" && cp -f "$file" "$MERGEGUARD_JDK_ARCHIVE" || true
+  fi
   dir="$PREFIX/jdk-21"
-  rm -rf "${dir:?}.new" && mkdir -p "$dir.new" && tar -xzf "$file" -C "$dir.new" || return 1
-  rm -rf "${dir:?}" && mv "$dir.new" "$dir"
-  home="$(dirname "$(dirname "$(find "$dir" -type f -path '*/bin/java' | head -1)")")"
-  { [ -x "$home/bin/java" ] && [ "$(java_major "$home/bin/java")" -ge 21 ]; } || return 1
+  # 새 JDK를 옆에 다 풀고 실행까지 해 본 다음에 옛 폴더와 바꾼다. 도중에 실패해도 쓰던 Java는 남는다.
+  rm -rf "${dir:?}.new" && mkdir -p "$dir.new" && tar -xzf "$file" -C "$dir.new" || { rm -rf "${dir:?}.new"; return 1; }
+  home="$(dirname "$(dirname "$(find "$dir.new" -type f -path '*/bin/java' | head -1)")")"
+  { [ -x "$home/bin/java" ] && [ "$(java_major "$home/bin/java")" -ge 21 ]; } || { rm -rf "${dir:?}.new"; return 1; }
+  rm -rf "${dir:?}" && mv "$dir.new" "$dir" || return 1
+  home="$dir${home#"$dir.new"}"
   printf '%s\n' "$home" > "$PREFIX/java-home"
   echo "Java를 받아 두었습니다: $home" >&2
 }
@@ -112,5 +133,5 @@ if ! have_java; then
   fi
 fi
 command -v git >/dev/null || echo "Git이 필요합니다 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)"
-docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만 격리가 약한 방식으로 실행합니다. 컨테이너로 격리하려면 Docker Desktop 등을 켜세요"
+docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요"
 echo "시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)"

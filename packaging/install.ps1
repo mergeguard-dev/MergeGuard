@@ -104,22 +104,50 @@ try {
         } else {
             try {
                 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x64' }
-                # 출처: Adoptium 공개 API (https://api.adoptium.net). 파일 주소와 sha256을 함께 돌려준다.
-                $meta = Invoke-RestMethod -Uri "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=$arch&image_type=jdk&os=windows&vendor=eclipse"
-                $pkg = @($meta)[0].binary.package
-                if ("$($pkg.link)" -notlike 'https://github.com/adoptium/*' -or "$($pkg.checksum)" -notmatch '^[0-9a-f]{64}$') { throw '받을 주소를 찾지 못했습니다' }
-                Write-Host 'Java 21이 없어 Eclipse Temurin JDK 21을 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다...'
+                # 받을 JDK는 판과 sha256을 여기 고정한다. 파일은 GitHub의 adoptium 릴리스에서 받고 해시는 이 스크립트가 들고 있으므로,
+                # 받는 곳의 파일이 바뀌면 설치하지 않는다. 판을 올릴 때는 이 표와 install.sh의 표를 함께 고친다.
+                $pins = @{
+                    'x64'     = @('jdk-21.0.13.1+2', 'OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip', 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2')
+                    'aarch64' = @('jdk-21.0.12.1+1', 'OpenJDK21U-jdk_aarch64_windows_hotspot_21.0.12.1_1.zip', 'ccf2e51f527d542a70ba5794a600d3aac04b4e967950e227834c7566cb1bec7b')
+                }
+                $rel, $name, $sum = $pins[$arch]
+                $link = "https://github.com/adoptium/temurin21-binaries/releases/download/$($rel.Replace('+', '%2B'))/$name"
                 $zip = Join-Path $Tmp 'jdk.zip'
                 $ProgressPreference = 'SilentlyContinue'
-                Invoke-WebRequest -UseBasicParsing -Uri $pkg.link -OutFile $zip
-                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower() -ne $pkg.checksum) { throw '받은 JDK가 손상됐습니다(sha256 불일치)' }
+                # MERGEGUARD_JDK_ARCHIVE: 이미 받아 둔 파일이 있으면 그것을 쓰고, 없으면 받은 파일을 그 자리에 남긴다(CI가 다시 받지 않게).
+                $kept = $env:MERGEGUARD_JDK_ARCHIVE
+                $usedKept = $false
+                if ($kept -and (Test-Path -LiteralPath $kept) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $kept).Hash.ToLower() -eq $sum)) {
+                    $usedKept = $true
+                    Write-Host "Java 21이 없어 받아 둔 Eclipse Temurin JDK($rel)를 씁니다. 이 PC의 다른 Java는 건드리지 않습니다..."
+                    Copy-Item -LiteralPath $kept -Destination $zip
+                } else {
+                    Write-Host "Java 21이 없어 Eclipse Temurin JDK($rel)를 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다..."
+                    Invoke-WebRequest -UseBasicParsing -Uri $link -OutFile $zip
+                }
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower() -ne $sum) { throw '받은 JDK가 고정해 둔 것과 다릅니다(sha256 불일치)' }
+                if ($kept -and -not $usedKept) {
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
+                    Copy-Item -LiteralPath $zip -Destination $kept -Force
+                }
                 $jdkDir = Join-Path $Prefix 'jdk-21'
+                # 새 JDK를 옆에 다 풀고 실행까지 해 본 다음에 옛 폴더와 바꾼다. 도중에 실패해도 쓰던 Java는 남는다.
+                $newDir = "$jdkDir.new"
+                if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force }
+                New-Item -ItemType Directory -Force -Path $newDir | Out-Null
+                try {
+                    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $newDir
+                    if ($LASTEXITCODE -ne 0) { throw 'JDK를 풀지 못했습니다' }
+                    $fresh = Get-ChildItem -LiteralPath $newDir -Recurse -Filter 'java.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+                    if (-not $fresh -or (Get-JavaMajor $fresh.FullName) -lt 21) { throw '받은 JDK를 실행하지 못했습니다' }
+                } catch {
+                    Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
+                    throw
+                }
                 if (Test-Path -LiteralPath $jdkDir) { Remove-Item -LiteralPath $jdkDir -Recurse -Force }
-                New-Item -ItemType Directory -Force -Path $jdkDir | Out-Null
-                & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $jdkDir
-                if ($LASTEXITCODE -ne 0) { throw 'JDK를 풀지 못했습니다' }
+                Move-Item -LiteralPath $newDir -Destination $jdkDir
                 $javaExe = Get-ChildItem -LiteralPath $jdkDir -Recurse -Filter 'java.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
-                if (-not $javaExe -or (Get-JavaMajor $javaExe.FullName) -lt 21) { throw '받은 JDK를 실행하지 못했습니다' }
+                if (-not $javaExe) { throw '받은 JDK를 찾지 못했습니다' }
                 [System.IO.File]::WriteAllText($marker, $javaExe.Directory.Parent.FullName, (New-Object System.Text.UTF8Encoding($false)))
                 Write-Host "Java를 받아 두었습니다: $($javaExe.Directory.Parent.FullName)"
             } catch {
@@ -128,7 +156,7 @@ try {
         }
     }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host 'Git이 필요합니다 (예: winget install Git.Git)' }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker Desktop이 없습니다. 없어도 시작은 되지만 격리가 약한 방식으로 실행합니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요' }
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker Desktop이 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요' }
     Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
