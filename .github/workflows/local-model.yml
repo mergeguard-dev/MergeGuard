@@ -1,0 +1,60 @@
+# 이 PC의 무료 모델 기능을 진짜 Ollama와 진짜 작은 모델로 확인한다.
+# 모델을 1GB쯤 내려받으므로 관련 파일이 바뀐 PR과 직접 실행할 때만 돈다.
+name: local-model
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - server/src/main/java/mergeguard/server/LocalModel.java
+      - server/src/main/java/mergeguard/server/AiClient.java
+      - server/src/main/java/mergeguard/server/AiAssist.java
+      - server/src/test/java/mergeguard/server/LocalModelLiveTest.java
+      - .github/workflows/local-model.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-model-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: 무료 모델로 끝까지
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Ollama 설치하고 켜기
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:11434/api/version && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+      - name: 모델 받기, 연결, 시험 상황 제안
+        working-directory: server
+        env:
+          MERGEGUARD_LIVE_OLLAMA: "1"
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          ./gradlew test --tests '*LocalModelLiveTest*' -i | tee live.log | grep -E "LIVE-|LocalModelLiveTest|BUILD|FAILED" || true
+          grep -q "BUILD SUCCESSFUL" live.log
+      - name: 결과 요약
+        if: always()
+        working-directory: server
+        run: |
+          {
+            echo '### 무료 모델 실제 실행'
+            echo '```'
+            grep -E "LIVE-RESULT" live.log || echo "결과 줄 없음"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
