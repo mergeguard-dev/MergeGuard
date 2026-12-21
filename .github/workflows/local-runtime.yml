@@ -1,0 +1,126 @@
+# Ollama가 없는 PC에서 "무료 모델 설치하고 연결" 한 번으로 끝까지 가는지, 진짜 윈도우와 맥에서 확인한다.
+# 서버가 Ollama 릴리스 파일(윈도우 약 1.8GB, 맥 약 0.2GB)과 모델(약 1GB)을 실제로 내려받는다.
+# 그래서 평소 PR에서는 돌지 않고, 이 기능의 코드나 이 파일을 바꿀 때와 직접 실행할 때만 돈다.
+name: local-runtime
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - server/src/main/java/mergeguard/server/OllamaRuntime.java
+      - server/src/main/java/mergeguard/server/LocalModel.java
+      - server/src/main/resources/application-dist.yml
+      - tools/check_local_runtime.py
+      - .github/workflows/local-runtime.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: 묶음 만들기
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: packaging/build-dist.sh 0.0.0-rt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: build/dist/mergeguard-0.0.0-rt.tar.gz
+          retention-days: 1
+
+  windows:
+    name: 윈도우에서 무료 모델 설치하고 연결
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+      - name: 설치 폴더와 작업 폴더 정하기
+        shell: bash
+        run: |
+          echo "MERGEGUARD_HOME=$RUNNER_TEMP\\mg-home" >> "$GITHUB_ENV"
+          echo "MERGEGUARD_PREFIX=$RUNNER_TEMP\\mg" >> "$GITHUB_ENV"
+      - name: 설치
+        shell: pwsh
+        run: |
+          if (Get-Command ollama -ErrorAction SilentlyContinue) { throw '이 러너에 Ollama가 이미 있습니다. 없는 PC를 확인하려는 검사입니다' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-rt.tar.gz -NoPath
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          exit 0
+      - name: 서버 켜기
+        shell: pwsh
+        run: |
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 --mergeguard.isolation=process > `"$env:RUNNER_TEMP\server.log`" 2>&1 < NUL" -WindowStyle Hidden
+          foreach ($i in 1..60) {
+            try { Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/system' | Out-Null; exit 0 } catch { Start-Sleep -Seconds 2 }
+          }
+          Get-Content "$env:RUNNER_TEMP\server.log" -Tail 40 -Encoding UTF8
+          throw '서버가 켜지지 않았습니다'
+      - name: 무료 모델 설치하고 연결
+        shell: pwsh
+        run: |
+          python tools\check_local_runtime.py http://127.0.0.1:18080 45
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content "$env:RUNNER_TEMP\server.log" -Tail 40 -Encoding UTF8
+            if (Test-Path "$env:MERGEGUARD_HOME\data\ollama\ollama.log") { Get-Content "$env:MERGEGUARD_HOME\data\ollama\ollama.log" -Tail 40 }
+            exit 1
+          }
+          # 실행기는 시스템에 설치하지 않고 작업 폴더 아래에만 둔다.
+          if (-not (Get-ChildItem "$env:MERGEGUARD_HOME\data\ollama" -Recurse -Filter ollama.exe)) { throw '작업 폴더에 실행기가 없습니다' }
+          if (Get-ChildItem "$env:MERGEGUARD_HOME\data\ollama" -Filter 'download-*') { throw '받은 압축 파일이 남아 있습니다' }
+          exit 0
+
+  mac:
+    name: 맥에서 무료 모델 설치하고 연결
+    needs: bundle
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+      - name: 설치하고 서버 켜기
+        run: |
+          if command -v ollama > /dev/null; then echo "이 러너에 Ollama가 이미 있습니다. 없는 PC를 확인하려는 검사입니다"; exit 1; fi
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin" MERGEGUARD_HOME="$RUNNER_TEMP/mg/home"
+          bash packaging/install.sh --from bundle/mergeguard-0.0.0-rt.tar.gz
+          nohup "$MERGEGUARD_BIN/mergeguard" start --server.port=18080 --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/api/system > /dev/null && exit 0; sleep 2; done
+          tail -40 "$RUNNER_TEMP/server.log"; exit 1
+      - name: 무료 모델 설치하고 연결
+        run: |
+          if ! python3 tools/check_local_runtime.py http://127.0.0.1:18080 30; then
+            tail -40 "$RUNNER_TEMP/server.log"
+            tail -40 "$RUNNER_TEMP/mg/home/data/ollama/ollama.log" 2> /dev/null || true
+            exit 1
+          fi
+          # 실행기는 시스템에 설치하지 않고 작업 폴더 아래에만 둔다.
+          test -n "$(find "$RUNNER_TEMP/mg/home/data/ollama" -name ollama -type f)"
+          test -z "$(find "$RUNNER_TEMP/mg/home/data/ollama" -maxdepth 1 -name 'download-*')"
