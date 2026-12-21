@@ -20,3 +20,8 @@
 - 변경 파일 — `.github/workflows/macos.yml`.
 - 한 것 — 맥에서 설치부터 점검까지 PR마다 돌린다.
 - 남은 것 — CI가 찾은 문제 고치기.
+
+## 덧붙임 (NOAI-04 후속, 같은 PR)
+
+- 코디네이터 요청으로 noai-e2e의 spring-petclinic 연결 시험을 확인한 main 커밋(3be767b4d6eb)에 고정했다. `tools/e2e-noai.sh`는 `E2E_TRIAL_SHA`가 있으면 받은 저장소에 그 커밋을 가리키는 브랜치 `e2e-pinned`를 만들어 그 브랜치로 연결 시험을 한다.
+- noai-e2e와 macos의 `actions/checkout`에 `persist-credentials: false`를 붙였다. 받은 뒤 토큰을 작업 폴더의 git 설정에 남기지 않는다.
