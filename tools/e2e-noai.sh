@@ -34,7 +34,11 @@ fail() { echo "::error::$*"; exit 1; }
 call() {
   local method="$1" path="$2" body="${3:-}"
   local args=(-s -o "$TMP/body" -w '%{http_code}' -X "$method" -H "Origin: $URL")
-  [ -z "$body" ] || args+=(-H 'Content-Type: application/json' --data-binary "$body")
+  # 본문은 파일로 넘긴다. 윈도우에서는 명령 인자의 한글이 시스템 코드 페이지를 거치며 ?로 깨진다.
+  if [ -n "$body" ]; then
+    printf '%s' "$body" > "$TMP/req"
+    args+=(-H 'Content-Type: application/json' --data-binary "@$TMP/req")
+  fi
   curl "${args[@]}" "$URL$path"
 }
 expect() {
