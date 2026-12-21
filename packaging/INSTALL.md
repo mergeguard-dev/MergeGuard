@@ -97,7 +97,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 
 - 새 판: 설치를 다시 하면 새 판 폴더가 생기고 명령이 그쪽을 가리킨다. `~/.mergeguard`의 자료는 그대로다.
 - 지우기: `~/.local/share/mergeguard` 폴더와 `~/.local/bin/mergeguard`를 지운다. 자료까지 지우려면 `~/.mergeguard`도 지운다.
-- 무료 모델로 연결돼 있으면 MergeGuard를 켤 때 받아 둔 Ollama도 함께 켜진다. 끄려면 연결 화면에서 "연결 해제"를 누른다(바로 꺼지고, 다음에 켤 때도 켜지지 않는다). 받거나 켜는 일을 아예 하지 않게 하려면 `mergeguard start --mergeguard.local-runtime=off`로 켜거나 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`를 둔다(윈도우 PowerShell은 `$env:MERGEGUARD_LOCAL_RUNTIME="off"`). 따로 설치한 Ollama는 MergeGuard가 켜고 끄지 않는다.
+- 무료 모델로 연결돼 있으면 MergeGuard를 켤 때 받아 둔 Ollama도 함께 켜진다. 끄려면 연결 화면에서 "AI 없이 쓰기"를 누른다(바로 꺼지고, 다음에 켤 때도 켜지지 않는다). 받거나 켜는 일을 아예 하지 않게 하려면 `mergeguard start --mergeguard.local-runtime=off`로 켜거나 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`를 둔다(윈도우 PowerShell은 `$env:MERGEGUARD_LOCAL_RUNTIME="off"`). 따로 설치한 Ollama는 MergeGuard가 켜고 끄지 않는다.
 - 연결 화면에서 "무료 모델 설치하고 연결"을 눌렀다면 모델을 돌리는 프로그램(Ollama)이 작업 폴더의 `data/ollama`에 풀려 있다(윈도우에서 잰 크기는 2.3GB). 이 폴더를 지우면 없어진다. 받은 모델(약 1GB)은 Ollama가 쓰는 `~/.ollama/models`(윈도우는 `%USERPROFILE%\.ollama\models`)에 있다. Ollama를 따로 쓰지 않는다면 그 폴더도 지운다.
 
 ## 소스 폴더에서 쓰던 사람
