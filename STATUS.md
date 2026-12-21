@@ -828,3 +828,9 @@
 - 하지 않은 것 — 태그·Release(v0.10.0 포함)·공개 전환, 맥 빌드와 테스트, 8080 교체.
 - 다음 한 가지 — PR 27이 main에 맞춰지면 PR 30의 격리 수정과 함께 들어가는지 확인해 다시 검토한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 10: 제3자 라이선스 고지) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/ThirdPartyNotices.java`, `third-party-web.mjs`, `THIRD_PARTY_HEADER.txt`(새 파일), `build-dist.sh`. `.github/workflows/release.yml`. `plugin/.claude-plugin/marketplace.json`. `README.md`.
+- 한 것 — 설치 묶음에 `THIRD_PARTY_NOTICES`를 넣는다. 묶음에 실제로 들어간 라이브러리에서 라이선스 표시와 LICENSE, NOTICE 원문을 읽어 만들고, 표시를 확인하지 못한 것이 있으면 묶음을 만들지 않는다. 플러그인 목록에 MIT를 적었다.
+- 남은 것 — 법률 검토는 하지 않았다. 설치 스크립트가 받는 JDK의 고지는 그 JDK 폴더 안에 있다고만 적었다.

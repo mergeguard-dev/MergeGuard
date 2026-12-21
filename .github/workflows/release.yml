@@ -61,6 +61,16 @@ jobs:
           export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin" MERGEGUARD_HOME="$RUNNER_TEMP/mg/home"
           bash packaging/install.sh --from "build/dist/mergeguard-${{ steps.v.outputs.version }}.tar.gz"
           "$MERGEGUARD_BIN/mergeguard" version
+          # 라이선스와 제3자 고지가 설치 폴더에 함께 있어야 한다. 고지에는 실제로 들어간 라이브러리가 적혀 있어야 한다.
+          APP="$MERGEGUARD_PREFIX/${{ steps.v.outputs.version }}"
+          test -s "$APP/LICENSE" || { echo "LICENSE가 묶음에 없습니다"; exit 1; }
+          test -s "$APP/THIRD_PARTY_NOTICES" || { echo "THIRD_PARTY_NOTICES가 묶음에 없습니다"; exit 1; }
+          for lib in $(ls "$APP/runner/lib" | grep -v '^mergeguard' | head -200); do
+            grep -qF "$lib |" "$APP/THIRD_PARTY_NOTICES" || { echo "고지에 빠진 라이브러리: $lib"; exit 1; }
+          done
+          grep -q "^spring-boot-.*| Apache License 2.0" "$APP/THIRD_PARTY_NOTICES"
+          grep -q "^react .*| MIT" "$APP/THIRD_PARTY_NOTICES"
+          if grep -q "표시 없음" "$APP/THIRD_PARTY_NOTICES"; then echo "라이선스 표시를 찾지 못한 것이 고지에 있습니다"; exit 1; fi
           "$MERGEGUARD_BIN/mergeguard" start --server.port=18080 --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:18080/api/system && break; sleep 2; done
           curl -sf http://127.0.0.1:18080/api/system | grep -q "\"version\":\"${{ steps.v.outputs.version }}\"" || { cat "$RUNNER_TEMP/server.log"; exit 1; }
