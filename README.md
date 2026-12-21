@@ -195,7 +195,7 @@ If another AI is already connected, MergeGuard asks before switching.
 
 ## Scope and limits
 
-- Targets are Spring Boot projects built with the Gradle Wrapper or Maven.
+- Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings).
 - One input per check. Passing one input does not prove other inputs are safe.
 - MergeGuard checks approved rules. It does not find problems nobody wrote a rule for.
 - The app under check runs in a container without outside network access. Its build and its own tests run on your machine with the repository's build tool.

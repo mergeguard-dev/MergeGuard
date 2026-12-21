@@ -310,6 +310,12 @@ final class FourVersionRunner {
             fail(v, rec, ObservationStatus.TIMEOUT, "빌드 제한 시간 초과");
             return;
         }
+        if (jar == null && !build.ok()) {
+            List<String> hints = BuildHints.build(build.output());
+            fail(v, rec, ObservationStatus.BUILD_FAILED, "빌드 실패(종료 코드 " + build.exit() + ")"
+                    + (hints.isEmpty() ? "" : ". 할 일: " + String.join(" / ", hints)) + ", build.log 참고");
+            return;
+        }
         if (jar == null) {
             fail(v, rec, ObservationStatus.BUILD_FAILED, buildCommand.contains("gradlew")
                     ? "실행할 jar를 build/libs에서 하나로 정하지 못함(기본 " + BUILD_ARTIFACT + "), build.log 참고"

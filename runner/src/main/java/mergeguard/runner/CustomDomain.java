@@ -152,21 +152,71 @@ final class CustomDomain extends Domain {
             return Files.isRegularFile(p) ? p : null;
         }
         // Gradle은 build/libs, Maven은 target. 실행 jar가 아닌 것(plain, sources, javadoc)은 뺀다.
+        List<Path> top = jars(src, "");
+        if (!top.isEmpty()) {
+            return top.size() == 1 ? top.get(0) : null;
+        }
+        // 여러 모듈 저장소: 맨 위에는 jar가 없고 모듈 폴더(app/, services/api/ 같은)에 있다.
+        // 하나뿐이면 그것, 여럿이면 Spring Boot로 묶인 jar(BOOT-INF가 든 것)가 하나뿐일 때만 고른다.
+        List<Path> found = candidates(src);
+        if (found.size() == 1) {
+            return found.get(0);
+        }
+        List<Path> boot = found.stream().filter(CustomDomain::springBootJar).toList();
+        return boot.size() == 1 ? boot.get(0) : null;
+    }
+
+    private static final java.util.Set<String> SKIP_DIRS = java.util.Set.of(".git", ".gradle", ".mvn", "node_modules", "buildSrc", "build", "target",
+            "src", ".idea");
+
+    /** 이 폴더의 build/libs와 target에 있는 실행 jar 후보. */
+    private static List<Path> jars(Path src, String module) throws IOException {
+        List<Path> out = new ArrayList<>();
         for (String dir : List.of("build/libs", "target")) {
-            Path libs = src.resolve(dir);
+            Path libs = src.resolve(module).resolve(dir);
             if (!Files.isDirectory(libs)) {
                 continue;
             }
             try (Stream<Path> s = Files.list(libs)) {
-                List<Path> jars = s.filter(p -> {
+                s.filter(p -> {
                     String n = p.getFileName().toString();
-                    return n.endsWith(".jar") && !n.endsWith("-plain.jar") && !n.endsWith("-sources.jar")
+                    return Files.isRegularFile(p) && n.endsWith(".jar") && !n.endsWith("-plain.jar") && !n.endsWith("-sources.jar")
                             && !n.endsWith("-javadoc.jar") && !n.endsWith("-tests.jar");
-                }).toList();
-                return jars.size() == 1 ? jars.get(0) : null;
+                }).sorted().forEach(out::add);
+            }
+            if (!out.isEmpty()) {
+                return out;
             }
         }
-        return null;
+        return out;
+    }
+
+    /** 모듈 폴더(두 단계까지)에서 찾은 실행 jar 후보. 맨 위의 것은 넣지 않는다. 오류 문구에도 쓴다. */
+    static List<Path> candidates(Path src) throws IOException {
+        List<Path> out = new ArrayList<>();
+        try (Stream<Path> s = Files.walk(src, 2)) {
+            for (Path d : s.filter(Files::isDirectory).filter(d -> !d.equals(src)).sorted().toList()) {
+                boolean skip = false;
+                for (Path part : src.relativize(d)) {
+                    if (SKIP_DIRS.contains(part.toString())) {
+                        skip = true;
+                    }
+                }
+                if (!skip) {
+                    out.addAll(jars(src, src.relativize(d).toString()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Spring Boot가 묶은 실행 jar인지(BOOT-INF/ 항목이 있다). 읽지 못하면 아니라고 본다. */
+    static boolean springBootJar(Path jar) {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar.toFile())) {
+            return z.stream().anyMatch(e -> e.getName().startsWith("BOOT-INF/"));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** 팀 테스트가 실패해도 jar는 만든다(Gradle의 --continue와 같은 뜻). 실패는 surefire 보고서로 남는다. */
