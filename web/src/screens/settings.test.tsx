@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import App from '../App'
-import type { AiStatus, GithubStatus } from '../api/types'
+import type { AiStatus, GithubStatus, LocalAiStatus } from '../api/types'
 import { fakeApi } from '../test/fakeApi'
 
 const providers = [
@@ -79,4 +79,48 @@ it('OpenRouter 로그인에서 돌아오면 결과를 알려 준다', async () =
   window.location.hash = '#/settings?ai=failed'
   render(<App api={fakeApi({}, [], { getAi: async () => ({ connected: false, providers }), getGithub: async () => ({ connected: false }) })} />)
   expect(await screen.findByText(/OpenRouter 로그인을 끝내지 못했습니다/)).toBeTruthy()
+})
+
+it('가진 AI가 없으면 이 PC에 무료 모델을 받아 연결한다', async () => {
+  const local = [...providers, { id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  let ai: AiStatus = { connected: false, providers: local }
+  let lm: LocalAiStatus = { state: 'no_model', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434' }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ai,
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => lm,
+        setupLocalAi: async () => (lm = { ...lm, state: 'pulling', status: 'pulling abc', completed: 400, total: 1000 }),
+      })}
+    />,
+  )
+  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
+  // 누르기 전에 무엇을 얼마나 받는지 알려 준다.
+  expect(await screen.findByText(/qwen2.5-coder:1.5b 모델을 이 PC에 내려받습니다\(약 1GB\)/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '무료 모델 받아서 연결' }))
+  expect(await screen.findByText(/받는 중 40%/)).toBeTruthy()
+  // 받기가 끝나면 서버가 연결해 둔다.
+  lm = { ...lm, state: 'ready', status: undefined }
+  ai = { connected: true, provider: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', model: 'qwen2.5-coder:1.5b', baseUrl: 'http://127.0.0.1:11434/v1', keySet: false, providers: local }
+  await waitFor(() => expect(screen.getByText(/연결됨: 이 PC에서 도는 모델/)).toBeTruthy(), { timeout: 4000 })
+})
+
+it('Ollama가 꺼져 있으면 받기 버튼 대신 설치할 곳을 알려 준다', async () => {
+  const local = [{ id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers: local }),
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => ({ state: 'not_running', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434' }),
+      })}
+    />,
+  )
+  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
+  expect(await screen.findByText(/Ollama가 켜져 있지 않습니다/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'ollama.com/download' }).getAttribute('href')).toBe('https://ollama.com/download')
+  expect(screen.queryByRole('button', { name: '무료 모델 받아서 연결' })).toBeNull()
 })

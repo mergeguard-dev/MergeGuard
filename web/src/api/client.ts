@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus } from './types'
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus } from './types'
 
 /** 화면이 쓰는 API. 실서버(http)와 고정 기록(fixtures) 두 구현이 있다. */
 export interface MergeGuardApi {
@@ -45,6 +45,9 @@ export interface MergeGuardApi {
   testAi?(): Promise<{ ok: boolean; provider: string; model: string }>
   /** OpenRouter 로그인 페이지 주소를 받는다. 그 주소로 옮겨 가면 로그인 뒤 이 화면으로 돌아온다 */
   openRouterLogin?(): Promise<{ url: string }>
+  getLocalAi?(): Promise<LocalAiStatus | null>
+  /** 작은 모델을 받아(이미 있으면 바로) 연결한다. 받는 동안은 getLocalAi로 진행을 본다 */
+  setupLocalAi?(): Promise<LocalAiStatus>
   getGithub?(): Promise<GithubStatus | null>
   githubLogin?(): Promise<GithubStatus>
   githubLogout?(): Promise<GithubStatus>
