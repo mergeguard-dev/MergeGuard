@@ -668,3 +668,28 @@
 - 변경 파일 — server `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`, `AnalysisService`, `AnalysisController`, `RepoImporter`, `AppConfig`, `RunController`, `build.gradle.kts`, 테스트 `ConnectTest`. web `SettingsScreen`, `RunSetup`, `AnalysisScreen`, `App`, `router`, `api/*`, `components/Ai`, `index.css`, 테스트 2개. `server/API.md`, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`.
 - 테스트 — server 80 → 88, web 76 → 80. inputgen 44, backend, runner는 그대로.
 - 남은 것 — 실제 계정으로 OpenRouter 로그인과 GitHub 로그인을 끝까지 해 보기(김수빈), 내장 무료 모델, 데모 페이지, 8080을 새 판으로 바꾸기.
+
+### 2026-12-21 (통합 25차, PR 16 검토·재검토 뒤 병합: AI 연결과 GitHub 로그인) / Claude Code(Fable 5.2, 김수빈 결정 카드 "넣기", 조율 담당 전달) / 기준: main `c994ba0`
+
+- 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. 읽기는 `gh api`와 이 클론의 `git fetch`로만 했다. `~/Development/MergeGuard`와 8080은 건드리지 않았다. 맥에서 빌드와 테스트를 돌리지 않았다.
+- 변경 파일 — 이 기록(`STATUS.md`, `records/AI_LOG.md`)과 `CLAUDE.md` 한 줄. 통합 담당은 PR 16의 코드를 고치지 않았다(수정은 브랜치 쪽 작업이 했다).
+- 첫 검토(HEAD `8a54390`, 조율 담당 전달로 적는다)에서 찾은 점
+  - 막음: main과 충돌하고 HEAD에 자동 검사 결과가 없었다. `PUT /api/ai`에 키를 비워 보내면 같은 서비스에 저장된 키를 다시 썼는데 `compatible`과 `local`은 주소를 바꿀 수 있어, `POST /api/ai/test` 때 저장된 키가 새 주소로 나갈 수 있었다.
+  - 권고: Host를 확인하지 않아 DNS 리바인딩과 Origin 없는 요청이 통과했다. `POST /api/analyses`의 `engine: "connected"`에 Origin 검사가 없었다. `local` 안내 문구가 실제 동작과 달랐다.
+- 재검토(HEAD `3657d2d`, 코드를 직접 읽음)
+  - `8a54390` 이후 변경: 병합 커밋 `12a5b05`는 자동 병합과 다른 곳이 충돌이 난 `STATUS.md`, `records/AI_LOG.md`뿐이다. 수정 커밋 3개는 server 5개 파일(`AiSettings`, `AnalysisController`, `ConnectController`, `SameOrigin`, `ConnectTest`), `web/src/screens/SettingsScreen.tsx`, `server/API.md`, 기록 2개다. 그 밖의 기능 변경은 없다.
+  - 키 다시 쓰기: 서비스와 주소(정규화한 뒤의 글자)가 모두 같을 때만 저장된 키를 쓴다. 다르면 버린다. userinfo, 쿼리, fragment가 있는 주소는 저장을 거절한다. 주소가 바뀌는 길은 `PUT /api/ai`뿐이다(`/api/ai/test`는 저장된 설정만 쓰고, OpenRouter 콜백은 고정 주소에 새로 받은 키만 저장한다). 바깥 호출은 리다이렉트를 따라가지 않는다(Java HttpClient 기본값). 테스트는 주소를 바꿔 저장한 뒤 연결 시험을 실제로 보내, 가짜 서버가 새 경로에서 받은 Authorization에 키가 없는지 본다.
+  - Host 검사: 서블릿 필터라 화면, API, `/mcp` 전체에 걸린다. `localhost`, `127.0.0.1`, `[::1]`(포트 무관)만 받고 Host가 없으면 403 `FORBIDDEN_HOST`. CLI 기본 주소는 `http://127.0.0.1:8080`이고, CLI와 MCP를 서버에 붙여 도는 테스트가 자동 검사에서 통과했다.
+  - Origin: `PUT`·`DELETE /api/ai`, `POST /api/ai/test`, `POST /api/ai/openrouter/login`, `POST /api/github/login`, `DELETE /api/github`, `engine: "connected"`는 Origin이 없거나 다르면 403 `FORBIDDEN_ORIGIN`(테스트 있음). Origin 없이 받는 요청 가운데 AI 키나 유료 호출에 닿는 것은 없다. GitHub 토큰에 닿는 것은 `POST /api/projects/import`와 `/projects/{id}/refresh`인데 받는 주소가 `https://github.com/소유자/저장소` 꼴뿐이고 토큰은 git의 `https://github.com/` 전용 헤더로만 붙는다.
+  - `local`: 호스트가 `localhost`, `127.0.0.1`, `[::1]`과 정확히 같을 때만 받는다(127.0.0.0/8 전체보다 좁다).
+  - 판정 코드: main 대비 `backend/`, `runner/` 변경 0건.
+- 병합(merge commit) — PR 16 → `09ae645`(14:28 KST). HEAD `3657d2d`, 병합 직전 main `c994ba0`에 대해 MERGEABLE·CLEAN, 검사 8개 중 7개 통과(공개 점검, backend, runner, inputgen, server, web 테스트와 빌드, 데모 빌드), 1개(Pages 배포) 건너뜀. 근거는 김수빈의 결정 카드 답 "넣기"(14:27 KST, 질문 "외부 AI 키 저장과 유료 호출 기능(PR 16)을 제품에 넣을까요?", 카드 설명 "지금 main에 병합해요. 규칙에 선택 기능 예외를 적어요"). 카드 답이 오기 전에는 병합하지 않았다.
+- 규칙 — 같은 카드 답에 따라 `CLAUDE.md`에 선택 기능 예외 한 줄을 더했다. 기존 문장("별도 유료 API나 상시 모델 호출을 전제하지 않는다", "인증값이나 실제 학번을 수집하지 않는다")은 그대로 두었다.
+- 남은 점(병합을 막지 않음)
+  - 제안 실행(`POST /api/analyses/{id}/proposals/{pid}/run`), decision, `POST /api/runs`에 Origin 검사가 없다. 이 PR 전부터 main에 있던 것이다. 열린 PR 19(`fix/server-form-post`)가 이 주제로 보이나 이 작업은 읽지 않았다.
+  - `cors-origins` 설정에 적힌 주소의 호스트도 Host 허용 목록에 들어간다(기본값 `http://localhost:5173`, 배포용은 빈 목록). 병합한 `server/API.md`에는 세 이름만 적혀 있었다. 브랜치 쪽이 병합 직후 문구를 고친 문서 커밋 `2d07abc`(`server/API.md` 한 줄)를 올렸는데 PR 16은 `3657d2d`로 이미 병합돼 main에 들어가지 못했다. 그 커밋을 이 기록 PR에 옮겨 담았다(cherry-pick, 문서만).
+  - OpenRouter 콜백(`GET /api/ai/openrouter/callback`)에 아무 요청이나 들어오면 진행 중인 로그인이 취소된다. 방해만 되고 키에는 닿지 않는다.
+- 확인하지 못한 것 — 실제 OpenRouter·GitHub 로그인, 실제 키로 한 AI 호출, 토큰 만료 동작(브랜치 쪽 기록에도 추정으로 적혀 있다), 맥에서의 테스트(자동 검사의 통과 여부로만 봤고 건수는 세지 않았다), 화면.
+- 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, PR 19 검토.
+- 다음 한 가지 — PR 19(`fix/server-form-post`)를 검토해 제안 실행·decision·`POST /api/runs`의 Origin 검사가 메워지는지 확인한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
