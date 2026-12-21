@@ -173,11 +173,17 @@ public class AiClient {
         }
     }
 
+    static final int LOCAL_MAX_TOKENS = 6000;
+
     private String compatible(AiSettings.Config c, String system, String user, JsonNode schema) {
         ObjectNode body = JSON.createObjectNode().put("model", c.model());
         body.putArray("messages").addObject().put("role", "system").put("content", system);
         ((tools.jackson.databind.node.ArrayNode) body.get("messages")).addObject().put("role", "user").put("content", user);
         boolean local = c.provider().equals("local");
+        if (local) {
+            // 작은 모델은 같은 글자를 되풀이하다 기다리는 시간을 다 쓸 때가 있다. 답(연결 파일 하나)에 넉넉한 길이에서 끊는다
+            body.put("max_tokens", LOCAL_MAX_TOKENS);
+        }
         if (schema != null && local) {
             if (schema.isEmpty()) {
                 body.putObject("response_format").put("type", "json_object");

@@ -101,6 +101,29 @@ class AiClientSchemaTest {
     }
 
     @Test
+    void 고칠_방법이_하나뿐인_실수는_사람_대신_고친다() {
+        JsonNode bad = JSON.readTree("{\"readyPath\":\"http://localhost:8080/actuator\",\"headers\":{\"Content-Type\":\"application/json\"},"
+                + "\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"/x\",\"accept\":[404,409,500]},{\"name\":\"b\",\"method\":\"POST\",\"path\":\"/y\",\"accept\":[404]}],"
+                + "\"observe\":[{\"name\":\"orders\",\"path\":\"/api/orders\",\"rowsAt\":\"$.content[*]\"},{\"name\":\"items\",\"path\":\"/api/items\",\"rowsAt\":\"page.content\"}]}");
+        JsonNode fixed = AutoSetup.repair(bad);
+        assertFalse(fixed.has("readyPath"), "앱 밖 주소의 readyPath는 뺀다");
+        assertFalse(fixed.has("headers"), "실행기가 정하는 머리글은 뺀다");
+        assertEquals("[409]", fixed.path("steps").get(0).path("accept").toString(), "404와 4xx가 아닌 코드는 뺀다");
+        assertFalse(fixed.path("steps").get(1).has("accept"), "남는 코드가 없으면 accept를 뺀다");
+        assertFalse(fixed.path("observe").get(0).has("rowsAt"), "필드 이름 꼴이 아닌 rowsAt은 뺀다");
+        assertEquals("page.content", fixed.path("observe").get(1).path("rowsAt").asString(), "맞는 rowsAt은 그대로 둔다");
+        assertEquals(AutoSetup.repair(fixed), fixed, "고친 것을 다시 고쳐도 같다");
+    }
+
+    @Test
+    void 이_PC의_모델에는_답_길이의_끝을_정해_보낸다() {
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertEquals(AiClient.LOCAL_MAX_TOKENS, JSON.readTree(bodies.get(0)).path("max_tokens").asInt());
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertFalse(JSON.readTree(bodies.get(1)).has("max_tokens"), "다른 서비스의 길이는 건드리지 않는다");
+    }
+
+    @Test
     void 프롬프트에_든_보기_답은_묶는_모양을_지킨다() {
         // 모양이 보기와 어긋나면 모델은 보기를 따라 쓸 수 없다
         List<Error> errors = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)

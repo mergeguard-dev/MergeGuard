@@ -282,34 +282,70 @@ public class AutoSetup {
 
     private static final java.util.regex.Pattern SAVED_NAME = java.util.regex.Pattern.compile("\\{saved\\.([A-Za-z][A-Za-z0-9_]*)");
 
+    /** 연결 파일이 받지 않는 머리글(Adapter와 같다). 요청마다 실행기가 정한다 */
+    private static final java.util.Set<String> NO_HEADERS = java.util.Set.of("host", "content-length", "content-type", "connection", "upgrade",
+            "expect", "transfer-encoding");
+    private static final java.util.regex.Pattern ROWS_AT = java.util.regex.Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}(\\.[A-Za-z_][A-Za-z0-9_]{0,59}){0,5}$");
+
     /**
-     * 작은 모델이 되풀이하는 실수 가운데 뜻이 분명한 것을 사람 대신 고친다. 형식 검사와 연결 시험은 고친 뒤의 것으로 그대로 한다.
-     * 지금은 하나: 어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 headers. 로그인이 필요 없는 앱에도 붙여 넣고,
-     * 돌려보내도 같은 headers를 다시 쓴다(무료 모델 측정, 2026-12-22). 그 머리글만 뺀다.
+     * 작은 모델이 되풀이하는 실수 가운데 고칠 방법이 하나뿐인 것을 사람 대신 고친다. 돌려보내도 같은 실수를 다시 쓰고(무료 모델 측정,
+     * 2026-12-22), 한 번 돌려보낼 때마다 몇 분씩 걸리기 때문이다. 형식 검사와 연결 시험은 고친 뒤의 것으로 그대로 한다. 받은 답은 바꾸지 않는다.
+     * <ul>
+     * <li>어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 머리글과, 실행기가 정하는 머리글(Content-Type 등)은 뺀다.</li>
+     * <li>accept에서 404와 4xx가 아닌 코드를 뺀다(404는 받지 않는다. 일부 버전에만 있는 주소는 feature로 가른다).</li>
+     * <li>/로 시작하지 않는 readyPath와 필드 이름 꼴이 아닌 rowsAt은 뺀다(없으면 기본값을 쓴다).</li>
+     * </ul>
      */
     static JsonNode repair(JsonNode adapter) {
-        if (!adapter.isObject() || !adapter.path("headers").isObject()) {
+        if (!adapter.isObject()) {
             return adapter;
         }
+        ObjectNode copy = (ObjectNode) adapter.deepCopy();
         java.util.Set<String> saved = new java.util.HashSet<>();
-        for (JsonNode step : adapter.path("steps")) {
+        for (JsonNode step : copy.path("steps")) {
             if (step.path("save").isObject()) {
                 saved.addAll(step.path("save").propertyNames());
             }
-        }
-        ObjectNode copy = (ObjectNode) adapter.deepCopy();
-        ObjectNode headers = (ObjectNode) copy.get("headers");
-        for (String name : List.copyOf(headers.propertyNames())) {
-            java.util.regex.Matcher m = SAVED_NAME.matcher(headers.path(name).asString(""));
-            while (m.find()) {
-                if (!saved.contains(m.group(1))) {
-                    headers.remove(name);
-                    break;
+            if (step.isObject() && step.path("accept").isArray()) {
+                tools.jackson.databind.node.ArrayNode kept = JSON.createArrayNode();
+                for (JsonNode code : step.path("accept")) {
+                    if (code.isInt() && code.asInt() >= 400 && code.asInt() <= 499 && code.asInt() != 404) {
+                        kept.add(code);
+                    }
+                }
+                if (kept.isEmpty()) {
+                    ((ObjectNode) step).remove("accept");
+                } else {
+                    ((ObjectNode) step).set("accept", kept);
                 }
             }
         }
-        if (headers.isEmpty()) {
-            copy.remove("headers");
+        if (copy.path("headers").isObject()) {
+            ObjectNode headers = (ObjectNode) copy.get("headers");
+            for (String name : List.copyOf(headers.propertyNames())) {
+                if (NO_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                    headers.remove(name);
+                    continue;
+                }
+                java.util.regex.Matcher m = SAVED_NAME.matcher(headers.path(name).asString(""));
+                while (m.find()) {
+                    if (!saved.contains(m.group(1))) {
+                        headers.remove(name);
+                        break;
+                    }
+                }
+            }
+            if (headers.isEmpty()) {
+                copy.remove("headers");
+            }
+        }
+        if (copy.has("readyPath") && !copy.path("readyPath").asString("").startsWith("/")) {
+            copy.remove("readyPath");
+        }
+        for (JsonNode o : copy.path("observe")) {
+            if (o.isObject() && o.has("rowsAt") && !ROWS_AT.matcher(o.path("rowsAt").asString("")).matches()) {
+                ((ObjectNode) o).remove("rowsAt");
+            }
         }
         return copy;
     }
