@@ -97,7 +97,7 @@ const outcome = await step('3. AI에게 준비를 맡기고 끝날 때까지 기
   await page.getByRole('button', { name: 'AI에게 준비 맡기기' }).click()
   await page.locator('.setup [role=status]').first().waitFor({ timeout: 30_000 })
   await shot('AI-준비-중')
-  await page.locator('.setup [role=status]').waitFor({ state: 'detached', timeout: 55 * 60_000 })
+  await page.locator('.setup [role=status]').waitFor({ state: 'detached', timeout: 150 * 60_000 })
   await page.waitForTimeout(2000)
   note(`자동 준비: ${Math.round((Date.now() - t0) / 1000)}초`)
   await shot('AI-준비-끝')

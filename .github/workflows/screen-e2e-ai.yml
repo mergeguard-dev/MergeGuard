@@ -24,7 +24,7 @@ jobs:
   screen-ai:
     name: 무료 모델로 화면에서 처음부터 결과까지 (${{ matrix.label }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +33,7 @@ jobs:
           - label: 기본 모델
             model: ""
           # 작은 모델은 초안을 자주 못 써 승인과 점검 화면까지 못 간다. 그 화면들을 매일 보려고 큰 무료 모델로도 돌린다.
+          # 그래픽 카드 없는 러너에서 요청 하나가 5분을 넘으므로 AI 대기 시간을 늘린다(mergeguard.ai-timeout, PR 28).
           - label: qwen2.5-coder 7b
             model: "qwen2.5-coder:7b"
     env:
@@ -71,7 +72,7 @@ jobs:
           export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
           echo "MERGEGUARD_HOME=$MERGEGUARD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$MERGEGUARD_HOME"
-          extra=(); if [ -n "$MODEL" ]; then extra=("--mergeguard.local-model=$MODEL"); fi
+          extra=(); if [ -n "$MODEL" ]; then extra=("--mergeguard.local-model=$MODEL" "--mergeguard.ai-timeout=25m"); fi
           nohup mergeguard start "--server.port=$PORT" --no-open "${extra[@]}" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 60); do
             curl -sf "http://127.0.0.1:$PORT/api/system" >/dev/null && exit 0
