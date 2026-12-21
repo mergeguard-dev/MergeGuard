@@ -125,6 +125,8 @@ jobs:
           Get-Content -Encoding UTF8 "$env:RUNNER_TEMP\check.txt"
           "### 윈도우 점검 결과: 종료 코드 $code (1이면 위반을 찾은 것)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           if ($code -ne 1) { throw "위반(종료 코드 1)이 나와야 하는데 $code 입니다" }
+          # 마지막 명령의 종료 코드(1)가 이 단계의 결과가 되지 않게 한다.
+          exit 0
 
       - name: 실패하면 기록 보기
         if: failure()
