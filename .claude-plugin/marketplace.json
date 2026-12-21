@@ -1,0 +1,13 @@
+{
+  "name": "mergeguard",
+  "owner": { "name": "MergeGuard" },
+  "description": "MergeGuard 플러그인 목록. 두 브랜치를 합치기 전에 기능 충돌을 찾는다",
+  "plugins": [
+    {
+      "name": "mergeguard",
+      "source": "./plugin/mergeguard",
+      "description": "두 브랜치를 합쳤을 때만 생기는 기능 오류를 병합 전에 네 버전 실행으로 찾는다",
+      "category": "development"
+    }
+  ]
+}

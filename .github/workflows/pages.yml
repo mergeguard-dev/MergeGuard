@@ -1,0 +1,70 @@
+# 서버 없이 볼 수 있는 데모 화면을 만든다.
+# runs/ 의 실제 실행 기록을 읽기 전용으로 보여 주는 정적 사이트다(점검을 새로 돌릴 수는 없다).
+# - PR과 main: 빌드해서 결과물(pages-demo)로 남긴다.
+# - 배포: 저장소 변수 PAGES_DEPLOY 가 true 일 때만 GitHub Pages에 올린다.
+#   비공개 저장소는 요금제에 따라 Pages가 안 되므로 기본은 빌드만 한다.
+#   켜는 법: Settings > Pages 에서 Source를 "GitHub Actions"로, Settings > Variables 에 PAGES_DEPLOY=true
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "runs/**", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["web/**", "runs/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 데모 빌드
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 빌드 (저장된 기록 보기 모드)
+        working-directory: web
+        env:
+          VITE_API_MODE: fixtures
+        run: |
+          npm ci
+          npm run fixtures
+          npm run build
+      - name: 결과물에 개인 경로가 없는지 확인
+        run: |
+          if grep -rnE '/Users/[A-Za-z0-9._-]+' web/dist | grep -vE '/Users/(USER|someone)([^A-Za-z0-9._-]|$)' | cut -c1-200 | head -20 | grep .; then
+            echo "데모 결과물에 개인 경로가 있습니다"; exit 1
+          fi
+          test -f web/dist/index.html && test -f web/dist/fixtures/index.json
+          du -sh web/dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: pages-demo
+          path: web/dist
+
+  deploy:
+    name: Pages 배포
+    if: github.event_name != 'pull_request' && vars.PAGES_DEPLOY == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pages-demo
