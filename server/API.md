@@ -1,0 +1,337 @@
+# MergeGuard 실행 서버 API (v1.3)
+
+v1.3 (2026-12-19): `GET /api/system`을 더했고, 프로젝트 점검 항목에 `features`(기능 구분)가 생겼다. 서버가 빌드한 화면을 `/`에서 내보낸다(`/api`, `/mcp`는 그대로). v1.2 필드는 그대로다.
+
+v1.2 (2026-12-18): AI 작업 기록(분석·제안·원인 설명·수정안)과 사람의 결정, 프로젝트 등록·규칙 승인을 더했다. 아래 "AI 작업"과 "프로젝트 등록과 규칙" 절. v1.1 필드는 그대로다. 예전 서버는 새 경로에 404를 준다.
+
+v1.1 (2026-12-18): 화면 담당 요청으로 버전별 관측·로그 경로와 `progress` 필드를 더했다. v1 필드는 그대로다.
+
+웹 화면이 이 문서를 기준으로 만든다. 모양을 바꾸면 이 문서와 `src/test/java/mergeguard/server/RunApiTest.java`를 같이 고치고 화면 담당에 알린다.
+기본 주소 `http://127.0.0.1:8080`(서버는 이 PC에서만 열린다). CORS는 `http://localhost:5173`만 허용한다(application.yml `mergeguard.cors-origins`). 모든 본문은 UTF-8 JSON. 시각은 ISO-8601 UTC 문자열, 시간은 밀리초.
+
+## 한눈에
+
+| 메서드 | 경로 | 용도 | 성공 |
+|---|---|---|---|
+| GET | `/api/projects` | 등록된 실험 프로젝트와 브랜치 목록(실행 설정 화면) | 200 `Project[]` |
+| POST | `/api/runs` | 새 실행(또는 수정본 재검증) 접수 | 202 `RunDetail` |
+| GET | `/api/runs?limit=50` | 실행 목록, 최신 순 | 200 `RunSummary[]` |
+| GET | `/api/runs/{runId}` | 실행 상세 | 200 `RunDetail` |
+| POST | `/api/runs/{runId}/replay` | 같은 입력·같은 커밋으로 재실행. 원본은 그대로, 새 실행 ID | 202 `RunDetail` |
+| GET | `/api/runs/{runId}/input` | 고정된 입력 파일 그대로 다운로드 | 200 `application/json` 첨부 |
+| GET | `/api/runs/{runId}/log` | 실행기 출력 끝 256KB(텍스트) | 200 `text/plain` |
+| GET | `/api/runs/{runId}/versions/{version}/observation` | 그 버전의 실제 발송 기록(실행기 `<버전>/observation.json` 원문) | 200 `application/json` |
+| GET | `/api/runs/{runId}/versions/{version}/log?name=build\|app\|container` | 그 버전의 빌드·앱·컨테이너 로그 끝 64KB | 200 `text/plain` |
+
+`{version}`은 `BASE`, `A`, `B`, `MERGED`, `FIXED`. 다른 값이나 다른 `name`은 400 `INVALID_REQUEST`. 파일이 없으면(빌드 실패로 관측 없음, 실행 전 등) 404 `OBSERVATION_NOT_FOUND` / `LOG_NOT_FOUND`. 실행 중에도 이미 끝난 버전의 파일은 받을 수 있다.
+
+실행은 오래 걸린다(도커에서 40초~2분). POST는 즉시 202와 `status: "queued"`를 돌려준다. 화면은 `GET /api/runs/{runId}`를 2초 간격으로 불러 `status`가 `done` 또는 `failed`가 될 때까지 기다린다. 한 번에 하나씩 실행하고 나머지는 줄을 선다.
+
+## 상태(status)
+
+| 값 | 뜻 | 화면 |
+|---|---|---|
+| `queued` | 접수됨, 앞 실행을 기다림 | 대기 중 |
+| `running` | 실행기가 돌고 있음 | 실행 중 |
+| `done` | 실행기가 끝까지 돌고 기록(run.json)을 남김. 결과는 `outcome`을 본다 | 결과 표시 |
+| `failed` | 실행기 자체가 실패(프로세스 오류, 시간 초과, 기록 없음, 서버 재시작). `error`를 본다. 판정이 없다 | 실행 실패 |
+
+`done`이어도 `outcome`이 `INCONCLUSIVE`(빌드 실패, 기능 불일치, 격리 불가 등)일 수 있다. 이것은 "문제 없음"이 아니다. `outcome` 값: `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `INCONCLUSIVE`. 판정 전에는 `null`.
+
+## POST /api/runs
+
+```json
+{
+  "projectId": "notice-lab",
+  "a": "feature/department",
+  "b": "feature/keyword",
+  "fixed": null,
+  "parentRunId": null,
+  "source": "example:notice-overlap",
+  "input": { "caseId": "notice-overlap", "domain": "notice", "noticeId": "N01",
+             "students": ["S01", "..."], "department": ["..."], "keyword": ["..."] }
+}
+```
+
+- `projectId` — `GET /api/projects`의 id만 허용. 저장소 경로·URL은 받지 않는다.
+- `a`, `b`, `fixed` — 그 프로젝트에 실제로 있는 로컬 브랜치 이름. `fixed`는 선택. 주면 수정본 재검증(`kind: "fixed-recheck"`)이다.
+- `parentRunId` — 수정본 재검증일 때 원래 실행 ID(선택, 있으면 존재해야 함).
+- `source` — 입력 출처 표시. 자유 문자열(최대 200자). 권장값 `manual`, `example:<이름>`, `claude-code:<파일명>`. 생략하면 `manual`.
+- `input` — `examples/input.schema.json`을 만족하는 객체. 서버가 스키마 검사 후 판정 모듈의 파서(NoticeCaseParser/BookingCaseParser)로 한 번 더 검사한다. `input.domain`은 프로젝트의 `domain`과 같아야 한다.
+
+서버는 `input`을 압축 JSON(공백 없음, 키 순서 유지)으로 저장하고, 그 바이트의 SHA-256이 `inputSha256`이다. 다운로드하면 같은 바이트가 나온다.
+
+같은 내용이라도 **파일을 실행기에 직접 준 실행과는 해시가 다르다.** 실행기(`mergeguard-run`)는 받은 파일의 바이트를 그대로 해시하는데, `examples/`의 파일은 들여쓰기가 있고 서버는 공백을 뺀 바이트를 넘기기 때문이다. 예: `notice-overlap`은 명령줄 실행에서 `f7305d3b4680…`, 서버 실행에서 `1be1f5ffd1d2…`. 의도한 차이이고 판정에는 영향이 없다. 서버를 거친 실행끼리, 명령줄 실행끼리는 같은 입력이면 해시가 같다. 두 쪽을 견줄 때는 해시 대신 `caseId`와 입력 내용을 본다.
+
+## 오류 응답 (모든 4xx)
+
+```json
+{ "error": "INVALID_INPUT", "message": "입력이 스키마와 맞지 않습니다", "details": ["$.students[0]: 패턴 ^S[0-9]{2,3}$ 불일치"] }
+```
+
+| HTTP | error | 경우 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | 본문이 JSON이 아님, 필수 필드 없음, 브랜치 이름 형식 오류 |
+| 400 | `INVALID_INPUT` | 스키마·파서 검사 실패(`details`에 항목별 이유) |
+| 400 | `UNKNOWN_PROJECT` | 등록되지 않은 projectId |
+| 400 | `UNKNOWN_BRANCH` | 프로젝트에 없는 브랜치 |
+| 400 | `DOMAIN_MISMATCH` | 입력 domain과 프로젝트 domain이 다름 |
+| 400 | `PROJECT_UNAVAILABLE` | 등록은 됐지만 저장소 폴더가 없음 |
+| 404 | `RUN_NOT_FOUND` | 없는 runId(재실행·부모 지정 포함) |
+| 404 | `OBSERVATION_NOT_FOUND`, `LOG_NOT_FOUND` | 버전별 파일 없음 |
+| 409 | `NOT_REPLAYABLE` | 원본이 아직 `done`이 아니거나 커밋 ID가 기록되지 않음 |
+
+`INVALID_INPUT`의 `details`는 입력의 `domain`에 맞는 스키마 가지 하나로만 검사한 이유다. 형식은 `"/students/0: does not match the regex pattern ^S[0-9]{2,3}$"`처럼 `JSON 위치: 이유`(스키마 검사기의 영어 문구). 스키마를 통과한 뒤 판정 모듈 파서가 거절하면 `"department: 명단(students)에 없는 ID S99"` 같은 한국어 문구가 온다.
+
+## Project
+
+```json
+{ "id": "notice-lab", "domain": "notice", "title": "공지 알림 실험 저장소",
+  "branches": ["demo/department-audit", "feature/department", "feature/keyword", "fix/dedupe-recipients", "main"],
+  "available": true,
+  "suggested": { "a": "feature/department", "b": "feature/keyword" } }
+```
+
+`suggested`는 화면이 처음 골라 둘 브랜치 쌍이다. 설정에 적은 쌍이 있으면 그것, 없으면 서버가 기능 브랜치 중 충돌 없이 합쳐지는 첫 쌍을 고른다(`main`, `fix/`, `demo/`, `mergeguard/` 등은 제외). 고를 수 없으면 `null`. 이름순 첫 두 개를 고르면 예약 저장소처럼 Git 충돌로 끝날 수 있으니 이 값을 쓴다.
+
+`available: false`면 등록한 경로에 저장소가 없다(lab/build-notice-lab.sh 등을 먼저 실행). 프로젝트 목록은 요청마다 다시 읽으므로 저장소를 만들면 서버를 다시 켜지 않아도 `true`가 된다. 직접 등록한 프로젝트는 등록할 때의 절대 경로를 쓰므로, 폴더를 옮겼거나 다른 PC에서 가져왔으면 `server/bin/mergeguard register`를 다시 실행한다. 저장소 경로는 응답에 넣지 않는다.
+
+## RunSummary (목록 한 줄)
+
+```json
+{
+  "runId": "R20261218-071502-3fa1",
+  "parentRunId": null,
+  "kind": "run",
+  "status": "done",
+  "projectId": "notice-lab",
+  "domain": "notice",
+  "caseId": "notice-overlap",
+  "source": "example:notice-overlap",
+  "inputSha256": "1be1f5ff…",
+  "refs": { "a": "feature/department", "b": "feature/keyword", "fixed": null },
+  "createdAt": "2026-12-18T07:15:02Z",
+  "startedAt": "2026-12-18T07:15:02Z",
+  "finishedAt": "2026-12-18T07:15:44Z",
+  "durationMs": 41870,
+  "outcome": "VIOLATION",
+  "violationCount": 8
+}
+```
+
+`kind`: `run`, `replay`, `fixed-recheck`. `startedAt`·`finishedAt`·`durationMs`·`outcome`은 해당 시점 전에는 `null`. `violationCount`는 판정 전 `null`.
+
+## RunDetail (상세)
+
+RunSummary의 모든 필드에 다음이 붙는다.
+
+```json
+{
+  "versions": { "BASE": "7e53e90…", "A": "b478457…", "B": "726f671…", "MERGED": "0337292…", "FIXED": null },
+  "ruleVersion": "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+  "seed": null,
+  "logPath": "runs/R20261218-071502-3fa1/runner.log",
+  "runnerRunId": "R20261218-071503-9c2e",
+  "error": null,
+  "progress": null,
+  "violations": [
+    { "rule": "NOTICE_DUPLICATE", "subjectId": "S23", "classification": "MERGE_ONLY",
+      "firstSeen": "MERGED", "violatedIn": ["MERGED"], "presentInMerged": true,
+      "resolvedInFixed": null, "expected": "1회", "actual": "2회" }
+  ],
+  "reasons": [],
+  "comparedToParent": null,
+  "record": { "…": "실행기의 run.json 원문 그대로" }
+}
+```
+
+- `versions` — 네 버전(+FIXED) 커밋 ID. 실행 전, 또는 버전 해석 전에 끝났으면 값이 `null`.
+- `violations` — 판정 모듈의 findings 그대로(MERGED에서 처음 위반한 규칙과 근거). `reasons`는 INCONCLUSIVE 이유 코드(예 `BUILD_FAILED`, `FEATURE_MISMATCH`, `ISOLATION_UNAVAILABLE`).
+- `violations`·`reasons`·`record`·`ruleVersion`·`seed` — `done`이 되기 전에는 `null`.
+- `progress` — `running`일 때만 값이 있다(그 외 `null`). 예 `{"BASE":"observed","A":"running","B":"pending","MERGED":"pending"}`. 값: `pending`(시작 전), `running`(빌드·실행 중), `observed`(관측 기록 남김), `finished`(관측 없이 끝남, 빌드 실패 등). 실행기의 버전 폴더와 observation.json 존재로 추정한 값이므로 최종 결과는 `record.executions`를 본다. 실행기가 병합 단계에 있을 때는 모두 `pending`이다.
+- `comparedToParent` — 재실행일 때만: `{ "sameInput": true, "sameVersions": true, "sameObservations": true, "sameVerdict": true }`.
+- `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_RESTARTED" | "LAUNCH_FAILED", "message": "…" }`.
+- `record` — 비교 화면용 원문. 버전별 실행 상태는 `record.executions.<버전>`(`status`, `buildMs`, `runMs`, `teamTests`, `deliveryCount`, `features`), 규칙별 기대·실제는 `record.checks.<버전>`, Git 병합 결과는 `record.merge`, 격리 환경은 `record.environment`. 필드 설명은 runner/README.md의 "기록" 절. 실행 전이면 `null`.
+- `logPath` — 저장 폴더 기준 상대 경로. 내용은 `GET /api/runs/{runId}/log`.
+
+`runId`는 서버가 접수 순간 정한 ID이고, `runnerRunId`는 실행기가 실제로 남긴 기록 폴더 이름이다. 화면은 `runId`만 쓰면 된다.
+
+## 재실행
+
+`POST /api/runs/{runId}/replay` (본문 없음). 원본 실행의 입력 파일 바이트와 커밋 ID를 그대로 쓰는 새 실행을 만든다(`kind: "replay"`, `parentRunId`=원본). 원본의 기록 파일은 읽기만 하고 고치지 않는다.
+
+## 수정본 재검증 결과 읽기
+
+`kind: "fixed-recheck"`의 `outcome`은 여전히 MERGED 기준이라 `VIOLATION`일 수 있다. 수정 여부는 `violations[].resolvedInFixed`(true면 FIXED에서 해결)와 `record.verdict.fixedOnlyViolations`(FIXED에서 새로 생긴 위반)로 판단한다. 실제 notice-lab 확인 결과: 위반 8건 모두 `resolvedInFixed: true`.
+
+## 확인된 실제 응답
+
+server/evidence/2026-12-18-server-e2e-docker.log — 실제 실행기·Docker로 실행→재실행→수정본 재검증→거절을 돌린 출력.
+
+---
+
+# AI 작업 (v1.2)
+
+서버는 모델을 부르지 않는다. 화면에서 분석을 요청하면 `requested`로 기다리고, 개발자가 Claude Code에서 `/mergeguard:check <분석 ID>`를 실행하면 Claude가 이어받는다. Claude Code는 서버의 MCP 주소(`/mcp`)로 같은 기록에 쓴다.
+
+**누가 만든 값인지 구분하는 규칙**
+
+| 필드 | 만든 쪽 |
+|---|---|
+| `ai.*`, 제안의 `title`·`reason`·`input`·`explanation`·`fix.summary` | AI |
+| `git.*`, `check.*`, 근거의 `verified`·`found`, `fix.diff`·`fix.commit` | 서버가 저장소·실행 기록에서 직접 확인한 값 |
+| `decision.*` | 사람 |
+| 실행의 `outcome`, `violations` | 실행기와 판정 모듈. AI 값은 판정에 들어가지 않는다 |
+
+| 메서드 | 경로 | 용도 | 성공 |
+|---|---|---|---|
+| POST | `/api/analyses` | 분석 요청. 본문 `{projectId, a, b}` | 202 `Analysis` |
+| GET | `/api/analyses?limit=50` | 목록, 최신 순. 원소는 `Analysis`와 같은 모양 | 200 `Analysis[]` |
+| GET | `/api/analyses/{id}` | 상세 | 200 `Analysis` |
+| POST | `/api/analyses/{id}/proposals/{pid}/decision` | 사람의 결정. 본문 `{"decision":"adopted"\|"rejected","note":"…","by":"김수빈"}` | 200 `Analysis` |
+| POST | `/api/analyses/{id}/proposals/{pid}/run` | 입력 제안을 실행하거나, 채택된 수정안을 재검증 | 202 `RunDetail` |
+| GET | `/api/analyses/{id}/report` | AI 작업 기록을 Markdown으로(보고서 근거용) | 200 `text/markdown` |
+| GET | `/api/runs/{runId}/ai` | 이 실행과 연결된 분석(재실행·재검증은 부모를 따라간다). AI 없이 시작한 실행은 본문 없는 **204**(오류 아님). 없는 runId는 404 `RUN_NOT_FOUND` | 200 `Analysis` 또는 204 |
+
+`RunSummary`·`RunDetail`에 `analysisId`, `proposalId`가 붙는다(없으면 `null`). `POST /api/runs`도 선택 필드 `analysisId`, `proposalId`를 받는다. 화면에서 제안 입력을 고쳐 실행할 때 쓴다. 보낸 입력이 제안과 같으면 `adopted`, 다르면 `modified`로 서버가 기록한다.
+
+## Analysis
+
+```json
+{
+  "id": "A20261218-081502-3fa1",
+  "status": "done",
+  "error": null,
+  "projectId": "notice-lab", "domain": "notice",
+  "refs": { "a": "feature/department", "b": "feature/keyword" },
+  "versions": { "BASE": "7e53e90…", "A": "b478457…", "B": "726f671…" },
+  "requestedBy": "web",
+  "engine": { "tool": "claude-code", "model": "claude-opus-5-5" },
+  "createdAt": "…", "startedAt": "…", "finishedAt": "…", "durationMs": 48211,
+  "git": {
+    "merge": "clean",
+    "conflictFiles": [],
+    "changes": [ { "side": "A", "branch": "feature/department", "files": [ { "path": "src/…/DepartmentChannel.java", "added": 30, "removed": 0 } ] } ],
+    "sharedFiles": []
+  },
+  "ai": {
+    "summary": "두 기능이 같은 발송 목록에 각자 기록합니다…",
+    "changes": [ { "side": "A", "summary": "…",
+      "reads":  [ { "state": "학과 구독자 목록", "evidence": [ { "kind": "code", "version": "A", "path": "src/…", "line": 27, "quote": "…", "verified": true, "found": "27행" } ] } ],
+      "writes": [ { "state": "발송 기록", "evidence": [] } ] } ],
+    "interactions": [ { "id": "I1", "state": "발송 기록", "title": "두 경로에 모두 속한 학생", "reason": "…", "evidence": [] } ]
+  },
+  "proposals": [ "Proposal…" ],
+  "counts": { "total": 5, "invalid": 1, "pending": 2, "adopted": 1, "modified": 1, "rejected": 0 }
+}
+```
+
+| `status` | 뜻 | 화면 |
+|---|---|---|
+| `requested` | 접수됨. Claude Code가 아직 시작하지 않음 | "Claude Code에서 `/mergeguard:check <id>` 실행" 안내 |
+| `in_progress` | Claude Code가 읽는 중 | 분석 중 |
+| `done` | AI 요약이 들어옴. 제안은 그 뒤에도 더 붙을 수 있다 | 결과 |
+| `failed` | Claude Code가 실패를 알림. `error: {code, message}` | 실패 이유 |
+
+`engine`, `startedAt`은 시작 전, `ai`, `finishedAt`, `durationMs`는 `done` 전에 `null`. `git.merge`는 `clean` 또는 `conflict`. 서버가 원본 저장소를 건드리지 않고 계산한다.
+
+## Proposal
+
+```json
+{
+  "id": "P1", "type": "input",
+  "title": "양쪽 구독이 한 명만 겹침", "reason": "…", "interactionId": "I1",
+  "engine": { "tool": "claude-code", "model": null }, "createdAt": "…",
+  "check": { "status": "valid", "reasons": [] },
+  "decision": { "status": "pending", "by": null, "via": null, "note": null, "at": null },
+  "revises": null, "supersededBy": null,
+  "runIds": ["R20261218-…"],
+  "input": { "caseId": "case-1", "…": "…" },
+  "explanation": null,
+  "fix": null
+}
+```
+
+- `type` — `input`(교차 입력), `explanation`(원인 설명), `fix`(수정안). 해당하는 필드 하나만 값이 있고 나머지는 `null`.
+- `check` — 서버의 기계 검사. 입력은 기존 스키마·파서·중복 검사, 원인 설명은 실제 위반인지와 근거 일치, 수정안은 적용 가능 여부. `invalid`이면 실행할 수 없고 `reasons`에 이유가 있다. 원인 설명의 `valid`는 근거가 기록과 일치한다는 뜻이지 원인이 맞다는 증명이 아니다.
+- `decision.status` — `pending`, `adopted`, `modified`(사람의 요청으로 고친 제안 또는 고친 입력이 대신 쓰임), `rejected`. `via`는 `web`, `terminal`, `run`(실행 내용으로 정해짐).
+- 입력 제안은 검토 전에도 실행할 수 있다(이미 있는 브랜치와 승인된 규칙만 쓰므로). 수정안은 **사람이 채택해야** 재검증할 수 있다. 채택 전 실행은 409 `REVIEW_REQUIRED`.
+
+`explanation`:
+
+```json
+{ "runId": "R…", "rule": "NOTICE_DUPLICATE", "subjectId": "S23", "cause": "…",
+  "evidence": [
+    { "kind": "code", "version": "A", "path": "src/…", "line": 12, "quote": "…", "verified": true, "found": "12행" },
+    { "kind": "observation", "version": "MERGED", "match": { "studentId": "S23" }, "count": 2, "verified": true, "found": "2건" } ] }
+```
+
+`fix`:
+
+```json
+{ "runId": "R…", "summary": "…", "files": ["src/…/NoticeService.java"], "diff": "diff --git …",
+  "branch": "mergeguard/fix-3fa1-p4", "commit": "…40자", "branchCreated": false }
+```
+
+채택 전에는 브랜치가 없다. 채택하면 서버가 등록 저장소에 새 브랜치 하나만 만든다(체크아웃, 기존 브랜치 변경, 푸시는 하지 않는다). 재검증 실행은 `kind: "fixed-recheck"`이고 결과는 `violations[].resolvedInFixed`에서 읽는다.
+
+## 새 오류
+
+| HTTP | error | 경우 |
+|---|---|---|
+| 404 | `ANALYSIS_NOT_FOUND`, `PROPOSAL_NOT_FOUND`, `RULE_NOT_FOUND` | 없음 |
+| 409 | `REVIEW_REQUIRED` | 채택하지 않은 AI 수정안을 실행하려 함 |
+| 409 | `ALREADY_DECIDED` | 이미 결정한 제안·규칙 |
+| 409 | `PROPOSAL_INVALID` | 기계 검사를 통과하지 못한 제안 |
+| 409 | `BRANCH_MOVED` | 분석 뒤 A 또는 B 브랜치가 바뀜. 새로 분석해야 한다 |
+| 409 | `NO_APPROVED_RULES` | 직접 등록한 프로젝트에 승인된 규칙이 없음 |
+| 400 | `NO_UNIQUE_MERGE_BASE` | 두 브랜치의 공통 조상이 하나가 아님 |
+| 404 | `UNKNOWN_PROJECT` | `GET /api/projects/{id}` 계열에서 없는 프로젝트(요청 본문의 projectId가 틀리면 기존처럼 400) |
+
+Claude Code(`/mcp`)에만 나가는 오류 코드: `INVALID_ANALYSIS`, `NOT_IN_PROGRESS`, `ALREADY_DONE`, `TOO_MANY_PROPOSALS`, `TEXT_CONFLICT`, `INVALID_FIX`, `INVALID_RULE`, `RULE_EXISTS`, `RULES_FIXED`, `TOO_MANY_RULES`, `FILE_NOT_FOUND`, `UNKNOWN_TOOL`.
+
+---
+
+# 프로젝트 등록과 규칙 (v1.2)
+
+저장소 경로는 계속 HTTP로 받지 않는다. 등록은 이 PC의 터미널에서 `server/bin/mergeguard register`로 한다(docs/QUICKSTART.md). 직접 등록한 프로젝트의 `domain`은 `custom`이다.
+
+| 메서드 | 경로 | 용도 | 성공 |
+|---|---|---|---|
+| GET | `/api/projects/{id}` | 프로젝트 하나 + `inputSchema`, `exampleInput`, `steps`(읽을 수 있는 문장), `checks` | 200 |
+| GET | `/api/projects/{id}/rules` | 규칙 초안과 승인 상태 | 200 `RuleSet` |
+| POST | `/api/projects/{id}/rules/{ruleId}/decision` | 사람의 승인·거절. 본문은 제안 결정과 같다 | 200 `RuleSet` |
+
+`checks` — `[{ "name": "adapter", "ok": true, "message": "…" }]`. 등록 상태 점검 결과와 고치는 방법.
+
+`RuleSet`:
+
+```json
+{ "projectId": "shop-lab", "editable": true, "ruleVersion": "custom:shop-lab@6c6fe4294645",
+  "rules": [ { "id": "PAY_NOT_NEGATIVE", "requirement": "결제 금액은 0원보다 작으면 안 된다",
+    "readable": "orders의 각 행에서 payable은 0 이상이어야 한다",
+    "rule": { "type": "each", "…": "…" }, "draftedBy": { "tool": "claude-code", "model": null }, "createdAt": "…",
+    "decision": { "status": "pending", "by": null, "via": null, "note": null, "at": null } } ] }
+```
+
+사람이 `adopted`로 정한 규칙만 판정에 쓴다. 공지·예약은 규칙이 판정 모듈에 고정되어 있어 `editable: false`이고 `rules`는 빈 목록이다.
+
+`custom` 실행의 입력은 `{ "caseId": "…", "domain": "custom", "values": { … } }`이고 `values`는 프로젝트의 `inputSchema`로 검사한다. `record.checks.<버전>`은 `{ "passed", "features", "tables": {"orders": 3}, "violations": ["…"], "responses": {…} }`, `record.executions.<버전>`에는 단계 이름별 응답 `responses`(`"200"`, `"SKIPPED"`)와 표별 행 수 `rowCounts`가 있다. 실행 기록의 `ruleVersion`은 `custom@<승인 규칙 해시 12자>`이고 `RuleSet.ruleVersion`은 `custom:<프로젝트>@<같은 해시>`다. 승인된 규칙이 없으면 `RuleSet.ruleVersion`은 `null`. 승인한 규칙 사본은 실행 기록에 함께 저장되고 재실행도 그 사본을 쓴다.
+
+# MCP (`/mcp`)
+
+Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구 13개, `src/main/resources/mcp-tools.json`). 화면은 쓰지 않는다. 제안의 채택·기각과 규칙 승인 도구는 없다. `Origin`이 허용 목록에 없으면 403이다.
+
+# 화면 안내용 (v1.3)
+
+## GET /api/system
+
+화면의 "프로젝트 추가" 안내가 이 PC에서 그대로 붙여 넣을 명령을 만들 때 쓴다. 서버는 127.0.0.1에서만 열린다.
+
+```json
+{"api": "1.3", "cli": "/…/MergeGuard/server/bin/mergeguard", "plugin": "/…/MergeGuard/plugin"}
+```
+
+## 프로젝트 점검 항목 `features`
+
+연결 파일이 기능을 소스 파일로 구분할 때(`features[].whenFile`) 나온다. 적힌 파일이 저장소의 어느 로컬 브랜치 기록에도 없으면 `ok: false`와 함께 해당 기능과 경로를 알려 준다.
