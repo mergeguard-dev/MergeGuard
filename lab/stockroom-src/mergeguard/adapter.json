@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "steps": [
+    {
+      "name": "입고",
+      "method": "POST",
+      "path": "/api/products",
+      "body": {
+        "id": "$productId",
+        "stock": "$stock"
+      }
+    },
+    {
+      "name": "주문",
+      "method": "POST",
+      "path": "/api/orders",
+      "forEach": "$orders",
+      "body": {
+        "id": "$item.id",
+        "productId": "$productId",
+        "qty": "$item.qty"
+      },
+      "accept": [
+        409
+      ]
+    },
+    {
+      "name": "취소",
+      "method": "POST",
+      "path": "/api/orders/{item}/cancel",
+      "forEach": "$cancels",
+      "accept": [
+        409
+      ],
+      "feature": "CANCEL"
+    },
+    {
+      "name": "확정",
+      "method": "POST",
+      "path": "/api/orders/{item}/confirm",
+      "forEach": "$confirms",
+      "accept": [
+        409
+      ],
+      "feature": "CONFIRM"
+    }
+  ],
+  "observe": [
+    {
+      "name": "products",
+      "path": "/api/products"
+    },
+    {
+      "name": "orders",
+      "path": "/api/orders"
+    }
+  ],
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "productId",
+      "stock",
+      "orders",
+      "cancels",
+      "confirms"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "productId": {
+        "type": "string",
+        "pattern": "^P[0-9]{1,3}$"
+      },
+      "stock": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000
+      },
+      "orders": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "qty"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^O[0-9]{1,3}$"
+            },
+            "qty": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          }
+        }
+      },
+      "cancels": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "string",
+          "pattern": "^O[0-9]{1,3}$"
+        }
+      },
+      "confirms": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "string",
+          "pattern": "^O[0-9]{1,3}$"
+        }
+      }
+    }
+  },
+  "exampleInput": {
+    "caseId": "stock-example",
+    "domain": "custom",
+    "values": {
+      "productId": "P1",
+      "stock": 10,
+      "orders": [
+        {
+          "id": "O1",
+          "qty": 6
+        }
+      ],
+      "cancels": [
+        "O1"
+      ],
+      "confirms": []
+    }
+  },
+  "features": [
+    {
+      "name": "CANCEL",
+      "whenFile": "src/main/java/com/example/stockroom/CancelController.java"
+    },
+    {
+      "name": "CONFIRM",
+      "whenFile": "src/main/java/com/example/stockroom/ConfirmController.java"
+    }
+  ]
+}
