@@ -104,7 +104,7 @@ export function storyOf(run: RunDetail): Story {
     return { tone: 'busy', word: '점검 중', headline: '두 브랜치를 실제로 합쳐서 돌려 보고 있습니다', detail: '각 버전을 새 컨테이너에서 빌드하고 실행합니다. 보통 1분 안팎 걸립니다.' }
   if (run.status === 'failed') return { tone: 'bad', word: '점검 실패', headline: '점검을 끝내지 못했습니다', detail: '판정이 없으므로 합쳐도 되는지 아직 알 수 없습니다.' }
   if (run.outcome === 'TEXT_CONFLICT')
-    return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 병합본이 없어 실행하지 않았습니다.` }
+    return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 합친 결과가 없어 실행하지 않았습니다.` }
   if (run.outcome === 'PASS')
     return { tone: 'ok', word: '문제 없음', headline: '이 상황에서는 합쳐도 규칙이 지켜집니다', detail: `${surface(run)} 모든 버전이 기대대로 동작했습니다. 다른 입력까지 안전하다는 뜻은 아닙니다.`.trim() }
   if (run.outcome === 'VIOLATION' && run.violations.length > 0) {
@@ -112,7 +112,7 @@ export function storyOf(run: RunDetail): Story {
     const headline = origin(run.violations) + symptom(groups[0].rule, groups[0].list)
     const mergeOnly = run.violations.every((f) => f.classification === 'MERGE_ONLY')
     const fix = fixState(run)
-    const why = mergeOnly ? `${surface(run)} 문제는 두 기능이 함께 켜진 병합본에서만 나타납니다.` : surface(run)
+    const why = mergeOnly ? `${surface(run)} 문제는 두 기능이 함께 켜진 합친 결과에서만 나타납니다.` : surface(run)
     if (fix === 'resolved') return { tone: 'ok', word: '수정본에서 해결됨', headline: resolvedHeadline(groups[0].rule), detail: `고치기 전 결과는 "${headline}"였습니다. 같은 상황을 수정본에서 다시 돌리자 위반 ${run.violations.length}건이 모두 사라졌고 새 위반도 없습니다.` }
     if (fix === 'remaining') return { tone: 'bad', word: '수정본에도 문제가 있음', headline, detail: `${why} 수정본에서도 규칙이 지켜지지 않았습니다.`.trim() }
     return { tone: 'bad', word: mergeOnly ? '지금 합치면 안 됩니다' : '규칙 위반', headline, detail: why.trim() }
