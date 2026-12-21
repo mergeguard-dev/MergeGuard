@@ -53,6 +53,17 @@ public class AutoSetup {
     /** 안내문 끝에 붙이는 완성된 답의 예. 다른 서비스(도서관)의 것이고, 형식 검사를 통과하는지 테스트가 확인한다. */
     static final String EXAMPLE = "{\"adapter\":{\"schemaVersion\":1,\"features\":[{\"name\":\"RETURN\",\"whenFile\":\"src/main/java/lib/ReturnController.java\"},{\"name\":\"LOST\",\"whenFile\":\"src/main/java/lib/LoanController.java\",\"whenText\":\"/{id}/lost\"}],\"steps\":[{\"name\":\"add book\",\"method\":\"POST\",\"path\":\"/api/books\",\"body\":{\"id\":\"$bookId\",\"copies\":\"$copies\"}},{\"name\":\"borrow\",\"method\":\"POST\",\"path\":\"/api/loans\",\"forEach\":\"$loans\",\"body\":{\"id\":\"$item.id\",\"bookId\":\"$bookId\"},\"accept\":[409]},{\"name\":\"return\",\"method\":\"POST\",\"path\":\"/api/loans/{item}/return\",\"forEach\":\"$returns\",\"accept\":[409],\"feature\":\"RETURN\"},{\"name\":\"lost\",\"method\":\"POST\",\"path\":\"/api/loans/{item}/lost\",\"forEach\":\"$losts\",\"accept\":[409],\"feature\":\"LOST\"}],\"observe\":[{\"name\":\"books\",\"path\":\"/api/books\"},{\"name\":\"loans\",\"path\":\"/api/loans\"}],\"inputSchema\":{\"type\":\"object\",\"required\":[\"bookId\",\"copies\",\"loans\",\"returns\",\"losts\"],\"additionalProperties\":false,\"properties\":{\"bookId\":{\"type\":\"string\",\"pattern\":\"^B[0-9]{1,3}$\"},\"copies\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":50},\"loans\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":10,\"items\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}}}},\"returns\":{\"type\":\"array\",\"maxItems\":10,\"items\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}},\"losts\":{\"type\":\"array\",\"maxItems\":10,\"items\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}}}},\"exampleInput\":{\"caseId\":\"example\",\"domain\":\"custom\",\"values\":{\"bookId\":\"B1\",\"copies\":2,\"loans\":[{\"id\":\"L1\"},{\"id\":\"L2\"}],\"returns\":[\"L1\"],\"losts\":[\"L2\"]}}},\"note\":\"...\",\"rules\":[{\"requirement\":\"...\",\"basis\":\"...\",\"rule\":{\"id\":\"COPIES_NOT_ABOVE_INITIAL\",\"title\":\"...\",\"type\":\"each\",\"table\":\"books\",\"subject\":[\"id\"],\"field\":\"copies\",\"op\":\"<=\",\"right\":\"$copies\"}}]}";
 
+    /** 답의 모양. 이 PC의 모델에는 이 모양 밖의 글자를 쓰지 못하게 묶어 보낸다(AiClient). 값이 맞는지는 형식 검사와 연결 시험이 본다. */
+    static final JsonNode ANSWER_SCHEMA = schema("/ai/setup-answer.schema.json");
+
+    private static JsonNode schema(String resource) {
+        try (java.io.InputStream in = AutoSetup.class.getResourceAsStream(resource)) {
+            return JSON.readTree(in);
+        } catch (java.io.IOException | RuntimeException e) {
+            throw new IllegalStateException(resource + "를 읽지 못했습니다", e);
+        }
+    }
+
     static final String SYSTEM = """
             You connect a Spring Boot repository to MergeGuard, a tool that runs four versions of the service (the common \
             base, branch A, branch B, and A merged with B) with the same input and compares what each version ends up with. \
@@ -269,6 +280,108 @@ public class AutoSetup {
         return trialView(projectId);
     }
 
+    private static final java.util.regex.Pattern SAVED_NAME = java.util.regex.Pattern.compile("\\{saved\\.([A-Za-z][A-Za-z0-9_]*)");
+
+    /** 연결 파일이 받지 않는 머리글(Adapter와 같다). 요청마다 실행기가 정한다 */
+    private static final java.util.Set<String> NO_HEADERS = java.util.Set.of("host", "content-length", "content-type", "connection", "upgrade",
+            "expect", "transfer-encoding");
+    private static final java.util.regex.Pattern ROWS_AT = java.util.regex.Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}(\\.[A-Za-z_][A-Za-z0-9_]{0,59}){0,5}$");
+
+    /**
+     * 작은 모델이 되풀이하는 실수 가운데 고칠 방법이 하나뿐인 것을 사람 대신 고친다. 돌려보내도 같은 실수를 다시 쓰고(무료 모델 측정,
+     * 2026-12-22), 한 번 돌려보낼 때마다 몇 분씩 걸리기 때문이다. 형식 검사와 연결 시험은 고친 뒤의 것으로 그대로 한다. 받은 답은 바꾸지 않는다.
+     * <ul>
+     * <li>어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 머리글과, 실행기가 정하는 머리글(Content-Type 등)은 뺀다.</li>
+     * <li>accept에서 404와 4xx가 아닌 코드를 뺀다(404는 받지 않는다. 일부 버전에만 있는 주소는 feature로 가른다).</li>
+     * <li>/로 시작하지 않는 readyPath와 필드 이름 꼴이 아닌 rowsAt은 뺀다(없으면 기본값을 쓴다).</li>
+     * <li>feature가 없는 단계의 주소가 어느 기능의 whenText 주소 꼴(예 /api/orders/{id}/cancel)과 맞으면 그 기능을 붙인다.
+     * 붙이지 않으면 그 기능이 없는 버전에서 404로 실패한다.</li>
+     * </ul>
+     */
+    static JsonNode repair(JsonNode adapter) {
+        return repair(adapter, new java.util.ArrayList<>());
+    }
+
+    /** @param fixed 고친 것을 사람이 읽을 글로 하나씩 더한다. 사람이 승인하기 전에 무엇이 바뀌었는지 보여 주려고 쓴다 */
+    static JsonNode repair(JsonNode adapter, List<String> fixed) {
+        if (!adapter.isObject()) {
+            return adapter;
+        }
+        ObjectNode copy = (ObjectNode) adapter.deepCopy();
+        java.util.Set<String> saved = new java.util.HashSet<>();
+        for (JsonNode step : copy.path("steps")) {
+            if (step.path("save").isObject()) {
+                saved.addAll(step.path("save").propertyNames());
+            }
+            if (step.isObject() && step.path("accept").isArray()) {
+                tools.jackson.databind.node.ArrayNode kept = JSON.createArrayNode();
+                for (JsonNode code : step.path("accept")) {
+                    if (code.isInt() && code.asInt() >= 400 && code.asInt() <= 499 && code.asInt() != 404) {
+                        kept.add(code);
+                    } else {
+                        fixed.add("단계 \"" + step.path("name").asString("?") + "\"의 accept에서 " + code + " 뺌(404와 4xx가 아닌 코드는 받지 않음)");
+                    }
+                }
+                if (kept.isEmpty()) {
+                    ((ObjectNode) step).remove("accept");
+                } else {
+                    ((ObjectNode) step).set("accept", kept);
+                }
+            }
+        }
+        if (copy.path("headers").isObject()) {
+            ObjectNode headers = (ObjectNode) copy.get("headers");
+            for (String name : List.copyOf(headers.propertyNames())) {
+                if (NO_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                    headers.remove(name);
+                    fixed.add("머리글 " + name + " 뺌(실행기가 정하는 머리글)");
+                    continue;
+                }
+                java.util.regex.Matcher m = SAVED_NAME.matcher(headers.path(name).asString(""));
+                while (m.find()) {
+                    if (!saved.contains(m.group(1))) {
+                        headers.remove(name);
+                        fixed.add("머리글 " + name + " 뺌(어느 단계도 저장하지 않는 saved." + m.group(1) + "을(를) 씀)");
+                        break;
+                    }
+                }
+            }
+            if (headers.isEmpty()) {
+                copy.remove("headers");
+            }
+        }
+        for (JsonNode step : copy.path("steps")) {
+            if (!step.isObject() || step.has("feature") || !step.path("path").isString()) {
+                continue;
+            }
+            String path = step.path("path").asString().replaceAll("\\{[^}/]*}", "X");
+            for (JsonNode f : copy.path("features")) {
+                String when = f.path("whenText").asString("");
+                if (f.path("name").isString() && when.startsWith("/") && !when.contains(" ")) {
+                    String re = java.util.Arrays.stream(when.split("\\{[^}/]*}", -1)).map(java.util.regex.Pattern::quote)
+                            .collect(java.util.stream.Collectors.joining("[^/]+"));
+                    if (path.matches(re)) {
+                        ((ObjectNode) step).put("feature", f.path("name").asString());
+                        fixed.add("단계 \"" + step.path("name").asString("?") + "\"에 feature " + f.path("name").asString() + " 붙임(주소가 그 기능의 " + when
+                                + "와 맞음. 이 단계는 그 기능이 있는 버전에서만 보냄)");
+                        break;
+                    }
+                }
+            }
+        }
+        if (copy.has("readyPath") && !copy.path("readyPath").asString("").startsWith("/")) {
+            fixed.add("readyPath " + copy.path("readyPath") + " 뺌(앱 안의 경로가 아님. 첫 observe 주소를 씀)");
+            copy.remove("readyPath");
+        }
+        for (JsonNode o : copy.path("observe")) {
+            if (o.isObject() && o.has("rowsAt") && !ROWS_AT.matcher(o.path("rowsAt").asString("")).matches()) {
+                fixed.add("표 " + o.path("name").asString("?") + "의 rowsAt " + o.path("rowsAt") + " 뺌(필드 이름 꼴이 아님)");
+                ((ObjectNode) o).remove("rowsAt");
+            }
+        }
+        return copy;
+    }
+
     private void work(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, String a, String b, String requirement) {
         try {
             log(s, "저장소의 소스와 두 브랜치의 변경을 읽는 중");
@@ -290,9 +403,16 @@ public class AutoSetup {
                 synchronized (s) {
                     s.put("aiCalls", call);
                 }
-                answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), true));
-                JsonNode adapter = answer.path("adapter");
+                answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
+                List<String> fixed = new java.util.ArrayList<>();
+                JsonNode adapter = repair(answer.path("adapter"), fixed);
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
+                if (!fixed.isEmpty()) {
+                    // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과 초안의 메모(승인 화면에 나온다)에 함께 적는다
+                    String said = "AI 초안에서 자동으로 고친 것: " + String.join(" / ", fixed);
+                    log(s, clip(said, 600));
+                    note = note == null || note.isBlank() ? said : said + "\n\n" + note;
+                }
                 try {
                     custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note);
                 } catch (ApiException e) {
@@ -328,7 +448,7 @@ public class AutoSetup {
             }
             if (!accepted) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI가 형식에 맞는 연결 파일을 쓰지 못했습니다(" + MAX_CALLS
-                        + "번 시도). 다시 해 보거나 다른 모델을 골라 주세요");
+                        + "번 시도). 다시 해 보거나, " + AiAssist.BIGGER + ". AI 없이 아래 '화면에서 직접 쓰기'로 이어 갈 수도 있습니다");
             }
             draftRules(s, p, by, answer, requirement);
             synchronized (s) {

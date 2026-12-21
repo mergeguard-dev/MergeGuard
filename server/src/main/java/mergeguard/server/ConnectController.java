@@ -78,7 +78,11 @@ class ConnectController {
     @PostMapping("/ai/local/setup")
     Map<String, Object> localSetup(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         origin.screenOnly(req);
-        return local.setup(body != null && Boolean.TRUE.equals(body.get("replace")));
+        Object pick = body == null ? null : body.get("model");
+        if (pick != null && !(pick instanceof String)) {
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "model은 고를 무료 모델 이름(글)이어야 합니다");
+        }
+        return local.setup(body != null && Boolean.TRUE.equals(body.get("replace")), (String) pick);
     }
 
     /** 이 PC에 Claude Code가 있는지와, 있으면 쓰는 법, 없으면 설치하는 법. 로그인 정보는 읽지 않는다. */

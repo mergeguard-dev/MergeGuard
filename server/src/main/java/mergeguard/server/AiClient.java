@@ -39,6 +39,37 @@ public class AiClient {
     /** 다시 보내기 전에 쉬는 시간의 단위. 테스트에서만 짧게 준다. */
     private final Duration retryWait;
 
+    private static final java.util.regex.Pattern TIMEOUT_VALUE = java.util.regex.Pattern.compile("^(\\d{1,9})(ms|s|m|h)$");
+    private static final Duration TIMEOUT_MIN = Duration.ofSeconds(1);
+    private static final Duration TIMEOUT_MAX = Duration.ofHours(2);
+
+    /**
+     * mergeguard.ai-timeout(MERGEGUARD_AI_TIMEOUT) 값을 읽는다. 단위 없는 숫자는 Spring이 밀리초로 읽어 20분을 뜻한 "20"이 0.02초가 되므로 받지 않는다.
+     * 1초보다 짧거나 2시간보다 길거나 읽을 수 없으면 서버를 켜지 않고 이유를 알린다.
+     */
+    static Duration timeout(String raw) {
+        String v = raw == null ? "" : raw.trim();
+        String how = " (설정 mergeguard.ai-timeout, 환경 변수 MERGEGUARD_AI_TIMEOUT. 예: 20m, 90s)";
+        if (v.matches("^-?\\d+$")) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"에 단위를 붙여 주세요(예: 20m, 90s)" + how);
+        }
+        java.util.regex.Matcher m = TIMEOUT_VALUE.matcher(v);
+        if (!m.matches()) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"을(를) 읽지 못했습니다. 숫자 뒤에 ms, s, m, h 중 하나를 붙여 주세요" + how);
+        }
+        long n = Long.parseLong(m.group(1));
+        Duration d = switch (m.group(2)) {
+            case "ms" -> Duration.ofMillis(n);
+            case "s" -> Duration.ofSeconds(n);
+            case "m" -> Duration.ofMinutes(n);
+            default -> Duration.ofHours(n);
+        };
+        if (d.compareTo(TIMEOUT_MIN) < 0 || d.compareTo(TIMEOUT_MAX) > 0) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"은(는) 1초에서 2시간 사이여야 합니다" + how);
+        }
+        return d;
+    }
+
     public AiClient() {
         this(null);
     }
@@ -63,7 +94,16 @@ public class AiClient {
 
     /** @param json 답이 JSON 하나여야 할 때. 이 PC의 작은 모델에는 형식을 지키도록 요청에 적어 보낸다. */
     public String complete(AiSettings.Config c, String system, String user, boolean json) {
-        String text = c.provider().equals("anthropic") ? anthropic(c, system, user) : compatible(c, system, user, json);
+        return complete(c, system, user, json ? JSON.createObjectNode() : null);
+    }
+
+    /**
+     * @param schema 답이 따라야 할 JSON Schema. 빈 객체면 JSON이기만 하면 된다. 이 PC의 모델(Ollama)에는 schema를 그대로 보내
+     *     모델이 그 모양 밖의 글자를 내지 못하게 묶는다(structured outputs). 작은 모델이 필드 이름과 모양을 자주 틀리기 때문이다.
+     *     다른 서비스에는 보내지 않는다(받는 형식이 서비스마다 다르고 큰 모델은 글로 적은 형식을 잘 지킨다).
+     */
+    public String complete(AiSettings.Config c, String system, String user, JsonNode schema) {
+        String text = c.provider().equals("anthropic") ? anthropic(c, system, user) : compatible(c, system, user, schema);
         if (text == null || text.isBlank()) {
             throw failed("AI가 빈 답을 돌려주었습니다");
         }
@@ -164,12 +204,24 @@ public class AiClient {
         }
     }
 
-    private String compatible(AiSettings.Config c, String system, String user, boolean json) {
+    static final int LOCAL_MAX_TOKENS = 6000;
+
+    private String compatible(AiSettings.Config c, String system, String user, JsonNode schema) {
         ObjectNode body = JSON.createObjectNode().put("model", c.model());
         body.putArray("messages").addObject().put("role", "system").put("content", system);
         ((tools.jackson.databind.node.ArrayNode) body.get("messages")).addObject().put("role", "user").put("content", user);
-        if (json && c.provider().equals("local")) {
-            body.putObject("response_format").put("type", "json_object");
+        boolean local = c.provider().equals("local");
+        if (local) {
+            // 작은 모델은 같은 글자를 되풀이하다 기다리는 시간을 다 쓸 때가 있다. 답(연결 파일 하나)에 넉넉한 길이에서 끊는다
+            body.put("max_tokens", LOCAL_MAX_TOKENS);
+        }
+        if (schema != null && local) {
+            if (schema.isEmpty()) {
+                body.putObject("response_format").put("type", "json_object");
+            } else {
+                ObjectNode format = body.putObject("response_format").put("type", "json_schema");
+                format.putObject("json_schema").put("name", "answer").put("strict", true).set("schema", schema);
+            }
         }
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(c.baseUrl() + "/chat/completions")).timeout(timeout)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
@@ -180,6 +232,12 @@ public class AiClient {
             req.header("X-Title", "MergeGuard");
         }
         HttpResponse<String> res = send(c, req.build());
+        // 스키마를 받지 못하는 옛 Ollama이면 JSON이기만 하라는 요청으로 한 번 더 보낸다
+        if (local && schema != null && !schema.isEmpty() && res.statusCode() / 100 == 4) {
+            body.putObject("response_format").put("type", "json_object");
+            req = req.copy().POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
+            res = send(c, req.build());
+        }
         // 이 PC의 작은 모델은 같은 글자를 되풀이하다 스스로 멈추고 5xx를 돌려줄 때가 있다. 비용이 들지 않으므로 한 번만 더 물어본다.
         if (c.provider().equals("local") && res.statusCode() / 100 == 5) {
             res = send(c, req.build());
@@ -222,7 +280,7 @@ public class AiClient {
         String waited = s >= 60 ? (s / 60) + "분" : Math.max(1, s) + "초";
         String head = "AI에 연결은 됐지만 " + waited + " 안에 답이 오지 않아 기다리기를 그만두었습니다(" + URI.create(c.baseUrl()).getHost() + "). ";
         return c.provider().equals("local")
-                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 설정에서 다른 AI를 연결해 보세요"
+                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 더 기다리려면 MERGEGUARD_AI_TIMEOUT=20m 처럼 기다릴 시간을 늘려 켜거나, 설정에서 다른 AI를 연결해 보세요"
                 : head + "잠시 뒤 다시 해 주세요";
     }
 

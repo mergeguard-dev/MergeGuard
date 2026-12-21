@@ -90,7 +90,9 @@ export function ProjectScreen({ id }: { id: string }) {
             <p className="block-detail">초안은 Claude가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다.</p>
             {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} />)}
             {d?.adapterState && (d.observe?.length ?? 0) > 0 && (
-              <RuleForm id={id} tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())} taken={rules.rules.map((r) => r.id)} open={rules.rules.length === 0} onAdded={onRules} />
+              <div id="rule-form">
+                <RuleForm id={id} tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())} taken={rules.rules.map((r) => r.id)} open={rules.rules.length === 0} onAdded={onRules} />
+              </div>
             )}
           </>
         )}
@@ -177,7 +179,17 @@ function Prepare({
             <div className="prep-body">
               <p className="ai-note">
                 <span className="ai-tag">AI 초안</span> {who}가 썼습니다{st.at ? ` (${new Date(st.at).toLocaleString('ko-KR')})` : ''}. 서버는 형식만 검사했습니다. 요청과 관측이 이 프로젝트에 맞는지 읽어 보세요.
-                {st.note && <span className="ai-basis">AI의 메모: {st.note}</span>}
+                {(() => {
+                  // 서버가 AI 초안에서 자동으로 고친 것은 메모 맨 앞에 붙어 온다. AI가 쓴 말처럼 보이지 않게 따로 보인다
+                  const [fixed, ...rest] = st.note?.startsWith(AUTO_FIXED) ? st.note.split('\n\n') : [null, st.note]
+                  const said = rest.join('\n\n')
+                  return (
+                    <>
+                      {fixed && <span className="ai-basis">서버가 {fixed}</span>}
+                      {said && <span className="ai-basis">AI의 메모: {said}</span>}
+                    </>
+                  )
+                })()}
               </p>
               <AdapterSummary d={d} />
               {src === 'ai-draft' ? (
@@ -221,6 +233,11 @@ function Prepare({
           )}
           {approved === 0 && pending === 0 && (
             <div className="prep-body">
+              <p>
+                <a className="btn btn-primary btn-sm" href="#rule-form" onClick={(e) => (e.preventDefault(), openRuleForm())}>
+                  양식으로 규칙 쓰러 가기
+                </a>
+              </p>
               <p>
                 AI 없이 쓰려면 아래 "지켜야 할 규칙"의 "양식으로 규칙 쓰기"에서 종류를 고르고 칸을 채웁니다. 지켜야 할 것을 말로 적어 Claude Code에 주면 규칙 초안으로 바꿔 주고, 연결을 맡길 때 AI가 후보를
                 함께 제안하기도 합니다.
@@ -310,6 +327,15 @@ function TrialBox({ id, branches }: { id: string; branches: string[] }) {
       {error && <ErrorBox error={error} title="연결 시험을 시작하지 못했습니다" />}
     </div>
   )
+}
+
+/** 아래의 규칙 양식을 펼치고 그리로 옮겨 간다. 준비 단계와 양식이 멀리 떨어져 있어 처음 쓰는 사람이 찾지 못한다 */
+function openRuleForm() {
+  const box = document.getElementById('rule-form')
+  const fold = box?.querySelector('details')
+  if (fold) fold.open = true
+  box?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  box?.querySelector<HTMLInputElement>('input[aria-label="지켜야 할 것"]')?.focus({ preventScroll: true })
 }
 
 /** AI 없이 화면에서 연결 파일을 쓰고 고친다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 쓴다 */
@@ -493,6 +519,9 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
     </section>
   )
 }
+
+/** 서버가 AI 초안에서 자동으로 고친 것을 메모 앞에 붙일 때 쓰는 머리말(AutoSetup) */
+const AUTO_FIXED = 'AI 초안에서 자동으로 고친 것:'
 
 /** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
 const TRUNK = ['main', 'master', 'develop', 'dev', 'trunk']
