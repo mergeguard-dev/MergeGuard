@@ -45,6 +45,8 @@ class OllamaRuntimeTest {
     final java.util.List<String> ranges = new java.util.concurrent.CopyOnWriteArrayList<>();
     final java.util.concurrent.atomic.AtomicInteger cuts = new java.util.concurrent.atomic.AtomicInteger();
     volatile boolean rangeOk = true;
+    /** 있으면 /api/pull이 그 문장으로 실패를 알린다(Ollama가 스트림 안에 error를 넣듯이). */
+    volatile String pullError;
 
     @BeforeEach
     void up() throws IOException {
@@ -85,12 +87,29 @@ class OllamaRuntimeTest {
         });
         server.createContext("/api/pull", x -> {
             x.getRequestBody().readAllBytes();
-            byte[] b = "{\"status\":\"pulling\",\"completed\":1,\"total\":2}\n{\"status\":\"success\"}\n".getBytes(StandardCharsets.UTF_8);
+            byte[] b = (pullError != null
+                    ? "{\"status\":\"pulling\",\"completed\":300000000,\"total\":1000000000}\n{\"error\":\"" + pullError + "\"}\n"
+                    : "{\"status\":\"pulling\",\"completed\":1,\"total\":2}\n{\"status\":\"success\"}\n").getBytes(StandardCharsets.UTF_8);
+            if (pullError != null) {
+                x.sendResponseHeaders(200, b.length);
+                x.getResponseBody().write(b);
+                x.close();
+                return;
+            }
             pulled = true;
             hasModel = true;
             x.sendResponseHeaders(200, b.length);
             x.getResponseBody().write(b);
             x.close();
+        });
+        // 적어 둔 크기보다 훨씬 큰 파일. big은 길이를 미리 알리고, endless는 알리지 않고 계속 보낸다.
+        server.createContext("/big.zip", x -> {
+            x.sendResponseHeaders(200, 3_000_000);
+            sent(x, 3_000_000);
+        });
+        server.createContext("/endless.zip", x -> {
+            x.sendResponseHeaders(200, 0);
+            sent(x, 3_000_000);
         });
         server.start();
         background = Executors.newCachedThreadPool();
@@ -100,6 +119,20 @@ class OllamaRuntimeTest {
     void down() {
         server.stop(0);
         background.shutdownNow();
+    }
+
+    final java.util.concurrent.atomic.AtomicLong bigSent = new java.util.concurrent.atomic.AtomicLong();
+
+    private void sent(com.sun.net.httpserver.HttpExchange x, int n) {
+        byte[] chunk = new byte[64 * 1024];
+        try (var out = x.getResponseBody()) {
+            for (int done = 0; done < n; done += chunk.length) {
+                out.write(chunk, 0, Math.min(chunk.length, n - done));
+                bigSent.addAndGet(Math.min(chunk.length, n - done));
+            }
+        } catch (IOException e) {
+            // 받는 쪽이 끊으면 여기서 멈춘다
+        }
     }
 
     private String url() {
@@ -362,5 +395,49 @@ class OllamaRuntimeTest {
         ApiException e = assertThrows(ApiException.class, () -> local.setup(false));
         assertEquals("LOCAL_MODEL_NO_SPACE", e.code());
         assertEquals("not_running", local.view().get("state"));
+    }
+
+    @Test
+    void 받는_파일이_적어_둔_크기보다_크다고_알려_오면_받지_않는다() throws Exception {
+        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/big.zip", "0".repeat(64), 100, "zip"), "9.9.9", url());
+        rt.retryWait = java.time.Duration.ofMillis(10);
+        IOException e = assertThrows(IOException.class, () -> rt.install((a, b) -> { }));
+        assertTrue(e.getMessage().contains("커서"), e.getMessage());
+        assertFalse(Files.exists(tmp.resolve("data/ollama/download-9.9.9.part")), "받던 파일을 남기지 않는다");
+    }
+
+    @Test
+    void 길이를_알리지_않고_끝없이_보내도_상한에서_끊고_지운다() throws Exception {
+        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/endless.zip", "0".repeat(64), 100, "zip"), "9.9.9", url());
+        rt.retryWait = java.time.Duration.ofMillis(10);
+        long[] most = {0};
+        IOException e = assertThrows(IOException.class, () -> rt.install((a, b) -> most[0] = Math.max(most[0], a)));
+        assertTrue(e.getMessage().contains("커서"), e.getMessage());
+        assertTrue(most[0] <= rt.limit(), "상한을 넘겨 쓰지 않는다: " + most[0]);
+        assertFalse(Files.exists(tmp.resolve("data/ollama/download-9.9.9.part")), "받던 파일을 남기지 않는다");
+    }
+
+    @Test
+    void 디스크가_찬_실패를_운영체제마다_알아본다() {
+        assertTrue(LocalModel.diskFull(new java.nio.file.FileSystemException("/data/x: No space left on device")));
+        assertTrue(LocalModel.diskFull(new IOException("wrap", new IOException("There is not enough space on the disk"))));
+        assertTrue(LocalModel.diskFull(new IOException("write /root/.ollama/models/blobs/sha256-1-partial: no space left on device")));
+        assertFalse(LocalModel.diskFull(new IOException("Connection reset")));
+    }
+
+    @Test
+    void 모델을_받다가_디스크가_차면_필요한_공간과_비울_곳을_알린다() throws Exception {
+        Files.writeString(tmp.resolve("started"), "x");
+        pullError = "write /root/.ollama/models/blobs/sha256-1-partial: no space left on device";
+        LocalModel local = new LocalModel(new AiSettings(tmp.resolve("data/ai.json")), url(), "tiny:1", background, null);
+        assertEquals("pulling", local.setup(false).get("state"));
+        Map<String, Object> v = local.view();
+        for (int i = 0; i < 100 && v.get("error") == null; i++) {
+            Thread.sleep(50);
+            v = local.view();
+        }
+        assertEquals("LOCAL_MODEL_NO_SPACE", v.get("errorCode"), String.valueOf(v));
+        String m = (String) v.get("error");
+        assertTrue(m.contains("GB가 남아 있고") && m.contains("GB쯤 비어 있어야") && m.contains("휴지통"), m);
     }
 }

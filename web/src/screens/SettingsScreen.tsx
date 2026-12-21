@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import type { AiProvider, AiStatus, ClaudeCodeStatus, GithubStatus, LocalAiStatus } from '../api/types'
 import { CommandLine } from '../components/Ai'
+import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, ErrorBox, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
+import { currentPath } from '../guides/guides'
 
 /** 이 앱의 선택 로그인 두 가지: AI 연결과 GitHub 로그인. 둘 다 없어도 점검은 된다. */
 export function SettingsScreen({ params }: { params: URLSearchParams }) {
@@ -363,9 +365,12 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
         </div>
       )}
       {s.error && !working && (
-        <p className="field-error" role="alert">
-          {s.error}
-        </p>
+        <>
+          <p className="field-error" role="alert">
+            {s.error}
+          </p>
+          {s.errorCode && <GuideHint code={s.errorCode} from={currentPath()} />}
+        </>
       )}
       {error && <ErrorBox error={error} title="하지 못했습니다" />}
     </div>
