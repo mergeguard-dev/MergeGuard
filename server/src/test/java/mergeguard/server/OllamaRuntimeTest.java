@@ -188,6 +188,25 @@ class OllamaRuntimeTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void 서버를_다시_켜면_무료_모델로_연결해_둔_사람의_실행기를_다시_켠다() throws Exception {
+        OllamaRuntime rt = runtime(sha(archive));
+        rt.install((a, b) -> { });
+        AiSettings settings = new AiSettings(tmp.resolve("data/ai.json"));
+        LocalModel local = new LocalModel(settings, url(), "tiny:1", background, rt);
+        try {
+            // 연결하지 않은 사람의 PC에서는 켜지 않는다.
+            local.resume();
+            assertFalse(rt.running());
+            settings.save("local", url() + "/v1", "tiny:1", null);
+            local.resume();
+            assertTrue(rt.running());
+        } finally {
+            local.close();
+        }
+    }
+
+    @Test
     void 실행기를_받을_수_없는_PC에서는_전처럼_Ollama를_켜_달라고_한다() {
         OllamaRuntime none = new OllamaRuntime(tmp.resolve("data/ollama"), null, "9.9.9", url());
         LocalModel local = new LocalModel(new AiSettings(tmp.resolve("data/ai.json")), url(), "tiny:1", background, none);
