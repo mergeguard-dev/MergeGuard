@@ -1,0 +1,330 @@
+// 서버 API(server/API.md v1)와 실행기 run.json의 모양.
+// 화면은 RunDetail 하나만 다룬다. 고정 기록(fixtures) 모드도 run.json을 RunDetail로 바꿔서 넘긴다.
+
+export const VERSIONS = ['BASE', 'A', 'B', 'MERGED', 'FIXED'] as const
+export type VersionName = (typeof VERSIONS)[number]
+
+export type RunStatus = 'queued' | 'running' | 'done' | 'failed'
+export type Outcome = 'PASS' | 'VIOLATION' | 'TEXT_CONFLICT' | 'INCONCLUSIVE' | 'INVALID_INPUT'
+export type Classification = 'PRE_EXISTING' | 'BRANCH_FAILURE' | 'MERGE_ONLY'
+export type RunKind = 'run' | 'replay' | 'fixed-recheck'
+
+export interface Project {
+  id: string
+  domain: string
+  title: string
+  branches: string[]
+  available: boolean
+  /** 서버가 처음 값으로 권하는 두 브랜치. 없으면 null (API v1.2) */
+  suggested?: { a: string; b: string } | null
+  /** 써 보기용 예제인지. 이 값을 주지 않는 서버(API v1.3 이하)와 저장된 기록 보기에서는 없다 (API v1.4) */
+  example?: boolean
+  /** GitHub에서 받아 온 프로젝트면 그 주소 (API v1.4) */
+  origin?: string | null
+}
+
+/** POST /api/projects/import 응답 (API v1.4) */
+export interface ImportResult {
+  id: string
+  created: boolean
+  /** repo: 저장소에 든 연결 파일, skeleton: 자동으로 만든 뼈대, kept: 전에 고쳐 둔 파일, none: 만들지 못함 */
+  adapter: 'repo' | 'repo-invalid' | 'skeleton' | 'kept' | 'none'
+  adapterFile: string
+  repoDir: string
+}
+
+export interface Refs {
+  a: string | null
+  b: string | null
+  fixed: string | null
+}
+
+export interface RunSummary {
+  runId: string
+  parentRunId: string | null
+  kind: RunKind | string
+  status: RunStatus
+  projectId: string | null
+  domain: string | null
+  caseId: string | null
+  source: string | null
+  inputSha256: string | null
+  refs: Refs
+  createdAt: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  durationMs: number | null
+  outcome: Outcome | null
+  violationCount: number | null
+  /** API v1.2: AI 분석에서 시작한 실행이면 그 ID. 예전 서버에는 없다. */
+  analysisId?: string | null
+  proposalId?: string | null
+}
+
+export interface Finding {
+  rule: string
+  subjectId: string
+  classification: Classification
+  firstSeen: VersionName
+  violatedIn: VersionName[]
+  presentInMerged: boolean
+  resolvedInFixed: boolean | null
+  expected: string
+  actual: string
+}
+
+export interface ParentComparison {
+  sameInput: boolean
+  sameVersions: boolean
+  sameObservations: boolean
+  sameVerdict: boolean
+}
+
+export interface RunError {
+  code: string
+  message: string
+}
+
+export interface RunDetail extends RunSummary {
+  versions: Partial<Record<VersionName, string | null>>
+  ruleVersion: string | null
+  seed: number | null
+  logPath: string | null
+  runnerRunId: string | null
+  error: RunError | null
+  violations: Finding[]
+  reasons: string[]
+  comparedToParent: ParentComparison | null
+  record: RunRecord | null
+  /** API v1.1: running일 때만 버전별 진행(pending/running/observed/finished). 그 밖에는 null. */
+  progress?: Partial<Record<VersionName, 'pending' | 'running' | 'observed' | 'finished'>> | null
+}
+
+// ---- 실행기 run.json 원문 ----
+
+export interface TeamTests {
+  status: 'PASSED' | 'FAILED' | 'NOT_RUN' | string
+  tests?: number
+  failed?: number
+}
+
+export interface Execution {
+  expectedFeatures?: string[]
+  buildMs?: number
+  runMs?: number
+  teamTests?: TeamTests
+  observationFile?: string
+  features?: string[]
+  /** OK, BUILD_FAILED, TIMEOUT, ENVIRONMENT_ERROR */
+  status: string
+  detail?: string
+  deliveryCount?: number
+  /** 예약 도메인: 요청별 응답 "ACCEPTED 201" */
+  responses?: Record<string, string>
+  bookingCount?: number
+  observationSha256?: string
+}
+
+/** 공지 도메인의 버전별 검사 요약. 다른 도메인은 키가 다를 수 있으므로 화면은 알 수 없는 키도 그대로 보여 준다. */
+export interface NoticeCheck {
+  passed: boolean
+  totalDeliveries: number
+  distinctRecipients: number
+  duplicateRecipients: Record<string, number>
+  excessDeliveries: number
+  missing: string[]
+  nonTarget: Record<string, number>
+}
+
+export type VersionCheck = NoticeCheck | ({ passed?: boolean } & Record<string, unknown>)
+
+export interface RunRecord {
+  runId: string
+  parentRunId: string | null
+  kind: string
+  startedAt: string
+  domain: string
+  source: string
+  inputFile?: string
+  inputSha256: string
+  caseId: string
+  project: { repo: string; refA: string; refB: string; refFixed: string | null }
+  ruleVersion: string
+  versions: Partial<Record<VersionName, string>>
+  merge: { clean: boolean; conflictFiles: string[]; gitOutput: string }
+  environment?: {
+    isolation: string
+    id: string
+    timezone: string
+    seed: number | null
+    seedNote?: string
+    buildCommand?: string
+    limits?: Record<string, number>
+  }
+  executions?: Partial<Record<VersionName, Execution>>
+  checks: Partial<Record<VersionName, VersionCheck>>
+  verdict: { outcome: Outcome; reasons: string[]; findings: Finding[]; fixedOnlyViolations: Finding[] }
+  verdictSha256?: string
+  observationSha256?: Partial<Record<VersionName, string>>
+  durationMs: number
+  sourceRepoUnchanged?: boolean
+  workspaceRemoved?: boolean
+  comparedToParent?: ParentComparison
+}
+
+// ---- 버전별 관측 기록(observation.json) ----
+
+export interface NoticeDelivery {
+  noticeId: string
+  studentId: string
+  channel: string
+}
+
+export interface Observation {
+  status: string
+  detail: string
+  features: string[]
+  deliveries?: NoticeDelivery[]
+  [k: string]: unknown
+}
+
+// ---- 입력 ----
+
+export interface NoticeInput {
+  caseId: string
+  domain: 'notice'
+  noticeId: string
+  students: string[]
+  department: string[]
+  keyword: string[]
+}
+
+export interface BookingInput {
+  caseId: string
+  domain: 'booking'
+  room: string
+  existing: { start: number; end: number }
+  extendMinutes: number
+  newBooking: { start: number; end: number }
+  order: string[]
+}
+
+export type CaseInput = NoticeInput | BookingInput
+
+export interface CreateRunRequest {
+  projectId: string
+  a: string
+  b: string
+  fixed?: string | null
+  parentRunId?: string | null
+  source: string
+  input: unknown
+  analysisId?: string | null
+  proposalId?: string | null
+}
+
+export interface ApiErrorBody {
+  error: string
+  message: string
+  details?: string[]
+}
+
+// ---- AI 작업 (API v1.2) ----
+// ai.*·제안 본문은 AI, git.*·check.*·verified는 서버 확인, decision.*은 사람이 만든 값이다. 화면에서도 섞지 않는다.
+
+export type DecisionStatus = 'pending' | 'adopted' | 'modified' | 'rejected'
+
+export interface Decision {
+  status: DecisionStatus
+  by: string | null
+  via: 'web' | 'terminal' | 'run' | string | null
+  note: string | null
+  at: string | null
+}
+
+export interface Evidence {
+  kind: 'code' | 'observation' | string
+  version: string
+  path?: string
+  line?: number
+  quote?: string
+  match?: Record<string, unknown>
+  count?: number
+  verified: boolean
+  found?: string | null
+}
+
+export interface StateAccess {
+  state: string
+  evidence: Evidence[]
+}
+
+export interface Proposal {
+  id: string
+  type: 'input' | 'explanation' | 'fix'
+  title: string
+  reason: string | null
+  interactionId: string | null
+  createdAt: string | null
+  check: { status: 'valid' | 'invalid' | string; reasons: string[] }
+  decision: Decision
+  revises: string | null
+  supersededBy: string | null
+  runIds: string[]
+  input: unknown
+  explanation: { runId: string; rule: string; subjectId: string; cause: string; evidence: Evidence[] } | null
+  fix: { runId: string; summary: string; files: string[]; diff: string; branch: string | null; commit: string | null; branchCreated: boolean } | null
+}
+
+export interface Analysis {
+  id: string
+  status: 'requested' | 'in_progress' | 'done' | 'failed'
+  error: RunError | null
+  projectId: string
+  domain: string
+  refs: { a: string; b: string }
+  versions: Partial<Record<VersionName, string | null>>
+  engine: { tool: string; model: string | null } | null
+  createdAt: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  durationMs: number | null
+  git: {
+    merge: 'clean' | 'conflict' | string
+    conflictFiles: string[]
+    changes: { side: 'A' | 'B'; branch: string; files: { path: string; added: number; removed: number }[] }[]
+    sharedFiles: string[]
+  } | null
+  ai: {
+    summary: string
+    changes: { side: 'A' | 'B'; summary: string; reads: StateAccess[]; writes: StateAccess[] }[]
+    interactions: { id: string; state: string; title: string; reason: string; evidence: Evidence[] }[]
+  } | null
+  proposals: Proposal[]
+  counts?: { total: number; invalid: number; pending: number; adopted: number; modified: number; rejected: number } | null
+}
+
+export interface ProjectDetail extends Project {
+  steps?: string[] | null
+  exampleInput?: unknown
+  checks?: { name: string; ok: boolean; message: string }[] | null
+  /** 받아 온 프로젝트에만: 이 PC에서 연결 파일과 저장소가 놓인 곳 (API v1.4) */
+  adapterFile?: string
+  repoDir?: string
+}
+
+export interface ProjectRule {
+  id: string
+  requirement: string
+  readable: string
+  draftedBy: { tool: string; model: string | null } | null
+  createdAt: string | null
+  decision: Decision
+}
+
+export interface RuleSet {
+  projectId: string
+  editable: boolean
+  ruleVersion: string | null
+  rules: ProjectRule[]
+}

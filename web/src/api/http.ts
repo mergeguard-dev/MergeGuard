@@ -1,0 +1,109 @@
+import { ApiError, type MergeGuardApi } from './client'
+import type { Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
+
+/** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
+export function createHttpApi(base = ''): MergeGuardApi {
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    let res: Response
+    try {
+      res = await fetch(base + path, {
+        ...init,
+        headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+      })
+    } catch (e) {
+      throw new ApiError(0, 'SERVER_UNREACHABLE', `실행 서버에 연결할 수 없습니다 (${(e as Error).message})`)
+    }
+    if (!res.ok) throw await toError(res)
+    // 본문 없이 성공한 응답(204, 빈 본문)은 "없음"으로 읽는다
+    const body = await res.text()
+    return (body.trim() ? JSON.parse(body) : null) as T
+  }
+
+  async function optionalText(path: string): Promise<string | null> {
+    const res = await fetch(base + path).catch(() => null)
+    if (!res || !res.ok) return null
+    return res.text()
+  }
+
+  /** 없는 경로나 연결되지 않은 기록(404)은 null. 다른 오류는 그대로 던진다. */
+  async function optional<T>(path: string): Promise<T | null> {
+    return request<T>(path).catch((e: ApiError) => {
+      if (e.status === 404) return null
+      throw e
+    })
+  }
+  const enc = encodeURIComponent
+  const post = <T,>(path: string, body?: unknown) => request<T>(path, { method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+
+  return {
+    mode: 'http',
+    listAnalyses: () => optional<Analysis[]>('/api/analyses?limit=50').then((l) => l?.map(normalizeAnalysis) ?? null),
+    getAnalysis: (id) => request<Analysis>(`/api/analyses/${enc(id)}`).then(normalizeAnalysis),
+    createAnalysis: (req) => post<Analysis>('/api/analyses', req).then(normalizeAnalysis),
+    decideProposal: (id, pid, decision, note) => post<Analysis>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/decision`, { decision, note: note || null }).then(normalizeAnalysis),
+    runProposal: (id, pid) => post<RunDetail>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/run`).then(normalize),
+    getRunAi: (id) => optional<Analysis>(`/api/runs/${enc(id)}/ai`).then((a) => a && normalizeAnalysis(a)),
+    getProject: (id) => optional<ProjectDetail>(`/api/projects/${enc(id)}`),
+    getRules: (id) => optional<RuleSet>(`/api/projects/${enc(id)}/rules`),
+    getSystem: () => optional<{ cli: string; plugin: string; import?: boolean }>('/api/system'),
+    importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
+    refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),
+    decideRule: (id, rid, decision, note) => post<RuleSet>(`/api/projects/${enc(id)}/rules/${enc(rid)}/decision`, { decision, note: note || null }),
+    listProjects: () => request<Project[]>('/api/projects'),
+    listRuns: () => request<RunSummary[]>('/api/runs?limit=50'),
+    getRun: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`).then(normalize),
+    createRun: (req: CreateRunRequest) => request<RunDetail>('/api/runs', { method: 'POST', body: JSON.stringify(req) }).then(normalize),
+    replay: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}/replay`, { method: 'POST' }).then(normalize),
+    async getInputText(id) {
+      const t = await optionalText(`/api/runs/${encodeURIComponent(id)}/input`)
+      if (t === null) throw new ApiError(404, 'INPUT_NOT_FOUND', '입력 파일을 불러오지 못했습니다')
+      return t
+    },
+    inputDownloadUrl: (id) => `${base}/api/runs/${encodeURIComponent(id)}/input`,
+    async getObservation(id, v: VersionName) {
+      const t = await optionalText(`/api/runs/${encodeURIComponent(id)}/versions/${v}/observation`)
+      return t === null ? null : (JSON.parse(t) as Observation)
+    },
+    getVersionLog: (id, v, name) => optionalText(`/api/runs/${encodeURIComponent(id)}/versions/${v}/log?name=${name}`),
+    async listExamples() {
+      // 서버에는 예시 목록 API가 없으므로 웹에 같이 들어 있는 공개 예시 사본을 쓴다.
+      return fixtureExamples()
+    },
+  }
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  try {
+    const body = (await res.json()) as ApiErrorBody
+    return new ApiError(res.status, body.error ?? `HTTP_${res.status}`, body.message ?? res.statusText, body.details ?? [])
+  } catch {
+    // 프록시가 서버에 닿지 못하면 영어 상태 문구만 온다. 무엇을 하면 되는지로 바꿔 보여 준다
+    const down = res.status === 502 || res.status === 503 || res.status === 504
+    return new ApiError(res.status, `HTTP_${res.status}`, down ? '점검 서버가 응답하지 않습니다. 서버가 켜져 있는지 확인하고 다시 시도하세요.' : res.statusText || '서버 오류')
+  }
+}
+
+export async function fixtureExamples(): Promise<{ name: string; load: () => Promise<unknown> }[]> {
+  const res = await fetch('fixtures/examples.json').catch(() => null)
+  if (!res || !res.ok) return []
+  const names = (await res.json()) as string[]
+  return names.map((f) => ({
+    name: f.replace(/\.json$/, ''),
+    load: async () => (await fetch(`fixtures/examples/${f}`)).json(),
+  }))
+}
+
+/** 판정 전에는 서버가 violations·reasons를 null로 보낸다. 화면은 빈 목록으로 다룬다(status로 실행 중을 구분). */
+export function normalize(d: RunDetail): RunDetail {
+  return {
+    ...d,
+    refs: d.refs ?? { a: null, b: null, fixed: null },
+    versions: d.versions ?? {},
+    violations: d.violations ?? [],
+    reasons: d.reasons ?? [],
+  }
+}
+
+export function normalizeAnalysis(a: Analysis): Analysis {
+  return { ...a, versions: a.versions ?? {}, proposals: (a.proposals ?? []).map((p) => ({ ...p, runIds: p.runIds ?? [], check: { ...p.check, reasons: p.check?.reasons ?? [] } })) }
+}

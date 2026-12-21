@@ -1,0 +1,50 @@
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult } from './types'
+
+/** 화면이 쓰는 API. 실서버(http)와 고정 기록(fixtures) 두 구현이 있다. */
+export interface MergeGuardApi {
+  readonly mode: 'http' | 'fixtures'
+  listProjects(): Promise<Project[]>
+  listRuns(): Promise<RunSummary[]>
+  getRun(runId: string): Promise<RunDetail>
+  createRun(req: CreateRunRequest): Promise<RunDetail>
+  replay(runId: string): Promise<RunDetail>
+  /** 고정된 입력 파일의 원래 바이트 */
+  getInputText(runId: string): Promise<string>
+  inputDownloadUrl(runId: string): string
+  /** 버전별 실제 발송 기록. 없으면 null */
+  getObservation(runId: string, version: VersionName): Promise<Observation | null>
+  /** 버전별 로그 끝부분. 없으면 null */
+  getVersionLog(runId: string, version: VersionName, name: 'build' | 'app' | 'container'): Promise<string | null>
+  /** 실행 설정 화면의 공개 예시 입력 */
+  listExamples(): Promise<{ name: string; load: () => Promise<unknown> }[]>
+
+  // API v1.2. 예전 서버와 고정 기록 모드에는 없으므로 읽기는 null을 돌려줄 수 있다.
+  /** null이면 이 서버가 AI 작업을 지원하지 않는다 */
+  listAnalyses(): Promise<Analysis[] | null>
+  getAnalysis(id: string): Promise<Analysis>
+  createAnalysis(req: { projectId: string; a: string; b: string }): Promise<Analysis>
+  decideProposal(id: string, proposalId: string, decision: 'adopted' | 'rejected', note?: string): Promise<Analysis>
+  runProposal(id: string, proposalId: string): Promise<RunDetail>
+  /** 이 실행과 연결된 분석. 연결이 없으면 null */
+  getRunAi(runId: string): Promise<Analysis | null>
+  getProject(id: string): Promise<ProjectDetail | null>
+  getRules(id: string): Promise<RuleSet | null>
+  decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected', note?: string): Promise<RuleSet>
+  /** API v1.3. 이 서버의 터미널 명령과 플러그인 위치. 모르면 null */
+  getSystem?(): Promise<{ cli: string; plugin: string; import?: boolean } | null>
+  /** GitHub 저장소를 받아 등록한다 (API v1.4). 없으면 이 서버는 지원하지 않는다 */
+  importRepo?(url: string): Promise<ImportResult>
+  refreshProject?(id: string): Promise<{ id: string; branches: string[] }>
+}
+
+export class ApiError extends Error {
+  readonly code: string
+  readonly status: number
+  readonly details: string[]
+  constructor(status: number, code: string, message: string, details: string[] = []) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
