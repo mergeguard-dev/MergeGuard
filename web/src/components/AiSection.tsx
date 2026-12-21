@@ -69,7 +69,7 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
   return (
     <section className="block ai-block" id="ai-work">
       <div className="block-head">
-        <h2>Claude가 한 일</h2>
+        <h2>{a.engine?.tool === 'mergeguard' ? '이 점검의 입력을 만든 방법' : 'Claude가 한 일'}</h2>
         <a href={href(`/analyses/${a.id}`)}>변경 분석 전체 보기</a>
       </div>
       <ol className="ai-steps">
@@ -110,7 +110,11 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
           <CommandLine text={`/mergeguard:check ${a.id}`} />
         </div>
       )}
-      <p className="hint">{engineName(a)}가 작성했습니다. 규칙 위반 판정은 AI가 아니라 실행 결과로 합니다.</p>
+      <p className="hint">
+        {a.engine?.tool === 'mergeguard'
+          ? `${engineName(a)}가 AI 없이 만들었습니다. 규칙 위반 판정은 실행 결과로 합니다.`
+          : `${engineName(a)}가 작성했습니다. 규칙 위반 판정은 AI가 아니라 실행 결과로 합니다.`}
+      </p>
     </section>
   )
 }

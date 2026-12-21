@@ -86,3 +86,17 @@ it('제안으로 돌린 점검의 결과를 제안 옆에 적는다', async () =
   expect(await within(row).findByText(/^규칙 위반/)).toBeInTheDocument()
   expect(within(row).getByRole('link', { name: '점검 결과 보기' })).toHaveAttribute('href', `#/runs/${over.runId}`)
 })
+
+it('AI 없이 만든 시험 상황은 Claude가 한 일처럼 적지 않는다', async () => {
+  const builtin = {
+    ...analysis,
+    engine: { tool: 'mergeguard', model: 'targeted-v1' },
+    ai: { summary: 'AI 없이 만든 시험 입력입니다.', changes: [], interactions: [] },
+    proposals: analysis.proposals.filter((p) => p.type === 'input').map((p) => ({ ...p, runIds: [] })),
+  }
+  window.location.hash = `#/analyses/${analysis.id}`
+  render(<App api={fakeApi({}, [], { getAnalysis: async () => builtin as never })} />)
+  expect(await screen.findByRole('heading', { name: '자동으로 만든 시험 상황' })).toBeInTheDocument()
+  expect(screen.getByText(/MergeGuard 내장 생성기 \(targeted-v1\), AI 아님/)).toBeInTheDocument()
+  expect(screen.queryByText(/Claude가 제안한/)).not.toBeInTheDocument()
+})

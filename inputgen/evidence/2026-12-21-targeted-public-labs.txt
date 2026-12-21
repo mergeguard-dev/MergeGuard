@@ -1,0 +1,33 @@
+## notice-lab feature/department feature/keyword A20261221-041831-aa68 None AI 없이 만든 시험 입력 5개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: noticeId, department / B: noticeId, keyword)을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.
+  TARGETED P1 VIOLATION R20261221-041831-2963 | department와(과) keyword가 같은 대상 S101 하나를 함께 가리키게 했습니다.
+  TARGETED P2 VIOLATION R20261221-041925-6c9a | department와(과) keyword가 일부만 겹치게 했습니다(S110).
+  TARGETED P3 VIOLATION R20261221-042007-d64f | department와(과) keyword가 전부 겹치게 했습니다(43개).
+  TARGETED P4 PASS R20261221-042050-58dc | department에만 S101를 넣고 keyword는 비웠습니다(겹치지 않는 대조).
+  TARGETED P5 VIOLATION R20261221-042144-46aa | students에 넣을 수 있는 대상을 모두 넣었습니다(39개).
+  RANDOM random-01 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-02 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-03 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-04 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-05 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+## booking-lab feature/extend feature/book A20261221-042245-1a2f None AI 없이 만든 시험 입력 5개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: caseId, room, existing, start, end, extendMinutes, newBooking / B: room, existing, start, end, newBooking)을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.
+  TARGETED P1 PASS R20261221-042245-6911 | existing.start을(를) newBooking.end와(과) 같게 맞췄습니다(500). 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다.
+  TARGETED P2 VIOLATION R20261221-042448-7f3b | newBooking.start을(를) existing.end + extendMinutes보다 1 작게 맞췄습니다(1059). 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다. order은(는) ["EXTEND","BOOK"].
+  TARGETED P3 PASS R20261221-042601-7c27 | newBooking.start을(를) existing.end와(과) 같게 맞췄습니다(1046). 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다.
+  TARGETED P4 PASS R20261221-042704-21f4 | existing.start을(를) extendMinutes + newBooking.end보다 1 작게 맞췄습니다(513). 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다. order은(는) ["EXTEND","BOOK"].
+  TARGETED P5 PASS R20261221-042759-61c4 | existing.start을(를) newBooking.end보다 1 크게 맞췄습니다(501). 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다.
+  RANDOM random-01 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-02 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-03 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-04 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+  RANDOM random-05 ERR {'error': '{"error":"INVALID_REQUEST","message":"projectId, a, b가 필요합니다","details":[]}'}
+## shop-lab feature/coupon feature/point A20261221-042900-4554 None AI 없이 만든 시험 입력 5개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: orders, id, price, coupon / B: orders, id, price, points)을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.
+  TARGETED P1 PASS R20261221-042900-15ba | orders[0].price에 변경에 적힌 숫자 409을 넣었습니다(409).
+  TARGETED P2 PASS R20261221-042939-85b0 | orders[0].price에 변경에 적힌 숫자 409보다 1 큰 값을 넣었습니다(410).
+  TARGETED P3 PASS R20261221-043015-2b38 | orders[0].price에 변경에 적힌 숫자 409보다 1 작은 값을 넣었습니다(408).
+  TARGETED P4 PASS R20261221-043101-aefc | orders[0].coupon에 변경에 적힌 숫자 409을 넣었습니다(409).
+  TARGETED P5 PASS R20261221-043149-9d22 | orders[0].coupon에 변경에 적힌 숫자 409보다 1 큰 값을 넣었습니다(410).
+## stockroom feature/cancel-order feature/deferred-stock A20261221-043238-e3c6 None AI 없이 만든 시험 입력 5개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: productId, stock, orders, id, qty, cancels / B: productId, stock, orders, id, qty, confirms)을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.
+  TARGETED P1 VIOLATION R20261221-043238-eb2b | cancels와(과) confirms가 같은 대상 O1 하나를 함께 가리키게 했습니다.
+  TARGETED P2 VIOLATION R20261221-043404-f4e7 | stock을(를) orders[0].qty와(과) 같게 맞췄습니다(6).
+  TARGETED P3 VIOLATION R20261221-043455-ca1b | stock을(를) orders[0].qty보다 1 크게 맞췄습니다(7).
+  TARGETED P4 INCONCLUSIVE R20261221-043547-8f0f | orders[0].qty을(를) stock보다 1 크게 맞췄습니다(11).

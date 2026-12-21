@@ -19,7 +19,7 @@ const VIA: Record<string, string> = { web: '웹에서', terminal: '터미널에�
 
 export function engineName(a: Analysis) {
   if (!a.engine) return 'Claude Code'
-  const tool = a.engine.tool === 'claude-code' ? 'Claude Code' : a.engine.tool
+  const tool = a.engine.tool === 'claude-code' ? 'Claude Code' : a.engine.tool === 'mergeguard' ? 'MergeGuard 내장 생성기' : a.engine.tool
   return a.engine.model ? `${tool} (${a.engine.model})` : tool
 }
 

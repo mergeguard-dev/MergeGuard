@@ -105,6 +105,89 @@ public class AnalysisService {
         return view(n);
     }
 
+    /**
+     * AI 없이 시험 입력을 만든다. 두 브랜치의 변경에서 글자 단서만 뽑아(이름이 닿는 입력 항목, 적힌 숫자)
+     * 겹침과 맞닿는 경계를 겨냥한 입력을 제안으로 붙이고 분석을 끝낸다. 실행과 판정은 다른 제안과 같다.
+     *
+     * @param k    만들 입력 수(기본 5, 1~20)
+     * @param seed 빼면 두 브랜치의 커밋에서 정한다(같은 커밋이면 같은 결과)
+     */
+    public ObjectNode generate(String projectId, String a, String b, Integer k, Long seed) {
+        int count = k == null ? 5 : k;
+        if (count < 1 || count > 20) {
+            throw ApiException.badRequest("INVALID_REQUEST", "k는 1~20");
+        }
+        ProjectRegistry.Project project = projects.find(projectId)
+                .orElseThrow(() -> ApiException.badRequest("UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다"));
+        mergeguard.custom.Adapter adapter = null;
+        if (project.custom()) {
+            String blocked = runs.custom().adapterBlock(project);
+            if (blocked != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", blocked);
+            }
+            adapter = runs.custom().adapter(project).value();
+        }
+        mergeguard.custom.Adapter ad = adapter;
+        String id = request(projectId, a, b, "web").get("id").asString();
+        String model = mergeguard.inputgen.TargetedInputGenerator.VERSION;
+        return view(store.update(id, an -> {
+            ObjectNode engine = JSON.createObjectNode().put("tool", "mergeguard").put("model", model);
+            an.set("engine", engine);
+            an.put("status", "in_progress").put("startedAt", Instant.now().toString());
+            String diffA;
+            String diffB;
+            try (GitReader git = open(an)) {
+                diffA = git.diff(version(an, "BASE"), version(an, "A"));
+                diffB = git.diff(version(an, "BASE"), version(an, "B"));
+            }
+            long s = seed != null ? seed
+                    : Long.parseUnsignedLong(version(an, "A").substring(0, 12), 16) * 31 + Long.parseUnsignedLong(version(an, "B").substring(0, 12), 16);
+            List<mergeguard.inputgen.TargetedInputGenerator.Candidate> list;
+            mergeguard.inputgen.TargetedInputGenerator.Hints hints;
+            if (ad != null) {
+                ObjectNode base = (ObjectNode) ad.exampleInput().get("values");
+                hints = mergeguard.inputgen.DiffHints.from(diffA, diffB, base);
+                list = new ArrayList<>();
+                for (var c : mergeguard.inputgen.TargetedInputGenerator.generate(ad.inputSchema(), base, hints, count, s,
+                        v -> CustomProjects.check(ad, envelope(v, "check")).errors().isEmpty())) {
+                    list.add(new mergeguard.inputgen.TargetedInputGenerator.Candidate(
+                            envelope(c.values(), String.format("targeted-%02d", list.size() + 1)), c.strategy(), c.reason()));
+                }
+            } else {
+                mergeguard.inputgen.Domain domain = mergeguard.inputgen.Domain.of(project.domain());
+                hints = mergeguard.inputgen.DiffHints.from(diffA, diffB, mergeguard.inputgen.TargetedInputGenerator.base(domain, s));
+                list = mergeguard.inputgen.TargetedInputGenerator.candidates(domain, runs.validator().schema(), hints, count, s);
+            }
+            for (var c : list) {
+                ObjectNode src = JSON.createObjectNode();
+                src.put("title", TITLES.getOrDefault(c.strategy(), c.strategy()));
+                src.put("reason", c.reason());
+                ObjectNode n = proposal(an, "input", src, engine);
+                n.set("input", c.values());
+                check(n, runs.check(project, c.values()).errors());
+            }
+            ObjectNode ai = JSON.createObjectNode();
+            ai.put("summary", "AI 없이 만든 시험 입력 " + list.size() + "개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: "
+                    + (hints.sideA().isEmpty() ? "없음" : String.join(", ", hints.sideA())) + " / B: "
+                    + (hints.sideB().isEmpty() ? "없음" : String.join(", ", hints.sideB()))
+                    + ")을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.");
+            ai.putArray("changes");
+            ai.putArray("interactions");
+            an.set("ai", ai);
+            an.put("status", "done");
+            finish(an);
+        }));
+    }
+
+    private static final Map<String, String> TITLES = Map.of("overlap", "같은 대상을 함께 건드리는 상황", "touch", "값이 서로 맞닿는 상황",
+            "constant", "변경에 적힌 숫자 근처", "bound", "가장 작거나 큰 값");
+
+    private static ObjectNode envelope(JsonNode values, String caseId) {
+        ObjectNode o = JSON.createObjectNode().put("caseId", caseId).put("domain", "custom");
+        o.set("values", values);
+        return o;
+    }
+
     /** Claude Code가 분석을 시작했다. 새로 만들거나 화면에서 요청한 것을 이어받는다. */
     public ObjectNode begin(String id, String model) {
         return view(store.update(id, a -> {
@@ -568,6 +651,10 @@ public class AnalysisService {
     }
 
     private static ObjectNode proposal(ObjectNode a, String type, JsonNode src, String model) {
+        return proposal(a, type, src, engine(model));
+    }
+
+    private static ObjectNode proposal(ObjectNode a, String type, JsonNode src, ObjectNode engine) {
         ArrayNode list = (ArrayNode) a.get("proposals");
         if (list.size() >= MAX_PROPOSALS) {
             throw new ApiException(HttpStatus.CONFLICT, "TOO_MANY_PROPOSALS", "한 분석의 제안은 " + MAX_PROPOSALS + "개까지");
@@ -586,7 +673,7 @@ public class AnalysisService {
         n.put("title", text(str(src, "title"), "title", 200));
         n.put("reason", text(str(src, "reason"), "reason", 2000));
         n.put("interactionId", str(src, "interactionId"));
-        n.set("engine", engine(model));
+        n.set("engine", engine.deepCopy());
         n.put("createdAt", Instant.now().toString());
         n.set("decision", AnalysisStore.pending());
         n.put("revises", revises).putNull("supersededBy");

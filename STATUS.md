@@ -630,3 +630,12 @@
 - 변경 파일 — `packaging/`(mergeguard, build-dist.sh, install.sh, INSTALL.md), `.github/workflows/release.yml`, `VERSION`, server `Install.java`, `application-dist.yml`, `Cli.java`, `RunController.java`, 테스트 `InstallTest`, `README.md`. 브랜치 `feature/repo-release-bundle`.
 - 테스트 — 합계 338 → 340(server 79 실행해 통과).
 - 남은 것 — 태그와 Release는 아직 없다(바깥 단계라 김수빈 확인 뒤). `web/public/fixtures`의 개인 경로 정리. 설치본용 예제.
+### 2026-12-21 (배포 2: AI 없이 시험 입력 만들기) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — inputgen `TargetedInputGenerator.java`, `DiffHints.java`, `Main.java`, 테스트 `TargetedInputGeneratorTest`. server `AnalysisService.java`, `AnalysisController.java`, `InputValidator.java`, `RunService.java`, `RunController.java`, 테스트 `AiFlowTest`(+1). web `RunSetup.tsx`, `AnalysisScreen.tsx`, `Ai.tsx`, `AiSection.tsx`, `client.ts`, `index.css`, 테스트 `custom.test.tsx`(+1). 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.6), `inputgen/README.md`. 브랜치 `feature/inputgen-targeted`.
+- 테스트 — inputgen 37 → 44, server 77 → 78(PR 5와 합치면 80), web 75 → 76.
+- 멈춘 곳 — 디스크 여유 1.1GB(스왑 8GB)로 내려가 실제 실행 비교를 멈췄다. 무작위 방식 비교와 고친 판의 shop-lab 실행이 남았다.
+- 덧붙임(같은 날) — main(PR 5)을 합친 뒤 server 테스트 80건이 통과했다. inputgen의 마지막 수정(한 묶음 안의 값 맞추기)이 들어간 상태다.
+
+- 덧붙임 2(같은 날, 무작위 방식 비교 재실행) — 앞선 실패 원인은 비교 스크립트가 요청 필드 이름을 `branchA`/`branchB`로 보낸 것이었다(서버는 `a`/`b`). 고쳐서 임시 서버 8095에서 다시 돌렸다. notice-lab(department + keyword) 무작위 5개(seed 20261221): 규칙 위반 4, 문제 없음 1. 같은 조합에서 자동 생성(targeted-v1)도 위반 4, 문제 없음 1이었으므로 이 예제에서는 차이가 없다. 무작위 생성기가 처음부터 학과와 키워드 대상을 겹치게 만드는 경우가 많기 때문으로 보인다(추정). booking-lab 무작위 5개와 고친 판의 shop-lab 5개는 대기 중에 디스크 여유가 1,997MB로 내려가 규칙대로 멈췄고 결과가 없다. 고친 판이 shop-lab에 낸 입력은 확인했다: 가격 10000에 쿠폰 3000, 포인트 10000처럼 한 주문 안의 값을 서로 맞춘 것 5개다. 실행은 하지 못했다.
+- 알게 된 결함 — 내장 생성기가 만든 제안을 실행하면 실행 기록의 source가 `claude-code:...`로 남는다. AI가 만든 것이 아니므로 고쳐야 한다(아직 고치지 않음).

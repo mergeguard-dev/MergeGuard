@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class InputValidator {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final Schema schema;
+    private final JsonNode raw;
     /** oneOf 가지를 domain 값으로 나눠 둔 것. 입력의 domain에 맞는 가지 하나로만 검사해 이유를 짧게 만든다. */
     private final Map<String, Schema> byDomain = new TreeMap<>();
 
@@ -37,6 +38,7 @@ public final class InputValidator {
             String text = Files.readString(schemaFile);
             SchemaRegistry registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
             this.schema = registry.getSchema(text);
+            this.raw = JSON.readTree(text);
             for (JsonNode branch : JSON.readTree(text).path("oneOf")) {
                 JsonNode domain = branch.path("properties").path("domain").path("const");
                 if (domain.isString()) {
@@ -83,5 +85,10 @@ public final class InputValidator {
             return new Checked(null, null, parsed.errors());
         }
         return new Checked(domain, input.path("caseId").asString(), List.of());
+    }
+
+    /** @return 입력 스키마 원문(oneOf). 입력 생성기가 값의 범위를 읽는다 */
+    public JsonNode schema() {
+        return raw;
     }
 }
