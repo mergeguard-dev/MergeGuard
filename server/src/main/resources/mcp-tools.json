@@ -1,0 +1,764 @@
+[
+ {
+  "name": "list_projects",
+  "description": "등록된 프로젝트와 브랜치, 준비 상태(checks)를 본다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "start_analysis",
+  "description": "두 브랜치 분석을 시작한다. 커밋을 고정하고 두 변경 diff, Git이 본 변경 파일, 입력 형식, 승인된 규칙을 돌려준다. 화면에서 요청한 분석은 analysisId만 준다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectId": {
+     "type": "string"
+    },
+    "a": {
+     "type": "string"
+    },
+    "b": {
+     "type": "string"
+    },
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "read_file",
+  "description": "분석에 고정된 버전의 파일을 줄 번호와 함께 읽는다. MERGED는 임시 병합 결과다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "version": {
+     "enum": [
+      "BASE",
+      "A",
+      "B",
+      "MERGED"
+     ]
+    },
+    "path": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "analysisId",
+    "version",
+    "path"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "submit_analysis",
+  "description": "두 기능이 읽고 쓰는 상태와 만날 수 있는 지점을 기록한다. 응답의 verified가 false인 근거는 틀린 인용이다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "summary": {
+     "type": "string",
+     "description": "개발자가 읽을 두세 문장 요약"
+    },
+    "changes": {
+     "type": "array",
+     "description": "A와 B 하나씩",
+     "items": {
+      "type": "object",
+      "properties": {
+       "side": {
+        "enum": [
+         "A",
+         "B"
+        ]
+       },
+       "summary": {
+        "type": "string"
+       },
+       "reads": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "type": "string",
+           "description": "읽거나 쓰는 상태 이름"
+          },
+          "evidence": {
+           "type": "array",
+           "description": "서버가 직접 확인하는 근거. code는 version·path·line·quote(그 파일에 있는 줄을 그대로), observation은 version·match(행의 필드와 값)·count(맞는 행 수)",
+           "items": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "enum": [
+               "code",
+               "observation"
+              ]
+             },
+             "version": {
+              "enum": [
+               "BASE",
+               "A",
+               "B",
+               "MERGED",
+               "FIXED"
+              ]
+             },
+             "path": {
+              "type": "string"
+             },
+             "line": {
+              "type": "integer"
+             },
+             "quote": {
+              "type": "string"
+             },
+             "match": {
+              "type": "object"
+             },
+             "count": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "kind",
+             "version"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "state",
+          "evidence"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "writes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "type": "string",
+           "description": "읽거나 쓰는 상태 이름"
+          },
+          "evidence": {
+           "type": "array",
+           "description": "서버가 직접 확인하는 근거. code는 version·path·line·quote(그 파일에 있는 줄을 그대로), observation은 version·match(행의 필드와 값)·count(맞는 행 수)",
+           "items": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "enum": [
+               "code",
+               "observation"
+              ]
+             },
+             "version": {
+              "enum": [
+               "BASE",
+               "A",
+               "B",
+               "MERGED",
+               "FIXED"
+              ]
+             },
+             "path": {
+              "type": "string"
+             },
+             "line": {
+              "type": "integer"
+             },
+             "quote": {
+              "type": "string"
+             },
+             "match": {
+              "type": "object"
+             },
+             "count": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "kind",
+             "version"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "state",
+          "evidence"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "side",
+       "summary",
+       "reads",
+       "writes"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "interactions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "state": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "evidence": {
+        "type": "array",
+        "description": "서버가 직접 확인하는 근거. code는 version·path·line·quote(그 파일에 있는 줄을 그대로), observation은 version·match(행의 필드와 값)·count(맞는 행 수)",
+        "items": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "enum": [
+            "code",
+            "observation"
+           ]
+          },
+          "version": {
+           "enum": [
+            "BASE",
+            "A",
+            "B",
+            "MERGED",
+            "FIXED"
+           ]
+          },
+          "path": {
+           "type": "string"
+          },
+          "line": {
+           "type": "integer"
+          },
+          "quote": {
+           "type": "string"
+          },
+          "match": {
+           "type": "object"
+          },
+          "count": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "kind",
+          "version"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "state",
+       "title",
+       "reason",
+       "evidence"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "analysisId",
+    "summary",
+    "changes",
+    "interactions"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "fail_analysis",
+  "description": "분석을 끝낼 수 없을 때 이유를 남긴다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "code": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "analysisId",
+    "code",
+    "message"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "propose_inputs",
+  "description": "교차 입력을 제안한다. 서버가 스키마·파서·중복을 검사한다. 예상 판정이나 정답은 적지 않는다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    },
+    "inputs": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20,
+     "items": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "200자 이하 제목"
+       },
+       "reason": {
+        "type": "string",
+        "description": "왜 이 제안인지"
+       },
+       "interactionId": {
+        "type": "string",
+        "description": "submit_analysis가 돌려준 I1 같은 ID"
+       },
+       "revises": {
+        "type": "string",
+        "description": "사람의 요청으로 고쳐 다시 낼 때 원래 제안 ID"
+       },
+       "input": {
+        "type": "object",
+        "description": "start_analysis가 알려 준 입력 형식"
+       }
+      },
+      "required": [
+       "title",
+       "reason",
+       "input"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "analysisId",
+    "inputs"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "start_run",
+  "description": "검사를 통과한 입력 제안을 네 버전에서 실행한다. 수정안은 사람이 채택한 뒤에만 재검증된다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "proposalId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "analysisId",
+    "proposalId"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_run",
+  "description": "실행 상태와 판정, 첫 위반을 본다. waitSeconds(최대 50)만큼 끝나기를 기다린다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "runId": {
+     "type": "string"
+    },
+    "waitSeconds": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "runId"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_observation",
+  "description": "한 버전의 실제 관측 기록을 본다. match를 주면 맞는 행과 개수만 준다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "runId": {
+     "type": "string"
+    },
+    "version": {
+     "enum": [
+      "BASE",
+      "A",
+      "B",
+      "MERGED",
+      "FIXED"
+     ]
+    },
+    "match": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "runId",
+    "version"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "explain_result",
+  "description": "위반 하나의 원인 설명을 근거와 함께 기록한다. 코드 근거와 관측 근거를 모두 넣는다. 판정은 바뀌지 않는다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "rule": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "cause": {
+     "type": "string",
+     "description": "어떤 순서로 왜 일어났는지"
+    },
+    "evidence": {
+     "type": "array",
+     "description": "서버가 직접 확인하는 근거. code는 version·path·line·quote(그 파일에 있는 줄을 그대로), observation은 version·match(행의 필드와 값)·count(맞는 행 수)",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "code",
+         "observation"
+        ]
+       },
+       "version": {
+        "enum": [
+         "BASE",
+         "A",
+         "B",
+         "MERGED",
+         "FIXED"
+        ]
+       },
+       "path": {
+        "type": "string"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string"
+       },
+       "match": {
+        "type": "object"
+       },
+       "count": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "kind",
+       "version"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "title": {
+     "type": "string",
+     "description": "200자 이하 제목"
+    },
+    "reason": {
+     "type": "string",
+     "description": "왜 이 제안인지"
+    },
+    "interactionId": {
+     "type": "string",
+     "description": "submit_analysis가 돌려준 I1 같은 ID"
+    },
+    "revises": {
+     "type": "string",
+     "description": "사람의 요청으로 고쳐 다시 낼 때 원래 제안 ID"
+    }
+   },
+   "required": [
+    "analysisId",
+    "runId",
+    "rule",
+    "subjectId",
+    "cause",
+    "evidence",
+    "title",
+    "reason"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "propose_fix",
+  "description": "병합본에 적용할 수정안을 낸다. src/main, src/test 파일만. 파일마다 content(전체 내용) 또는 find·replace(한 번만 나오는 부분)를 준다. 사람이 채택하기 전에는 브랜치를 만들거나 실행하지 않는다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "summary": {
+     "type": "string"
+    },
+    "files": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20,
+     "items": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "content": {
+        "type": "string"
+       },
+       "find": {
+        "type": "string"
+       },
+       "replace": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "title": {
+     "type": "string",
+     "description": "200자 이하 제목"
+    },
+    "reason": {
+     "type": "string",
+     "description": "왜 이 제안인지"
+    },
+    "interactionId": {
+     "type": "string",
+     "description": "submit_analysis가 돌려준 I1 같은 ID"
+    },
+    "revises": {
+     "type": "string",
+     "description": "사람의 요청으로 고쳐 다시 낼 때 원래 제안 ID"
+    }
+   },
+   "required": [
+    "analysisId",
+    "runId",
+    "summary",
+    "files",
+    "title",
+    "reason"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_analysis",
+  "description": "분석과 모든 제안, 사람의 결정 상태를 본다.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "analysisId": {
+     "type": "string",
+     "description": "분석 ID (A로 시작)"
+    }
+   },
+   "required": [
+    "analysisId"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "draft_rules",
+  "description": "자연어 요구사항을 규칙 초안으로 낸다. 사람이 승인하기 전에는 판정에 쓰이지 않는다. 직접 등록한(custom) 프로젝트만.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectId": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    },
+    "rules": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20,
+     "items": {
+      "type": "object",
+      "properties": {
+       "requirement": {
+        "type": "string",
+        "description": "사람이 말한 요구사항 원문"
+       },
+       "rule": {
+        "type": "object",
+        "description": "규칙 JSON. 공통 필드 id(대문자), title, type, table(관측 표), 선택 whenFeature(기능 하나).\ntype별 필드: unique{by[]} / each{subject[],field,op,right} / group{by[],aggregate:count|sum,field(sum일 때),op,right} / perInput{values:\"$입력배열\",itemField?,field,op,right} / noOverlap{by[],subject[],start,end}.\nop는 == != >= <= > <. right는 숫자, 문자열, \"$입력이름\", each만 {\"field\":\"같은 행의 필드\"}."
+       }
+      },
+      "required": [
+       "requirement",
+       "rule"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "projectId",
+    "rules"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ }
+]
