@@ -275,7 +275,7 @@ class ConnectTest {
     }
 
     @Test
-    void Anthropic_키로_연결하면_공식_SDK로_부른다() throws Exception {
+    void Anthropic_키로_연결하면_Messages_API로_부른다() throws Exception {
         Res r = send("PUT", "/api/ai", "{\"provider\":\"anthropic\",\"apiKey\":\"" + KEY + "\"}");
         assertEquals(200, r.status, r.body);
         assertEquals("claude-opus-5-5", r.json.path("model").asString(), "모델을 안 적으면 기본 모델");
@@ -286,8 +286,7 @@ class ConnectTest {
         assertEquals(200, t.status, t.body);
         Seen s = SEEN.get(SEEN.size() - 1);
         assertEquals("/v1/messages", s.path());
-        // 키를 어느 헤더로 보낼지는 SDK가 정한다(이 판은 Authorization).
-        assertTrue(KEY.equals(s.apiKey()) || ("Bearer " + KEY).equals(s.auth()), "사용자의 키로 부른다");
+        assertEquals(KEY, s.apiKey(), "사용자의 키를 x-api-key로 보낸다");
         assertTrue(s.body().contains("claude-opus-5-5"), s.body());
     }
 
