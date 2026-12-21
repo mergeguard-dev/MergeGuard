@@ -189,6 +189,7 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
       listProjects: async () => [mine],
       getProject: async () => human,
       getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      draftRule: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
     })
     render(<App api={api} />)
     const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
