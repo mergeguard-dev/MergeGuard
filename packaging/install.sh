@@ -3,18 +3,21 @@
 #   install.sh                       최신 판을 GitHub Releases에서 받아 설치
 #   install.sh --version 0.9.0       그 판을 받아 설치
 #   install.sh --from 묶음.tar.gz     이미 받은 묶음으로 설치 (옆에 .sha256 이 있으면 대조한다)
+#   install.sh --no-java             Java 21이 없어도 받지 않는다
+# Java 21 이상이 없으면 Eclipse Temurin JDK 21(약 200MB)을 설치 폴더 안에 받아 MergeGuard만 쓰게 한다. 이 PC의 다른 Java는 건드리지 않는다.
 # 바꿀 수 있는 것: MERGEGUARD_PREFIX(설치 폴더), MERGEGUARD_BIN(명령을 걸 폴더), MERGEGUARD_REPO(owner/name)
 # 지우려면 설치 폴더(~/.local/share/mergeguard)와 ~/.local/bin/mergeguard 를 지운다. 등록한 프로젝트와 기록은 ~/.mergeguard 에 있다.
 set -euo pipefail
 REPO="${MERGEGUARD_REPO:-mergeguard-dev/MergeGuard}"
 PREFIX="${MERGEGUARD_PREFIX:-$HOME/.local/share/mergeguard}"
 BIN="${MERGEGUARD_BIN:-$HOME/.local/bin}"
-FROM=""; VERSION=""
+FROM=""; VERSION=""; WANT_JAVA=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --from) FROM="${2:?--from 뒤에 묶음 파일}"; shift 2 ;;
     --version) VERSION="${2:?--version 뒤에 판}"; VERSION="${VERSION#v}"; shift 2 ;;
-    *) sed -n '2,7p' "$0" | sed 's/^# *//'; exit 64 ;;
+    --no-java) WANT_JAVA=""; shift ;;
+    *) sed -n '2,9p' "$0" | sed 's/^# *//'; exit 64 ;;
   esac
 done
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
@@ -60,6 +63,48 @@ ln -sfn "$PREFIX/$VERSION/bin/mergeguard" "$BIN/mergeguard"
 
 echo "설치했습니다: $PREFIX/$VERSION"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "명령을 바로 쓰려면 PATH에 더하세요: export PATH=\"$BIN:\$PATH\"" ;; esac
-command -v java >/dev/null || echo "Java 21 이상이 필요합니다 (예: brew install openjdk@21)"
-command -v docker >/dev/null || echo "점검에는 Docker가 필요합니다 (Docker Desktop 등)"
-echo "시작: mergeguard start   그다음 http://127.0.0.1:8080"
+
+# Java 21 이상이 있는지 본다. 없으면 Temurin JDK 21을 설치 폴더에 받는다(관리자 권한 없이, sha256 대조).
+java_major() {
+  local v
+  v="$("$1" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p')"
+  case "$v" in ''|1.*) v=0 ;; esac
+  echo "${v%%.*}"
+}
+have_java() {
+  if command -v java >/dev/null && [ "$(java_major java)" -ge 21 ]; then return 0; fi
+  [ -f "$PREFIX/java-home" ] && [ -x "$(cat "$PREFIX/java-home")/bin/java" ] && [ "$(java_major "$(cat "$PREFIX/java-home")/bin/java")" -ge 21 ]
+}
+fetch_java() {
+  local os arch meta pkg link sum file dir home
+  case "$(uname -s)" in Darwin) os=mac ;; Linux) os=linux ;; *) return 1 ;; esac
+  case "$(uname -m)" in arm64|aarch64) arch=aarch64 ;; x86_64|amd64) arch=x64 ;; *) return 1 ;; esac
+  # 출처: Adoptium 공개 API (https://api.adoptium.net). 파일 주소와 sha256을 함께 돌려준다.
+  meta="$(curl -fsSL --max-time 30 "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=$arch&image_type=jdk&os=$os&vendor=eclipse")" || return 1
+  pkg="$(printf '%s' "$meta" | tr -d ' \n\r\t' | grep -o '"package":{[^}]*}' | head -1)"
+  link="$(printf '%s' "$pkg" | sed -n 's/.*"link":"\([^"]*\)".*/\1/p')"
+  sum="$(printf '%s' "$pkg" | sed -n 's/.*"checksum":"\([0-9a-f]\{64\}\)".*/\1/p')"
+  case "$link" in https://github.com/adoptium/*) ;; *) return 1 ;; esac
+  [ -n "$sum" ] || return 1
+  file="$TMP/jdk.tar.gz"
+  echo "Java 21이 없어 Eclipse Temurin JDK 21을 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다..." >&2
+  curl -fsSL -o "$file" "$link" || return 1
+  [ "$(sha "$file")" = "$sum" ] || { echo "받은 JDK가 손상됐습니다(sha256 불일치)" >&2; return 1; }
+  dir="$PREFIX/jdk-21"
+  rm -rf "${dir:?}.new" && mkdir -p "$dir.new" && tar -xzf "$file" -C "$dir.new" || return 1
+  rm -rf "${dir:?}" && mv "$dir.new" "$dir"
+  home="$(dirname "$(dirname "$(find "$dir" -type f -path '*/bin/java' | head -1)")")"
+  { [ -x "$home/bin/java" ] && [ "$(java_major "$home/bin/java")" -ge 21 ]; } || return 1
+  printf '%s\n' "$home" > "$PREFIX/java-home"
+  echo "Java를 받아 두었습니다: $home" >&2
+}
+if ! have_java; then
+  if [ -n "$WANT_JAVA" ]; then
+    fetch_java || echo "Java를 받지 못했습니다. Java 21 이상을 직접 설치해 주세요 (예: brew install openjdk@21)"
+  else
+    echo "Java 21 이상이 필요합니다 (예: brew install openjdk@21)"
+  fi
+fi
+command -v git >/dev/null || echo "Git이 필요합니다 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)"
+docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만 격리가 약한 방식으로 실행합니다. 컨테이너로 격리하려면 Docker Desktop 등을 켜세요"
+echo "시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)"
