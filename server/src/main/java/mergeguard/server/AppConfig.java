@@ -20,9 +20,7 @@ class AppConfig implements WebMvcConfigurer {
 
     @Bean
     RunnerLauncher processRunnerLauncher() {
-        return new ProcessRunnerLauncher(Install.script(Path.of(props.runnerCommand() == null
-                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand())
-                .toAbsolutePath().normalize(), ".bat", Install.WINDOWS));
+        return new ProcessRunnerLauncher(runnerScript());
     }
 
     @Bean
@@ -84,11 +82,17 @@ class AppConfig implements WebMvcConfigurer {
         return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl);
     }
 
-    /** 자동 준비의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. */
+    /** 자동 준비와 화면의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. 윈도우에서는 점검과 같이 .bat을 부른다. */
     @Bean
     AutoSetup.Trial setupTrial(CustomProjects custom, WeakIsolation weak) {
-        return new AutoSetup.RunnerTrial(Path.of(props.runnerCommand() == null
-                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand()).toAbsolutePath().normalize(), custom, weak::forRun);
+        return new AutoSetup.RunnerTrial(runnerScript(), custom, weak::forRun);
+    }
+
+    /** 실행기 스크립트. 윈도우에서는 확장자 없는 셸 스크립트를 CreateProcess가 못 띄우므로(error=193) 옆의 .bat을 쓴다. */
+    Path runnerScript() {
+        return Install.script(Path.of(props.runnerCommand() == null
+                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand())
+                .toAbsolutePath().normalize(), ".bat", Install.WINDOWS);
     }
 
     @Bean
