@@ -1,0 +1,39 @@
+# [full1] 2026-12-21 10:59:05 KST node v22.23.3 npx vitest run 
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+ ✓ src/model/model.test.ts (12 tests) 27ms
+ ✓ src/screens/realuse.test.tsx (3 tests) 761ms
+   ✓ 프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣을 명령을 보여 준다 527ms
+ ✓ src/screens/custom.test.tsx (7 tests) 761ms
+ ✓ src/screens/home.test.tsx (7 tests) 1328ms
+   ✓ 첫 화면은 내 저장소, 예제는 따로 (7)
+     ✓ 예제 화면에는 예제 저장소와 그 기록이 있고 주소 입력은 없다 387ms
+     ✓ 주소를 넣고 불러오면 그 프로젝트 화면으로 간다 398ms
+ ✓ src/model/http.test.ts (1 test) 3ms
+ ✓ src/screens/screens.test.tsx (9 tests) 1458ms
+   ✓ 비교 화면 (5)
+     ✓ 네 버전과 위반 대상, 세 질문을 기록에서 그린다 428ms
+ ✓ src/screens/visual.test.tsx (12 tests) 1582ms
+   ✓ 첫 화면 (4)
+     ✓ 가장 최근 점검을 그 기록의 병합 그림과 판정 문장으로 보여 준다 431ms
+     ✓ 프로젝트 카드의 최근 흐름은 그 프로젝트의 점검 수만큼만 그린다 303ms
+ ✓ src/model/partial.test.ts (1 test) 2ms
+ ✓ src/model/booking.test.ts (4 tests) 4ms
+ ✓ src/screens/redesign.test.tsx (19 tests) 1748ms
+   ✓ 병합 그림과 대상 (2)
+     ✓ 학생마다 받은 횟수만큼 표시가 있고 위반 학생만 강조된다 423ms
+   ✓ Claude가 한 일 (6)
+     ✓ 결과 화면에 설명과 수정안을 보이고, 채택 전에는 재검증할 수 없다 430ms
+
+ Test Files  10 passed (10)
+      Tests  75 passed (75)
+   Start at  10:59:06
+   Duration  3.51s (environment 49%, tests 37%, setup 8%, transform 3%, import 3%)
+
+Environment  jsdom was created 10 times · 10.33s total, 49% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to /private/tmp/claude-501/s/621140013107/scratchpad/web/full1.json
+# [full1] exit=0 2026-12-21 10:59:10 KST

@@ -1,0 +1,95 @@
+# 2026-12-21 10:57:47 KST ./gradlew --no-daemon cleanTest test (inputgen)
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :cleanTest
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :backend:compileJava UP-TO-DATE
+> Task :backend:processResources NO-SOURCE
+> Task :backend:classes UP-TO-DATE
+> Task :backend:jar UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+BatchDriverTest > 세_방식을_실행하고_요약_세_줄을_붙인다(Path) PASSED
+
+BatchDriverTest > 실행기가_응답하지_않으면_실행_실패로_세고_미판정이다(Path) PASSED
+
+BatchDriverTest > AI_제안이_없으면_AI_줄을_만들지_않는다(Path) PASSED
+
+MethodEvaluatorTest > 유효_입력이_없으면_발견하지_못한_것으로_음성이다() PASSED
+
+MethodEvaluatorTest > 기존_방식은_한_번의_실행으로_판정한다() PASSED
+
+MethodEvaluatorTest > 기존_테스트_신호는_버전별_실패로_정한다() PASSED
+
+MethodEvaluatorTest > 실패가_있어도_양성_근거가_있으면_양성이고_실패는_남긴다() PASSED
+
+MethodEvaluatorTest > 실행기가_INCONCLUSIVE를_돌려주면_실행_실패다() PASSED
+
+MethodEvaluatorTest > 같은_유효_개수_보조_판정() PASSED
+
+MethodEvaluatorTest > 모두_결론이_나고_신규_위반이_없으면_음성() PASSED
+
+MethodEvaluatorTest > 실행이_하나_빠지면_미판정이고_실패_수를_센다() PASSED
+
+MethodEvaluatorTest > 기존_테스트가_병합본에서만_깨지면_입력_방식도_양성이다() PASSED
+
+MethodEvaluatorTest > 입력_하나라도_MERGE_ONLY면_양성이고_최초_재현_시간은_생성_시간부터_잰다() PASSED
+
+ProposalImporterTest > caseId만_다르거나_순서만_다른_입력은_중복으로_센다() PASSED
+
+ProposalImporterTest > 예약_추가_검사를_적용한다() PASSED
+
+ProposalImporterTest > 허용하지_않은_필드가_있는_원소만_무효로_세고_다시_만들지_않는다() PASSED
+
+ProposalImporterTest > K개를_넘는_원소는_시도하지_않고_예산_초과로_기록한다() PASSED
+
+ProposalImporterTest > 배열이_아니거나_JSON이_깨지면_K개_모두_무효다() PASSED
+
+ProposalImporterTest > 저장할_때_원본을_바이트_그대로_보관하고_입력을_하나씩_나눈다(Path) PASSED
+
+ProposalImporterTest > 공개_예시_네_개는_각_도메인에서_유효하다() PASSED
+
+ProposalImporterTest > K개보다_적으면_부족분을_기록하고_채우지_않는다() PASSED
+
+ProposalImporterTest > 유효한_제안_K개를_모두_받는다() PASSED
+
+ProposalImporterTest > 도메인이_다른_원소는_무효다() PASSED
+
+RandomInputGeneratorTest > 공지_입력은_스키마_범위를_넓게_쓴다() PASSED
+
+RandomInputGeneratorTest > 같은_시드는_같은_입력을_다른_시드는_다른_입력을_만든다() PASSED
+
+RandomInputGeneratorTest > 예약_입력은_두_순서를_모두_쓴다() PASSED
+
+RandomInputGeneratorTest > 만든_입력은_가져오기_검사를_통과하고_K개다() PASSED
+
+RandomInputGeneratorTest > caseId는_순서_번호만_가지고_허용된_필드만_쓴다() PASSED
+
+RunsCsvTest > 헤더_순서대로_한_줄을_붙이고_final_label은_비운다(Path) PASSED
+
+RunsCsvTest > 헤더가_다르면_붙이지_않는다(Path) PASSED
+
+RunsCsvTest > 이미_있는_run_id는_붙이지_않는다(Path) PASSED
+
+RunsCsvTest > 점검은_중복과_빠진_방식과_정답_열을_찾는다(Path) PASSED
+
+ScoreTest > 사례별_차이를_센다() PASSED
+
+ScoreTest > 같은_유효_개수_보조_결과는_notes에서_읽는다() PASSED
+
+ScoreTest > 방식별_발견율_오탐_미판정과_실행_불가율을_센다() PASSED
+
+ScoreTest > 결과를_도메인별로_나눠_센다() PASSED
+
+ScoreTest > 라벨이_비었거나_이상하면_오류로_보고한다() PASSED
+
+BUILD SUCCESSFUL in 12s
+6 actionable tasks: 2 executed, 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+# exit=0 2026-12-21 10:57:59 KST
