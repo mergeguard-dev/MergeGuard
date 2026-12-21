@@ -131,10 +131,14 @@ class AnalysisController {
         return m;
     }
 
-    /** 사람이 화면에서 쓴 연결 파일을 저장한다. 파일을 직접 고친 것과 같다. 키나 소스를 다루지 않지만 다른 사이트가 바꾸지 못하게 막는다. */
+    /**
+     * 사람이 화면에서 쓴 연결 파일을 저장한다. 파일을 직접 고친 것과 같아 승인 없이 점검에 쓴다.
+     * 그래서 이 서버의 화면에서 보낸 것만 받는다. Origin이 없는 요청(MCP로 이어진 AI나 스크립트 같은 이 PC의 다른 프로그램)도 거절한다.
+     * 그렇지 않으면 AI가 쓴 파일이 사람의 것으로 저장되어 승인을 건너뛴다. AI는 propose_adapter로 초안을 올린다.
+     */
     @PostMapping(path = "/projects/{id}/adapter", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> saveAdapter(@PathVariable String id, @RequestBody JsonNode body, jakarta.servlet.http.HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         ProjectRegistry.Project p = find(id);
         custom.saveAdapter(p, body == null ? null : body.get("adapter"));
         return detail(p);
@@ -187,10 +191,11 @@ class AnalysisController {
     /**
      * 사람이 화면의 양식으로 쓴 규칙을 초안으로 넣는다. AI 없이 규칙을 만드는 길이다. 승인은 따로 한다(넣은 문장을 읽어 보고 승인한다).
      * 형식이나 연결 파일과 맞지 않으면 INVALID_RULE과 틀린 곳을 돌려준다.
+     * 초안의 출처를 "화면에서 넣음"으로 적으므로 이 서버의 화면에서 보낸 것만 받는다. AI는 MCP draft_rules로, 터미널은 draft-rule로 넣는다.
      */
     @PostMapping(path = "/projects/{id}/rules", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     JsonNode draftRule(@PathVariable String id, @RequestBody JsonNode body, jakarta.servlet.http.HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         ProjectRegistry.Project p = find(id);
         JsonNode requirement = body == null ? null : body.get("requirement");
         custom.draft(p, requirement != null && requirement.isString() ? requirement.asString() : null, body == null ? null : body.get("rule"),
