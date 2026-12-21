@@ -851,3 +851,9 @@
 - 변경 파일 — `packaging/ThirdPartyNotices.java`, `third-party-web.mjs`, `THIRD_PARTY_HEADER.txt`(새 파일), `build-dist.sh`. `.github/workflows/release.yml`. `plugin/.claude-plugin/marketplace.json`. `README.md`.
 - 한 것 — 설치 묶음에 `THIRD_PARTY_NOTICES`를 넣는다. 묶음에 실제로 들어간 라이브러리에서 라이선스 표시와 LICENSE, NOTICE 원문을 읽어 만들고, 표시를 확인하지 못한 것이 있으면 묶음을 만들지 않는다. 플러그인 목록에 MIT를 적었다.
 - 남은 것 — 법률 검토는 하지 않았다. 설치 스크립트가 받는 JDK의 고지는 그 JDK 폴더 안에 있다고만 적었다.
+
+### 2026-12-21 (배포 11: AI의 답이 늦을 때의 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/src/test/java/mergeguard/server/AiClientTimeoutTest.java`(새 파일).
+- 한 것 — 연결은 됐는데 답이 5분 안에 오지 않은 경우를 연결 실패와 다른 말로 알린다. 이 PC의 모델이면 할 수 있는 일을 덧붙인다.
+- 남은 것 — Anthropic 공식 SDK 경로의 시간 초과 문구는 그대로다.
