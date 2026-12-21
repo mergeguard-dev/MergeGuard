@@ -460,6 +460,27 @@ class ConnectTest {
     }
 
     @Test
+    void 이_PC의_작은_모델이_한_번_실패하면_다시_물어본다() throws Exception {
+        String ok = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}";
+        REPLY.put("/chat/completions", new Object[] { 200, ok });
+
+        // 이 PC의 모델: 첫 답이 500이면 한 번 더 묻는다.
+        send("PUT", "/api/ai", "{\"provider\":\"local\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"m\"}");
+        ONCE.put("/chat/completions", new Object[] { 500, "{\"error\":{\"message\":\"prediction aborted, token repeat limit reached\"}}" });
+        SEEN.clear();
+        assertTrue(send("POST", "/api/ai/test", "").json.path("ok").asBoolean());
+        assertEquals(2, SEEN.stream().filter(x -> x.path().endsWith("/chat/completions")).count());
+
+        // 바깥 서비스는 다시 묻지 않는다(호출마다 비용이 든다).
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
+        ONCE.put("/chat/completions", new Object[] { 500, "{\"error\":\"busy\"}" });
+        SEEN.clear();
+        Res failed = send("POST", "/api/ai/test", "");
+        assertEquals(1, SEEN.stream().filter(x -> x.path().endsWith("/chat/completions")).count(), failed.body);
+        assertFalse(failed.json.path("ok").asBoolean(false), failed.body);
+    }
+
+    @Test
     void 다른_AI가_연결돼_있으면_무료_모델로_바꾸기_전에_묻는다() throws Exception {
         send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
         REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"}]}" });
