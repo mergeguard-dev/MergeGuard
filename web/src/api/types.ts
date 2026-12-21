@@ -255,6 +255,8 @@ export interface LocalAiStatus {
   completed?: number
   total?: number
   error?: string
+  /** 오류에 맞는 안내가 있을 때 그 코드. 디스크가 차서 멈췄으면 LOCAL_MODEL_NO_SPACE */
+  errorCode?: string
 }
 /** 이 PC에 Claude Code가 있는지와 쓰는 법. 서버는 Claude Code의 로그인을 쓰지 않는다 */
 export interface ClaudeCodeStatus {
