@@ -743,6 +743,9 @@ input.text:hover { border-color: var(--ink-3); }
 .device-code { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
 .device-code-value { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: 0.12em; user-select: all; }
 .local-model { display: flex; flex-direction: column; gap: var(--s2); max-width: 46em; }
+.model-pick { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.model-pick legend { font-weight: 600; margin-bottom: var(--s1); }
+.model-pick .field-help { display: block; margin-left: 1.6em; }
 .connect-ways { display: flex; flex-direction: column; }
 .connect-way { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4) 0; border-top: 1px solid var(--line); }
 .connect-way:first-child { padding-top: 0; border-top: 0; }

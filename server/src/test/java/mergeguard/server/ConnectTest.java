@@ -406,6 +406,46 @@ class ConnectTest {
     }
 
     @Test
+    void 더_큰_무료_모델을_골라_받을_수_있고_목록에_없는_모델은_받지_않는다() throws Exception {
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[]}" });
+        JsonNode before = send("GET", "/api/ai/local", null).json;
+        assertEquals("qwen2.5-coder:1.5b", before.path("model").asString());
+        JsonNode choices = before.path("choices");
+        assertEquals(2, choices.size(), before.toString());
+        assertTrue(choices.get(0).path("standard").asBoolean());
+        assertFalse(choices.get(0).path("slow").asBoolean());
+        assertEquals("qwen2.5-coder:7b", choices.get(1).path("model").asString());
+        assertTrue(choices.get(1).path("slow").asBoolean());
+        assertTrue(choices.get(1).path("bytes").asLong() > 4_000_000_000L, "크기를 보여 준다");
+        assertEquals("Apache 2.0", choices.get(1).path("license").asString(), "라이선스를 보여 준다");
+
+        assertError(send("POST", "/api/ai/local/setup", "{\"model\":\"llama3:70b\"}"), 400, "INVALID_REQUEST");
+        assertError(send("POST", "/api/ai/local/setup", "{\"model\":7}"), 400, "INVALID_REQUEST");
+        assertTrue(SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")), "목록에 없는 모델은 받지 않는다");
+
+        REPLY.put("/ollama/api/pull", new Object[] { 200, "{\"status\":\"success\"}\n" });
+        assertEquals(200, send("POST", "/api/ai/local/setup", "{\"model\":\"qwen2.5-coder:7b\"}").status);
+        JsonNode ai = null;
+        for (int i = 0; i < 100; i++) {
+            ai = send("GET", "/api/ai", null).json;
+            if (ai.path("connected").asBoolean()) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertEquals("qwen2.5-coder:7b", ai.path("model").asString(), ai.toString());
+        Seen pull = SEEN.stream().filter(x -> x.path().equals("/ollama/api/pull")).findFirst().orElseThrow();
+        assertTrue(pull.body().contains("\"model\":\"qwen2.5-coder:7b\""), pull.body());
+
+        // 이 PC의 다른 무료 모델로 바꾸는 것은 지워지는 키가 없어 묻지 않는다
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"},{\"name\":\"qwen2.5-coder:7b\",\"model\":\"qwen2.5-coder:7b\"}]}" });
+        assertEquals("qwen2.5-coder:7b", send("GET", "/api/ai/local", null).json.path("model").asString(), "연결한 모델을 보여 준다");
+        Res back = send("POST", "/api/ai/local/setup", "{\"model\":\"qwen2.5-coder:1.5b\"}");
+        assertEquals(200, back.status, back.body);
+        assertEquals("qwen2.5-coder:1.5b", send("GET", "/api/ai", null).json.path("model").asString());
+    }
+
+    @Test
     void 이_PC의_모델을_받다_실패하면_이유를_보여_주고_연결하지_않는다() throws Exception {
         REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[]}" });
         REPLY.put("/ollama/api/pull", new Object[] { 200, "{\"status\":\"pulling manifest\"}\n{\"error\":\"pull model manifest: file does not exist\"}\n" });

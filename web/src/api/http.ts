@@ -63,7 +63,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     testAi: () => post<{ ok: boolean; provider: string; model: string }>('/api/ai/test'),
     openRouterLogin: () => post<{ url: string }>('/api/ai/openrouter/login'),
     getLocalAi: () => optional<LocalAiStatus>('/api/ai/local'),
-    setupLocalAi: (replace) => post<LocalAiStatus>('/api/ai/local/setup', { replace: !!replace }),
+    setupLocalAi: (replace, model) => post<LocalAiStatus>('/api/ai/local/setup', model ? { replace: !!replace, model } : { replace: !!replace }),
     getClaudeCode: () => optional<ClaudeCodeStatus>('/api/ai/claude-code').catch(() => null),
     getGithub: () => optional<GithubStatus>('/api/github'),
     githubLogin: () => post<GithubStatus>('/api/github/login'),

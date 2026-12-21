@@ -263,6 +263,8 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
   const [asked, setAsked] = useState(false)
   // 다른 AI가 연결돼 있으면 서버가 먼저 묻게 한다. 그 안내문을 그대로 보여 준다.
   const [confirming, setConfirming] = useState<string | null>(null)
+  // 받을 모델. 고르지 않으면 지금 모델(연결돼 있으면 그것, 아니면 기본)
+  const [pick, setPick] = useState<string | null>(null)
   useEffect(() => {
     void api.getLocalAi!().then(setS).catch(() => undefined)
   }, [api])
@@ -282,12 +284,19 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
     }
   }, [asked, s?.state, onConnected])
   if (!s) return null
+  const choices = s.choices ?? []
+  const chosen = pick ?? s.model
+  const choice = choices.find((c) => c.model === chosen)
+  const modelGb = choice && choice.bytes > 0 ? `약 ${gb(choice.bytes)}GB` : '약 1GB'
+  const switching = s.state === 'ready' && connected && chosen !== s.model
+  // 연결하지 않은 채 다른 모델을 고르면, 받아 둔 기본 모델이 있어도 고른 모델은 새로 받아야 한다
+  const shown = s.state === 'ready' && !connected && chosen !== s.model ? 'no_model' : s.state
   const start = async (replace: boolean) => {
     setError(null)
     setConfirming(null)
     try {
       setAsked(true)
-      setS(await api.setupLocalAi!(replace))
+      setS(await api.setupLocalAi!(replace, chosen !== s.model ? chosen : undefined))
     } catch (e) {
       setAsked(false)
       if (!replace && e instanceof ApiError && e.code === 'AI_ALREADY_CONNECTED') {
@@ -313,15 +322,15 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
           에서 설치해 켠 뒤 이 화면을 다시 열어 주세요. 무료이고 계정이 필요 없습니다.
         </p>
       )}
-      {((s.state === 'not_running' && canInstall) || s.state === 'no_model') && (
+      {((shown === 'not_running' && canInstall) || shown === 'no_model') && (
         <div className="settings-row">
           <ActionButton className="btn btn-primary" busyLabel="시작하는 중…" run={setup}>
             무료 모델 설치하고 연결
           </ActionButton>
           <span className="field-help">
             {s.state === 'not_running'
-              ? `모델을 돌리는 프로그램(Ollama${runtimeGb ? `, 약 ${runtimeGb}GB` : ''})${runtimeGb ? '과' : '을 켜고'} ${s.model} 모델(약 1GB)을 이 PC에 ${runtimeGb ? '받아 켭니다' : '받습니다'}. `
-              : `${s.model} 모델을 이 PC에 내려받습니다(약 1GB). `}
+              ? `모델을 돌리는 프로그램(Ollama${runtimeGb ? `, 약 ${runtimeGb}GB` : ''})${runtimeGb ? '과' : '을 켜고'} ${chosen} 모델(${modelGb})을 이 PC에 ${runtimeGb ? '받아 켭니다' : '받습니다'}. `
+              : `${chosen} 모델을 이 PC에 내려받습니다(${modelGb}). `}
             변경 내용이 이 PC 밖으로 나가지 않습니다. {caution}
           </span>
         </div>
@@ -342,8 +351,36 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
           <span className="spinner" aria-hidden /> {s.model} 받는 중{pct != null ? ` ${pct}%` : ''} <span className="dim">{s.status}</span>
         </p>
       )}
-      {s.state === 'ready' && connected && <p>{s.model} 모델로 연결돼 있습니다. 변경 내용이 이 PC 밖으로 나가지 않습니다.</p>}
-      {s.state === 'ready' && !connected && (
+      {choices.length > 1 && !working && (
+        <fieldset className="model-pick">
+          <legend>받을 모델</legend>
+          {choices.map((c) => (
+            <label key={c.model}>
+              <input type="radio" name="local-model" value={c.model} checked={chosen === c.model} onChange={() => setPick(c.model)} />{' '}
+              <strong>{c.model}</strong>{' '}
+              <span className="dim">
+                {[c.standard ? '기본' : null, c.bytes > 0 ? `약 ${gb(c.bytes)}GB` : null, c.license ? `${c.license} 라이선스` : null].filter(Boolean).join(', ')}
+              </span>
+              {c.slow && (
+                <span className="field-help">
+                  {' '}
+                  더 크고 느립니다. 그래픽 카드가 없는 PC에서는 요청 하나에 몇 분씩 걸립니다(그래픽 카드 없는 리눅스에서 5분을 넘겼습니다). 디스크와 메모리도 더 씁니다.
+                </span>
+              )}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {s.state === 'ready' && connected && !switching && <p>{s.model} 모델로 연결돼 있습니다. 변경 내용이 이 PC 밖으로 나가지 않습니다.</p>}
+      {switching && (
+        <div className="settings-row">
+          <ActionButton className="btn btn-primary" busyLabel="바꾸는 중…" run={setup}>
+            {chosen}(으)로 바꾸기
+          </ActionButton>
+          <span className="field-help">지금은 {s.model} 모델로 연결돼 있습니다. 없으면 이 PC에 내려받은 뒤 바꿉니다({modelGb}).</span>
+        </div>
+      )}
+      {shown === 'ready' && !connected && (
         <div className="settings-row">
           <ActionButton className="btn btn-primary" busyLabel="연결하는 중…" run={setup}>
             받아 둔 무료 모델로 연결
