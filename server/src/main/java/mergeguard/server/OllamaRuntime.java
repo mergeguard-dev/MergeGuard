@@ -11,6 +11,7 @@ import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -150,8 +151,9 @@ public class OllamaRuntime {
         Files.createDirectories(dir);
         Path archive = dir.resolve("download-" + version + ".part");
         Path tmp = dir.resolve(version + ".tmp");
+        // 받다가 끊기면 받은 데까지는 남겨 두고, 다음에 누르면 거기서부터 잇는다(윈도우 파일은 1.8GB다).
+        download(archive, progress);
         try {
-            download(archive, progress);
             deleteTree(tmp);
             Files.createDirectories(tmp);
             if (asset.kind().equals("zip")) {
@@ -173,40 +175,97 @@ public class OllamaRuntime {
         }
     }
 
+    /** 한 번 누름 안에서 끊긴 받기를 다시 잇는 횟수. */
+    static final int DOWNLOAD_TRIES = 4;
+
+    /** 테스트에서만 짧게 준다. */
+    Duration retryWait = Duration.ofSeconds(2);
+
+    /** 끝까지 받고 sha256을 확인한다. 해시가 다르면 받은 것을 지운다. 끊기면 받은 데까지 남기고 예외를 던진다. */
     private void download(Path to, BiConsumer<Long, Long> progress) throws IOException, InterruptedException {
-        HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(asset.url())).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        for (int attempt = 1;; attempt++) {
+            try {
+                fetch(to, progress);
+                break;
+            } catch (IOException e) {
+                if (attempt >= DOWNLOAD_TRIES || e instanceof Refused) {
+                    throw new IOException(e.getMessage() + (Files.exists(to) ? ". 받은 데까지는 남겨 두었으니 다시 누르면 이어서 받습니다" : ""), e);
+                }
+                Thread.sleep(retryWait.toMillis() * attempt);
+            }
+        }
         MessageDigest sha;
         try {
             sha = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
-        long total = r.headers().firstValueAsLong("Content-Length").orElse(asset.bytes());
-        try (InputStream in = r.body(); OutputStream out = Files.newOutputStream(to)) {
-            if (r.statusCode() != 200) {
-                throw new IOException("실행기를 받지 못했습니다(상태 " + r.statusCode() + ")");
-            }
+        try (InputStream in = Files.newInputStream(to)) {
             byte[] buf = new byte[1 << 16];
-            long done = 0;
-            long told = 0;
             int n;
             while ((n = in.read(buf)) > 0) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException();
-                }
                 sha.update(buf, 0, n);
-                out.write(buf, 0, n);
-                done += n;
-                if (done - told >= (1 << 20)) {
-                    told = done;
-                    progress.accept(done, total);
-                }
             }
-            progress.accept(done, total);
         }
         String got = HexFormat.of().formatHex(sha.digest());
         if (!got.equals(asset.sha256())) {
+            Files.deleteIfExists(to);
             throw new IOException("받은 파일이 확인해 둔 것과 다릅니다(sha256 불일치). 풀지 않고 지웠습니다");
+        }
+    }
+
+    /** 다시 시도해도 소용없는 실패(서버가 거절한 요청). */
+    static final class Refused extends IOException {
+        Refused(String m) {
+            super(m);
+        }
+    }
+
+    /** 이미 받은 만큼은 건너뛰고(Range) 나머지를 붙인다. 서버가 이어 받기를 받지 않으면 처음부터 받는다. */
+    private void fetch(Path to, BiConsumer<Long, Long> progress) throws IOException, InterruptedException {
+        long have = Files.exists(to) ? Files.size(to) : 0;
+        if (have > asset.bytes()) {
+            Files.delete(to);
+            have = 0;
+        }
+        if (have == asset.bytes()) {
+            progress.accept(have, asset.bytes());
+            return;
+        }
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(asset.url())).GET();
+        if (have > 0) {
+            req.header("Range", "bytes=" + have + "-");
+        }
+        HttpResponse<InputStream> r = http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+        boolean append = have > 0 && r.statusCode() == 206;
+        try (InputStream in = r.body()) {
+            if (r.statusCode() != 200 && !append) {
+                String m = "실행기를 받지 못했습니다(상태 " + r.statusCode() + ")";
+                throw r.statusCode() / 100 == 4 ? new Refused(m) : new IOException(m);
+            }
+            long done = append ? have : 0;
+            long total = asset.bytes();
+            try (OutputStream out = append ? Files.newOutputStream(to, StandardOpenOption.APPEND)
+                    : Files.newOutputStream(to, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                byte[] buf = new byte[1 << 16];
+                long told = done;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException();
+                    }
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (done - told >= (1 << 20)) {
+                        told = done;
+                        progress.accept(done, total);
+                    }
+                }
+            }
+            progress.accept(done, total);
+            if (done != total) {
+                throw new IOException("실행기를 받다가 연결이 끊겼습니다(" + done / 1_000_000 + "MB / " + total / 1_000_000 + "MB)");
+            }
         }
     }
 
