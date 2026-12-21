@@ -1,0 +1,144 @@
+package mergeguard.server;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import tools.jackson.databind.JsonNode;
+
+/** 화면과 터미널이 쓰는 AI 작업·규칙 API. 사람의 결정은 여기로만 들어온다. */
+@RestController
+@RequestMapping("/api")
+class AnalysisController {
+    record Request(String projectId, String a, String b) {
+    }
+
+    private final AnalysisService analyses;
+    private final RunService runs;
+    private final ProjectRegistry projects;
+    private final CustomProjects custom;
+    private final RepoImporter importer;
+    private final java.util.Set<String> allowedOrigins;
+
+    AnalysisController(AnalysisService analyses, RunService runs, ProjectRegistry projects, CustomProjects custom,
+            RepoImporter importer, MergeGuardProperties props) {
+        this.importer = importer;
+        this.allowedOrigins = java.util.Set.copyOf(props.corsOrigins());
+        this.analyses = analyses;
+        this.runs = runs;
+        this.projects = projects;
+        this.custom = custom;
+    }
+
+    @PostMapping("/analyses")
+    ResponseEntity<JsonNode> create(@RequestBody Request r) {
+        JsonNode a = analyses.request(r.projectId(), r.a(), r.b(), "web");
+        return ResponseEntity.accepted().location(URI.create("/api/analyses/" + a.get("id").asString())).body(a);
+    }
+
+    @GetMapping("/analyses")
+    List<? extends JsonNode> list(@RequestParam(defaultValue = "50") int limit) {
+        return analyses.list(limit);
+    }
+
+    @GetMapping("/analyses/{id}")
+    JsonNode get(@PathVariable String id) {
+        return analyses.get(id);
+    }
+
+    @PostMapping("/analyses/{id}/proposals/{pid}/decision")
+    JsonNode decide(@PathVariable String id, @PathVariable String pid, @RequestBody Decision.Body body) {
+        return analyses.decide(id, pid, body.checked());
+    }
+
+    @PostMapping("/analyses/{id}/proposals/{pid}/run")
+    ResponseEntity<Map<String, Object>> run(@PathVariable String id, @PathVariable String pid) {
+        RunJob job = analyses.run(id, pid, true);
+        return ResponseEntity.accepted().location(URI.create("/api/runs/" + job.runId())).body(runs.detail(job));
+    }
+
+    @GetMapping("/analyses/{id}/report")
+    ResponseEntity<String> report(@PathVariable String id) {
+        return ResponseEntity.ok().contentType(new MediaType("text", "markdown", java.nio.charset.StandardCharsets.UTF_8))
+                .body(AnalysisReport.markdown(analyses.get(id), runId -> runs.detail(runs.get(runId))));
+    }
+
+    @GetMapping("/runs/{runId}/ai")
+    ResponseEntity<JsonNode> forRun(@PathVariable String runId) {
+        // AI 없이 시작한 실행은 정상이므로 오류(404)가 아니라 내용 없음(204)이다.
+        return analyses.forRun(runId).<ResponseEntity<JsonNode>>map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/projects/{id}")
+    Map<String, Object> project(@PathVariable String id) {
+        ProjectRegistry.Project p = find(id);
+        return detail(p);
+    }
+
+    /**
+     * GitHub 저장소를 받아 등록한다. 다른 사이트의 페이지가 이 PC의 서버를 시켜 저장소를 받게 하지 못하도록,
+     * 브라우저가 보낸 요청이면 이 서버의 화면에서 온 것만 받는다.
+     */
+    @PostMapping(path = "/projects/import", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> importRepo(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        sameOrigin(req);
+        return importer.importRepo(body == null ? null : body.get("url"));
+    }
+
+    @PostMapping("/projects/{id}/refresh")
+    Map<String, Object> refresh(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        sameOrigin(req);
+        return importer.refresh(find(id));
+    }
+
+    private void sameOrigin(jakarta.servlet.http.HttpServletRequest req) {
+        String origin = req.getHeader("Origin");
+        if (origin == null) {
+            return; // 터미널이나 스크립트
+        }
+        String self = req.getScheme() + "://" + req.getHeader("Host");
+        if (!origin.equals(self) && !allowedOrigins.contains(origin)) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "FORBIDDEN_ORIGIN", "이 서버의 화면에서 보낸 요청만 받습니다");
+        }
+    }
+
+    @GetMapping("/projects/{id}/rules")
+    JsonNode rules(@PathVariable String id) {
+        return custom.rules(find(id));
+    }
+
+    @PostMapping("/projects/{id}/rules/{ruleId}/decision")
+    JsonNode decideRule(@PathVariable String id, @PathVariable String ruleId, @RequestBody Decision.Body body) {
+        ProjectRegistry.Project p = find(id);
+        custom.decide(p, ruleId, body.checked());
+        return custom.rules(p);
+    }
+
+    private ProjectRegistry.Project find(String id) {
+        return projects.find(id).orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND,
+                "UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다: " + id));
+    }
+
+    private Map<String, Object> detail(ProjectRegistry.Project p) {
+        List<String> branches = projects.branches(p);
+        Map<String, Object> m = custom.detail(p, branches, projects.suggested(p, branches));
+        m.put("example", p.example());
+        m.put("origin", p.origin());
+        // 이 PC의 경로는 서버가 직접 받아 둔 저장소에 한해서만 알려 준다(연결 파일을 어디서 고칠지 알아야 한다).
+        if (p.custom() && p.dir() != null && p.origin() != null) {
+            m.put("adapterFile", p.dir().resolve("adapter.json").toString());
+            m.put("repoDir", p.repo().toString());
+        }
+        return m;
+    }
+}

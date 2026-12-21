@@ -1,0 +1,245 @@
+package mergeguard.server;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.springframework.http.HttpStatus;
+
+import mergeguard.custom.Adapter;
+import mergeguard.verdict.ParseResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * GitHub 저장소를 이 PC로 받아 와 프로젝트로 등록한다. 화면에서 주소를 받는 유일한 곳이다.
+ * 받는 주소는 https://github.com/소유자/저장소 꼴뿐이고, 받은 것은 서버의 저장소 폴더 안에만 둔다.
+ * 받기(clone, fetch)는 코드를 실행하지 않는다: 훅과 하위 모듈을 끄고, 로그인 창을 띄우지 않는다.
+ * 비공개 저장소는 이 PC의 git에 이미 저장된 로그인으로만 받는다. 토큰이나 비밀번호는 받지 않는다.
+ */
+public final class RepoImporter {
+    static final Pattern GITHUB = Pattern.compile(
+            "^https://github\\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\\.git)?/?$");
+    private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+    private static final int CLONE_SECONDS = 600;
+
+    private final Path reposDir;
+    private final Path projectsDir;
+    private final ProjectRegistry registry;
+    /** 주소를 실제로 받을 곳으로 바꾼다. 테스트에서만 바꿔 끼운다. */
+    UnaryOperator<String> remote = UnaryOperator.identity();
+    private final Object lock = new Object();
+
+    public RepoImporter(Path reposDir, Path projectsDir, ProjectRegistry registry) {
+        this.reposDir = reposDir.toAbsolutePath().normalize();
+        this.projectsDir = projectsDir.toAbsolutePath().normalize();
+        this.registry = registry;
+    }
+
+    /** @return 프로젝트 id와, 연결 파일을 어떻게 마련했는지 */
+    public Map<String, Object> importRepo(String rawUrl) {
+        String url = rawUrl == null ? "" : rawUrl.strip();
+        Matcher m = GITHUB.matcher(url);
+        if (!m.matches() || m.group(2).equals(".") || m.group(2).equals("..")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "IMPORT_URL",
+                    "GitHub 저장소 주소를 https://github.com/소유자/저장소 꼴로 적어 주세요. 다른 곳의 저장소는 이 PC에 복제한 뒤 터미널에서 mergeguard register로 등록합니다");
+        }
+        String owner = m.group(1);
+        String name = m.group(2);
+        String origin = "https://github.com/" + owner + "/" + name;
+        synchronized (lock) {
+            try {
+                String id = idFor(owner, name, origin);
+                Path repo = reposDir.resolve(id);
+                boolean fresh = !Files.exists(repo.resolve(".git"));
+                if (fresh) {
+                    if (Files.exists(repo)) {
+                        throw new ApiException(HttpStatus.CONFLICT, "IMPORT", "받을 자리에 다른 폴더가 있습니다: " + repo + " (지우거나 옮긴 뒤 다시 시도하세요)");
+                    }
+                    Files.createDirectories(reposDir);
+                    git(null, CLONE_SECONDS, "clone", "--quiet", "--no-recurse-submodules", remote.apply(origin), repo.toString());
+                }
+                sync(repo);
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("id", id);
+                out.put("created", fresh);
+                out.put("repoDir", repo.toString());
+                out.putAll(register(id, owner + "/" + name, origin, repo));
+                return out;
+            } catch (IOException e) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "저장소를 받는 중 파일 오류: " + e.getMessage());
+            }
+        }
+    }
+
+    /** 이미 받아 둔 저장소를 GitHub의 지금 상태로 맞춘다. */
+    public Map<String, Object> refresh(ProjectRegistry.Project p) {
+        if (p.origin() == null || p.dir() == null || !p.repo().startsWith(reposDir)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "IMPORT", "GitHub에서 받아 온 프로젝트가 아닙니다. 이 저장소는 직접 git pull 하세요");
+        }
+        synchronized (lock) {
+            sync(p.repo());
+        }
+        return Map.of("id", p.id(), "branches", registry.branches(p));
+    }
+
+    /**
+     * 원격의 모든 브랜치를 같은 이름의 로컬 브랜치로 맞춘다(점검은 로컬 브랜치 이름으로 한다).
+     * 작업 폴더는 기본 브랜치의 끝을 브랜치 없이 펼쳐 둔다. 이 폴더에서 직접 고친 것이 있으면 덮어쓰지 않도록 받기 전에 확인한다.
+     */
+    private void sync(Path repo) {
+        String dirty = git(repo, 30, "status", "--porcelain", "--untracked-files=no");
+        if (!dirty.isBlank()) {
+            throw new ApiException(HttpStatus.CONFLICT, "IMPORT", "받아 둔 폴더에 직접 고친 파일이 있어 새로 받지 않았습니다: " + repo
+                    + " (고친 것을 되돌리거나 다른 곳에 옮긴 뒤 다시 시도하세요)");
+        }
+        git(repo, 30, "checkout", "--quiet", "--detach");
+        git(repo, CLONE_SECONDS, "fetch", "--quiet", "--prune", "--no-tags", "--no-recurse-submodules", "origin",
+                "+refs/heads/*:refs/heads/*", "+refs/heads/*:refs/remotes/origin/*");
+        String head = git(repo, 30, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD").strip();
+        if (!head.isEmpty()) {
+            git(repo, 60, "checkout", "--quiet", "--detach", head);
+        }
+    }
+
+    private Map<String, Object> register(String id, String title, String origin, Path repo) throws IOException {
+        Path dir = Files.createDirectories(projectsDir.resolve(id));
+        Path kept = dir.resolve("adapter.json");
+        Path inRepo = repo.resolve("mergeguard/adapter.json");
+        Map<String, Object> out = new LinkedHashMap<>();
+        String skeletonSha = null;
+        Path file = dir.resolve("project.json");
+        if (Files.isRegularFile(file)) {
+            JsonNode old = JSON.readTree(file.toFile());
+            skeletonSha = old.path("skeletonSha").isString() ? old.path("skeletonSha").asString() : null;
+        }
+        if (Files.isRegularFile(inRepo)) {
+            // 저장소가 연결 파일을 갖고 있으면 그것이 기준이다. 받을 때마다 다시 가져온다.
+            Files.copy(inRepo, kept, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            ParseResult<Adapter> a = Adapter.parse(Files.readString(kept));
+            out.put("adapter", a.ok() ? "repo" : "repo-invalid");
+            skeletonSha = null;
+        } else if (Files.isRegularFile(kept)) {
+            out.put("adapter", sha(kept).equals(skeletonSha) ? "skeleton" : "kept");
+        } else {
+            AdapterScaffold.Scan scan = AdapterScaffold.scan(repo);
+            ObjectNode skeleton = AdapterScaffold.skeleton(scan);
+            if (scan.endpoints().isEmpty() || skeleton.path("observe").isEmpty()) {
+                out.put("adapter", "none");
+                out.put("htmlOnly", scan.htmlOnly());
+            } else {
+                Files.writeString(kept, JSON.writeValueAsString(skeleton) + "\n");
+                skeletonSha = sha(kept);
+                out.put("adapter", "skeleton");
+                out.put("endpoints", scan.endpoints().size());
+            }
+        }
+        out.put("adapterFile", kept.toString());
+        ObjectNode n = JSON.createObjectNode().put("id", id).put("domain", "custom").put("title", title)
+                .put("repo", repo.toString()).put("origin", origin);
+        if (skeletonSha != null) {
+            n.put("skeletonSha", skeletonSha);
+        }
+        JSON.writeValue(file.toFile(), n);
+        return out;
+    }
+
+    /** 같은 저장소를 다시 받으면 같은 id. 이름이 겹치는 다른 저장소는 소유자를 붙인다. */
+    private String idFor(String owner, String name, String origin) {
+        String base = slug(name);
+        String withOwner = slug(owner + "-" + name);
+        List<String> tried = new ArrayList<>();
+        for (String id : List.of(base, withOwner)) {
+            if (!ProjectRegistry.ID.matcher(id).matches()) {
+                continue;
+            }
+            tried.add(id);
+            ProjectRegistry.Project p = registry.find(id).orElse(null);
+            if (p == null ? !Files.exists(projectsDir.resolve(id)) : origin.equalsIgnoreCase(p.origin())) {
+                return id;
+            }
+        }
+        throw new ApiException(HttpStatus.CONFLICT, "IMPORT", "같은 이름의 프로젝트가 이미 있습니다: " + String.join(", ", tried)
+                + " (그 프로젝트 폴더를 정리하거나, 직접 복제한 뒤 다른 id로 mergeguard register 하세요)");
+    }
+
+    private static String slug(String s) {
+        String id = s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^[^a-z]+|-+$", "");
+        return id.length() > 40 ? id.substring(0, 40).replaceAll("-+$", "") : id;
+    }
+
+    static String sha(Path f) throws IOException {
+        return RunService.sha256(Files.readAllBytes(f));
+    }
+
+    /** git을 부른다. 로그인 창과 훅을 끄고, 실패하면 사람이 읽을 이유를 붙여 던진다. */
+    private String git(Path repo, int seconds, String... args) {
+        List<String> cmd = new ArrayList<>(List.of("git", "-c", "core.hooksPath=/dev/null", "-c", "credential.interactive=false",
+                "-c", "protocol.ext.allow=never"));
+        if (repo != null) {
+            cmd.add("-C");
+            cmd.add(repo.toString());
+        }
+        cmd.addAll(List.of(args));
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+            pb.environment().put("GIT_TERMINAL_PROMPT", "0");
+            pb.environment().put("GIT_ASKPASS", "true");
+            pb.environment().put("GCM_INTERACTIVE", "never");
+            Process proc = pb.start();
+            proc.getOutputStream().close();
+            StringBuilder sb = new StringBuilder();
+            Thread reader = Thread.ofVirtual().start(() -> {
+                try {
+                    sb.append(new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+                } catch (IOException ignored) {
+                    // 프로세스를 끊으면 읽기도 끝난다.
+                }
+            });
+            if (!proc.waitFor(seconds, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "IMPORT", "저장소를 받는 데 " + seconds + "초가 넘어 멈췄습니다. 큰 저장소는 터미널에서 직접 복제한 뒤 mergeguard register로 등록하세요");
+            }
+            reader.join(5000);
+            String outText = sb.toString();
+            if (proc.exitValue() != 0 && !(args.length > 0 && args[0].equals("rev-parse"))) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT", explain(outText), List.of(tail(outText)));
+            }
+            return outText;
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "git을 실행하지 못했습니다: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "중단되었습니다");
+        }
+    }
+
+    private static String explain(String gitOutput) {
+        String o = gitOutput.toLowerCase(Locale.ROOT);
+        if (o.contains("not found") || o.contains("could not read username") || o.contains("authentication failed") || o.contains("terminal prompts disabled")) {
+            return "저장소를 받지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다. 비공개 저장소는 이 PC의 터미널에서 git으로 한 번 받아 로그인이 저장되어 있어야 합니다"
+                    + "(또는 직접 복제한 뒤 mergeguard register)";
+        }
+        if (o.contains("could not resolve host") || o.contains("unable to access") || o.contains("timed out")) {
+            return "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요";
+        }
+        return "저장소를 받지 못했습니다";
+    }
+
+    private static String tail(String s) {
+        String t = s.strip();
+        return t.length() > 600 ? t.substring(t.length() - 600) : t;
+    }
+}
