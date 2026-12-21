@@ -1,6 +1,6 @@
 # 현재 상태
 
-기준일 2026-12-18 KST. 같은 날 받은 OT 반영 인수인계본의 문서를 적용했고, 그 전에 진행한 실제 작업 기록은 아래에 보존했다.
+기준일 2026-12-21 KST(전체 점검 AUDIT-01에서 이 머리 부분을 다시 맞췄다). 2026-12-18에 받은 OT 반영 인수인계본의 문서를 적용했고, 세션별 실제 작업 기록은 아래에 보존했다.
 
 - 수행계획서 제출은 12월 23일 16시까지다. 1월 11일은 팀 내부 완료 목표다.
 - 최종 자료 마감은 2027년 1월 13일(수)이다. 팀장 김수빈이 2026-12-18에 확인했다(근거 docs/04-delivery.md). 시각은 OT 자료의 13시를 따르며 따로 확인받지 않았다.
@@ -8,18 +8,19 @@
 
 - 작업 폴더 — 김수빈 맥의 `~/Development/MergeGuard`가 기준이다(2026-12-18부터). `~/Documents/Claude/MergeGuard`는 iCloud 동기화 폴더라 빌드 중 파일 읽기가 멈춰서 옮겼다. 예전 폴더는 지우지 않았고 더 갱신하지 않는다.
 - 현재 단계 — M1 판정 모듈, M2 네 버전 실행기와 실행 서버, M3 화면(재설계본)과 AI 작업 흐름이 맥에서 함께 동작한다. M4 독립 평가 20건 x 3방식 실행과 채점이 끝났다(모두 검토 대기).
-- 현재 보유 — backend/ 판정 모듈(공지·예약, 테스트 80건), lab/ 실험용 Spring Boot 저장소 생성 스크립트, runner/ 네 버전 실행기(공지·예약, 테스트 21건), runs/ 실행 기록, server/ 실행 서버(Spring Boot 4.2.1, 테스트 34건, POST /api/runs 등), web/ 결과 비교 화면(React, 테스트 20건, 저장 기록 보기 모드), inputgen/ 입력 생성·세 방식 비교 준비(테스트 37건, 시험 실행 3건).
+- 현재 보유 — backend/ 판정 모듈(공지·예약·사용자 정의 규칙, 테스트 114건), runner/ 네 버전 실행기(테스트 40건), inputgen/ 입력 생성과 평가 집계(테스트 44건), server/ 실행 서버와 `mergeguard` 명령(Spring Boot 4.2.1, 테스트 125건), web/ 화면(React, 테스트 102건), plugin/ Claude Code 플러그인, lab/ 예제 저장소 생성 스크립트, packaging/ 설치 묶음과 설치 스크립트(macOS, Linux, Windows), action.yml GitHub Action. 테스트 수는 2026-12-21 main `d0726aa`에 예제 준비 테스트 5건을 더한 브랜치에서 맥으로 센 값이다(합계 425건, 실패 0. web은 GitHub Actions 로그의 값).
 - 실행된 제품 검증 — 공지 알림은 실제 네 버전 Git 실행과 Docker 격리 실행 결과가 있다(클라우드 환경과 김수빈 맥에서 같은 결과). 예약도 실제 네 버전 실행 결과가 있다(클라우드 환경과 김수빈 맥에서 같은 결과). 실행 서버는 맥에서 실제 요청으로 접수·재실행·수정본 재검증을 확인했다.
 - 다음 한 가지 — 활용보고서 공식 양식이 오면 채택 결과와 새 실행 기록을 포함해 최종 제출 묶음을 다시 만든다(계정 경로와 서버 로그의 계정명은 사본에서만 치환). 제출은 김수빈.
+- 배포 상태(2026-12-21) — 저장소는 비공개(`mergeguard-dev/MergeGuard`), MIT 라이선스. Releases에 올라가 있는 판은 v0.9.0뿐이고 main보다 뒤처져 있다. 다음 판 v0.10.0은 비공개 릴리스로 내기로 했다(김수빈 "ㄱㄱ", 2026-12-21 16:19 KST). 공개 전환 순서는 docs/PUBLISHING.md.
 - 보류된 선택 — 제출 수신처와 마감 시각(담당자 확인), 평가 시간 제한 확정(K는 수행계획서 기준 사례당 5개), Spring Boot 4 도입 시 backend의 JUnit 6 전환 여부, 예약 규칙 검토(김수빈, records/DECISIONS.md).
 
 | 단계 | 상태 | 남길 근거 |
 |---|---|---|
-| M1 알림·예약 규칙 | 판정 모듈·테스트 완료, 사람 검토 대기. 독립 평가 자료는 개발과 분리된 별도 작업이 제품 폴더 밖에서 준비 중(개발 쪽은 열지 않음) | 정상·충돌·환경 실패 테스트 결과 |
-| M2 네 버전 실행 | 공지·예약 도메인 명령줄 실행기와 실행 서버 동작(검토 대기) | 네 버전 식별값, 격리·재실행 기록 |
-| M3 AI 입력과 웹 화면 | 비교 화면과 입력 생성 초안 완료(검토 대기). 화면과 서버의 실제 연결 확인 전 | 요청·입력·검토 근거, 수정 전후 화면 |
-| M4 독립 평가 | 미착수 | 평가 조건과 20건 × 3방식 기록 |
-| M5 제출 | 미착수 | 재현 검증, 지정 양식 활용보고서, 6~10장 발표 PPT |
+| M1 알림·예약 규칙 | 판정 모듈·테스트 완료, 사람 검토 대기 | 정상·충돌·환경 실패 테스트 결과 |
+| M2 네 버전 실행 | 실행기와 실행 서버 동작, 맥 Docker 회귀 15경우가 12/18 기록과 같음(통합 27차). 검토 대기 | 네 버전 식별값, 격리·재실행 기록 |
+| M3 AI 입력과 웹 화면 | 화면과 서버가 연결되어 동작. Claude Code 플러그인, 연결한 AI, AI 없이 만들기 세 경로가 있음. 검토 대기 | 요청·입력·검토 근거, 수정 전후 화면 |
+| M4 독립 평가 | 20건 × 3방식 실행과 채점 완료(2026-12-18 고정 스냅샷 기준). 충돌 10건 발견 EXISTING 0, RANDOM 3, AI 10, 오탐 0. 검토 대기. "AI 없이 만들기"는 측정 전(사후 보조 측정으로 따로 할 예정) | records/eval-run/평가조건.md, records/runs.csv 60행 |
+| M5 제출 | 진행 중. 제출 문서는 저장소 밖에서 만든다. 수행계획서 12월 23일 16시, 최종 자료 1월 13일 | 재현 검증, 지정 양식 활용보고서, 6~10장 발표 PPT |
 
 ## 이후 세션별 추가 기록
 
@@ -857,3 +858,23 @@
 - 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/src/test/java/mergeguard/server/AiClientTimeoutTest.java`(새 파일).
 - 한 것 — 연결은 됐는데 답이 5분 안에 오지 않은 경우를 연결 실패와 다른 말로 알린다. 이 PC의 모델이면 할 수 있는 일을 덧붙인다.
 - 남은 것 — Anthropic 공식 SDK 경로의 시간 초과 문구는 그대로다.
+
+### 2026-12-21 (전체 점검과 설치본 예제, AUDIT-01) / Claude Code(Fable 5.2, 김수빈 요청 "지금 개발하는거 말고 전체적으로 잘 되어 있는지 확인하고 더 할거 없는지 봐바", 조율 담당 전달) / 기준: 점검 main `f5460f2`, 수정 main `d0726aa`
+
+- 작업 위치 — 맥의 임시 폴더에 새로 받은 클론. `~/Development/MergeGuard`와 8080은 건드리지 않았다.
+- 점검에서 확인한 것(main `f5460f2`, 16:09~16:13 KST)
+  - main의 자동 검사 6개 통과(실행 50747125927). 전체 이력 gitleaks와 `tools/check_public.sh` 통과.
+  - v0.9.0을 임시 폴더에 `install.sh`로 설치해 8091로 켰다. 공개 GitHub 저장소 불러오기(뼈대 생성), stockroom 등록, 규칙 초안과 적용, Docker로 네 버전 점검이 43초에 끝나 "규칙 위반 1건(stock 16 > 10, 합친 결과에서만)", 종료 코드 1이 나왔다(실행 R20261221-071131-4305, 임시 폴더라 기록은 남기지 않았다). 규칙 적용은 임시 설치본에서 API로 대신 했다.
+- 점검에서 낸 것
+  1. v0.9.0이 main보다 95커밋 뒤였다. 윈도우 설치 파일, AI 연결, Host 검사(`SameOrigin`)가 없다. v0.9.0은 다른 Host 이름으로 온 요청에 200을 돌려줬다.
+  2. LICENSE가 없었다(PR 31로 해결).
+  3. 설치본에 예제가 없었다. README는 설치 직후 바로 돌려 볼 수 있다고 적고 있었다(이 PR로 해결).
+  4. QUICKSTART의 "원격 주소는 받지 않는다", "화면에서 토큰이나 비밀번호를 받지 않는다", CLAUDE.md의 "외부 URL 입력 기능은 범위 밖"이 GitHub 불러오기, GitHub 로그인과 어긋났다(이 PR로 고침).
+  5. 이 파일의 머리 부분(기준일 12/18, 테스트 수, M4·M5 미착수)과 docs/04-delivery.md의 결과 표(전부 미측정)가 낡아 있었다(이 PR로 고침).
+  6. 공개 전환 전 할 일: 이력의 커밋 14개에 맥 계정 경로, 231개에 개인 메일이 작성자로 남아 있다. docs/PUBLISHING.md의 이력 다시 만들기에 `--author-email`을 붙여야 한다.
+- 변경 파일(이 PR) — `packaging/examples.json`(새 파일), `packaging/build-dist.sh`, `packaging/THIRD_PARTY_HEADER.txt`, `server/src/main/java/mergeguard/server/Examples.java`(새 파일), `server/src/main/resources/application-dist.yml`, `server/src/test/java/mergeguard/server/ExamplesTest.java`(새 파일), `.github/workflows/release.yml`, `.github/workflows/windows.yml`, `README.md`, `packaging/INSTALL.md`, `docs/QUICKSTART.md`, `docs/04-delivery.md`, `CLAUDE.md`, 이 기록.
+- 한 것 — 설치 묶음에 공지 알림과 실습실 예약 예제 저장소를 Git 묶음 파일로 담고, 설치본을 처음 켤 때 작업 폴더의 `data/examples`로 풀어 "예제로 써 보기"에 등록한다. 판단은 records/DECISIONS.md의 AUDIT-01.
+- 테스트(맥, `./gradlew --no-daemon cleanTest test`, Docker 미사용) — backend 114, runner 40, inputgen 44, server 125건 통과, 실패 0, 건너뜀 1(server의 진짜 모델 검사 `LocalModelLiveTest`, 환경 변수가 있을 때만 돈다). server는 새 `ExamplesTest` 5건 포함. web은 바꾸지 않았고 GitHub Actions의 값(102건)이다.
+- 평가 스냅샷 영향 — backend, runner, inputgen, prompts 변경 없음. `prompts/generate.md`와 `examples/input.schema.json`의 sha256이 평가조건.md의 값과 같은 것을 확인했다. 스냅샷 뒤에 바뀐 것은 inputgen의 겨냥 생성기 추가(무작위 경로는 그대로)와 runner의 윈도우 전용 분기다. 20건 평가는 다시 돌릴 필요가 없다고 판단했다.
+- 남은 것 — "AI 없이 만들기"의 사후 보조 측정(별도 평가 절차로, 아직 하지 않음). v0.10.0 태그와 맥·윈도우 새 설치 확인. 쇼핑, 재고 예제는 설치본에 없다. 윈도우 실제 PC와 윈도우 Docker 격리는 여전히 확인되지 않았다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
