@@ -295,6 +295,15 @@ POST, PUT, PATCH, DELETE는 `/api`와 `/mcp` 어디서나 아래를 지켜야 �
 - 본문이 있으면 `Content-Type: application/json`. 아니면 415 `JSON_REQUIRED`. 본문이 없는 요청(재실행, 새로 고침)은 Content-Type 없이 보낸다.
 - `Origin`이 있으면 이 서버의 주소이거나 `cors-origins`에 있어야 한다. 아니면 403 `FORBIDDEN_ORIGIN`. 터미널과 플러그인처럼 `Origin`이 없는 요청은 그대로 받는다.
 
+### 승인과 거절은 사람에게서만
+
+규칙 승인(`/api/projects/{id}/rules/{ruleId}/decision`), 연결 파일 초안 승인(`/api/projects/{id}/adapter/decision`), AI 제안 결정(`/api/analyses/{id}/proposals/{pid}/decision`)은 아래 둘 중 하나여야 한다. 아니면 403 `APPROVAL_NOT_FROM_PERSON`.
+
+- 이 서버의 화면에서 보낸 요청(같은 출처의 `Origin`).
+- `X-MergeGuard-Approval` 헤더에 승인용 값을 담은 요청. 서버는 켤 때마다 새 값을 만들어 작업 폴더의 `data/approval-token`(데이터 폴더 아래, POSIX에서는 소유자만 읽는 0600)에 둔다. 사람이 연 터미널의 `mergeguard approve`, `approve-rule`(콘솔이 있어야 함)과 GitHub Action의 규칙 적용 단계가 이 파일을 읽어 보낸다. MCP 도구는 이 값을 보내지 않고, 어떤 응답에도 이 값을 싣지 않는다.
+
+한계: 이 파일은 사용자 권한으로 읽을 수 있다. 사용자의 파일을 읽을 수 있는 이 PC의 프로그램(셸을 쓰는 AI 도구 포함)은 이 값을 읽어 승인할 수 있다. 그래서 이것은 AI 도구가 실수로나 지름길로 승인을 건너뛰지 못하게 하는 턱이지, 이 PC의 다른 프로그램을 막는 격리가 아니다.
+
 ## 새 오류
 
 | HTTP | error | 경우 |
@@ -320,7 +329,7 @@ Claude Code(`/mcp`)에만 나가는 오류 코드: `INVALID_ANALYSIS`, `NOT_IN_P
 |---|---|---|---|
 | GET | `/api/projects/{id}` | 프로젝트 하나 + `inputSchema`, `exampleInput`, `steps`(읽을 수 있는 문장), `checks` | 200 |
 | GET | `/api/projects/{id}/rules` | 규칙 초안과 승인 상태 | 200 `RuleSet` |
-| POST | `/api/projects/{id}/rules/{ruleId}/decision` | 사람의 승인·거절. 본문은 제안 결정과 같다 | 200 `RuleSet` |
+| POST | `/api/projects/{id}/rules/{ruleId}/decision` | 사람의 승인·거절. 본문은 제안 결정과 같다. 화면이나 사람이 연 터미널만("승인과 거절은 사람에게서만") | 200 `RuleSet` |
 
 `checks` — `[{ "name": "adapter", "ok": true, "message": "…" }]`. 등록 상태 점검 결과와 고치는 방법.
 
@@ -396,7 +405,7 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 # AI 초안과 승인 (v1.5)
 
 - `GET /api/projects/{id}`에 `adapterState`(`source`: `none`, `skeleton`, `ai-draft`, `ai-rejected`, `ai-approved`, `human`, 그리고 AI 초안이면 `draftedBy`, `at`, `note`), `observe`, `features`가 생겼다.
-- `POST /api/projects/{id}/adapter/decision` 본문 `{"decision": "adopted" | "rejected" | "pending"}`: 사람이 AI 초안을 승인, 거절, 승인 취소한다. 응답은 프로젝트 상세. AI 초안이 없으면 409 `NO_ADAPTER_DRAFT`. `Origin` 검사는 저장소 받기와 같다.
+- `POST /api/projects/{id}/adapter/decision` 본문 `{"decision": "adopted" | "rejected" | "pending"}`: 사람이 AI 초안을 승인, 거절, 승인 취소한다. 응답은 프로젝트 상세. AI 초안이 없으면 409 `NO_ADAPTER_DRAFT`. 화면에서만 받는다(위 "승인과 거절은 사람에게서만").
 - `POST /api/runs`: 연결 파일이 뼈대 그대로이거나 승인 전 AI 초안이면 409 `ADAPTER_NOT_READY`.
 - MCP 도구 `propose_adapter {projectId, adapter, model?, note?}`: 연결 파일 초안을 낸다. 형식 오류는 `INVALID_ADAPTER`, 사람이 쓰거나 승인한 파일이 있으면 `ADAPTER_EXISTS`. MCP에는 승인 도구가 없다.
 - MCP 도구 `draft_rules`의 규칙 항목에 `inferred`, `basis`: 사람의 요구사항이 아니라 AI가 코드를 읽고 제안한 후보임을 적는다. 규칙의 `draftedBy`에 그대로 남는다.

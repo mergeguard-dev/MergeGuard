@@ -1,6 +1,6 @@
 # 다른 AI 도구에서 MergeGuard 쓰기
 
-MergeGuard 서버는 `http://127.0.0.1:8080/mcp`에서 MCP(Streamable HTTP)로 도구를 내놓는다. 로그인이나 키가 없고 이 PC에서만 열린다. MCP를 쓸 수 있는 도구라면 이 주소를 등록해 점검 시작, 결과 읽기, 시험 입력과 규칙 초안 제안을 맡길 수 있다. 채택과 규칙 승인 도구는 없다. 그건 사람이 화면이나 터미널에서 한다.
+MergeGuard 서버는 `http://127.0.0.1:8080/mcp`에서 MCP(Streamable HTTP)로 도구를 내놓는다. 로그인이나 키가 없고 이 PC에서만 열린다. MCP를 쓸 수 있는 도구라면 이 주소를 등록해 점검 시작, 결과 읽기, 시험 입력과 규칙 초안 제안을 맡길 수 있다. 채택과 규칙 승인 도구는 없다. 그건 사람이 화면이나 터미널에서 한다. 서버도 승인 요청을 화면이나 사람이 연 터미널(서버가 작업 폴더에 둔 승인용 값을 보내는 `mergeguard approve`)에서 온 것만 받는다. 다만 셸로 사용자의 파일을 읽을 수 있는 도구는 그 값을 읽을 수 있으니, 승인 명령을 AI에게 맡기지 않는다. 자세한 것은 `server/API.md`의 "승인과 거절은 사람에게서만".
 
 Claude Code는 플러그인(`plugin/mergeguard`)이 주소 등록과 `/mergeguard:check` 같은 명령까지 넣어 준다([QUICKSTART](QUICKSTART.md) 2번). 아래 도구들은 주소만 등록되므로 명령 대신 말로 시킨다. 예: "mergeguard로 my-shop의 feature/coupon과 feature/point를 점검해 줘."
 

@@ -568,6 +568,16 @@
    ]
   },
   {
+   "code": "APPROVAL_NOT_FROM_PERSON",
+   "kind": "api",
+   "cause": "승인과 거절은 사람이 하는 일이라 MergeGuard 화면이나 사람이 연 터미널에서 온 것만 받습니다. AI 도구나 스크립트가 보낸 승인은 거절합니다.",
+   "steps": [
+    "MergeGuard 화면의 승인 버튼으로 합니다.",
+    "터미널에서는 서버를 켠 사용자로 mergeguard approve-rule 또는 mergeguard approve를 실행합니다. 서버가 켤 때 작업 폴더의 data/approval-token에 둔 값을 이 명령이 함께 보냅니다.",
+    "직접 HTTP로 부른다면 그 값을 X-MergeGuard-Approval 헤더에 넣습니다. 서버를 다시 켜면 값이 바뀝니다."
+   ]
+  },
+  {
    "code": "FORBIDDEN_HOST",
    "kind": "api",
    "cause": "이 PC를 가리키는 주소가 아닌 이름으로 접속했습니다. 바깥 사이트가 이 PC의 서버인 척하는 것을 막으려고 거절합니다.",

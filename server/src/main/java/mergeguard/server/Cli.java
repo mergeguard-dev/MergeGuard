@@ -580,13 +580,26 @@ final class Cli {
         }
         ObjectNode body = JSON.createObjectNode().put("decision", adopt ? "adopted" : "rejected").put("by", by).put("via", "terminal")
                 .put("note", note == null || note.isBlank() ? null : note);
-        http("POST", base + (rule ? "/rules/" : "/proposals/") + args[2] + "/decision", JSON.writeValueAsString(body));
+        // 사람이 연 터미널이라는 표: 서버가 켤 때 작업 폴더에 둔 값(ApprovalToken). 화면과 이 명령만 승인할 수 있다.
+        String token = ApprovalToken.read(projectsDir.resolveSibling("data"));
+        if (token == null) {
+            out.println("승인용 파일(" + ApprovalToken.fileIn(projectsDir.resolveSibling("data")) + ")을 읽지 못했습니다. 서버를 켠 작업 폴더에서 실행하거나 화면에서 결정하세요.");
+            return 1;
+        }
+        http("POST", base + (rule ? "/rules/" : "/proposals/") + args[2] + "/decision", JSON.writeValueAsString(body), token);
         out.println("기록했습니다");
         return 0;
     }
 
     private JsonNode http(String method, String url, String body) throws IOException, InterruptedException {
+        return http(method, url, body, null);
+    }
+
+    private JsonNode http(String method, String url, String body, String approvalToken) throws IOException, InterruptedException {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
+        if (approvalToken != null) {
+            b.header(ApprovalToken.HEADER, approvalToken);
+        }
         if (body == null) {
             b.GET();
         } else {

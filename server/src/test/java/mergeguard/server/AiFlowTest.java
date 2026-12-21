@@ -208,16 +208,60 @@ class AiFlowTest {
         assertTrue(refused.error && refused.text.startsWith("NO_APPROVED_RULES"), refused.text);
         assertTrue(fake.calls.isEmpty());
 
-        Res ok = post("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\",\"by\":\"테스트\"}");
+        Res ok = decide("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\",\"by\":\"테스트\"}");
         assertEquals(200, ok.status, ok.body);
         assertTrue(ok.json.path("ruleVersion").asString().startsWith("custom:" + project + "@"));
-        assertError(post("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"rejected\"}"), 409, "ALREADY_DECIDED");
+        assertError(decide("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"rejected\"}"), 409, "ALREADY_DECIDED");
         finished(tool("start_run", ids(id, "P1")).json().path("runId").asString());
         List<String> args = fake.calls.get(0);
         JsonNode used = JSON.readTree(Path.of(args.get(args.indexOf("--rules") + 1)).toFile());
         assertEquals(1, used.size());
         assertEquals("PAYABLE_NOT_NEGATIVE", used.get(0).path("id").asString());
         assertTrue(args.contains("--adapter"));
+    }
+
+    @Test
+    void 승인은_화면이나_사람이_연_터미널만_할_수_있고_AI는_할_수_없다() throws Exception {
+        assertFalse(tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).error);
+        String path = "/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision";
+        String body = "{\"decision\":\"adopted\",\"by\":\"테스트\"}";
+
+        // Origin도 승인용 값도 없는 요청(MCP로 이어진 AI나 스크립트가 이 PC에서 직접 부른 것)은 거절한다
+        assertError(post(path, body), 403, "APPROVAL_NOT_FROM_PERSON");
+        assertError(post("/api/analyses/A-none/proposals/P1/decision", body), 403, "APPROVAL_NOT_FROM_PERSON");
+        assertError(post("/api/projects/" + project + "/adapter/decision", "{\"decision\":\"adopted\"}"), 403, "APPROVAL_NOT_FROM_PERSON");
+        // 틀린 값과 다른 사이트도 거절한다
+        assertError(decideWith(path, body, ApprovalToken.HEADER, "guess"), 403, "APPROVAL_NOT_FROM_PERSON");
+        assertError(decideWith(path, body, "Origin", "https://evil.example"), 403, "FORBIDDEN_ORIGIN");
+        assertEquals("pending", get("/api/projects/" + project + "/rules").json.path("rules").get(0).path("decision").path("status").asString());
+
+        // 서버가 켤 때 작업 폴더에 둔 값은 소유자만 읽을 수 있고, 어떤 응답에도 실리지 않는다
+        Path file = ApprovalToken.fileIn(TMP.resolve("data"));
+        String token = ApprovalToken.read(TMP.resolve("data"));
+        assertNotNull(token);
+        assertTrue(token.length() >= 40, token);
+        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        }
+        for (String read : List.of("/api/system", "/api/projects/" + project, "/api/projects/" + project + "/rules")) {
+            assertFalse(get(read).body.contains(token), read);
+        }
+        assertFalse(tool("list_projects", "{}").text.contains(token));
+
+        // 사람이 연 터미널(mergeguard approve-rule)은 그 값을 보내 승인한다
+        Res ok = decideWith(path, body, ApprovalToken.HEADER, token);
+        assertEquals(200, ok.status, ok.body);
+        assertEquals("adopted", ok.json.path("rules").get(0).path("decision").path("status").asString());
+    }
+
+    @Test
+    void 승인용_값은_켤_때마다_새로_만든다() throws Exception {
+        Path dir = Files.createTempDirectory("mg-approval");
+        new ApprovalToken(dir);
+        String first = ApprovalToken.read(dir);
+        new ApprovalToken(dir);
+        assertNotEquals(first, ApprovalToken.read(dir));
+        assertEquals(null, ApprovalToken.read(dir.resolve("none")));
     }
 
     // ------------------------------------------------------------ 분석
@@ -324,7 +368,7 @@ class AiFlowTest {
         assertEquals(202, edited.status, edited.body);
         assertEquals("modified", decision(id, "P3"));
 
-        Res rejected = post("/api/analyses/" + id + "/proposals/P1/decision", "{\"decision\":\"rejected\",\"note\":\"중복\",\"by\":\"테스트\"}");
+        Res rejected = decide("/api/analyses/" + id + "/proposals/P1/decision", "{\"decision\":\"rejected\",\"note\":\"중복\",\"by\":\"테스트\"}");
         assertEquals(200, rejected.status, rejected.body);
         JsonNode c = rejected.json.path("counts");
         assertEquals(List.of(0, 1, 1, 1), List.of(c.path("pending").asInt(), c.path("adopted").asInt(), c.path("modified").asInt(), c.path("rejected").asInt()));
@@ -360,7 +404,7 @@ class AiFlowTest {
         assertEquals(before, RunApiTest.hashTree(repo));
         assertTrue(tool("propose_fix", fix(id, run, "build.gradle")).text.startsWith("INVALID_FIX"));
 
-        Res ok = post("/api/analyses/" + id + "/proposals/P2/decision", "{\"decision\":\"adopted\",\"by\":\"테스트\"}");
+        Res ok = decide("/api/analyses/" + id + "/proposals/P2/decision", "{\"decision\":\"adopted\",\"by\":\"테스트\"}");
         assertEquals(200, ok.status, ok.body);
         JsonNode f = ok.json.path("proposals").get(1).path("fix");
         assertTrue(f.path("branchCreated").asBoolean());
@@ -412,7 +456,7 @@ class AiFlowTest {
 
     void approveRule() throws Exception {
         assertFalse(tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).error);
-        assertEquals(200, post("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\"}").status);
+        assertEquals(200, decide("/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\"}").status);
     }
 
     String start() throws Exception {
@@ -526,6 +570,17 @@ class AiFlowTest {
 
     Res post(String path, String body) throws Exception {
         return send(HttpRequest.newBuilder(URI.create(base() + path)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    /** 승인·거절: 화면에서 누른 것처럼 같은 출처의 Origin을 붙인다 */
+    Res decide(String path, String body) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create(base() + path)).header("Content-Type", "application/json").header("Origin", base())
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    Res decideWith(String path, String body, String header, String value) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create(base() + path)).header("Content-Type", "application/json").header(header, value)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build());
     }
 
