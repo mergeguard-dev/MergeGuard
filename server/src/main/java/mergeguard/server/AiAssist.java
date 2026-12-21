@@ -67,7 +67,7 @@ public class AiAssist {
 
     private void work(String id, AiSettings.Config c, ObjectNode engine, int count) {
         try {
-            String text = client.complete(c, SYSTEM, prompt(analyses.context(id), count));
+            String text = client.complete(c, SYSTEM, prompt(analyses.context(id), count), true);
             JsonNode out = parse(text);
             List<AnalysisService.Generated> inputs = new ArrayList<>();
             for (JsonNode in : out.path("inputs")) {

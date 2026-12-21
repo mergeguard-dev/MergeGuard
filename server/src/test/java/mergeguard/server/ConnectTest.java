@@ -103,6 +103,7 @@ class ConnectTest {
         r.add("mergeguard.projects-dir", () -> TMP.resolve("projects").toString());
         r.add("mergeguard.schema", () -> RunApiTest.EXAMPLES.resolve("input.schema.json").toString());
         r.add("mergeguard.openrouter-url", () -> OUT);
+        r.add("mergeguard.ollama-url", () -> OUT + "/ollama");
         r.add("mergeguard.anthropic-base-url", () -> OUT);
         r.add("mergeguard.github-web", () -> OUT);
         r.add("mergeguard.github-api", () -> OUT);
@@ -323,6 +324,82 @@ class ConnectTest {
         assertTrue(s.body().contains("input_schema") && s.body().contains("coupon"), "입력 형식을 보낸다");
         assertTrue(s.body().contains("diff branch="), "두 브랜치의 변경을 보낸다");
         assertFalse(a.toString().contains(KEY));
+    }
+
+    // ------------------------------------------------------------ 이 PC의 무료 모델
+
+    @Test
+    void 이_PC의_모델은_켜져_있을_때만_받고_받은_뒤_연결된다() throws Exception {
+        // Ollama가 없으면(닿지 않으면) 받지 않고 알려 준다.
+        assertEquals("not_running", send("GET", "/api/ai/local", null).json.path("state").asString());
+        assertError(send("POST", "/api/ai/local/setup", ""), 409, "LOCAL_MODEL_NOT_RUNNING");
+        assertFalse(send("GET", "/api/ai", null).json.path("connected").asBoolean());
+
+        // 켜져 있지만 모델이 없다. 화면에서 누르면 받는다.
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"other:latest\",\"model\":\"other:latest\"}]}" });
+        Res before = send("GET", "/api/ai/local", null);
+        assertEquals("no_model", before.json.path("state").asString(), before.body);
+        assertEquals("qwen2.5-coder:1.5b", before.json.path("model").asString());
+        HttpResponse<String> script = http.send(HttpRequest.newBuilder(URI.create(base() + "/api/ai/local/setup")).POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, script.statusCode(), "화면이 아닌 곳에서는 내려받기를 시작하지 못한다");
+        assertTrue(SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")));
+
+        REPLY.put("/ollama/api/pull", new Object[] { 200, "{\"status\":\"pulling manifest\"}\n{\"status\":\"pulling abc\",\"total\":1000,\"completed\":400}\n"
+                + "{\"status\":\"verifying sha256 digest\"}\n{\"status\":\"success\"}\n" });
+        assertEquals(200, send("POST", "/api/ai/local/setup", "").status);
+        JsonNode ai = null;
+        for (int i = 0; i < 100; i++) {
+            ai = send("GET", "/api/ai", null).json;
+            if (ai.path("connected").asBoolean()) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertTrue(ai.path("connected").asBoolean(), ai.toString());
+        assertEquals("local", ai.path("provider").asString());
+        assertEquals("qwen2.5-coder:1.5b", ai.path("model").asString());
+        assertEquals(OUT + "/ollama/v1", ai.path("baseUrl").asString());
+        assertFalse(ai.path("keySet").asBoolean());
+        Seen pull = SEEN.stream().filter(x -> x.path().equals("/ollama/api/pull")).findFirst().orElseThrow();
+        assertTrue(pull.body().contains("\"model\":\"qwen2.5-coder:1.5b\""), pull.body());
+
+        // 시험 상황을 맡길 때는 답을 JSON으로 달라고 적어 보낸다(작은 모델이 형식을 지키게).
+        String project = register();
+        REPLY.put("/chat/completions", new Object[] { 200, JSON.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("role", "assistant", "content",
+                "{\"summary\":\"요약\",\"inputs\":[]}"))))) });
+        Res r = send("POST", "/api/analyses", "{\"projectId\":\"" + project + "\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"engine\":\"connected\"}");
+        assertEquals(202, r.status, r.body);
+        waitDone(r.json.path("id").asString());
+        Seen chat = SEEN.stream().filter(x -> x.path().equals("/ollama/v1/chat/completions")).findFirst().orElseThrow();
+        assertTrue(chat.body().contains("\"response_format\":{\"type\":\"json_object\"}"), chat.body());
+        assertTrue(chat.auth() == null, "이 PC의 모델에는 키를 보내지 않는다");
+    }
+
+    @Test
+    void 이_PC의_모델을_받다_실패하면_이유를_보여_주고_연결하지_않는다() throws Exception {
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[]}" });
+        REPLY.put("/ollama/api/pull", new Object[] { 200, "{\"status\":\"pulling manifest\"}\n{\"error\":\"pull model manifest: file does not exist\"}\n" });
+        assertEquals(200, send("POST", "/api/ai/local/setup", "").status);
+        JsonNode v = null;
+        for (int i = 0; i < 100; i++) {
+            v = send("GET", "/api/ai/local", null).json;
+            if (v.hasNonNull("error")) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertEquals("no_model", v.path("state").asString(), v.toString());
+        assertTrue(v.path("error").asString().contains("file does not exist"), v.toString());
+        assertFalse(send("GET", "/api/ai", null).json.path("connected").asBoolean());
+
+        // 이미 받아 둔 모델이 있으면 내려받지 않고 바로 연결한다.
+        SEEN.clear();
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"}]}" });
+        Res ready = send("POST", "/api/ai/local/setup", "");
+        assertEquals("ready", ready.json.path("state").asString(), ready.body);
+        assertTrue(send("GET", "/api/ai", null).json.path("connected").asBoolean());
+        assertTrue(SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")));
     }
 
     @Test

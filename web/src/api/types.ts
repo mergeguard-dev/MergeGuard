@@ -243,6 +243,16 @@ export interface AiStatus {
   keySet?: boolean
   providers: AiProvider[]
 }
+/** 이 PC의 무료 모델(Ollama) 준비 상태 */
+export interface LocalAiStatus {
+  state: 'not_running' | 'no_model' | 'pulling' | 'ready'
+  model: string
+  server: string
+  status?: string
+  completed?: number
+  total?: number
+  error?: string
+}
 export interface GithubStatus {
   connected: boolean
   login?: string | null

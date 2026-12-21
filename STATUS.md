@@ -698,3 +698,9 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, PR 19 검토.
 - 다음 한 가지 — PR 19(`fix/server-form-post`)를 검토해 제안 실행·decision·`POST /api/runs`의 Origin 검사가 메워지는지 확인한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 4: 이 PC의 무료 모델) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `LocalModel.java`, `AiClient.java`, `AiAssist.java`, `ConnectController.java`, `AppConfig.java`, 테스트 `ConnectTest`, `LocalModelLiveTest`. web `SettingsScreen.tsx`, `api/*`, 테스트. `.github/workflows/local-model.yml`. `server/API.md`, `docs/QUICKSTART.md`.
+- 테스트 — server 89 → 92(1건은 GitHub Actions에서만), web 80 → 82.
+- 남은 것 — GitHub Actions에서 진짜 모델 결과 확인.
