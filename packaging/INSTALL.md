@@ -47,3 +47,7 @@ mergeguard start
 ## 소스 폴더에서 쓰던 사람
 
 소스 폴더의 `server/bin/mergeguard`는 자료를 `server/projects`, `server/data`에 둔다. 설치본은 `~/.mergeguard`를 쓰므로 둘의 프로젝트 목록은 따로다. 옮기려면 두 폴더를 `~/.mergeguard`로 복사한다.
+
+## Homebrew (준비 중)
+
+`packaging/homebrew/mergeguard.rb`에 포뮬러 초안이 있다. 저장소를 공개하고 Release를 만든 뒤 tap 저장소에 올리면 `brew install mergeguard-dev/tap/mergeguard`로 설치할 수 있다. 아직 올리지 않았으므로 지금은 위의 설치 스크립트를 쓴다.

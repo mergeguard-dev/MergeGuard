@@ -1,0 +1,40 @@
+# 이 저장소의 GitHub Action(action.yml)을 예제 저장소에 실제로 돌려 본다.
+# 주문 취소와 결제 확정 때 재고 차감을 합치면 재고가 입고 수량보다 많아지는 예제라서, 결과가 VIOLATION 이어야 통과다.
+name: action-selftest
+
+on:
+  pull_request:
+    paths:
+      - "action.yml"
+      - "packaging/**"
+      - "lab/stockroom-src/**"
+      - "lab/build-stockroom-lab.sh"
+      - ".github/workflows/action-selftest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    name: 예제 저장소 점검
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 예제 저장소 만들기
+        run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+      - id: mg
+        uses: ./
+        with:
+          project-dir: ${{ runner.temp }}/stockroom
+          project-id: stockroom
+          adapter: lab/stockroom-src/mergeguard/adapter.json
+          rules: lab/stockroom-src/mergeguard/rules.json
+          branch-a: feature/cancel-order
+          branch-b: feature/deferred-stock
+          fail-on-violation: "false"
+      - name: 결과 확인
+        run: |
+          echo "verdict=${{ steps.mg.outputs.verdict }}"
+          test "${{ steps.mg.outputs.verdict }}" = "VIOLATION"

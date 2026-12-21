@@ -28,6 +28,8 @@ final class FakeRunner implements RunnerLauncher {
     final List<List<String>> calls = new CopyOnWriteArrayList<>();
     volatile Mode mode = Mode.NORMAL;
     volatile CountDownLatch release = new CountDownLatch(0);
+    /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
+    volatile CountDownLatch blocked = new CountDownLatch(1);
     private final AtomicInteger seq = new AtomicInteger();
 
     void reset() {
@@ -35,6 +37,7 @@ final class FakeRunner implements RunnerLauncher {
         mode = Mode.NORMAL;
         release.countDown();
         release = new CountDownLatch(0);
+        blocked = new CountDownLatch(1);
     }
 
     @Override
@@ -61,6 +64,7 @@ final class FakeRunner implements RunnerLauncher {
                 return new Result(-1, true);
             }
             case BLOCK -> {
+                blocked.countDown();
                 try {
                     release.await(20, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {

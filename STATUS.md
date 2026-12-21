@@ -640,6 +640,29 @@
 - 덧붙임 2(같은 날, 무작위 방식 비교 재실행) — 앞선 실패 원인은 비교 스크립트가 요청 필드 이름을 `branchA`/`branchB`로 보낸 것이었다(서버는 `a`/`b`). 고쳐서 임시 서버 8095에서 다시 돌렸다. notice-lab(department + keyword) 무작위 5개(seed 20261221): 규칙 위반 4, 문제 없음 1. 같은 조합에서 자동 생성(targeted-v1)도 위반 4, 문제 없음 1이었으므로 이 예제에서는 차이가 없다. 무작위 생성기가 처음부터 학과와 키워드 대상을 겹치게 만드는 경우가 많기 때문으로 보인다(추정). booking-lab 무작위 5개와 고친 판의 shop-lab 5개는 대기 중에 디스크 여유가 1,997MB로 내려가 규칙대로 멈췄고 결과가 없다. 고친 판이 shop-lab에 낸 입력은 확인했다: 가격 10000에 쿠폰 3000, 포인트 10000처럼 한 주문 안의 값을 서로 맞춘 것 5개다. 실행은 하지 못했다.
 - 알게 된 결함 — 내장 생성기가 만든 제안을 실행하면 실행 기록의 source가 `claude-code:...`로 남는다. AI가 만든 것이 아니므로 고쳐야 한다(아직 고치지 않음).
 
+### 2026-12-21 (통합 24차, 흔들리는 테스트 수정, release 권한 축소, PR 9·13·12 병합) / Claude Code(Fable 5.2, 김수빈 결정 카드 "모두 병합", 조율 담당 전달) / 기준: main `f9203cf`
+
+- 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080(PID 83830)은 건드리지 않았다. server 테스트는 임의 포트만 쓰고 8080을 쓰지 않는다(`RANDOM_PORT`).
+- 변경 파일 — `server/src/test/java/mergeguard/server/FakeRunner.java`, `RunApiTest.java`(PR 13), `.github/workflows/release.yml`(PR 12), 이 기록. 서버 제품 코드와 판정 코드는 고치지 않았다.
+- 흔들림 원인(PR 13) — `RunApiTest`의 대기열 진행 상황 테스트가 가끔 `expected: <running> but was: <pending>`으로 실패했다. 가짜 실행기는 BASE 관측 파일과 70KB 로그를 쓴 뒤에 A 폴더를 만드는데, 테스트는 BASE가 observed가 되자마자 진행 상황을 읽었다. 그 사이에 읽히면 A 폴더가 없어 서버가 pending이라고 답한다. 서버는 그 순간의 폴더 상태를 맞게 답한 것이므로 테스트 결함이다.
+  - 재현 — 그 두 줄 사이에 임시로 0.4초 지연을 넣으니 고치기 전 테스트가 같은 메시지로 1회 중 1회 실패했다.
+  - 고친 방식 — 가짜 실행기에 폴더를 다 만들고 멈추는 시점에 열리는 신호(`blocked`)를 두고, 테스트가 그 신호를 최대 10초 기다린 뒤 한 번만 읽는다. sleep이나 재시도는 넣지 않았다. 검증 값(BASE observed, A running, MERGED pending)은 그대로다. 임시 지연을 둔 채 1회 중 1회 통과했고 지연은 커밋에 넣지 않았다.
+  - 반복 실행(맥, `./gradlew --no-daemon cleanTest test --tests 'mergeguard.server.RunApiTest.한_번에_하나씩*'`) — 20회 중 19회 통과, 1회 무효. 무효 1회(12번째)는 테스트가 시작되기 전에 Gradle 빌드 프로세스가 사라진 것이다(`Gradle build daemon disappeared unexpectedly`, 디스크 여유가 부족하던 때). 20회 0실패는 채우지 못했다. server 전체 `cleanTest test`는 맥에서 돌리지 못했고 자동 검사로 대신했다.
+- release 권한(PR 12) — `bundle` 작업에서 `contents: write`를 빼 읽기 권한만 남겼다. Release 만들기는 새 `publish` 작업으로 옮겼고 이 작업만 `contents: write`를 갖는다. `publish`는 v 태그 push일 때만 돈다. 전에는 손으로 실행하며 태그를 고르면 Release 단계가 돌 수 있었는데 그 경로도 막았다. PR에서 `bundle` 통과, `publish` 건너뜀. 태그 경로는 태그를 달지 않아 확인하지 못했다.
+- PR 6 사후 검토(`chore/repo-public-cleanup`) — 검토를 시작했을 때 이미 병합돼 있었다(`f44ea6e`, 13:41 KST, 이 작업이 한 일이 아니다). 추가 2개(`ci.yml`, `tools/check_public.sh`), 수정 133개, 삭제 0개. 수정은 기록·로그의 `/Users/<계정>` 313곳을 `/Users/USER`로 바꾼 것과 메일 가리기 2곳, CONTRIBUTING.md 6줄, release.yml 1줄이다. 저장소 공개 설정 변경 없음. `ci.yml` 권한은 `contents: read`. 걸리는 점: 공식 `actions/*`가 아닌 `gradle/actions/setup-gradle@v4`와 gitleaks Docker 이미지(`v8.21.2`)를 쓰고 커밋 해시 고정은 아니다. 실행 한 번에 작업 6개가 돈다. 원래 경로와 메일은 과거 커밋 이력에 남아 있다.
+- PR 9 검토(`feature/inputgen-targeted`) — 24개 파일. backend, runner 변경 없음. 생성기는 스키마, 출발 입력, 두 브랜치 diff의 글자만 보고 실행 결과나 평가 정답 자료를 읽지 않는다. 예제 이름이나 데모 값 하드코딩 없음(42는 테스트 시드, 50은 k 범위 거절 테스트 값). 처음 본 HEAD `204ccfc`는 main과 세 파일이 충돌하고 자동 검사가 없었다. 브랜치 쪽 작업이 main을 합쳐 풀었고(이 작업이 한 일이 아니다), 병합한 HEAD `364247b`는 검토한 코드에 기록 문서 커밋만 더한 것임을 diff로 확인했다.
+- 병합(merge commit, 각각 병합 직전에 HEAD, 검사, mergeable 확인) — 근거는 김수빈의 결정 카드 답 "모두 병합"(13:59 KST, 질문 "검사를 통과한 PR 9, 13, 12와 그 기록 PR을 main에 병합할까요?").
+  - PR 9 → `bf1a560`(14:00 KST). HEAD `364247b`, 검사 8개 중 7개 통과, 1개(Pages 배포) 건너뜀.
+  - PR 13 → `f76301a`(14:01 KST). HEAD `05e28b4`, 검사 6개 통과(server 테스트 1분 21초).
+  - PR 12 → `08b99f7`(14:01 KST). HEAD `02c3986`, 검사 8개 중 7개 통과(bundle 1분 30초), 1개(publish) 건너뜀.
+  - PR 13과 12의 검사는 PR 9가 들어가기 전 main 기준으로 돈 것이다. 세 개를 합친 main `08b99f7`의 ci 6개(공개 점검, backend, runner, inputgen, server, web)는 통과했다. `bf1a560`, `f76301a`의 ci는 뒤따른 push에 밀려 취소됐다.
+- 앞선 병합(조율 담당 전달로 적는다. 이 세션이 한 일이 아니고 병합 커밋만 `gh`로 확인했다) — 통합 23차 기록 PR 4 병합 `236fe29`. PR 5(`feature/repo-release-bundle`) 병합 `cff1194`, 검토 커밋 `305bb6d`, 근거는 김수빈 "ㄱㄱ"(13:22 KST), server 79건은 1회차 1건 실패 뒤 2·3회차 통과, bundle 검사 통과. 그 1건 실패가 위 흔들림이다.
+- 그 사이 main에 들어간 다른 PR(이 작업이 한 일이 아니다) — PR 7 `509032e`, PR 8 `d9d7975`, PR 11 `b7dc450`, PR 10 `9ed9936`, PR 14 `f9203cf`.
+- 디스크 여유(`df -h ~`) — 시작 4.1GB → 반복 실행 뒤 3.2GB → 검토 중 2.9GB, 2.6GB → 병합 직전 1.9GB(이때 한 번 멈추고 보고) → 병합 때 4.4GB. 줄어든 것은 이 작업의 산출물이 아니다. 별도 클론의 `build/`, `.gradle/`은 지웠다(약 2MB). 중단 지시 뒤로 맥에서 빌드와 테스트를 돌리지 않았다.
+- 하지 않은 것 — 20회 0실패 확인, 맥에서의 server 전체 테스트, 태그 경로(`publish`) 실행, 태그·Release·공개 전환, PR마다 테스트를 돌리는 워크플로(PR 6의 `ci.yml`로 이미 있어 만들지 않았다), 화면 점검, Docker 회귀.
+- 다음 한 가지 — 디스크 여유가 돌아오면 `RunApiTest` 진행 상황 테스트만 20회 반복해 0실패인지 확인한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
 ### 2026-12-21 (배포 3: AI 연결과 GitHub 로그인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
 
 - 변경 파일 — server `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`, `AnalysisService`, `AnalysisController`, `RepoImporter`, `AppConfig`, `RunController`, `build.gradle.kts`, 테스트 `ConnectTest`. web `SettingsScreen`, `RunSetup`, `AnalysisScreen`, `App`, `router`, `api/*`, `components/Ai`, `index.css`, 테스트 2개. `server/API.md`, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`.

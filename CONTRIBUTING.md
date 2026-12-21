@@ -4,6 +4,7 @@
 
 ## 브랜치
 
+- 저장소는 GitHub 조직 `mergeguard-dev` 의 `MergeGuard` 다(2026-12-21에 개인 계정에서 옮겼다).
 - `main` 은 보호 브랜치다. 직접 커밋하거나 직접 푸시하지 않는다. 항상 병합으로만 바뀐다.
 - 모든 작업은 `main` 에서 새 브랜치를 만들어 시작한다.
 - 이름은 `<종류>/<영역>-<주제>` 로 쓴다. 영문 소문자와 하이픈만 쓴다.
@@ -50,3 +51,9 @@ Conventional Commits 형식을 쓴다. 설명은 한국어나 영어 어느 쪽�
 - 평가 정답지와 비공개 평가 자료 (`private-evaluation/`, `MergeGuard-eval-private`)
 - 빌드 결과물 (`build/`, `dist/`, `*.jar`), `node_modules/`, `.gradle/` 같은 캐시
 - 실행 중 생기는 데이터 (`server/data/`, `workspaces/`, `runtime-data/`)
+
+## 공개 점검
+
+올리기 전에 `tools/check_public.sh`를 돌린다. 추적 중인 파일에 개인 PC 경로(`/Users/<계정>`), 메일 주소, 비밀 값 모양의 글자, 올리면 안 되는 파일이 있으면 실패한다. PR마다 자동으로도 돈다(`.github/workflows/ci.yml`).
+
+실행 기록과 로그에 계정 이름이 찍히면 `/Users/USER`처럼 자리 표시 이름으로 바꿔서 올린다. 그 밖의 내용은 고치지 않는다.
