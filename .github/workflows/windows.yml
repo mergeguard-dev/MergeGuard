@@ -1,0 +1,126 @@
+# 윈도우에서 설치부터 서버 시작, 예제 점검까지 끝까지 돌려 본다.
+# 묶음은 리눅스에서 만들고(릴리스와 같은 방식), 윈도우에서는 받은 묶음을 install.ps1로 설치한다.
+# GitHub의 윈도우 실행 환경은 리눅스 컨테이너용 Docker를 쓸 수 없어서 점검은 프로세스 격리로 돈다.
+# 예제는 주문 취소와 결제 확정 때 재고 차감을 합치면 재고가 입고 수량보다 많아지는 저장소라서, 결과가 위반(종료 코드 1)이어야 통과다.
+name: windows
+
+on:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "runner/src/main/**"
+      - "server/src/main/**"
+      - "lab/stockroom-src/**"
+      - "lab/build-stockroom-lab.sh"
+      - ".gitattributes"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: 묶음 만들기
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: packaging/build-dist.sh 0.0.0-win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: build/dist/
+          retention-days: 3
+
+  windows:
+    name: 윈도우에서 설치부터 점검까지
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MERGEGUARD_HOME: ${{ runner.temp }}\mg-home
+      MERGEGUARD_PREFIX: ${{ runner.temp }}\mg
+      MERGEGUARD_URL: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+
+      - name: 설치 (윈도우에 기본으로 있는 PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: 명령 확인
+        shell: cmd
+        run: |
+          mergeguard version || exit /b 1
+          mergeguard help || exit /b 1
+
+      - name: 예제 저장소 만들기
+        shell: bash
+        run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+
+      - name: 서버 켜기
+        shell: powershell
+        run: |
+          $log = "$env:RUNNER_TEMP\server.log"
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 --mergeguard.isolation=process > `"$log`" 2>&1" -WindowStyle Hidden
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system" | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { Get-Content $log -Tail 60; throw '서버가 켜지지 않았습니다' }
+          $sys = Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system"
+          if ($sys.version -ne '0.0.0-win') { throw "판이 다릅니다: $($sys.version)" }
+          $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
+          if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
+
+      - name: 등록, 규칙 적용, 점검
+        shell: powershell
+        run: |
+          $repo = "$env:RUNNER_TEMP\stockroom"
+          $src = "$env:GITHUB_WORKSPACE\lab\stockroom-src\mergeguard"
+          cmd /c "mergeguard register stockroom `"$repo`" --adapter `"$src\adapter.json`""
+          if ($LASTEXITCODE -ne 0) { throw "register 실패 ($LASTEXITCODE)" }
+          cmd /c "mergeguard draft-rule stockroom `"$src\rules.json`""
+          if ($LASTEXITCODE -ne 0) { throw "draft-rule 실패 ($LASTEXITCODE)" }
+          # 규칙 적용은 사람이 하는 일이다. 여기서는 저장소에 든 규칙 파일을 그대로 적용하고 그렇게 적는다.
+          $rules = Get-Content -Raw -Encoding UTF8 "$src\rules.json" | ConvertFrom-Json
+          $body = '{"decision":"adopted","by":"rules.json in the repository (GitHub Actions, windows)","via":"terminal","note":"applied as-is in CI"}'
+          foreach ($r in @($rules)) {
+            Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body -Uri "$env:MERGEGUARD_URL/api/projects/stockroom/rules/$($r.rule.id)/decision" | Out-Null
+          }
+          cmd /c "mergeguard doctor stockroom"
+          cmd /c "mergeguard check stockroom feature/cancel-order feature/deferred-stock > `"$env:RUNNER_TEMP\check.txt`" 2>&1"
+          $code = $LASTEXITCODE
+          Get-Content -Encoding UTF8 "$env:RUNNER_TEMP\check.txt"
+          "### 윈도우 점검 결과: 종료 코드 $code (1이면 위반을 찾은 것)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          if ($code -ne 1) { throw "위반(종료 코드 1)이 나와야 하는데 $code 입니다" }
+
+      - name: 실패하면 기록 보기
+        if: failure()
+        shell: bash
+        run: |
+          tail -n 120 "$RUNNER_TEMP/server.log" 2>/dev/null || true
+          find "$MERGEGUARD_HOME" -name "*.log" -newer "$RUNNER_TEMP/server.log" 2>/dev/null | head -20 | while read -r f; do echo "== $f"; tail -n 60 "$f"; done || true
