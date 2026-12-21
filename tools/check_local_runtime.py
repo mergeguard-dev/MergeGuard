@@ -13,6 +13,8 @@ import time
 import urllib.error
 import urllib.request
 
+# 윈도우 러너의 콘솔은 UTF-8이 아니어서 서버가 준 한글 상태를 그대로 찍으면 멈춘다.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 base = sys.argv[1].rstrip("/")
 limit = float(sys.argv[2]) * 60 if len(sys.argv) > 2 else 40 * 60
 
