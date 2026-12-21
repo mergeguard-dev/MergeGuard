@@ -77,8 +77,11 @@ jobs:
       - name: 명령 확인
         shell: cmd
         run: |
-          mergeguard version || exit /b 1
-          mergeguard help || exit /b 1
+          rem 배치 파일 안에서는 call 을 붙여야 다음 줄로 돌아온다.
+          call mergeguard version || exit /b 1
+          call mergeguard help || exit /b 1
+          call mergeguard nosuch
+          if not "%ERRORLEVEL%"=="64" exit /b 1
 
       - name: 예제 저장소 만들기
         shell: bash
