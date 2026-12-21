@@ -142,7 +142,7 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     render(<App api={api} />)
     const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
     // 무엇이 어디로 나가는지와 실제로 빌드해 띄운다는 것을 누르기 전에 알린다. Claude Code에 맡기는 길도 그대로 있다.
-    expect(await within(prep).findByText(/소스 일부.*OpenRouter \(some-model\).*실제로 빌드해 띄워 봅니다/)).toBeInTheDocument()
+    expect(await within(prep).findByText(/소스 일부.*연결한 AI\(OpenRouter, some-model\)에 보내고.*실제로 빌드해 띄워 봅니다/)).toBeInTheDocument()
     expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
     expect(within(prep).getByLabelText('자동 준비 브랜치 A')).toHaveValue('feature/coupon')
     expect(within(prep).getByLabelText('자동 준비 브랜치 B')).toHaveValue('feature/point')

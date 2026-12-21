@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ProjectDetail, ProjectRule, RuleSet, SetupState } from '../api/types'
-import { CommandLine, DecisionLine } from '../components/Ai'
+import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
 import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
@@ -389,7 +389,7 @@ function AutoSetup({ id, branches, onDone, again }: { id: string; branches: stri
       setError(e as Error)
     }
   }
-  const engine = ai.data.connected ? `${ai.data.title ?? ai.data.provider}${ai.data.model ? ` (${ai.data.model})` : ''}` : null
+  const engine = ai.data.connected ? `${serviceName(ai.data.provider ?? '')}${ai.data.model ? `, ${ai.data.model}` : ''}` : null
   const last = s?.log?.[s.log.length - 1]?.text
   const form = (
     <div className="setup-form">
@@ -430,7 +430,7 @@ function AutoSetup({ id, branches, onDone, again }: { id: string; branches: stri
         {a && b && a === b && <span className="field-error">서로 다른 브랜치를 골라 주세요</span>}
       </div>
       <p className="field-help">
-        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 설정의 비밀 값은 가립니다)를 {engine}(으)로 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
+        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 설정의 비밀 값은 가립니다)를 연결한 AI({engine})에 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
       </p>
       {error && <ErrorBox error={error} title="시작하지 못했습니다" />}
     </div>
@@ -496,7 +496,8 @@ function SetupResult({ s }: { s: SetupState }) {
 function draftSource(by: { tool: string; model?: string | null }): string {
   if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
   if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
-  return by.model ? `${by.tool} (${by.model})` : by.tool
+  const tool = serviceName(by.tool)
+  return by.model ? `${tool} (${by.model})` : tool
 }
 
 function RuleRow({ projectId, r, onChange }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void }) {
