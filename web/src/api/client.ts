@@ -34,6 +34,8 @@ export interface MergeGuardApi {
   getSystem?(): Promise<{ cli: string; plugin: string; import?: boolean } | null>
   /** GitHub 저장소를 받아 등록한다 (API v1.4). 없으면 이 서버는 지원하지 않는다 */
   importRepo?(url: string): Promise<ImportResult>
+  /** AI가 쓴 연결 파일 초안을 사람이 승인, 거절하거나 승인을 취소한다 (API v1.5) */
+  decideAdapter?(id: string, decision: 'adopted' | 'rejected' | 'pending'): Promise<ProjectDetail>
   refreshProject?(id: string): Promise<{ id: string; branches: string[] }>
 }
 

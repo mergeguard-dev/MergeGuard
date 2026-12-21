@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ProjectDetail, ProjectRule, RuleSet } from '../api/types'
 import { CommandLine, DecisionLine } from '../components/Ai'
-import { ActionButton, Badge, Empty, ErrorBox, Loading } from '../components/ui'
+import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
 
@@ -58,6 +58,7 @@ export function ProjectScreen({ id }: { id: string }) {
           병합 전 점검
         </a>
       </div>
+      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} onChange={setFresh} />}
       {d?.checks && d.checks.length > 0 && (
         <section className="block">
           <h2>등록 상태</h2>
@@ -71,7 +72,7 @@ export function ProjectScreen({ id }: { id: string }) {
         </section>
       )}
       {p.origin && <Origin id={id} origin={p.origin} d={d} onDone={reload} />}
-      <section className="block">
+      <section className="block" id="rules">
         <h2>지켜야 할 규칙</h2>
         {loaded.state === 'loading' && <Loading />}
         {loaded.state === 'error' && <ErrorBox error={loaded.error} />}
@@ -92,6 +93,170 @@ export function ProjectScreen({ id }: { id: string }) {
           ))}
         </p>
       </section>
+    </div>
+  )
+}
+
+/**
+ * 점검까지 남은 일을 순서대로: 연결 파일, 규칙, 점검. AI가 쓴 것은 AI 초안으로 표시하고 사람이 승인해야 다음으로 넘어간다.
+ * AI 작업은 사용자의 Claude Code가 한다. 화면은 붙여 넣을 명령을 보여 주고, 초안이 오면 검토하게 한다.
+ */
+function Prepare({ id, d, rules, available, onChange }: { id: string; d: ProjectDetail; rules: RuleSet | null; available: boolean; onChange: (d: ProjectDetail) => void }) {
+  const api = useApi()
+  const [err, setErr] = useState<Error | null>(null)
+  const st = d.adapterState!
+  const src = st.source
+  const decide = (decision: 'adopted' | 'rejected' | 'pending') => async () => {
+    setErr(null)
+    await api.decideAdapter?.(id, decision).then(onChange, (e: Error) => setErr(e))
+  }
+  const adapterOk = d.checks?.find((c) => c.name === 'adapter')?.ok ?? false
+  const approved = rules?.rules.filter((r) => r.decision.status === 'adopted').length ?? 0
+  const pending = rules?.rules.filter((r) => r.decision.status === 'pending').length ?? 0
+  const ready = available && adapterOk && approved > 0
+  const needsDraft = src === 'none' || src === 'skeleton' || src === 'ai-rejected'
+  const who = st.draftedBy ? draftSource(st.draftedBy) : 'AI'
+  return (
+    <section className="block">
+      <h2>점검 준비</h2>
+      <ol className="prep">
+        <li className={adapterOk ? 'is-done' : 'is-now'}>
+          <div className="prep-head">
+            <strong>1. 연결 파일</strong>
+            {src === 'ai-draft' && <Badge tone="warn">AI 초안, 승인 필요</Badge>}
+            {src === 'ai-approved' && <Badge tone="ok">AI 초안을 승인함</Badge>}
+            {src === 'human' && <Badge tone={adapterOk ? 'ok' : 'warn'}>{adapterOk ? '직접 쓴 파일' : '직접 쓴 파일, 고칠 곳 있음'}</Badge>}
+            {src === 'skeleton' && <Badge tone="warn">자동 뼈대, 내용 없음</Badge>}
+            {src === 'none' && <Badge tone="warn">아직 없음</Badge>}
+            {src === 'ai-rejected' && <Badge tone="warn">초안을 거절함</Badge>}
+          </div>
+          <p className="dim">네 버전에 똑같이 보낼 요청과, 결과로 읽을 주소를 적은 파일입니다.</p>
+          {needsDraft && (
+            <div className="prep-body">
+              <p>Claude Code에 맡기면 저장소의 소스와 두 브랜치를 읽어 초안을 쓰고 한 브랜치를 실제로 띄워 시험합니다. 초안은 여기에 올라오고, 승인해야 점검에 쓰입니다.</p>
+              {d.repoDir && <CommandLine text={`cd ${d.repoDir} && claude`} />}
+              <CommandLine text={`/mergeguard:setup ${id}`} />
+              {d.adapterFile && (
+                <p className="dim">
+                  직접 채우려면 <code>{d.adapterFile}</code>
+                </p>
+              )}
+            </div>
+          )}
+          {(src === 'ai-draft' || src === 'ai-approved') && (
+            <div className="prep-body">
+              <p className="ai-note">
+                <span className="ai-tag">AI 초안</span> {who}가 썼습니다{st.at ? ` (${new Date(st.at).toLocaleString('ko-KR')})` : ''}. 서버는 형식만 검사했습니다. 요청과 관측이 이 프로젝트에 맞는지 읽어 보세요.
+                {st.note && <span className="ai-basis">AI의 메모: {st.note}</span>}
+              </p>
+              <AdapterSummary d={d} />
+              {src === 'ai-draft' ? (
+                <div className="proposal-actions">
+                  <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">
+                    연결 파일 승인
+                  </ActionButton>
+                  <ActionButton run={decide('rejected')} busyLabel="저장 중…">
+                    거절
+                  </ActionButton>
+                </div>
+              ) : (
+                <div className="proposal-actions">
+                  <ActionButton run={decide('pending')} busyLabel="저장 중…" className="btn btn-sm">
+                    승인 취소
+                  </ActionButton>
+                </div>
+              )}
+            </div>
+          )}
+          {src === 'human' && (
+            <div className="prep-body">
+              <AdapterSummary d={d} />
+            </div>
+          )}
+          {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
+        </li>
+        <li className={approved > 0 ? 'is-done' : adapterOk ? 'is-now' : ''}>
+          <div className="prep-head">
+            <strong>2. 규칙</strong>
+            {approved > 0 ? <Badge tone="ok">승인한 규칙 {approved}개</Badge> : pending > 0 ? <Badge tone="warn">검토할 초안 {pending}개</Badge> : <Badge tone="warn">아직 없음</Badge>}
+            {approved > 0 && pending > 0 && <span className="dim">검토할 초안 {pending}개</span>}
+          </div>
+          <p className="dim">합친 결과가 지켜야 할 것입니다. 사람이 승인한 규칙만 판정에 씁니다.</p>
+          {pending > 0 && (
+            <p>
+              <a href="#rules" onClick={(e) => (e.preventDefault(), document.getElementById('rules')?.scrollIntoView({ behavior: 'smooth' }))}>
+                아래에서 초안을 읽고 승인하기
+              </a>
+            </p>
+          )}
+          {approved === 0 && pending === 0 && (
+            <div className="prep-body">
+              <p>지켜야 할 것을 말로 적어 Claude Code에 주면 규칙 초안으로 바꿔 줍니다. 연결을 맡길 때 AI가 후보를 함께 제안하기도 합니다.</p>
+              <CommandLine text={`/mergeguard:rules ${id} <지켜야 할 것을 한 문장으로>`} />
+            </div>
+          )}
+        </li>
+        <li className={ready ? 'is-now' : ''}>
+          <div className="prep-head">
+            <strong>3. 점검</strong>
+            {ready ? (
+              <a className="btn btn-primary btn-sm" href={href(`/new?project=${id}`)}>
+                두 브랜치 골라 점검
+              </a>
+            ) : (
+              <span className="dim">위의 단계를 마치면 시작할 수 있습니다</span>
+            )}
+          </div>
+        </li>
+      </ol>
+    </section>
+  )
+}
+
+function AdapterSummary({ d }: { d: ProjectDetail }) {
+  return (
+    <div className="adapter-sum">
+      {d.steps && d.steps.length > 0 && (
+        <div>
+          <h3>보낼 요청</h3>
+          <ol>
+            {d.steps.map((s) => (
+              <li key={s}>
+                <code>{s}</code>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {d.observe && d.observe.length > 0 && (
+        <div>
+          <h3>결과로 읽을 표</h3>
+          <ul>
+            {d.observe.map((s) => (
+              <li key={s}>
+                <code>{s}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {d.features && d.features.length > 0 && (
+        <div>
+          <h3>기능 구분</h3>
+          <ul>
+            {d.features.map((s) => (
+              <li key={s}>
+                <code>{s}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {d.exampleInput != null && (
+        <Fold title="예시 입력">
+          <pre className="pre">{JSON.stringify(d.exampleInput, null, 2)}</pre>
+        </Fold>
+      )}
     </div>
   )
 }
@@ -152,7 +317,7 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
 }
 
 /** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
-function draftSource(by: { tool: string; model: string | null }): string {
+function draftSource(by: { tool: string; model?: string | null }): string {
   if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
   if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
   return by.model ? `${by.tool} (${by.model})` : by.tool
@@ -173,6 +338,12 @@ function RuleRow({ projectId, r, onChange }: { projectId: string; r: ProjectRule
       </header>
       <p className="dim">검사 방법: {r.readable}</p>
       {r.draftedBy && <p className="dim">초안: {draftSource(r.draftedBy)}</p>}
+      {r.draftedBy?.inferred && (
+        <p className="ai-note">
+          <span className="ai-tag">AI가 제안한 후보</span> 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안했습니다. 이 프로젝트가 정말 지켜야 하는 것인지 확인하고 승인하세요.
+          {r.draftedBy.basis && <span className="ai-basis">근거: {r.draftedBy.basis}</span>}
+        </p>
+      )}
       {r.decision.status === 'pending' && (
         <div className="proposal-actions">
           <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">

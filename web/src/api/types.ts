@@ -308,16 +308,30 @@ export interface ProjectDetail extends Project {
   steps?: string[] | null
   exampleInput?: unknown
   checks?: { name: string; ok: boolean; message: string }[] | null
+  /** 관측할 표와 기능 구분을 읽을 수 있는 줄로 (API v1.5) */
+  observe?: string[] | null
+  features?: string[] | null
+  /** 연결 파일이 누구 손에서 나왔고 승인됐는지 (API v1.5) */
+  adapterState?: AdapterState
   /** 받아 온 프로젝트에만: 이 PC에서 연결 파일과 저장소가 놓인 곳 (API v1.4) */
   adapterFile?: string
   repoDir?: string
+}
+
+export interface AdapterState {
+  /** none: 없음, skeleton: 자동 뼈대, ai-draft: AI 초안(승인 전), ai-rejected: 거절함, ai-approved: AI 초안을 사람이 승인, human: 사람이 씀 */
+  source: 'none' | 'skeleton' | 'ai-draft' | 'ai-rejected' | 'ai-approved' | 'human'
+  draftedBy?: { tool: string; model: string | null } | null
+  at?: string | null
+  note?: string | null
 }
 
 export interface ProjectRule {
   id: string
   requirement: string
   readable: string
-  draftedBy: { tool: string; model: string | null } | null
+  /** inferred: 사람의 요구사항이 아니라 AI가 코드를 읽고 제안한 후보. basis는 그 근거 (API v1.5) */
+  draftedBy: { tool: string; model: string | null; inferred?: boolean; basis?: string } | null
   createdAt: string | null
   decision: Decision
 }
