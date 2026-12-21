@@ -1,10 +1,22 @@
 // runs/ 의 실제 실행 기록을 public/fixtures/ 로 복사한다.
 // 화면은 여기서 읽은 값만 그린다. 숫자를 코드에 적지 않는다.
-// 사용: node scripts/sync-fixtures.mjs [runs 폴더 경로, 기본 ../runs]
+// 사용: node scripts/sync-fixtures.mjs [runs 폴더 경로, 기본 ../runs] [--only 목록 파일]
+//   --only 를 주면 목록 파일에 적힌 실행 ID만 가져온다(한 줄에 하나, # 뒤는 설명). 공개 데모처럼 보여 줄 기록을 골라 둘 때 쓴다.
+//   목록에 있는데 runs 폴더에 없는 ID가 있으면 실패한다.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const runsDir = resolve(process.argv[2] ?? '../runs')
+const args = process.argv.slice(2)
+const onlyAt = args.indexOf('--only')
+const onlyFile = onlyAt >= 0 ? args.splice(onlyAt, 2)[1] : null
+if (onlyAt >= 0 && !onlyFile) {
+  console.error('--only 뒤에 목록 파일을 적어 주세요')
+  process.exit(64)
+}
+const only = onlyFile
+  ? new Set(readFileSync(resolve(onlyFile), 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean))
+  : null
+const runsDir = resolve(args[0] ?? '../runs')
 const outDir = resolve('public/fixtures')
 const VERSIONS = ['BASE', 'A', 'B', 'MERGED', 'FIXED']
 // 판정에 쓰는 관측값과, 실패한 버전의 원인을 보여 줄 로그만 가져온다.
@@ -22,6 +34,7 @@ const index = []
 for (const runId of readdirSync(runsDir).sort()) {
   const src = join(runsDir, runId)
   if (!statSync(src).isDirectory() || !existsSync(join(src, 'run.json'))) continue
+  if (only && !only.has(runId)) continue
   const dst = join(outDir, 'runs', runId)
   mkdirSync(dst, { recursive: true })
   cpSync(join(src, 'run.json'), join(dst, 'run.json'))
@@ -52,6 +65,13 @@ for (const runId of readdirSync(runsDir).sort()) {
     outcome: run.verdict?.outcome ?? null,
     status: run.status ?? (run.verdict ? 'done' : 'failed'),
   })
+}
+if (only) {
+  const missing = [...only].filter((id) => !index.some((r) => r.runId === id))
+  if (missing.length > 0) {
+    console.error(`목록에 있는 실행 기록이 ${runsDir} 에 없습니다: ${missing.join(', ')}`)
+    process.exit(1)
+  }
 }
 writeFileSync(join(outDir, 'index.json'), JSON.stringify({ syncedAt: new Date().toISOString(), runs: index }, null, 2))
 
