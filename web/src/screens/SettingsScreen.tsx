@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
 import type { AiProvider, AiStatus, GithubStatus, LocalAiStatus } from '../api/types'
 import { ActionButton, Badge, ErrorBox, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
@@ -209,6 +210,8 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
   const [s, setS] = useState<LocalAiStatus | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [asked, setAsked] = useState(false)
+  // 다른 AI가 연결돼 있으면 서버가 먼저 묻게 한다. 그 안내문을 그대로 보여 준다.
+  const [confirming, setConfirming] = useState<string | null>(null)
   useEffect(() => {
     void api.getLocalAi!().then(setS).catch(() => undefined)
   }, [api])
@@ -228,16 +231,22 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
     }
   }, [asked, s?.state, onConnected])
   if (!s) return null
-  const setup = async () => {
+  const start = async (replace: boolean) => {
     setError(null)
+    setConfirming(null)
     try {
       setAsked(true)
-      setS(await api.setupLocalAi!())
+      setS(await api.setupLocalAi!(replace))
     } catch (e) {
       setAsked(false)
+      if (!replace && e instanceof ApiError && e.code === 'AI_ALREADY_CONNECTED') {
+        setConfirming(e.message)
+        return
+      }
       setError(e as Error)
     }
   }
+  const setup = () => start(false)
   const pct = s.total ? Math.floor(((s.completed ?? 0) / s.total) * 100) : null
   return (
     <div className="local-model">
@@ -271,6 +280,17 @@ function LocalModel({ onConnected }: { onConnected: () => void }) {
             받아 둔 무료 모델로 연결
           </ActionButton>
           <span className="field-help">{s.model} 모델이 이 PC에 있습니다.</span>
+        </div>
+      )}
+      {confirming && (
+        <div className="settings-row" role="alertdialog" aria-label="연결 바꾸기 확인">
+          <span>{confirming}. 바꿀까요?</span>
+          <ActionButton className="btn btn-primary" busyLabel="바꾸는 중…" run={() => start(true)}>
+            무료 모델로 바꾸기
+          </ActionButton>
+          <button type="button" className="btn" onClick={() => setConfirming(null)}>
+            그대로 두기
+          </button>
         </div>
       )}
       {s.error && s.state !== 'pulling' && (
