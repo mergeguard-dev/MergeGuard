@@ -79,6 +79,36 @@ class AiFlowTest {
         assertEquals(2, cli("doctor", project), "규칙 승인 전이라 점검은 2");
     }
 
+    // ------------------------------------------------------------ AI 없는 입력 만들기
+
+    @Test
+    void AI_없이도_두_브랜치의_변경에서_시험_입력을_만들어_제안으로_붙인다() throws Exception {
+        String body = "{\"projectId\":\"" + project + "\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"engine\":\"builtin\",\"k\":4}";
+        Res r = post("/api/analyses", body);
+        assertEquals(202, r.status, r.body);
+        assertEquals("done", r.json.path("status").asString(), r.body);
+        assertEquals("mergeguard", r.json.path("engine").path("tool").asString());
+        assertEquals("targeted-v1", r.json.path("engine").path("model").asString());
+        assertTrue(r.json.path("ai").path("summary").asString().contains("AI 없이"), r.body);
+        JsonNode ps = r.json.path("proposals");
+        assertEquals(4, ps.size(), r.body);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (JsonNode p : ps) {
+            assertEquals("input", p.path("type").asString());
+            assertEquals("valid", p.path("check").path("status").asString(), p.toString());
+            assertEquals("pending", p.path("decision").path("status").asString(), "실행할지는 사람이 정한다");
+            assertEquals("mergeguard", p.path("engine").path("tool").asString());
+            assertFalse(p.path("reason").asString().isBlank());
+            assertTrue(seen.add(p.path("input").path("values").toString()), "서로 다른 입력");
+        }
+        // 같은 커밋이면 같은 입력이 나온다.
+        Res again = post("/api/analyses", body);
+        for (int i = 0; i < ps.size(); i++) {
+            assertEquals(ps.get(i).path("input"), again.json.path("proposals").get(i).path("input"));
+        }
+        assertError(post("/api/analyses", body.replace("\"k\":4", "\"k\":50")), 400, "INVALID_REQUEST");
+    }
+
     // ------------------------------------------------------------ 등록과 규칙
 
     @Test

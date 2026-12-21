@@ -258,6 +258,14 @@ public class RunService {
         return p.custom() ? custom.check(p, input) : validator.check(input);
     }
 
+    public InputValidator validator() {
+        return validator;
+    }
+
+    public CustomProjects custom() {
+        return custom;
+    }
+
     /** caseId를 뺀 내용 비교용 키. 공지·예약은 평가용 가져오기와 같은 기준이다. */
     public String contentKey(ProjectRegistry.Project p, JsonNode input) {
         if (!p.custom()) {

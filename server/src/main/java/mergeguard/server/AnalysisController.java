@@ -20,7 +20,8 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping("/api")
 class AnalysisController {
-    record Request(String projectId, String a, String b) {
+    /** @param engine "builtin"이면 AI 없이 서버가 시험 입력을 만든다. 빼면 Claude Code가 이어받을 요청만 만든다 */
+    record Request(String projectId, String a, String b, String engine, Integer k, Long seed) {
     }
 
     private final AnalysisService analyses;
@@ -42,7 +43,8 @@ class AnalysisController {
 
     @PostMapping("/analyses")
     ResponseEntity<JsonNode> create(@RequestBody Request r) {
-        JsonNode a = analyses.request(r.projectId(), r.a(), r.b(), "web");
+        JsonNode a = "builtin".equals(r.engine()) ? analyses.generate(r.projectId(), r.a(), r.b(), r.k(), r.seed())
+                : analyses.request(r.projectId(), r.a(), r.b(), "web");
         return ResponseEntity.accepted().location(URI.create("/api/analyses/" + a.get("id").asString())).body(a);
     }
 
