@@ -268,23 +268,114 @@ public class AnalysisService {
                 ObjectNode n = proposal(a, "input", in, model);
                 JsonNode input = in.get("input");
                 n.set("input", input);
-                InputValidator.Checked c = runs.check(p, input);
-                List<String> reasons = new ArrayList<>(c.errors());
-                if (reasons.isEmpty()) {
-                    String key = runs.contentKey(p, input);
-                    for (JsonNode other : a.path("proposals")) {
-                        if (other != n && "input".equals(other.path("type").asString())
-                                && "valid".equals(other.path("check").path("status").asString())
-                                && key.equals(runs.contentKey(p, other.get("input")))) {
-                            reasons.add(other.get("id").asString() + "과(와) caseId를 뺀 내용이 같음");
-                        }
-                    }
-                }
+                List<String> reasons = inputReasons(a, p, n, input);
                 check(n, reasons);
                 added.add(n.deepCopy());
             }
         });
         return added;
+    }
+
+    private List<String> inputReasons(ObjectNode a, ProjectRegistry.Project p, ObjectNode n, JsonNode input) {
+        InputValidator.Checked c = runs.check(p, input);
+        List<String> reasons = new ArrayList<>(c.errors());
+        if (reasons.isEmpty()) {
+            String key = runs.contentKey(p, input);
+            for (JsonNode other : a.path("proposals")) {
+                if (other != n && "input".equals(other.path("type").asString())
+                        && "valid".equals(other.path("check").path("status").asString())
+                        && key.equals(runs.contentKey(p, other.get("input")))) {
+                    reasons.add(other.get("id").asString() + "과(와) caseId를 뺀 내용이 같음");
+                }
+            }
+        }
+        return reasons;
+    }
+
+    /** 연결한 AI가 만든 입력 하나. values는 입력 내용만(커스텀) 또는 입력 전체(기본 예제). */
+    public record Generated(String title, String reason, JsonNode values) {
+    }
+
+    /** 서버가 직접 AI 서비스를 불러 채울 분석을 만든다. Claude Code를 기다리지 않는다. */
+    public ObjectNode beginWith(String projectId, String a, String b, ObjectNode engine) {
+        ProjectRegistry.Project project = projects.find(projectId)
+                .orElseThrow(() -> ApiException.badRequest("UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다"));
+        if (project.custom()) {
+            String blocked = runs.custom().adapterBlock(project);
+            if (blocked != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", blocked);
+            }
+        }
+        String id = request(projectId, a, b, "web").get("id").asString();
+        return view(store.update(id, an -> {
+            an.set("engine", engine.deepCopy());
+            an.put("status", "in_progress").put("startedAt", Instant.now().toString());
+        }));
+    }
+
+    /** AI에 보낼 재료: 입력 형식, 유효한 예시, 사람이 승인한 규칙, 두 브랜치의 변경. */
+    public ObjectNode context(String id) {
+        ObjectNode an = store.get(id);
+        ProjectRegistry.Project project = project(an);
+        ObjectNode o = JSON.createObjectNode();
+        ArrayNode rules = o.putArray("rules");
+        if (project.custom()) {
+            mergeguard.custom.Adapter ad = runs.custom().adapter(project).value();
+            o.set("inputSchema", ad.inputSchema());
+            o.set("exampleInput", ad.exampleInput().get("values"));
+            for (JsonNode r : runs.custom().rules(project).path("rules")) {
+                if ("adopted".equals(r.path("decision").path("status").asString())) {
+                    ObjectNode copy = ((ObjectNode) r).deepCopy();
+                    copy.remove("decision");
+                    rules.add(copy);
+                }
+            }
+        } else {
+            mergeguard.inputgen.Domain domain = mergeguard.inputgen.Domain.of(project.domain());
+            o.set("inputSchema", runs.validator().schema());
+            o.set("exampleInput", mergeguard.inputgen.TargetedInputGenerator.base(domain, 1));
+        }
+        try (GitReader git = open(an)) {
+            o.put("diffA", git.diff(version(an, "BASE"), version(an, "A")));
+            o.put("diffB", git.diff(version(an, "BASE"), version(an, "B")));
+        }
+        o.put("branchA", an.path("refs").path("a").asString()).put("branchB", an.path("refs").path("b").asString());
+        return o;
+    }
+
+    /** AI가 만든 입력을 검사해 제안으로 붙이고 분석을 끝낸다. 맞지 않는 입력도 이유와 함께 남긴다(실행은 안 된다). */
+    public ObjectNode finishWith(String id, ObjectNode engine, String summary, List<Generated> inputs) {
+        return view(store.update(id, an -> {
+            ProjectRegistry.Project p = project(an);
+            int i = 0;
+            for (Generated g : inputs) {
+                String caseId = String.format("ai-%02d", ++i);
+                JsonNode input;
+                if (p.custom()) {
+                    input = envelope(g.values(), caseId);
+                } else {
+                    input = g.values().isObject() ? ((ObjectNode) g.values().deepCopy()).put("caseId", caseId).put("domain", p.domain()) : g.values();
+                }
+                ObjectNode src = JSON.createObjectNode().put("title", clip(g.title(), 200, "AI가 만든 시험 상황")).put("reason", clip(g.reason(), 2000, "이유를 적지 않았습니다."));
+                ObjectNode n = proposal(an, "input", src, engine);
+                n.set("input", input);
+                check(n, inputReasons(an, p, n, input));
+            }
+            ObjectNode ai = JSON.createObjectNode();
+            ai.put("summary", clip(summary, 2000, "AI가 시험 입력 " + inputs.size() + "개를 만들었습니다."));
+            ai.putArray("changes");
+            ai.putArray("interactions");
+            an.set("ai", ai);
+            an.put("status", "done");
+            finish(an);
+        }));
+    }
+
+    private static String clip(String s, int max, String fallback) {
+        if (s == null || s.isBlank()) {
+            return fallback;
+        }
+        return s.length() > max ? s.substring(0, max - 1) + "…" : s;
     }
 
     public ObjectNode explain(String id, JsonNode body, String model) {
@@ -423,7 +514,7 @@ public class AnalysisService {
             throw new UncheckedIOException(e);
         }
         RunJob job = runs.submit(new RunService.CreateRun(parent.projectId(), parent.refs().a(), parent.refs().b(),
-                f.get("branch").asString(), parent.runId(), source(id, pid), input, null, null));
+                f.get("branch").asString(), parent.runId(), source(p, id, pid), input, null, null));
         link(id, pid, job, null);
         return job;
     }
@@ -452,7 +543,7 @@ public class AnalysisService {
         String id = a.get("id").asString();
         String pid = p.get("id").asString();
         RunJob job = runs.submit(new RunService.CreateRun(a.get("projectId").asString(), a.path("refs").path("a").asString(),
-                a.path("refs").path("b").asString(), null, null, source(id, pid), input, null, null));
+                a.path("refs").path("b").asString(), null, null, source(p, id, pid), input, null, null));
         link(id, pid, job, decision);
         return job;
     }
@@ -735,8 +826,10 @@ public class AnalysisService {
         return "MergeGuard AI fix " + id + " " + pid;
     }
 
-    private static String source(String id, String pid) {
-        return "claude-code:" + id + "/" + pid;
+    /** 실행 기록에 남는 출처. 제안을 만든 도구(claude-code, mergeguard, 연결한 AI 서비스)를 앞에 붙인다. */
+    private static String source(JsonNode proposal, String id, String pid) {
+        String tool = proposal.path("engine").path("tool").asString("claude-code");
+        return tool + ":" + id + "/" + pid;
     }
 
     static ObjectNode engine(String model) {

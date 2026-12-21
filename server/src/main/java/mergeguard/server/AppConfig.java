@@ -42,6 +42,42 @@ class AppConfig implements WebMvcConfigurer {
                 Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()), registry);
     }
 
+    private Path dataDir() {
+        return Path.of(props.dataDir() == null ? "data" : props.dataDir());
+    }
+
+    /** AI 응답과 GitHub 허락을 기다리는 일. 실행 줄(runExecutor)을 막지 않게 따로 둔다. */
+    private final ExecutorService waiting = Executors.newVirtualThreadPerTaskExecutor();
+
+    @Bean
+    AiSettings aiSettings() {
+        return new AiSettings(dataDir().resolve("ai.json"));
+    }
+
+    /** @param anthropicBaseUrl 테스트에서만 채운다 */
+    @Bean
+    AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl) {
+        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl);
+    }
+
+    @Bean
+    AiAssist aiAssist(AiSettings settings, AiClient client, AnalysisService analyses) {
+        return new AiAssist(settings, client, analyses, waiting);
+    }
+
+    /**
+     * @param clientId MergeGuard의 GitHub OAuth 앱 Client ID. 비밀 값이 아니다(기기 인증은 client secret을 쓰지 않는다).
+     */
+    @Bean
+    GitHubLogin gitHubLogin(RepoImporter importer,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.github-client-id:Ov23lij3tNloe2SLhgIM}") String clientId,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.github-web:https://github.com}") String web,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.github-api:https://api.github.com}") String api) {
+        GitHubLogin login = new GitHubLogin(dataDir().resolve("github.json"), clientId, web, api, waiting);
+        importer.tokenSource(login::token);
+        return login;
+    }
+
     @Bean
     RunStore runStore() throws IOException {
         return new RunStore(Path.of(props.dataDir() == null ? "data" : props.dataDir()));
