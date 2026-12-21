@@ -1025,3 +1025,26 @@
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 - 사람이 실제로 확인한 요구사항 및 수정 내용 — 요청 문장(위). 그 밖은 아직 없음
 - 검토 담당자 및 검토 일자 — 검토 대기(김수빈)
+
+## 2026-12-21 REALUSE-10 불러온 뒤 점검까지: AI가 초안을 쓰고 사람이 승인 김수빈(요청)
+
+- 해결하려던 문제 — REALUSE-09 보고에서 "불러온 직후 바로 점검이 안 되고 연결 파일과 규칙을 채워야 한다"고 알렸고, 김수빈이 이 한계를 어떻게 풀지 에이전트들과 정해서 진행하라고 했다고 조율 담당이 전했다(2026-12-21 10:41 KST, 김수빈의 문장 자체는 전달받지 못했다). 조율 담당의 방향: 불러오면 AI가 소스를 읽어 연결 파일과 규칙 초안을 채우고, 화면은 초안 확인, 승인, 점검으로 이어지게, 유료 API는 쓰지 않게.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥.
+- 검토하고 정한 것
+  - AI 작업은 서버가 AI API를 부르지 않고, 기존 변경 분석과 같은 방식으로 사용자의 Claude Code가 MCP 도구로 한다. 화면은 붙여 넣을 명령을 보여 주고 초안이 오면 검토하게 한다. 불러오는 순간 자동으로 채워지지는 않는다(Claude Code에서 명령 한 번이 필요하다).
+  - 연결 파일도 규칙처럼 "AI 초안, 사람 승인" 구조에 넣었다. 승인 전에는 점검을 시작하지 않는다.
+  - 규칙을 코드에서 자동으로 만드는 것은 위험이 있다: 지금 코드가 틀렸으면 틀린 동작이 규칙이 된다. 그래서 AI가 코드에서 추정한 규칙은 "AI가 제안한 후보"로 따로 표시하고 근거를 붙이게 했으며, 시험에서 본 출력값을 기대값으로 베끼지 못하게 안내에 적었다. 승인은 지금처럼 사람만 한다.
+- 바꾼 것
+  1. 서버 `CustomProjects.java`: `adapterState`(none, skeleton, ai-draft, ai-rejected, ai-approved, human), `proposeAdapter`, `decideAdapter`, `adapterBlock`. `RunService.java`: 뼈대 그대로이거나 승인 전 초안이면 409 `ADAPTER_NOT_READY`. `AnalysisController.java`: `POST /api/projects/{id}/adapter/decision`(이 서버의 화면에서 온 요청만). `McpController.java`와 `mcp-tools.json`: 도구 `propose_adapter`(14번째 도구, 승인 도구는 여전히 없음), `draft_rules`의 `inferred`와 `basis`, list_projects에 받아 둔 폴더. `AppConfig.java`: 화면 파일을 매번 새로 확인하게(서버를 바꾼 뒤 예전 화면이 남는 것을 확인 중 발견).
+  2. 화면 `ProjectScreen.tsx`: "점검 준비" 3단계(연결 파일, 규칙, 점검). AI 초안은 누가 언제 썼는지와 AI의 메모, 보낼 요청, 읽을 표, 기능 구분, 예시 입력을 보여 주고 승인, 거절, 승인 취소 버튼이 있다. 규칙 후보에는 "AI가 제안한 후보"와 근거가 붙는다. 연결 파일이 없으면 Claude Code에 붙여 넣을 명령을 보여 준다.
+  3. 플러그인 `skills/setup/SKILL.md`: 화면에서 불러온 프로젝트면 파일을 쓰지 않고 propose_adapter로 내고, 규칙 후보를 세 개 이내로 제안하고, 승인은 사람에게 넘긴다.
+  4. 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.5).
+- 확인한 것
+  - 테스트: server 77(+1), web 75(+2), 타입 검사 통과. backend 114, runner 35, inputgen 37은 소스 변동 없어 다시 돌리지 않았다. 합계 338. web 전체 실행 다섯 번 중 한 번 `custom.test.tsx`의 한 건이 실패했다가 다시 돌리니 통과했다(원인 미확인, 이번 변경 전부터 있던 테스트).
+  - 끝까지 한 번(임시 서버 8093, 별도 데이터 폴더, library-service는 Claude가 만든 합성 프로젝트): 받아 온 배치에 연결 파일 없이 등록 → 이 세션의 Claude가 AI 역할로 MCP `propose_adapter`(모델 claude-fable-5-2, 메모 포함)와 `draft_rules`(inferred, 근거 포함)를 호출 → 승인 전 `try library-service feature/lost-book` 통과 → 화면 "점검 준비"에서 연결 파일 승인, 규칙 승인 → "두 브랜치 골라 점검" → R20261221-015039-6029, 43.1초, 규칙 위반 1건. 제출한 인자는 `records/realuse10/`.
+  - 위 승인 두 번은 임시 서버에서 Claude가 화면 버튼을 눌러 한 것이다. 사람의 승인이 아니다.
+- 확인하지 못한 것 — 별도 Claude Code에서 `/mergeguard:setup <id>`가 이 절차대로 도는 것(플러그인 슬래시 명령은 여전히 미확인. 도구 호출은 같은 MCP 주소로 직접 확인했다). 처음 보는 저장소에서 AI가 쓴 초안의 품질(이번 초안은 이 세션이 12/19에 쓴 연결 파일과 같다). GitHub에서 받은 저장소 그대로의 한 줄기. Docker 회귀(backend, runner 변경 없음).
+- 평가 스냅샷에 미치는 영향 — 없음. backend, runner, inputgen을 바꾸지 않았다. 직접 등록 프로젝트의 실행 전 검사가 하나 늘었다(사람이 쓴 연결 파일은 영향 없음).
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)

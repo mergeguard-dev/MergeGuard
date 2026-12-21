@@ -539,3 +539,11 @@
 - git — 이력은 건드리지 않았다(커밋, 브랜치 없음). GitHub 정리는 다른 작업이 맡는다.
 - 남은 것 — `submission/` 문서와 제출 묶음에는 REALUSE-08, 09가 없다.
 - 확인하지 못한 것 — GitHub에서 받은 저장소 그대로 점검까지, 비공개 저장소, 큰 저장소, 플러그인 슬래시 명령, Windows.
+
+### 2026-12-21 (실사용 연결 10: AI 초안과 승인으로 점검까지) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `CustomProjects.java`, `RunService.java`, `AnalysisController.java`, `McpController.java`, `AppConfig.java`, `RunController.java`, `resources/mcp-tools.json`, 테스트 `ImportTest`(+1), `AiFlowTest`(도구 수 14). web `screens/ProjectScreen.tsx`, `api/types.ts`, `client.ts`, `http.ts`, `index.css`, 테스트 `home.test.tsx`(+2). plugin `skills/setup/SKILL.md`. 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.5). 근거 `records/realuse10/`. backend, runner, inputgen 변경 없음.
+- 테스트 — 합계 335 → 338(server 77, web 75 실행해 통과). Docker 회귀는 돌리지 않았다.
+- git — 브랜치 `feature/server-ai-setup`에 기능 단위로 커밋했다.
+- 남은 것 — `submission/` 문서와 제출 묶음에는 REALUSE-10이 없다.
+- 확인하지 못한 것 — 별도 Claude Code에서 플러그인 명령으로 도는 것, 처음 보는 저장소에서 AI 초안의 품질, GitHub에서 받은 저장소 그대로의 한 줄기, 비공개 저장소, Windows.
