@@ -1,4 +1,4 @@
 [
-  {"id": "notice-lab", "domain": "notice", "title": "공지 알림 예제", "build": "lab/build-notice-lab.sh"},
-  {"id": "booking-lab", "domain": "booking", "title": "실습실 예약 예제", "build": "lab/build-booking-lab.sh"}
+  {"id": "notice-lab", "domain": "notice", "title": "공지 알림 예제", "pair": ["feature/department", "feature/keyword"], "build": "lab/build-notice-lab.sh"},
+  {"id": "booking-lab", "domain": "booking", "title": "실습실 예약 예제", "pair": ["feature/extend", "feature/book"], "build": "lab/build-booking-lab.sh"}
 ]

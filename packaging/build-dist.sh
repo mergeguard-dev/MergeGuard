@@ -48,7 +48,7 @@ node -e 'for (const e of JSON.parse(require("fs").readFileSync("packaging/exampl
   git bundle verify -q "$STAGE/lab/$id.bundle"
 done
 rm -rf "${LABTMP:?}"
-node -e 'const l=JSON.parse(require("fs").readFileSync("packaging/examples.json","utf8")).map(({id,domain,title})=>({id,domain,title}));require("fs").writeFileSync(process.argv[1],JSON.stringify(l,null,2)+"\n")' "$STAGE/lab/examples.json"
+node -e 'const l=JSON.parse(require("fs").readFileSync("packaging/examples.json","utf8")).map(({id,domain,title,pair})=>({id,domain,title,pair}));require("fs").writeFileSync(process.argv[1],JSON.stringify(l,null,2)+"\n")' "$STAGE/lab/examples.json"
 [ "$(ls "$STAGE/lab"/*.bundle | wc -l | tr -d ' ')" = "$(grep -c '"id"' "$STAGE/lab/examples.json")" ] || { echo "예제 묶음 수가 목록과 다릅니다" >&2; exit 1; }
 # 함께 들어가는 다른 사람의 라이브러리와 그 라이선스 고지. 실제로 묶음에 들어간 파일에서 읽어 만든다.
 # 라이선스 표시를 찾지 못한 것이 있으면 여기서 멈춘다(확인하지 않은 것을 넣지 않는다).
