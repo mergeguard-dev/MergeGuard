@@ -84,8 +84,9 @@ jobs:
         shell: bash
         run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
 
+      # 이 아래 두 단계는 한글이 든 스크립트라 PowerShell 7로 돌린다(5.1은 BOM 없는 UTF-8을 잘못 읽는다). 부르는 mergeguard 명령은 5.1로 돈다.
       - name: 서버 켜기
-        shell: powershell
+        shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\server.log"
           Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 --mergeguard.isolation=process > `"$log`" 2>&1" -WindowStyle Hidden
@@ -100,7 +101,7 @@ jobs:
           if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
 
       - name: 등록, 규칙 적용, 점검
-        shell: powershell
+        shell: pwsh
         run: |
           $repo = "$env:RUNNER_TEMP\stockroom"
           $src = "$env:GITHUB_WORKSPACE\lab\stockroom-src\mergeguard"
