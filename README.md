@@ -113,6 +113,10 @@ server/bin/mergeguard start
 
 내 Spring Boot 프로젝트에 연결하는 순서, 플러그인 설치, 로그인이나 DB가 필요한 앱의 설정은 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있습니다.
 
+## PR마다 자동으로 점검하기
+
+GitHub Actions에서 두 브랜치를 점검하는 Action이 들어 있습니다. 대상 저장소에 연결 파일과 규칙 파일을 두고 워크플로에 한 단계를 더하면, 합친 결과에서만 규칙이 깨질 때 그 PR의 검사가 실패합니다. 쓰는 방법은 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
+
 ## 구성
 
 ```mermaid
