@@ -101,7 +101,7 @@ mergeguard init
 | `runTests` | `false`면 빌드에서 팀 테스트를 건너뛴다. 기본은 실행. 빌드와 팀 테스트는 컨테이너 안이 아니라 이 PC에서 그 저장소의 빌드 도구로 돈다. 테스트가 Docker 이미지를 받거나(Testcontainers 등) 외부 서비스에 접속하면 그대로 일어나므로, 원치 않으면 `false`로 둔다 |
 | `buildSeconds` | 버전 하나의 빌드 제한(60~1800초) |
 | `buildParallel` | 함께 빌드할 버전 수(1~4, 기본 2). 요청 실행과 관측은 언제나 한 버전씩 한다. PC 메모리가 모자라면 1 |
-| `artifact` | 실행 jar 경로. 빼면 `build/libs` 또는 `target`에서 하나를 찾는다 |
+| `artifact` | 실행 jar 경로. 빼면 맨 위의 `build/libs` 또는 `target`에서 하나를 찾는다. 거기 없으면(여러 모듈 저장소) 두 단계 아래 모듈 폴더에서 찾고, 여럿이면 Spring Boot로 묶인 jar가 하나뿐일 때 그것을 쓴다. 못 정하면 연결 시험이 찾은 jar 목록을 보여 준다 |
 | `headers` | 모든 요청에 붙일 헤더. `{"Authorization": "Bearer {saved.token}"}`처럼 앞 단계가 저장한 값을 쓸 수 있다 |
 | `steps[].save` | 응답 JSON에서 꺼내 둘 값. `{"token": "data.accessToken"}`. 뒤 단계의 경로 `{saved.token}`, 본문 `"$saved.token"`, 헤더에서 쓴다 |
 | `steps[].saveKey` | 반복 단계에서 항목마다 따로 저장할 때의 열쇠. `"saveKey": "$item.ref"`. 뒤에서는 `{saved.orderId[item]}`, `"$saved.orderId[item.ref]"`처럼 열쇠를 붙여 고른다 |
