@@ -39,6 +39,37 @@ public class AiClient {
     /** 다시 보내기 전에 쉬는 시간의 단위. 테스트에서만 짧게 준다. */
     private final Duration retryWait;
 
+    private static final java.util.regex.Pattern TIMEOUT_VALUE = java.util.regex.Pattern.compile("^(\\d{1,9})(ms|s|m|h)$");
+    private static final Duration TIMEOUT_MIN = Duration.ofSeconds(1);
+    private static final Duration TIMEOUT_MAX = Duration.ofHours(2);
+
+    /**
+     * mergeguard.ai-timeout(MERGEGUARD_AI_TIMEOUT) 값을 읽는다. 단위 없는 숫자는 Spring이 밀리초로 읽어 20분을 뜻한 "20"이 0.02초가 되므로 받지 않는다.
+     * 1초보다 짧거나 2시간보다 길거나 읽을 수 없으면 서버를 켜지 않고 이유를 알린다.
+     */
+    static Duration timeout(String raw) {
+        String v = raw == null ? "" : raw.trim();
+        String how = " (설정 mergeguard.ai-timeout, 환경 변수 MERGEGUARD_AI_TIMEOUT. 예: 20m, 90s)";
+        if (v.matches("^-?\\d+$")) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"에 단위를 붙여 주세요(예: 20m, 90s)" + how);
+        }
+        java.util.regex.Matcher m = TIMEOUT_VALUE.matcher(v);
+        if (!m.matches()) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"을(를) 읽지 못했습니다. 숫자 뒤에 ms, s, m, h 중 하나를 붙여 주세요" + how);
+        }
+        long n = Long.parseLong(m.group(1));
+        Duration d = switch (m.group(2)) {
+            case "ms" -> Duration.ofMillis(n);
+            case "s" -> Duration.ofSeconds(n);
+            case "m" -> Duration.ofMinutes(n);
+            default -> Duration.ofHours(n);
+        };
+        if (d.compareTo(TIMEOUT_MIN) < 0 || d.compareTo(TIMEOUT_MAX) > 0) {
+            throw new IllegalArgumentException("AI 대기 시간 \"" + v + "\"은(는) 1초에서 2시간 사이여야 합니다" + how);
+        }
+        return d;
+    }
+
     public AiClient() {
         this(null);
     }
@@ -222,7 +253,7 @@ public class AiClient {
         String waited = s >= 60 ? (s / 60) + "분" : Math.max(1, s) + "초";
         String head = "AI에 연결은 됐지만 " + waited + " 안에 답이 오지 않아 기다리기를 그만두었습니다(" + URI.create(c.baseUrl()).getHost() + "). ";
         return c.provider().equals("local")
-                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 설정에서 다른 AI를 연결해 보세요"
+                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 더 기다리려면 MERGEGUARD_AI_TIMEOUT=20m 처럼 기다릴 시간을 늘려 켜거나, 설정에서 다른 AI를 연결해 보세요"
                 : head + "잠시 뒤 다시 해 주세요";
     }
 
