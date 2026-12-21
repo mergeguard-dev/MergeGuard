@@ -38,7 +38,8 @@ jobs:
           VITE_API_MODE: fixtures
         run: |
           npm ci
-          npm run fixtures
+          # 개발하며 남긴 기록을 다 올리지 않고 web/demo-runs.txt 에 골라 둔 것만 보여 준다.
+          node scripts/sync-fixtures.mjs ../runs --only demo-runs.txt
           npm run build
       - name: 결과물에 개인 경로가 없는지 확인
         run: |
