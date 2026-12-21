@@ -142,7 +142,8 @@ await step('8. 결과를 읽는다', async () => {
     if (/합치면 안 됩니다|문제 없음|규칙 위반|판정 보류|실행 실패/.test(text) && !/빌드·실행 중|대기 중|실행 중입니다/.test(text)) break
     await page.waitForTimeout(5000)
   }
-  await page.waitForTimeout(1500)
+  // 결과의 그림은 천천히 그려지므로, 다 그려진 뒤에 찍는다(헤드리스에서 일찍 찍으면 반만 그려져 보인다).
+  await page.waitForTimeout(5000)
   await shot('결과')
   text = await page.locator('main').innerText()
   console.log('----- 결과 화면 앞부분 -----\n' + text.slice(0, 1500))
