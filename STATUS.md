@@ -753,4 +753,5 @@
 - 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
 - 한 것 — AI를 연결해 두면 프로젝트 화면의 버튼 하나로 연결 파일 초안과 규칙 후보를 받는다. 서버가 두 브랜치를 실제로 띄워 시험하고 실패하면 AI에게 고치게 한다. 승인은 사람이 한다. 플러그인 설치 없이 된다.
 - 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
-- 남은 것 — 실제 AI로 맡겨 보기(유료 호출이 필요해 하지 않음). Java 자동 받기, Docker가 없을 때 자동으로 약한 격리 쓰기, 시작할 때 브라우저 열기.
+- 남은 것 — Java 자동 받기, Docker가 없을 때의 동작, 시작할 때 브라우저 열기(PR 28에서 다룸).
+- 진짜 모델로 돌려 본 결과(GitHub Actions 50743659731, 50746691773, 무료 모델 `qwen2.5-coder:1.5b`) — 초안 맡기기, 형식 검사와 돌려보내기, 실제 빌드와 연결 시험, 잘못된 규칙 후보 거절, 실패했을 때 초안을 남기고 사람에게 넘기기까지 끝까지 돌았다. 이 모델은 연결 시험을 통과하는 연결 파일을 쓰지 못했다(문맥 16384에서 초안은 형식을 통과했지만 연결 시험 3번 실패, 기본 문맥에서는 첫 호출이 300초 한도를 넘김). 더 큰 모델이나 유료 모델로는 확인하지 못했다. 고칠 것: 응답 시간 한도를 넘겼을 때의 안내문이 연결 문제처럼 읽힌다.
