@@ -163,11 +163,12 @@ function Prepare({
               <CommandLine text={`/mergeguard:setup ${id}`} />
               {d.adapterFile && (
                 <p className="dim">
-                  직접 채우려면 <code>{d.adapterFile}</code>
+                  파일을 직접 열어 고쳐도 됩니다: <code>{d.adapterFile}</code>
                 </p>
               )}
             </div>
           )}
+          <AdapterEditor id={id} open={needsDraft} onSaved={onChange} />
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
               <p className="ai-note">
@@ -235,6 +236,85 @@ function Prepare({
         </li>
       </ol>
     </section>
+  )
+}
+
+/** AI 없이 화면에서 연결 파일을 쓰고 고친다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 쓴다 */
+function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean; onSaved: (d: ProjectDetail) => void }) {
+  const api = useApi()
+  const [text, setText] = useState<string | null>(null)
+  const [err, setErr] = useState<Error | null>(null)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    let live = true
+    api.getAdapter?.(id).then(
+      (r) => live && setText(r.text ?? ''),
+      (e: Error) => live && setErr(e),
+    )
+    return () => {
+      live = false
+    }
+  }, [api, id])
+  if (!api.getAdapter || !api.saveAdapter) return null
+  const save = async () => {
+    setErr(null)
+    setSaved(false)
+    let value: unknown
+    try {
+      value = JSON.parse(text ?? '')
+    } catch (e) {
+      setErr(new Error(`JSON 문법이 맞지 않습니다. ${(e as Error).message}`))
+      return
+    }
+    try {
+      onSaved(await api.saveAdapter!(id, value))
+      setSaved(true)
+      const fresh = await api.getAdapter!(id)
+      setText(fresh.text ?? '')
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
+  return (
+    <Fold title="화면에서 직접 쓰기" hint="AI 없이 연결 파일을 고칩니다" open={open}>
+      <p>
+        아래 내용을 채우고 저장합니다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 씁니다. 형식이 틀리면 저장하지 않고 틀린 곳을 알려 드립니다.
+      </p>
+      <ul className="dim">
+        <li>
+          <code>steps</code>: 순서대로 보낼 요청. <code>name</code>, <code>method</code>, <code>path</code>, <code>body</code>. 본문의 <code>"$price"</code>는 입력의 price 값으로 바뀝니다.
+        </li>
+        <li>
+          <code>observe</code>: 결과로 읽을 표 이름과 GET 주소. 응답은 행의 배열이어야 합니다.
+        </li>
+        <li>
+          <code>inputSchema</code>: 입력 값(<code>values</code>)마다 종류와 범위. <code>exampleInput</code>: 모든 요청이 한 번은 나가는 예시 입력.
+        </li>
+        <li>다른 항목과 자세한 뜻은 docs/QUICKSTART.md의 "저장소 연결" 표에 있습니다.</li>
+      </ul>
+      {text === null && !err ? (
+        <Loading what="연결 파일을 읽는 중" />
+      ) : (
+        <textarea
+          className="json-editor"
+          aria-label="연결 파일 (adapter.json)"
+          spellCheck={false}
+          rows={18}
+          value={text ?? ''}
+          onChange={(e) => {
+            setText(e.target.value)
+            setSaved(false)
+          }}
+        />
+      )}
+      <div className="proposal-actions">
+        <ActionButton run={save} busyLabel="저장 중…" className="btn btn-primary" disabled={text === null}>
+          저장
+        </ActionButton>
+        {saved && <span className="dim">저장했습니다. 직접 쓴 파일로 점검에 씁니다.</span>}
+      </div>
+      {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
+    </Fold>
   )
 }
 

@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.8)
+# MergeGuard 실행 서버 API (v1.9)
+
+v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
 v1.8 (2026-12-21): 앱 안의 자동 준비. 맨 아래 "자동 준비 (v1.8)" 참고.
 
@@ -471,3 +473,14 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 오류: `409 AI_NOT_CONNECTED`, `409 SETUP_RUNNING`(이 프로젝트의 자동 준비가 진행 중), `409 ADAPTER_EXISTS`(사람이 쓰거나 승인한 연결 파일이 있음), `409 ADAPTER_FIXED`(연결 파일을 쓰지 않는 프로젝트), `400 INVALID_REQUEST`(브랜치가 없거나 같음), `403`(화면이 아닌 곳에서 온 요청).
 
 연결 파일 승인(`POST /api/projects/{id}/adapter/decision`)과 규칙 승인은 지금까지와 같이 사람이 한다. 자동 준비는 이 둘을 부르지 않는다.
+
+
+## AI 없이 화면에서 준비하기 (v1.9)
+
+AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 있다.
+
+- `GET /api/projects/{id}/adapter` → `{"text": "<지금 adapter.json의 글, 없으면 null>", "adapterState": {...}}`. 형식이 틀린 파일도 글 그대로 돌려준다. 연결 파일을 쓰지 않는 예제 프로젝트는 409 `ADAPTER_FIXED`.
+- `POST /api/projects/{id}/adapter` 본문 `{"adapter": {연결 파일 내용}}`: 사람이 쓴 연결 파일로 저장한다. 파일을 직접 고친 것과 같아서 `adapterState.source`가 `human`이 되고 따로 승인하지 않아도 점검에 쓴다. AI 초안이나 승인한 파일 위에도 쓸 수 있다. 응답은 프로젝트 상세.
+  - 형식이 틀리면 저장하지 않고 400 `INVALID_ADAPTER`, `details`에 틀린 곳을 하나씩 준다(MCP `propose_adapter`와 같은 검사: 형식, `exampleInput`이 입력 형식에 맞는지).
+  - 요청 본문도 입력 형식도 없이 자동 뼈대와 다를 바 없으면 400 `INVALID_ADAPTER`로 저장하지 않는다(그대로 두면 뼈대로 보여 점검에 쓰지 않기 때문이다).
+  - `Origin` 검사는 저장소 받기와 같다(다른 사이트에서 온 요청은 403).
