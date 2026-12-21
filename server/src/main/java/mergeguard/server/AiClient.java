@@ -204,7 +204,11 @@ public class AiClient {
         }
     }
 
-    static final int LOCAL_MAX_TOKENS = 6000;
+    /**
+     * 이 PC의 모델 답의 길이 끝. 예시 답(EXAMPLE)이 1000토큰쯤이라 3000이면 넉넉하다. 그래픽 카드 없는 PC에서 1.5b가 초당 10토큰 남짓이라
+     * 6000이면 되풀이에 빠진 답 하나가 기다리는 시간(5분)을 넘겼다(2026-12-22 측정). 끊긴 답은 형식 오류로 돌려보낸다.
+     */
+    static final int LOCAL_MAX_TOKENS = 3000;
 
     private String compatible(AiSettings.Config c, String system, String user, JsonNode schema) {
         ObjectNode body = JSON.createObjectNode().put("model", c.model());
