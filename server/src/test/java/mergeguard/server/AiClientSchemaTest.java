@@ -113,6 +113,15 @@ class AiClientSchemaTest {
         assertFalse(fixed.path("observe").get(0).has("rowsAt"), "필드 이름 꼴이 아닌 rowsAt은 뺀다");
         assertEquals("page.content", fixed.path("observe").get(1).path("rowsAt").asString(), "맞는 rowsAt은 그대로 둔다");
         assertEquals(AutoSetup.repair(fixed), fixed, "고친 것을 다시 고쳐도 같다");
+
+        // 기능에만 있는 주소인데 feature를 빠뜨린 단계(무료 모델이 실제로 쓴 연결 파일)
+        JsonNode forgot = AutoSetup.repair(JSON.readTree("{\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"src/main/java/a/CancelController.java\",\"whenText\":\"/api/orders/{id}/cancel\"}],"
+                + "\"steps\":[{\"name\":\"order\",\"method\":\"POST\",\"path\":\"/api/orders\"},{\"name\":\"cancel\",\"method\":\"POST\",\"path\":\"/api/orders/O1/cancel\"},"
+                + "{\"name\":\"cancel each\",\"method\":\"POST\",\"path\":\"/api/orders/{item}/cancel\"},{\"name\":\"other\",\"method\":\"POST\",\"path\":\"/api/orders/O1/confirm\",\"feature\":\"CONFIRM\"}]}"));
+        assertFalse(forgot.path("steps").get(0).has("feature"), "모든 버전에 있는 주소에는 붙이지 않는다");
+        assertEquals("CANCEL", forgot.path("steps").get(1).path("feature").asString());
+        assertEquals("CANCEL", forgot.path("steps").get(2).path("feature").asString());
+        assertEquals("CONFIRM", forgot.path("steps").get(3).path("feature").asString(), "이미 적은 feature는 그대로 둔다");
     }
 
     @Test

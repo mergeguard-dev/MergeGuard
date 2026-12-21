@@ -294,6 +294,8 @@ public class AutoSetup {
      * <li>어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 머리글과, 실행기가 정하는 머리글(Content-Type 등)은 뺀다.</li>
      * <li>accept에서 404와 4xx가 아닌 코드를 뺀다(404는 받지 않는다. 일부 버전에만 있는 주소는 feature로 가른다).</li>
      * <li>/로 시작하지 않는 readyPath와 필드 이름 꼴이 아닌 rowsAt은 뺀다(없으면 기본값을 쓴다).</li>
+     * <li>feature가 없는 단계의 주소가 어느 기능의 whenText 주소 꼴(예 /api/orders/{id}/cancel)과 맞으면 그 기능을 붙인다.
+     * 붙이지 않으면 그 기능이 없는 버전에서 404로 실패한다.</li>
      * </ul>
      */
     static JsonNode repair(JsonNode adapter) {
@@ -337,6 +339,23 @@ public class AutoSetup {
             }
             if (headers.isEmpty()) {
                 copy.remove("headers");
+            }
+        }
+        for (JsonNode step : copy.path("steps")) {
+            if (!step.isObject() || step.has("feature") || !step.path("path").isString()) {
+                continue;
+            }
+            String path = step.path("path").asString().replaceAll("\\{[^}/]*}", "X");
+            for (JsonNode f : copy.path("features")) {
+                String when = f.path("whenText").asString("");
+                if (f.path("name").isString() && when.startsWith("/") && !when.contains(" ")) {
+                    String re = java.util.Arrays.stream(when.split("\\{[^}/]*}", -1)).map(java.util.regex.Pattern::quote)
+                            .collect(java.util.stream.Collectors.joining("[^/]+"));
+                    if (path.matches(re)) {
+                        ((ObjectNode) step).put("feature", f.path("name").asString());
+                        break;
+                    }
+                }
             }
         }
         if (copy.has("readyPath") && !copy.path("readyPath").asString("").startsWith("/")) {
