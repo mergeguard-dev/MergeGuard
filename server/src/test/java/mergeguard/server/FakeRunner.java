@@ -27,6 +27,8 @@ final class FakeRunner implements RunnerLauncher {
     static final JsonMapper JSON = JsonMapper.builder().build();
     final List<List<String>> calls = new CopyOnWriteArrayList<>();
     volatile Mode mode = Mode.NORMAL;
+    /** 기록에 적을 격리 방식을 정해 둔다(예전에 약한 격리로 돌았던 실행을 흉내 낼 때). null이면 받은 대로 적는다 */
+    volatile String recordIsolation;
     volatile CountDownLatch release = new CountDownLatch(0);
     /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
     volatile CountDownLatch blocked = new CountDownLatch(1);
@@ -34,6 +36,7 @@ final class FakeRunner implements RunnerLauncher {
 
     void reset() {
         calls.clear();
+        recordIsolation = null;
         mode = Mode.NORMAL;
         release.countDown();
         release = new CountDownLatch(0);
@@ -100,7 +103,10 @@ final class FakeRunner implements RunnerLauncher {
         rec.put("caseId", JSON.readTree(input).path("caseId").asString());
         rec.put("inputSha256", sha256(input));
         rec.put("ruleVersion", "notice@fake");
-        rec.putObject("environment").put("isolation", "process").putNull("seed");
+        // 진짜 실행기처럼: 새 실행은 받은 격리 방식을, 다시 실행은 원래 실행의 기록에 있는 방식을 적는다
+        String isolation = recordIsolation != null ? recordIsolation : args.contains("--isolation") ? args.get(args.indexOf("--isolation") + 1)
+                : JSON.readTree(runs.resolve(args.get(1)).resolve("run.json").toFile()).path("environment").path("isolation").asString();
+        rec.putObject("environment").put("isolation", isolation).putNull("seed");
         rec.putObject("executions").putObject("BASE").put("status", "OK");
         ObjectNode verdict = rec.putObject("verdict");
         verdict.put("outcome", "VIOLATION");

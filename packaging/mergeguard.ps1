@@ -1,5 +1,5 @@
 ﻿# MergeGuard 설치본의 윈도우용 명령. 맥과 리눅스의 bin/mergeguard 와 같은 명령을 받는다.
-#   mergeguard start [--server.port=8081]             서버와 화면을 켠다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard start [--server.port=8081] [--no-open]  서버와 화면을 켜고 브라우저로 연다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
 #   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
@@ -24,21 +24,30 @@ function Show-Usage {
     Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 11 | ForEach-Object { $_ -replace '^# *', '' }
 }
 
-function Assert-Java {
-    $java = Get-Command java -ErrorAction SilentlyContinue
-    if (-not $java) {
-        [Console]::Error.WriteLine('Java 21 이상이 필요합니다. 설치한 뒤 다시 실행하세요 (예: winget install EclipseAdoptium.Temurin.21.JDK)')
-        exit 1
-    }
+function Get-JavaMajor([string]$Exe) {
     $ErrorActionPreference = 'Continue'
-    $props = (& java -XshowSettings:properties -version 2>&1 | Out-String)
-    $ErrorActionPreference = 'Stop'
-    $v = 0
-    if ($props -match 'java\.specification\.version = (\d+)') { $v = [int]$Matches[1] }
-    if ($v -lt 21) {
-        [Console]::Error.WriteLine("Java 21 이상이 필요합니다. 지금 버전: $v")
-        exit 1
+    $props = (& $Exe -XshowSettings:properties -version 2>&1 | Out-String)
+    if ($props -match 'java\.specification\.version = (\d+)') { return [int]$Matches[1] }
+    return 0
+}
+
+# 이 PC의 Java가 21 이상이면 그것을 쓴다. 없거나 낮으면 설치 스크립트가 받아 둔 JDK를 쓴다.
+function Assert-Java {
+    $found = Get-Command java -ErrorAction SilentlyContinue
+    if ($found -and (Get-JavaMajor 'java') -ge 21) { return }
+    $marker = Join-Path (Split-Path $App -Parent) 'java-home'
+    if (Test-Path -LiteralPath $marker) {
+        $jdk = (Get-Content -LiteralPath $marker -Raw).Trim()
+        $exe = Join-Path $jdk 'bin\java.exe'
+        if ((Test-Path -LiteralPath $exe) -and (Get-JavaMajor $exe) -ge 21) {
+            $env:JAVA_HOME = $jdk
+            $env:Path = (Join-Path $jdk 'bin') + ';' + $env:Path
+            return
+        }
     }
+    [Console]::Error.WriteLine('Java 21 이상이 필요합니다.')
+    [Console]::Error.WriteLine('설치 스크립트(install.ps1)를 다시 실행하면 이 PC의 다른 Java를 건드리지 않고 받아 둡니다. 직접 설치해도 됩니다 (예: winget install EclipseAdoptium.Temurin.21.JDK)')
+    exit 1
 }
 
 function Invoke-Jar([string[]]$JarArgs) {
@@ -63,7 +72,17 @@ switch -Regex ($cmd) {
     '^start$' {
         Assert-Java
         $port = 8080
-        foreach ($a in $rest) { if ($a -match '^--server\.port=(\d+)$') { $port = [int]$Matches[1] } }
+        foreach ($a in $rest) {
+            if ($a -like '--server.port=*') {
+                # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.
+                $v = $a.Substring('--server.port='.Length)
+                if ($v -notmatch '^\d{1,5}$' -or [int]$v -lt 1 -or [int]$v -gt 65535) {
+                    [Console]::Error.WriteLine("포트는 1에서 65535 사이의 숫자여야 합니다: $v")
+                    exit 64
+                }
+                $port = [int]$v
+            }
+        }
         $busy = $false
         try { $busy = [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) } catch { }
         if ($busy) {
@@ -74,15 +93,62 @@ switch -Regex ($cmd) {
         $docker = $false
         if (Get-Command docker -ErrorAction SilentlyContinue) {
             $ErrorActionPreference = 'Continue'
-            & docker info *> $null
-            $docker = ($LASTEXITCODE -eq 0)
+            # 윈도우 컨테이너만 되는 Docker(OSType이 windows)는 리눅스 이미지를 못 띄우므로 없는 것으로 본다.
+            $os = (& docker info --format '{{.OSType}}' 2>$null | Out-String).Trim()
+            $docker = ($LASTEXITCODE -eq 0 -and $os -ne 'windows')
             $ErrorActionPreference = 'Stop'
         }
-        if (-not $docker) {
-            [Console]::Error.WriteLine("Docker가 꺼져 있습니다. Docker Desktop을 켜거나 'mergeguard start --mergeguard.isolation=process'로 시작하세요(격리가 약해집니다)")
-            if (-not (($rest -join ' ') -match 'isolation=process')) { exit 1 }
+        $open = -not $env:MERGEGUARD_NO_OPEN
+        if ($rest -contains '--no-open') { $open = $false; $rest = @($rest | Where-Object { $_ -ne '--no-open' }) }
+        # confirm(확인을 묻는 방식)은 아래에서 터미널로 켰을 때만 이 스크립트가 고른다.
+        if ($rest -contains '--mergeguard.isolation=confirm') {
+            [Console]::Error.WriteLine('--mergeguard.isolation 에는 docker 또는 process 를 적으세요')
+            exit 64
         }
-        [Console]::Error.WriteLine("켜지면 브라우저에서 http://127.0.0.1:$port 를 엽니다. 끄려면 Ctrl+C")
+        if (-not $docker) {
+            $weak = '약한 격리에서는 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돕니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB 같은 함께 띄울 서비스는 쓸 수 없습니다. 믿을 수 있는 저장소에만 쓰세요.'
+            $consent = Join-Path (Join-Path $Data 'data') 'weak-isolation.json'
+            $iso = @($rest | Where-Object { $_ -like '--mergeguard.isolation=*' })
+            if ($iso -contains '--mergeguard.isolation=process') {
+                [Console]::Error.WriteLine("Docker 없이 약한 격리로 켭니다(--mergeguard.isolation=process). $weak")
+            } elseif ($iso.Count -gt 0) {
+                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. Docker Desktop을 리눅스 컨테이너 방식으로 켠 뒤 다시 실행하세요')
+                exit 1
+            } elseif (-not [Console]::IsInputRedirected -and -not [Console]::IsErrorRedirected) {
+                # 터미널에서 직접 켰을 때만 묻는다. 답은 작업 폴더에 적어 두고 다음부터는 묻지 않는다. 화면에서도 확인하거나 취소할 수 있다.
+                if (Test-Path -LiteralPath $consent) {
+                    [Console]::Error.WriteLine("Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. 전에 확인한 대로 약한 격리로 켭니다. $weak")
+                    [Console]::Error.WriteLine("확인을 취소하려면 화면 위 알림의 `"확인 취소`"를 누르거나 이 파일을 지우세요: $consent")
+                } else {
+                    [Console]::Error.WriteLine("Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. $weak")
+                    $answer = Read-Host '약한 격리로 점검할까요? 답은 이 PC에 기억합니다. 진행하려면 yes 입력'
+                    if ("$answer".Trim() -ieq 'yes') {
+                        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $consent) | Out-Null
+                        $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+                        [System.IO.File]::WriteAllText($consent, "{`"confirmedAt`":`"$stamp`",`"via`":`"terminal`"}`n", (New-Object System.Text.UTF8Encoding($false)))
+                    } else {
+                        [Console]::Error.WriteLine('약한 격리를 확인하지 않았습니다. MergeGuard는 켜지만 점검은 막아 둡니다. Docker를 켜고 다시 시작하거나 화면 위의 알림에서 확인하면 점검할 수 있습니다.')
+                    }
+                }
+                $rest += '--mergeguard.isolation=confirm'
+            } else {
+                # 터미널이 아닌 곳(스크립트, CI, 서비스)에서는 묻지 못하므로 약한 격리로 바꾸지 않는다. 전에 한 확인도 쓰지 않는다.
+                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. 터미널에서 직접 켠 것이 아니어서 약한 격리로 바꾸지 않았습니다. 점검하려면 Docker Desktop을 리눅스 컨테이너 방식으로 켜세요.')
+                [Console]::Error.WriteLine('Docker 없이 점검하려면 옵션을 명시하세요: mergeguard start --mergeguard.isolation=process')
+                [Console]::Error.WriteLine($weak)
+            }
+        }
+        $url = "http://127.0.0.1:$port"
+        [Console]::Error.WriteLine("$url 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C")
+        # 터미널에서 직접 켰을 때만 브라우저를 연다.
+        if ($open -and -not [Console]::IsOutputRedirected) {
+            Start-Job -ArgumentList $url -ScriptBlock {
+                param($u)
+                for ($i = 0; $i -lt 90; $i++) {
+                    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "$u/api/system" | Out-Null; Start-Process $u; break } catch { Start-Sleep -Seconds 1 }
+                }
+            } | Out-Null
+        }
         Invoke-Jar (@('--spring.profiles.active=dist') + $rest)
     }
     '^(init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)$' {

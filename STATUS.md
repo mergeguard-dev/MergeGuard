@@ -786,6 +786,49 @@
 - 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면("연결"의 무료 모델 바꾸기 확인 포함)을 점검한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 
+### 2026-12-21 (배포 8: Java와 Docker 없이 시작, 약한 격리는 처음 한 번 확인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/install.sh`, `install.ps1`, `mergeguard`, `mergeguard.ps1`, `INSTALL.md`. runner `Main.java`, 테스트 `IsolationOptionTest`(새 파일). server `WeakIsolation.java`(새 파일), `RunService.java`, `RunController.java`, `Cli.java`, 테스트 `WeakIsolationTest`(새 파일), `WebAndSystemTest`. web `App.tsx`, `api/client.ts`, `api/http.ts`, 테스트 `realuse.test.tsx`. `.github/workflows/release.yml`, `windows.yml`. `README.md`.
+- 한 것 — Java 21이 없으면 설치가 판과 sha256을 고정한 Temurin JDK를 설치 폴더에 받아 둔다. 켜지면 브라우저를 연다. Docker가 꺼져 있으면 약한 격리로 점검해도 되는지 처음 한 번 묻고(터미널 또는 화면) 답을 이 PC에 기억한다. 확인 전에는 점검을 접수하지 않아 점검하는 앱이 뜨지 않는다. 터미널이 아닌 실행에서는 `--mergeguard.isolation=process`를 적었을 때만 약한 격리로 켠다. 경고("믿을 수 있는 저장소에만 쓰세요")는 터미널, 화면, README, 설치 문서에 있다.
+- 테스트 — server +5(`WeakIsolationTest`), runner +1(`IsolationOptionTest`), web +2(88건). 시작 스크립트 경로는 `release.yml`과 `windows.yml`이 설치본으로 확인한다.
+- 남은 것 — 사람이 해야 하는 것: Docker 설치(관리자 권한과 재시작이 필요할 수 있어 대신 하지 않는다), Git 설치, 약한 격리 확인. 확인하지 못한 것: 윈도우 터미널에서 묻고 답하는 경로, 실제 브라우저에서 확인 알림의 모양. 평가 스냅샷 영향: backend와 inputgen 변경 없음. runner는 `--isolation`에 모르는 값을 주면 실행하지 않고 멈춘다(`docker`와 `process`에서는 전과 같다). 서버는 격리 설정이 `confirm`이고 확인이 없을 때만 점검을 거절한다. 이어서 할 것: 자동 준비(PR 27)의 연결 시험이 서버 설정 값을 실행기에 그대로 넘기므로, 두 PR이 만나는 곳에서 `WeakIsolation.forRun()`을 쓰게 고쳐야 한다(고치기 전에는 확인을 묻는 방식에서 자동 준비의 연결 시험이 실행되지 않고 멈춘다).
+
+### 2026-12-21 (통합 28차, PR 31·PR 28 검토 뒤 병합: MIT 라이선스, Java 받기·약한 격리 확인·브라우저 열기) / Claude Code(Fable 5.2, 김수빈의 답 "ㄱㄱ"와 결정 카드 "처음 한 번 확인받기", 조율 담당 전달) / 기준: main `f5460f2`
+
+- 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. 맥에서 빌드와 테스트는 돌리지 않았다. 검증은 코드 읽기와 GitHub Actions 결과다.
+- 변경 파일 — 이 기록(`STATUS.md`, `records/AI_LOG.md`)뿐이다. 통합 담당은 두 PR의 코드를 고치지 않았다.
+- PR 31(`chore/repo-license`, HEAD `a71b3cd`) → 병합 `9249538`(16:27 KST쯤).
+  - 근거: 조율 담당이 "라이선스: MIT를 추천한다(특허 조항까지 원하면 Apache 2.0)"와 v0.10.0을 물은 메시지에 김수빈이 직접 단 답 "ㄱㄱ"(16:19 KST). MIT 추가를 가리킨다고 판단했다. v0.10.0 태그와 릴리스는 하지 않았다.
+  - `LICENSE`는 표준 MIT 전문과 같다. 저작권자 표기는 "2026 김수빈 (mergeguard-dev)"이고, 이 표기는 김수빈의 말로 직접 확인된 것이 아니다.
+  - 바뀐 것: `LICENSE`, README(배지, 라이선스 절), `.claude-plugin/marketplace.json`, `plugin/mergeguard/.claude-plugin/plugin.json`, Homebrew 초안의 `license` 값. 코드 변경 없음. 검사 통과.
+  - 남은 점: `plugin/.claude-plugin/marketplace.json`에 `license`가 없다. 저장소에 Gradle wrapper jar 6개(Apache-2.0)가 있다. 설치 묶음이 의존성을 한 jar에 담아 배포하는데 제3자 고지 파일이 없다(PR 32가 다룬다). PR 31에는 STATUS 기록이 없어 여기에 적는다.
+- PR 28(`feature/packaging-first-run`) — 처음 본 HEAD `789e553`, 다시 본 HEAD `489854b`, 병합한 HEAD `8c304c7` → 병합 `b194c53`(16:43 KST).
+  - 근거: 결정 카드 "정해 주세요: Docker가 꺼져 있을 때 MergeGuard가 어떻게 켜질까요?"에서 김수빈이 고른 "처음 한 번 확인받기"(16:07 KST, 카드 설명 "약한 격리로 켜기 전에 한 번 묻게 고친 뒤 병합해요").
+  - 처음 본 판(`789e553`)은 Docker가 꺼져 있으면 묻지 않고 프로세스 격리로 켰다. 이것을 김수빈에게 물었고 위 답을 받아 브랜치 쪽이 고쳤다.
+  - 확인 절차(코드로 확인): 터미널에서 켜면 경고와 함께 `yes`를 받는다. 받지 못하면 서버는 켜지되 점검 접수(`RunService.submit`)를 409 `WEAK_ISOLATION_NOT_CONFIRMED`로 거절한다. `mergeguard try`도 같은 확인을 거친다. "다시 실행"도 지금의 확인 상태를 따른다(검토에서 낸 점, `9f30298`에서 고침). 실행기는 모르는 `--isolation` 값을 종료 코드 64로 거절한다(전에는 docker가 아니면 프로세스로 띄웠다).
+  - 확인 기록: `~/.mergeguard/data/weak-isolation.json`. 화면의 "확인 취소"나 파일 삭제로 되돌린다. 화면에서 하는 확인은 화면에서 온 요청만 받는다(`SameOrigin.screenOnly`).
+  - 터미널이 아니면 약한 격리로 바꾸지 않고 전에 한 확인도 쓰지 않는다. `--mergeguard.isolation=process`를 직접 적어야 한다.
+  - "믿을 수 있는 저장소에만" 문장: 터미널, 화면 띠, README, `packaging/INSTALL.md`에 있다.
+  - Java 받기: 처음 본 판은 Adoptium API의 "최신"을 받고 같은 응답의 해시와 대조했다. 병합한 판은 판과 sha256을 설치 스크립트에 고정했고(`jdk-21.0.13.1+2`, 윈도우 ARM64만 `jdk-21.0.12.1+1`), 새 JDK를 옆 폴더에 풀어 실행해 본 뒤 바꾼다. 묻지 않고 받으며(안내 한 줄), `--no-java` / `-NoJava`로 끈다. 이미 Java 21 이상이 있으면 받지 않는다. 고정한 해시 값이 Adoptium의 값과 같은지는 통합 담당이 따로 대조하지 않았다(CI가 실제로 받아 대조해 통과한 것은 봤다).
+  - 브라우저 열기: `http://127.0.0.1:<포트>`만 열고, 서버가 응답한 뒤, 터미널에서 직접 켰을 때만 연다. `--no-open`으로 끈다. 포트는 숫자만 받는다.
+  - runner 변경: `Main.java`의 옵션 값 검사 15줄과 테스트 1개. `docker`와 `process`는 전과 같이 통과하므로 맥 Docker 회귀는 다시 돌리지 않았다(리눅스의 "예제 저장소 점검"은 통과). backend, inputgen 변경 0건.
+  - 윈도우 검사: HEAD `489854b`에서 "서버 켜기" 단계가 종료 코드 1로 실패했다(실행 50750674408, 오류 문구 없이 20초 만에 끝나 어느 줄인지 로그로 알 수 없었다). 브랜치 쪽이 그 단계를 고쳤다(`fc2920d`: 첫 서버를 끄지 않고 다른 포트 18079에 두기, 단계마다 한 줄 적기, 실패하면 내용과 서버 기록 보여 주기). HEAD `8c304c7`의 실행 50752158400은 통과했다. 같은 커밋의 재실행이 아니라 워크플로를 바꾼 뒤의 통과다. 원인 미확정, 1회 실패 뒤 워크플로 수정 후 통과. 제품 코드의 결함으로 볼 근거는 찾지 못했다(실패한 단계에서 달라진 것은 서버를 끄고 다시 켜는 CI 쪽 절차다).
+  - 병합 직전: MERGEABLE, CLEAN, 검사 11개 통과(Pages 배포와 publish는 건너뜀). 검사는 PR 31이 들어간 main `9249538`과 합쳐 돌았다.
+- 병합하지 않은 것
+  - PR 27(`feature/server-auto-setup`, HEAD `71a62de`): 검토만 했다. main과 충돌(STATUS.md, AI_LOG.md)해 검사가 돌지 않았다. 승인 관문은 유지된다(초안과 규칙 후보는 대기 상태로만 저장). 연결 시험은 사람이 읽기 전의 AI 초안으로 그 저장소 앱을 실제로 띄운다. 연결 시험이 서버의 격리 설정값을 실행기에 그대로 넘겨, PR 28 뒤에 단독으로 합치면 확인 모드에서 실행기가 `confirm`을 거절해 자동 준비가 매번 실패한다(AI 호출 최대 4번이 나간다). PR 30의 수정과 함께 들어가야 한다. 1.5b 실행 기록은 Actions 로그(50746691773)와 맞았다.
+  - 16:28 KST의 두 번째 "ㄱㄱ"는 어느 메시지에 단 답인지 통합 담당에게 전달되지 않아 PR 27, PR 30의 병합 근거로 쓰지 않았다.
+  - PR 30은 보지 않았다.
+- README 점검 — PR 31과 PR 28이 각자 고쳤다(라이선스 절, 설치본 문단, 약한 격리 문단). 이 기록에서 더 고칠 곳은 찾지 못했다.
+- 걸리는 점(병합을 막지 않음)
+  - `--mergeguard.isolation=process`나 같은 뜻의 환경 변수·설정을 직접 주면 확인 없이 약한 격리로 돈다(문서에 적힌 선택).
+  - JDK를 묻지 않고 받는다(약 200MB). CI의 묶음 작업과 윈도우 작업이 JDK를 실제로 받는다(캐시를 넣었다).
+  - 윈도우 설치와 명령은 여전히 `-ExecutionPolicy Bypass`를 쓴다.
+- 확인하지 못한 것 — 맥에서 JDK를 실제로 받는 것, 맥과 윈도우 데스크톱에서 브라우저가 실제로 열리는 것과 터미널 물음이 실제로 보이는 모양, 윈도우 실제 PC, 실제 화면의 띠와 버튼(코드와 web 테스트로만 봤다), 윈도우 검사 실패의 원인.
+- 디스크 여유(`df -h ~`) — 4.9GB.
+- 하지 않은 것 — 태그·Release(v0.10.0 포함)·공개 전환, 맥 빌드와 테스트, 8080 교체.
+- 다음 한 가지 — PR 27이 main에 맞춰지면 PR 30의 격리 수정과 함께 들어가는지 확인해 다시 검토한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
 ### 2026-12-21 (배포 10: 제3자 라이선스 고지) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
 
 - 변경 파일 — `packaging/ThirdPartyNotices.java`, `third-party-web.mjs`, `THIRD_PARTY_HEADER.txt`(새 파일), `build-dist.sh`. `.github/workflows/release.yml`. `plugin/.claude-plugin/marketplace.json`. `README.md`.

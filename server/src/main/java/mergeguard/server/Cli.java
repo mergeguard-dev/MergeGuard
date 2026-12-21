@@ -57,7 +57,7 @@ final class Cli {
                 case "init" -> init(args);
                 case "register" -> register(args);
                 case "doctor" -> doctor(args.length > 1 ? args[1] : null);
-                case "try" -> tryConnection(args);
+                case "try" -> tryConnection(args, console);
                 case "check" -> {
                     try {
                         yield check(args);
@@ -193,7 +193,36 @@ final class Cli {
     }
 
     /** 연결 시험: 브랜치 하나만 빌드해 띄우고 연결 파일의 요청과 관측이 되는지 본다. 서버가 꺼져 있어도 된다. */
-    private int tryConnection(String[] args) throws IOException, InterruptedException {
+    static final String WEAK_NOTICE = "약한 격리: 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 띄웁니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없습니다. 믿을 수 있는 저장소에만 쓰세요.";
+
+    /**
+     * Docker가 꺼져 있을 때 약한 격리로 띄워도 되는지 본다. 확인이 기억돼 있으면 알리고 진행하고,
+     * 없으면 터미널에서 한 번 묻는다. 물을 터미널이 없으면(스크립트, CI) 띄우지 않는다.
+     *
+     * @param ask 터미널에 묻고 답을 받는 함수. 터미널이 아니면 null
+     * @return 0이면 진행, 아니면 그 종료 코드로 멈춘다
+     */
+    static int weakGate(WeakIsolation weak, java.util.function.UnaryOperator<String> ask, PrintStream out) {
+        if (weak.confirmed()) {
+            out.println("Docker가 꺼져 있습니다. " + WEAK_NOTICE);
+            return 0;
+        }
+        if (ask == null) {
+            out.println("오류: Docker가 꺼져 있고 약한 격리로 띄워도 되는지 확인받지 않아 시험하지 않았습니다.");
+            out.println("Docker를 켜거나, 터미널에서 직접 이 명령을 실행해 확인하세요. MergeGuard 화면 위의 알림에서 확인해도 됩니다.");
+            return 3;
+        }
+        out.println("Docker가 꺼져 있습니다. " + WEAK_NOTICE);
+        String answer = ask.apply("약한 격리로 띄울까요? 답은 이 PC에 기억합니다. 진행하려면 yes 입력: ");
+        if (answer == null || !answer.trim().equalsIgnoreCase("yes")) {
+            out.println("띄우지 않았습니다. Docker를 켠 뒤 다시 실행하세요.");
+            return 3;
+        }
+        weak.confirm("terminal");
+        return 0;
+    }
+
+    private int tryConnection(String[] args, Console console) throws IOException, InterruptedException {
         if (args.length < 2) {
             out.println("사용법: mergeguard try <프로젝트 ID> [브랜치 ...]   (브랜치를 빼면 저장소가 지금 가리키는 커밋)");
             return 64;
@@ -237,7 +266,11 @@ final class Cli {
             // Docker가 없으면 아래에서 프로세스 격리로 돌린다.
         }
         if (!docker) {
-            out.println("Docker가 꺼져 있어 이 PC의 프로세스로 띄웁니다(점검 실행은 Docker를 씁니다).");
+            WeakIsolation weak = new WeakIsolation("confirm", projectsDir.resolveSibling("data"));
+            int refused = weakGate(weak, console == null ? null : q -> console.readLine("%s", q), out);
+            if (refused != 0) {
+                return refused;
+            }
         }
         Path input = Files.createTempFile("mergeguard-try-", ".json");
         int worst = 0;
