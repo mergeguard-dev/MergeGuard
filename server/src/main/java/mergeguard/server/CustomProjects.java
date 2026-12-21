@@ -109,6 +109,142 @@ public class CustomProjects {
         return JSON.writeValueAsString(out);
     }
 
+    /**
+     * 연결 파일이 누구 손에서 나왔고 지금 점검에 써도 되는지.
+     * none: 없음, skeleton: 자동으로 만든 뼈대 그대로, ai-draft: AI가 쓴 초안(사람 승인 전), ai-rejected: 사람이 거절한 초안,
+     * ai-approved: AI가 쓰고 사람이 승인함, human: 사람이 쓰거나 고친 파일.
+     */
+    public Map<String, Object> adapterState(ProjectRegistry.Project p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        Path file = p.dir() == null ? null : p.dir().resolve("adapter.json");
+        if (file == null || !Files.isRegularFile(file)) {
+            m.put("source", "none");
+            return m;
+        }
+        JsonNode meta = meta(p);
+        String sha;
+        try {
+            sha = RepoImporter.sha(file);
+        } catch (IOException e) {
+            m.put("source", "human");
+            return m;
+        }
+        JsonNode draft = meta.path("adapterDraft");
+        if (meta.path("skeletonSha").asString("").equals(sha)) {
+            m.put("source", "skeleton");
+        } else if (draft.path("sha").asString("").equals(sha)) {
+            m.put("source", meta.path("adapterApproved").asString("").equals(sha) ? "ai-approved"
+                    : draft.path("rejected").asBoolean(false) ? "ai-rejected" : "ai-draft");
+            m.put("draftedBy", draft.path("by"));
+            m.put("at", draft.path("at").asString(null));
+            m.put("note", draft.path("note").asString(null));
+        } else {
+            m.put("source", "human");
+        }
+        return m;
+    }
+
+    /** 점검에 쓸 수 없는 연결 파일이면 그 이유. 쓸 수 있으면 null. */
+    public String adapterBlock(ProjectRegistry.Project p) {
+        return switch ((String) adapterState(p).get("source")) {
+            case "skeleton" -> "연결 파일이 자동으로 만든 뼈대 그대로입니다. 요청 본문과 예시 입력을 채워야 점검할 수 있습니다";
+            case "ai-draft" -> "연결 파일이 AI가 쓴 초안입니다. 프로젝트 화면에서 내용을 확인하고 승인하면 점검에 씁니다";
+            case "ai-rejected" -> "연결 파일 초안을 거절한 상태입니다. 새 초안을 받거나 직접 고쳐야 점검할 수 있습니다";
+            default -> null;
+        };
+    }
+
+    /**
+     * AI가 쓴 연결 파일 초안을 받는다. 형식과 예시 입력을 검사하고, 사람이 승인하기 전에는 점검에 쓰지 않는다.
+     * 사람이 쓰거나 고친 파일은 덮어쓰지 않는다.
+     */
+    public synchronized Map<String, Object> proposeAdapter(ProjectRegistry.Project p, JsonNode adapter, JsonNode draftedBy, String note) {
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
+        }
+        String source = (String) adapterState(p).get("source");
+        if (source.equals("human") || source.equals("ai-approved")) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_EXISTS", source.equals("human")
+                    ? "사람이 쓰거나 고친 연결 파일이 있어 덮어쓰지 않습니다. 바꾸려면 사람이 그 파일을 지우거나 옮겨야 합니다: " + p.dir().resolve("adapter.json")
+                    : "사람이 승인한 연결 파일이 있습니다. 새 초안을 받으려면 프로젝트 화면에서 승인을 취소해야 합니다");
+        }
+        if (adapter == null || !adapter.isObject()) {
+            throw ApiException.badRequest("INVALID_ADAPTER", "adapter는 연결 파일 내용(객체)입니다");
+        }
+        if (note != null && note.length() > 2000) {
+            throw ApiException.badRequest("INVALID_ADAPTER", "note는 2000자 이하");
+        }
+        String text = PRETTY.writeValueAsString(adapter) + "\n";
+        ParseResult<Adapter> a = Adapter.parse(text);
+        List<String> errors = new ArrayList<>(a.errors());
+        if (a.ok() && a.value().exampleInput() == null) {
+            errors.add("exampleInput: 모든 요청이 한 번은 나가는 예시 입력이 필요합니다");
+        } else if (a.ok()) {
+            check(a.value(), a.value().exampleInput()).errors().forEach(e -> errors.add("exampleInput " + e));
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADAPTER", "연결 파일 초안이 형식에 맞지 않습니다", errors);
+        }
+        try {
+            Path file = p.dir().resolve("adapter.json");
+            Files.writeString(file, text);
+            ObjectNode meta = (ObjectNode) meta(p);
+            meta.remove(List.of("skeletonSha", "adapterApproved"));
+            ObjectNode d = meta.putObject("adapterDraft");
+            d.put("sha", RepoImporter.sha(file));
+            d.set("by", draftedBy);
+            d.put("at", Instant.now().toString());
+            if (note != null && !note.isBlank()) {
+                d.put("note", note);
+            }
+            PRETTY.writeValue(p.dir().resolve("project.json").toFile(), meta);
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "연결 파일을 저장하지 못했습니다: " + e.getMessage());
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "pending");
+        out.put("steps", a.value().steps().size());
+        out.put("next", "사람의 승인이 필요합니다. 승인 전에도 연결 시험(mergeguard try " + p.id() + " <브랜치>)은 할 수 있습니다. 승인은 프로젝트 화면에서 사람이 합니다");
+        return out;
+    }
+
+    /** 사람이 AI 초안을 승인하거나 거절한다. 승인을 취소(pending)하면 다시 초안 상태가 된다. */
+    public synchronized void decideAdapter(ProjectRegistry.Project p, String decision) {
+        String source = (String) adapterState(p).get("source");
+        if (!source.startsWith("ai-")) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_ADAPTER_DRAFT", "승인할 AI 초안이 없습니다");
+        }
+        if (!java.util.Set.of("adopted", "rejected", "pending").contains(decision)) {
+            throw ApiException.badRequest("INVALID_REQUEST", "decision은 adopted, rejected, pending 중 하나");
+        }
+        try {
+            ObjectNode meta = (ObjectNode) meta(p);
+            ObjectNode d = (ObjectNode) meta.get("adapterDraft");
+            d.remove("rejected");
+            meta.remove("adapterApproved");
+            if (decision.equals("adopted")) {
+                meta.put("adapterApproved", d.path("sha").asString());
+            } else if (decision.equals("rejected")) {
+                d.put("rejected", true);
+            }
+            PRETTY.writeValue(p.dir().resolve("project.json").toFile(), meta);
+        } catch (RuntimeException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "저장하지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    private static JsonNode meta(ProjectRegistry.Project p) {
+        Path f = p.dir() == null ? null : p.dir().resolve("project.json");
+        if (f == null || !Files.isRegularFile(f)) {
+            return JSON.createObjectNode();
+        }
+        try {
+            return JSON.readTree(f.toFile());
+        } catch (RuntimeException e) {
+            return JSON.createObjectNode();
+        }
+    }
+
     /** 초안 추가. 승인 전에는 판정에 쓰이지 않는다. 같은 id의 초안이 이미 있으면 거절된 것만 바꿀 수 있다. */
     public synchronized ObjectNode draft(ProjectRegistry.Project p, String requirement, JsonNode rule, JsonNode draftedBy) {
         if (!p.custom()) {
@@ -203,7 +339,10 @@ public class CustomProjects {
         if (p.custom()) {
             ParseResult<Adapter> a = adapter(p);
             Path adapterFile = p.dir() == null ? null : p.dir().resolve("adapter.json");
-            if (skeletonUntouched(p)) {
+            String blocked = adapterBlock(p);
+            if (blocked != null && !skeletonUntouched(p)) {
+                add(out, "adapter", false, blocked);
+            } else if (skeletonUntouched(p)) {
                 // 자동으로 만든 뼈대는 형식은 맞지만 요청 본문과 입력이 비어 있어 그대로는 점검이 뜻이 없다.
                 add(out, "adapter", false, "자동으로 만든 뼈대 그대로입니다. 요청 본문과 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
                         + " (저장소 폴더에서 Claude Code의 /mergeguard:setup을 쓰거나 docs/QUICKSTART.md의 표를 보고 직접 고칩니다)");
@@ -337,6 +476,12 @@ public class CustomProjects {
         m.put("exampleInput", a == null ? null : a.exampleInput());
         m.put("steps", a == null ? null : a.steps().stream().map(s -> s.name() + ": " + s.method() + " " + s.path()
                 + (s.feature() == null ? "" : " (" + s.feature() + " 기능이 켜진 버전만)")).toList());
+        m.put("observe", a == null ? null : a.observe().stream().map(o -> o.name() + ": GET " + o.path()).toList());
+        m.put("features", a == null ? null : a.features().stream().map(f -> f.name() + ": " + f.whenFile()
+                + (f.whenText() == null ? "" : " 안의 \"" + f.whenText() + "\"")).toList());
+        if (p.custom()) {
+            m.put("adapterState", adapterState(p));
+        }
         m.put("checks", checks(p, branches));
         return m;
     }

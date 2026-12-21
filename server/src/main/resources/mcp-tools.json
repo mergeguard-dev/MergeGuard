@@ -739,6 +739,14 @@
        "rule": {
         "type": "object",
         "description": "규칙 JSON. 공통 필드 id(대문자), title, type, table(관측 표), 선택 whenFeature(기능 하나).\ntype별 필드: unique{by[]} / each{subject[],field,op,right} / group{by[],aggregate:count|sum,field(sum일 때),op,right} / perInput{values:\"$입력배열\",itemField?,field,op,right} / noOverlap{by[],subject[],start,end}.\nop는 == != >= <= > <. right는 숫자, 문자열, \"$입력이름\", each만 {\"field\":\"같은 행의 필드\"}."
+       },
+       "inferred": {
+        "type": "boolean",
+        "description": "사람이 말한 요구사항이 아니라 코드를 읽고 제안하는 후보면 true. 화면에 'AI가 제안한 후보'로 표시된다"
+       },
+       "basis": {
+        "type": "string",
+        "description": "inferred일 때: 왜 이 규칙이 지켜져야 한다고 보았는지 한두 문장(도메인 상식이나 코드의 검증 로직). 지금 코드의 출력값을 기대값으로 베끼지 않는다"
        }
       },
       "required": [
@@ -759,6 +767,34 @@
    "readOnlyHint": false,
    "destructiveHint": false,
    "openWorldHint": false
+  }
+ },
+ {
+  "name": "propose_adapter",
+  "description": "프로젝트의 연결 파일(adapter.json) 초안을 낸다. 서버가 형식과 예시 입력을 검사해 저장하고, 사람이 프로젝트 화면에서 승인하기 전에는 점검에 쓰지 않는다. 승인 전에도 연결 시험(mergeguard try)은 된다. 사람이 쓰거나 승인한 파일은 덮어쓰지 않는다. 형식은 docs/QUICKSTART.md 3번.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectId": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string",
+     "description": "지금 쓰는 모델 ID. 모르면 생략"
+    },
+    "adapter": {
+     "type": "object",
+     "description": "연결 파일 전체. schemaVersion, steps, observe, inputSchema, exampleInput은 반드시, features 등은 필요할 때"
+    },
+    "note": {
+     "type": "string",
+     "description": "사람이 검토할 때 볼 메모: 어떤 시나리오를 골랐고 무엇을 확인하지 못했는지"
+    }
+   },
+   "required": [
+    "projectId",
+    "adapter"
+   ]
   }
  }
 ]

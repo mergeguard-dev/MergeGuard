@@ -60,6 +60,51 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(origin).getByText('/srv/projects/order-service/adapter.json')).toBeInTheDocument()
   })
 
+  it('AI가 쓴 연결 파일은 초안으로 표시되고 승인해야 점검 버튼이 열린다', async () => {
+    const calls: string[] = []
+    const base = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], features: [], exampleInput: { caseId: 'example' }, adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const draft = { ...base, adapterState: { source: 'ai-draft' as const, draftedBy: { tool: 'claude-code', model: 'test-model' }, at: '2026-12-21T02:00:00Z', note: '주문 한 건을 만든다' }, checks: [{ name: 'adapter', ok: false, message: 'AI가 쓴 초안입니다' }] }
+    const approved = { ...base, adapterState: { ...draft.adapterState, source: 'ai-approved' as const }, checks: [{ name: 'adapter', ok: true, message: '연결 파일 정상' }] }
+    const rule = { id: 'PRICE_NOT_NEGATIVE', requirement: '주문 금액은 음수가 될 수 없다', readable: 'orders의 각 행에서 price는 0 이상', draftedBy: { tool: 'claude-code', model: 'test-model', inferred: true, basis: '금액은 0 이상이라는 상식' }, createdAt: null, decision: { status: 'adopted' as const, by: null, at: null, note: null, via: null } }
+    go('#/projects/order-service')
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => draft,
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [rule] }),
+      decideAdapter: async (id, d) => {
+        calls.push(`adapter:${id}:${d}`)
+        return approved
+      },
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(within(prep).getByText('AI 초안, 승인 필요')).toBeInTheDocument()
+    expect(within(prep).getByText(/Claude Code \(test-model\)가 썼습니다/)).toBeInTheDocument()
+    expect(within(prep).getByText(/AI의 메모: 주문 한 건을 만든다/)).toBeInTheDocument()
+    expect(within(prep).getByText('create: POST /api/orders')).toBeInTheDocument()
+    expect(within(prep).queryByRole('link', { name: '두 브랜치 골라 점검' })).not.toBeInTheDocument()
+    expect(screen.getByText(/AI가 코드를 읽고 제안했습니다/)).toBeInTheDocument()
+    expect(screen.getByText(/근거: 금액은 0 이상이라는 상식/)).toBeInTheDocument()
+    await userEvent.click(within(prep).getByRole('button', { name: '연결 파일 승인' }))
+    expect(await within(prep).findByText('AI 초안을 승인함')).toBeInTheDocument()
+    expect(calls).toContain('adapter:order-service:adopted')
+    expect(within(prep).getByRole('link', { name: '두 브랜치 골라 점검' })).toHaveAttribute('href', '#/new?project=order-service')
+  })
+
+  it('연결 파일이 없으면 Claude Code에 맡기는 명령을 보여 준다', async () => {
+    go('#/projects/order-service')
+    const api = fakeApi({}, [], {
+      listProjects: async () => [mine],
+      getProject: async () => ({ ...mine, adapterState: { source: 'skeleton' }, checks: [{ name: 'adapter', ok: false, message: '뼈대 그대로' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }),
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
+    expect(within(prep).getByText('cd /srv/data/repos/order-service && claude')).toBeInTheDocument()
+    expect(within(prep).getByText('위의 단계를 마치면 시작할 수 있습니다')).toBeInTheDocument()
+  })
+
   it('받지 못하면 서버가 말한 이유를 보여 주고 첫 화면에 남는다', async () => {
     const api = fakeApi({}, [], { listProjects: async () => [example], importRepo: async () => Promise.reject(new ApiError(502, 'IMPORT', '저장소를 받지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다')) })
     render(<App api={api} />)

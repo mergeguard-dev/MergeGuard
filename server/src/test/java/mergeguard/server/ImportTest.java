@@ -134,6 +134,73 @@ class ImportTest {
         assertTrue(listed);
     }
 
+    @Autowired
+    CustomProjects custom;
+
+    static final String ADAPTER = """
+            {"schemaVersion":1,
+             "steps":[{"name":"create","method":"POST","path":"/api/orders","body":{"price":"$price"}}],
+             "observe":[{"name":"orders","path":"/api/orders"}],
+             "inputSchema":{"type":"object","required":["price"],"properties":{"price":{"type":"integer","minimum":0,"maximum":1000}}},
+             "exampleInput":{"caseId":"example","domain":"custom","values":{"price":10}}}
+            """;
+
+    String mcp(String tool, String args) throws Exception {
+        HttpResponse<String> r = post("/mcp", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                + "\",\"arguments\":" + args + "}}", null);
+        assertEquals(200, r.statusCode(), r.body());
+        return r.body();
+    }
+
+    @Test
+    void AI가_쓴_연결_파일은_사람이_승인해야_점검에_쓴다() throws Exception {
+        importer.remote = url -> UPSTREAM.toString();
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        assertEquals(200, post("/api/projects/import", "{\"url\":\"https://github.com/acme/ai-setup\"}", self).statusCode());
+        ProjectRegistry.Project p = registry.find("ai-setup").orElseThrow();
+        assertEquals("skeleton", custom.adapterState(p).get("source"));
+        assertTrue(custom.adapterBlock(p).contains("뼈대"));
+
+        // 형식이 틀린 초안은 받지 않고 이유를 돌려준다.
+        String bad = mcp("propose_adapter", "{\"projectId\":\"ai-setup\",\"adapter\":{\"schemaVersion\":1}}");
+        assertTrue(bad.contains("INVALID_ADAPTER") && bad.contains("\"isError\":true"), bad);
+        assertEquals("skeleton", custom.adapterState(p).get("source"));
+
+        String ok = mcp("propose_adapter", "{\"projectId\":\"ai-setup\",\"model\":\"test-model\",\"note\":\"주문 한 건을 만든다\",\"adapter\":" + ADAPTER + "}");
+        assertTrue(ok.contains("pending") && ok.contains("\"isError\":false"), ok);
+        assertEquals("ai-draft", custom.adapterState(p).get("source"));
+        JsonNode detail = JSON.readTree(get("/api/projects/ai-setup").body());
+        assertEquals("ai-draft", detail.path("adapterState").path("source").asString());
+        assertEquals("test-model", detail.path("adapterState").path("draftedBy").path("model").asString());
+        assertEquals("주문 한 건을 만든다", detail.path("adapterState").path("note").asString());
+        assertEquals("orders: GET /api/orders", detail.path("observe").get(0).asString());
+        assertTrue(post("/api/runs", "{\"projectId\":\"ai-setup\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"input\":{\"caseId\":\"c1\",\"domain\":\"custom\",\"values\":{\"price\":10}}}", self).body().contains("ADAPTER_NOT_READY"),
+                "승인 전에는 점검을 시작하지 않는다");
+
+        // AI가 코드를 읽고 제안한 규칙 후보는 그렇게 표시된다.
+        String rules = mcp("draft_rules", "{\"projectId\":\"ai-setup\",\"model\":\"test-model\",\"rules\":[{\"requirement\":\"주문 금액은 음수가 될 수 없다\","
+                + "\"inferred\":true,\"basis\":\"금액은 0 이상이어야 한다는 일반 상식\","
+                + "\"rule\":{\"id\":\"PRICE_NOT_NEGATIVE\",\"title\":\"주문 금액은 0 이상\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"price\",\"op\":\">=\",\"right\":0}}]}");
+        assertTrue(rules.contains("pending"), rules);
+        JsonNode drafted = JSON.readTree(get("/api/projects/ai-setup/rules").body()).path("rules").get(0).path("draftedBy");
+        assertTrue(drafted.path("inferred").asBoolean(), drafted.toString());
+        assertEquals("금액은 0 이상이어야 한다는 일반 상식", drafted.path("basis").asString());
+
+        // 다른 사이트에서는 승인할 수 없고, 사람이 승인하면 준비된다.
+        assertEquals(403, post("/api/projects/ai-setup/adapter/decision", "{\"decision\":\"adopted\"}", "https://evil.example").statusCode());
+        HttpResponse<String> approved = post("/api/projects/ai-setup/adapter/decision", "{\"decision\":\"adopted\"}", self);
+        assertEquals(200, approved.statusCode(), approved.body());
+        assertEquals("ai-approved", JSON.readTree(approved.body()).path("adapterState").path("source").asString());
+        assertEquals(null, custom.adapterBlock(p));
+        // 승인한 파일은 AI가 다시 덮어쓰지 못한다.
+        assertTrue(mcp("propose_adapter", "{\"projectId\":\"ai-setup\",\"adapter\":" + ADAPTER + "}").contains("ADAPTER_EXISTS"));
+        // 사람이 파일을 고치면 사람의 것이 되고, 그것도 덮어쓰지 못한다.
+        Path file = TMP.resolve("projects/ai-setup/adapter.json");
+        Files.writeString(file, Files.readString(file).replace("1000", "999"));
+        assertEquals("human", custom.adapterState(p).get("source"));
+        assertTrue(mcp("propose_adapter", "{\"projectId\":\"ai-setup\",\"adapter\":" + ADAPTER + "}").contains("ADAPTER_EXISTS"));
+    }
+
     @Test
     void GitHub_주소가_아니면_받지_않는다() {
         importer.remote = url -> {

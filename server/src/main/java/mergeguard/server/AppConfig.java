@@ -70,7 +70,9 @@ class AppConfig implements WebMvcConfigurer {
     public void addResourceHandlers(org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry registry) {
         Path web = webDir();
         if (web != null) {
-            registry.addResourceHandler("/**").addResourceLocations(web.toUri().toString());
+            // 서버를 새 판으로 바꾼 뒤에도 브라우저가 예전 화면을 붙들고 있지 않게, 쓸 때마다 바뀌었는지 묻게 한다.
+            registry.addResourceHandler("/**").addResourceLocations(web.toUri().toString())
+                    .setCacheControl(org.springframework.http.CacheControl.noCache());
         }
     }
 

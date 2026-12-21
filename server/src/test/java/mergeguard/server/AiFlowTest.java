@@ -370,7 +370,7 @@ class AiFlowTest {
             names.add(t.path("name").asString());
             assertEquals("object", t.path("inputSchema").path("type").asString());
         });
-        assertEquals(13, names.size());
+        assertEquals(14, names.size());
         assertTrue(names.stream().noneMatch(n -> n.matches(".*(approve|adopt|decide|reject).*")), names.toString());
         assertTrue(tool("approve", "{}").text.startsWith("UNKNOWN_TOOL"));
     }

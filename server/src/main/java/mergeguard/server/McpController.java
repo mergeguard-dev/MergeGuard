@@ -139,6 +139,9 @@ class McpController {
             case "propose_fix" -> fixResult(id, analyses.proposeFix(id, x, model));
             case "get_analysis" -> analyses.get(id);
             case "draft_rules" -> draftRules(x, model);
+            case "propose_adapter" -> custom.proposeAdapter(projects.find(AnalysisService.str(x, "projectId"))
+                    .orElseThrow(() -> ApiException.badRequest("UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다")),
+                    x.get("adapter"), AnalysisService.engine(model), AnalysisService.str(x, "note"));
             default -> throw ApiException.badRequest("UNKNOWN_TOOL", "없는 도구: " + name);
         };
     }
@@ -271,7 +274,16 @@ class McpController {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", r.path("rule").path("id").asString(null));
             try {
-                m.put("readable", custom.draft(p, AnalysisService.str(r, "requirement"), r.path("rule"), AnalysisService.engine(model)).get("readable"));
+                ObjectNode by = AnalysisService.engine(model);
+                // 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안한 후보면 그렇게 적어 화면이 구분해 보여 준다.
+                if (r.path("inferred").asBoolean(false)) {
+                    by.put("inferred", true);
+                    String basis = AnalysisService.str(r, "basis");
+                    if (basis != null) {
+                        by.put("basis", basis.length() > 500 ? basis.substring(0, 500) : basis);
+                    }
+                }
+                m.put("readable", custom.draft(p, AnalysisService.str(r, "requirement"), r.path("rule"), by).get("readable"));
                 m.put("status", "pending");
             } catch (ApiException e) {
                 m.put("status", "refused");
@@ -336,6 +348,12 @@ class McpController {
 
     private Map<String, Object> detail(ProjectRegistry.Project p) {
         List<String> branches = projects.branches(p);
-        return custom.detail(p, branches, projects.suggested(p, branches));
+        Map<String, Object> m = custom.detail(p, branches, projects.suggested(p, branches));
+        // 서버가 받아 둔 저장소는 AI가 소스를 읽을 수 있게 폴더를 알려 준다.
+        if (p.origin() != null) {
+            m.put("origin", p.origin());
+            m.put("repoDir", p.repo().toString());
+        }
+        return m;
     }
 }
