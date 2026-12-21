@@ -1,0 +1,567 @@
+package mergeguard.server;
+
+import java.io.Console;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import mergeguard.custom.Adapter;
+import mergeguard.verdict.ParseResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 터미널 명령(server/bin/mergeguard). 저장소 경로는 HTTP가 아니라 여기서만 받는다.
+ * 승인 명령은 사람이 앉아 있는 터미널에서만 된다. 파이프나 AI 도구의 셸에는 콘솔이 없어 거절된다.
+ */
+final class Cli {
+    static final Set<String> COMMANDS = Set.of("init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
+    private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+
+    private final Path projectsDir;
+    private final Path cwd;
+    private final String server;
+    private final PrintStream out;
+
+    Cli(Path projectsDir, Path cwd, String server, PrintStream out) {
+        this.projectsDir = projectsDir;
+        this.cwd = cwd;
+        this.server = server;
+        this.out = out;
+    }
+
+    static int main(String[] args) {
+        String cwd = System.getenv("MERGEGUARD_CWD");
+        String url = System.getenv("MERGEGUARD_URL");
+        return new Cli(Path.of("projects").toAbsolutePath(), Path.of(cwd == null ? "." : cwd).toAbsolutePath(),
+                url == null ? "http://127.0.0.1:8080" : url,
+                new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, java.nio.charset.StandardCharsets.UTF_8))
+                .run(args, System.console());
+    }
+
+    int run(String[] args, Console console) {
+        try {
+            return switch (args[0]) {
+                case "init" -> init(args);
+                case "register" -> register(args);
+                case "doctor" -> doctor(args.length > 1 ? args[1] : null);
+                case "try" -> tryConnection(args);
+                case "check" -> {
+                    try {
+                        yield check(args);
+                    } catch (IOException | ApiException e) {
+                        // 종료 코드 1은 "규칙 위반"이라는 뜻이므로, 점검을 시작하지 못한 경우는 3으로 구분한다.
+                        out.println("오류: " + e.getMessage());
+                        yield 3;
+                    }
+                }
+                case "draft-rule" -> draftRule(args);
+                default -> decide(args, console);
+            };
+        } catch (ApiException e) {
+            out.println("오류: " + e.getMessage());
+            e.details().forEach(d -> out.println("  - " + d));
+            return 1;
+        } catch (IOException e) {
+            out.println("오류: " + e.getMessage());
+            return 1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 1;
+        }
+    }
+
+    private int register(String[] args) throws IOException {
+        List<String> pos = new ArrayList<>();
+        Map<String, String> opt = new LinkedHashMap<>();
+        for (int i = 1; i < args.length; i++) {
+            if (args[i].equals("--example")) {
+                opt.put("example", "true"); // 써 보기용 예제로 표시한다. 화면의 "예제" 쪽에만 나온다
+            } else if (args[i].startsWith("--") && i + 1 < args.length && Set.of("--title", "--domain", "--adapter").contains(args[i])) {
+                opt.put(args[i].substring(2), args[++i]);
+            } else {
+                pos.add(args[i]);
+            }
+        }
+        if (pos.size() > 2 || pos.stream().anyMatch(x -> x.startsWith("--"))) {
+            out.println("사용법: mergeguard register [id] [저장소 폴더] [--title 이름] [--adapter adapter.json] [--domain custom|notice|booking]");
+            out.println("  id와 폴더를 빼면 지금 폴더를 그 폴더 이름으로 등록합니다");
+            return 64;
+        }
+        // 인자 하나는 폴더가 있으면 폴더, 없으면 id로 읽는다. 빠진 쪽은 지금 폴더와 그 이름으로 채운다.
+        if (pos.size() == 1 && Files.isDirectory(cwd.resolve(pos.get(0)))) {
+            pos.add(0, defaultId(cwd.resolve(pos.get(0)).normalize()));
+        } else if (pos.size() == 1) {
+            pos.add(".");
+        } else if (pos.isEmpty()) {
+            pos.add(defaultId(cwd));
+            pos.add(".");
+        }
+        String id = pos.get(0);
+        String domain = opt.getOrDefault("domain", "custom");
+        List<String> errors = new ArrayList<>();
+        if (!ProjectRegistry.ID.matcher(id).matches()) {
+            errors.add("id는 소문자로 시작하는 영문·숫자·하이픈 2~40자: " + id);
+        }
+        if (!ProjectRegistry.DOMAINS.contains(domain)) {
+            errors.add("--domain은 custom, notice, booking 중 하나: " + domain);
+        }
+        if (pos.get(1).contains("://") || pos.get(1).startsWith("git@")) {
+            errors.add("원격 주소는 등록할 수 없습니다. 이 PC에 복제한 폴더를 적으세요");
+        }
+        Path repo = errors.isEmpty() ? cwd.resolve(pos.get(1)).normalize() : null;
+        if (repo != null && !Files.exists(repo.resolve(".git"))) {
+            errors.add("Git 저장소 최상위 폴더가 아닙니다: " + repo);
+        }
+        Path adapter = null;
+        if (errors.isEmpty() && domain.equals("custom")) {
+            adapter = opt.containsKey("adapter") ? cwd.resolve(opt.get("adapter")).normalize() : repo.resolve("mergeguard/adapter.json");
+            Path kept = projectsDir.resolve(id).resolve("adapter.json");
+            if (!opt.containsKey("adapter") && !Files.isRegularFile(adapter) && Files.isRegularFile(kept)) {
+                adapter = kept; // 저장소에 파일을 두지 않고 --adapter로 등록했던 프로젝트는 등록해 둔 사본을 그대로 쓴다
+            }
+            if (!Files.isRegularFile(adapter)) {
+                errors.add("연결 파일이 없습니다: " + adapter + " (저장소에서 Claude Code를 열고 /mergeguard:setup을 쓰면 만들어 줍니다. "
+                        + "Claude Code 없이는 'mergeguard init'으로 뼈대를 만들고 docs/QUICKSTART.md를 보며 채우세요. 저장소 밖에 두었다면 --adapter <경로>)");
+            } else {
+                ParseResult<Adapter> a = Adapter.parse(Files.readString(adapter));
+                a.errors().forEach(e -> errors.add("adapter.json " + e));
+                if (a.ok() && a.value().exampleInput() != null) {
+                    CustomProjects.check(a.value(), a.value().exampleInput()).errors().forEach(e -> errors.add("exampleInput " + e));
+                }
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "REGISTER", "등록하지 않았습니다", errors);
+        }
+        Path dir = Files.createDirectories(projectsDir.resolve(id));
+        Path file = dir.resolve("project.json");
+        String before = Files.exists(file) ? JSON.readTree(file.toFile()).path("repo").asString() : repo.toString();
+        if (!before.equals(repo.toString())) {
+            // 폴더를 옮겼거나 다른 PC에서 가져온 등록이면 예전 경로에 저장소가 없다. 그때만 새 경로로 바꾼다.
+            if (Files.exists(Path.of(before).resolve(".git"))) {
+                throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "REGISTER", "같은 id가 다른 저장소로 등록되어 있습니다: "
+                        + before + " (다른 id를 쓰거나 " + dir + " 폴더를 지운 뒤 다시 등록하세요)");
+            }
+            out.println("예전에 등록한 경로에 저장소가 없어 새 경로로 바꿉니다: " + before);
+        }
+        if (adapter != null && !adapter.equals(dir.resolve("adapter.json"))) {
+            Files.copy(adapter, dir.resolve("adapter.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        JsonNode old = Files.exists(file) ? JSON.readTree(file.toFile()) : JSON.createObjectNode();
+        String title = opt.containsKey("title") ? opt.get("title") : old.path("title").asString(id);
+        ObjectNode n = JSON.createObjectNode().put("id", id).put("domain", domain).put("title", title).put("repo", repo.toString());
+        // 다시 등록해도 예제 표시와 받아 온 주소, 뼈대 표시는 지우지 않는다.
+        if (opt.containsKey("example") || old.path("example").asBoolean(false)) {
+            n.put("example", true);
+        }
+        for (String keep : List.of("origin", "skeletonSha")) {
+            if (old.path(keep).isString()) {
+                n.put(keep, old.path(keep).asString());
+            }
+        }
+        JSON.writeValue(file.toFile(), n);
+        out.println("등록했습니다: " + id + " → " + repo);
+        // 등록은 끝났다. 남은 준비(규칙 승인 등)는 안내만 하고 종료 코드에는 넣지 않는다. 점검 결과가 필요하면 doctor를 쓴다.
+        if (doctor(id) != 0) {
+            out.println("등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.");
+        }
+        if (domain.equals("custom")) {
+            out.println("연결이 실제로 되는지는 'mergeguard try " + id + " <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).");
+        }
+        return 0;
+    }
+
+    /** 폴더 이름에서 만든 프로젝트 id. 규칙에 맞지 않는 글자는 하이픈으로 바꾼다. */
+    static String defaultId(Path folder) {
+        String name = folder.toAbsolutePath().normalize().getFileName() == null ? ""
+                : folder.toAbsolutePath().normalize().getFileName().toString();
+        String id = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^[^a-z]+|-+$", "");
+        return id.length() > 40 ? id.substring(0, 40).replaceAll("-+$", "") : id;
+    }
+
+    /** 연결 시험: 브랜치 하나만 빌드해 띄우고 연결 파일의 요청과 관측이 되는지 본다. 서버가 꺼져 있어도 된다. */
+    private int tryConnection(String[] args) throws IOException, InterruptedException {
+        if (args.length < 2) {
+            out.println("사용법: mergeguard try <프로젝트 ID> [브랜치 ...]   (브랜치를 빼면 저장소가 지금 가리키는 커밋)");
+            return 64;
+        }
+        ProjectRegistry reg = new ProjectRegistry(List.of(), projectsDir);
+        ProjectRegistry.Project p = reg.find(args[1]).orElse(null);
+        if (p == null || !p.custom()) {
+            out.println(p == null ? "등록되지 않은 프로젝트: " + args[1] : "연결 시험은 직접 등록한 프로젝트에만 씁니다: " + args[1]);
+            return 1;
+        }
+        ParseResult<Adapter> a = new CustomProjects().adapter(p);
+        if (!a.ok() || a.value().exampleInput() == null) {
+            out.println("오류: 연결 시험에는 연결 파일과 그 안의 exampleInput이 필요합니다");
+            a.errors().forEach(e -> out.println("  - " + e));
+            return 1;
+        }
+        List<String> errors = CustomProjects.check(a.value(), a.value().exampleInput()).errors();
+        if (!errors.isEmpty()) {
+            out.println("오류: exampleInput이 inputSchema나 요청 단계와 맞지 않습니다");
+            errors.forEach(e -> out.println("  - " + e));
+            return 1;
+        }
+        Path runner = projectsDir.getParent().resolve("../runner/build/install/mergeguard-run/bin/mergeguard-run").normalize();
+        if (!Files.isExecutable(runner)) {
+            out.println("오류: 실행기가 없습니다. 'mergeguard start'를 한 번 실행하면 만들어집니다: " + runner);
+            return 1;
+        }
+        List<String> branches = args.length > 2 ? List.of(args).subList(2, args.length) : List.of("HEAD");
+        for (String b : branches) {
+            if (!b.equals("HEAD") && !ProjectRegistry.BRANCH.matcher(b).matches()) {
+                out.println("오류: 브랜치 이름이 아닙니다: " + b);
+                return 64;
+            }
+        }
+        boolean docker = false;
+        try {
+            docker = new ProcessBuilder("docker", "info").redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0;
+        } catch (IOException e) {
+            // Docker가 없으면 아래에서 프로세스 격리로 돌린다.
+        }
+        if (!docker) {
+            out.println("Docker가 꺼져 있어 이 PC의 프로세스로 띄웁니다(점검 실행은 Docker를 씁니다).");
+        }
+        Path input = Files.createTempFile("mergeguard-try-", ".json");
+        int worst = 0;
+        try {
+            JSON.writeValue(input.toFile(), a.value().exampleInput());
+            for (String b : branches) {
+                out.println(p.id() + " " + p.repo());
+                out.flush();
+                int exit = new ProcessBuilder(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", b,
+                        "--input", input.toString(), "--adapter", p.dir().resolve("adapter.json").toString(),
+                        "--isolation", docker ? "docker" : "process").inheritIO().start().waitFor();
+                worst = Math.max(worst, exit);
+            }
+        } finally {
+            Files.deleteIfExists(input);
+        }
+        return worst;
+    }
+
+    /** 사람이 직접 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다. */
+    /** 저장소의 소스에서 API 주소를 찾아 연결 파일 뼈대를 만든다. 이미 있으면 덮어쓰지 않는다. */
+    private int init(String[] args) throws IOException {
+        if (args.length > 2 || (args.length == 2 && args[1].startsWith("--"))) {
+            out.println("사용법: mergeguard init [저장소 폴더]   (빼면 지금 폴더)");
+            return 64;
+        }
+        Path repo = (args.length == 2 ? cwd.resolve(args[1]) : cwd).normalize();
+        if (!Files.exists(repo.resolve(".git"))) {
+            out.println("Git 저장소 최상위 폴더가 아닙니다: " + repo);
+            return 1;
+        }
+        Path target = repo.resolve("mergeguard/adapter.json");
+        if (Files.exists(target)) {
+            out.println("연결 파일이 이미 있습니다: " + target + " (덮어쓰지 않습니다. 바로 'mergeguard register'를 쓰세요)");
+            return 1;
+        }
+        AdapterScaffold.Scan scan = AdapterScaffold.scan(repo);
+        if (scan.endpoints().isEmpty()) {
+            out.println("JSON을 돌려주는 API 주소(@RestController의 @GetMapping 등)를 찾지 못했습니다."
+                    + (scan.htmlOnly() > 0 ? " 화면을 그리는 주소만 " + scan.htmlOnly() + "개 있습니다. MergeGuard는 JSON API만 점검합니다." : "")
+                    + " 직접 쓰려면 docs/QUICKSTART.md의 예시를 보세요");
+            return 1;
+        }
+        ObjectNode skeleton = AdapterScaffold.skeleton(scan);
+        out.println("찾은 API 주소 " + scan.endpoints().size() + "개" + (scan.htmlOnly() > 0 ? " (화면용 주소 " + scan.htmlOnly() + "개는 뺌)" : ""));
+        scan.endpoints().forEach(e -> out.println("  " + String.format("%-6s", e.method()) + " " + e.path() + "   " + e.file()));
+        if (skeleton.path("observe").isEmpty()) {
+            out.println("경로 변수 없는 GET 주소가 없어 관측할 곳을 정하지 못했습니다. 파일을 만들지 않았습니다. docs/QUICKSTART.md를 보고 직접 써 주세요");
+            return 1;
+        }
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, JSON.writeValueAsString(skeleton) + "\n");
+        out.println("뼈대를 만들었습니다: " + target);
+        out.println("이 파일은 출발점입니다. 지금 체크아웃된 브랜치의 소스를 글자로만 읽어 만들었고 맞는지 확인하지 않았습니다."
+                + " 다른 브랜치에만 있는 주소는 직접 더합니다. 고칠 곳:");
+        out.println("  1. steps: 시나리오에 필요한 요청만 순서대로 남기고, body와 경로의 {이름}을 입력값으로 채웁니다(\"$이름\", 반복은 forEach)");
+        out.println("  2. observe: 판정에 쓸 목록만 남깁니다. 응답이 {\"content\": [...]}처럼 감싸져 있으면 rowsAt을 적습니다");
+        out.println("  3. exampleInput.values와 inputSchema: 실제 입력 한 건을 합성 값으로 적습니다");
+        out.println("  4. 한 브랜치에만 있는 요청에는 feature를 적고 features에서 구분합니다(whenFile, 새 파일이 없으면 whenText)");
+        out.println("그다음: mergeguard register, mergeguard try <id> <브랜치>. 항목 설명은 docs/QUICKSTART.md");
+        return 0;
+    }
+
+    /** 버전별 진행을 사람이 읽는 한 줄로. 서버의 상태 이름을 그대로 내보내지 않는다. */
+    static String progressLine(JsonNode progress) {
+        List<String> parts = new ArrayList<>();
+        progress.forEachEntry((v, s) -> parts.add(v + " " + switch (s.asString()) {
+            case "pending" -> "대기";
+            case "running" -> "빌드·실행 중";
+            case "observed" -> "관측 완료";
+            case "finished" -> "관측 없이 끝남";
+            default -> s.asString();
+        }));
+        return String.join(" | ", parts);
+    }
+
+    private int draftRule(String[] args) throws IOException {
+        if (args.length != 3) {
+            out.println("사용법: mergeguard draft-rule <프로젝트 ID> <규칙 파일.json>");
+            out.println("  파일: {\"requirement\": 요구사항 문장, \"rule\": {id, title, type, …}} 하나 또는 그 배열. 형식은 docs/QUICKSTART.md 4번");
+            return 64;
+        }
+        ProjectRegistry.Project p = new ProjectRegistry(List.of(), projectsDir).find(args[1]).orElse(null);
+        if (p == null) {
+            out.println("등록되지 않은 프로젝트: " + args[1]);
+            return 1;
+        }
+        Path file = cwd.resolve(args[2]);
+        if (!Files.isRegularFile(file)) {
+            out.println("파일이 없습니다: " + file);
+            return 1;
+        }
+        JsonNode all;
+        try {
+            all = JSON.readTree(Files.readString(file));
+        } catch (tools.jackson.core.JacksonException e) {
+            out.println("오류: JSON 문법 오류: " + e.getOriginalMessage());
+            return 1;
+        }
+        CustomProjects custom = new CustomProjects();
+        ObjectNode by = JSON.createObjectNode().put("tool", "terminal").putNull("model");
+        int added = 0;
+        for (JsonNode r : all.isArray() ? all : List.of(all)) {
+            ObjectNode n = custom.draft(p, r.path("requirement").isString() ? r.path("requirement").asString() : null, r.path("rule"), by);
+            out.println("초안 " + n.path("id").asString() + ": " + n.path("readable").asString());
+            added++;
+        }
+        out.println("초안 " + added + "개를 넣었습니다. 아직 판정에 쓰이지 않습니다. 화면의 프로젝트 페이지나 'mergeguard approve-rule "
+                + p.id() + " <규칙 ID>'로 승인하세요.");
+        return 0;
+    }
+
+    /** 켜져 있는 서버에 점검을 맡기고 끝날 때까지 기다린다. 종료 코드: 문제 없음 0, 규칙 위반 1, Git 충돌 2, 판정 보류나 실패 3. */
+    private int check(String[] args) throws IOException, InterruptedException {
+        List<String> pos = new ArrayList<>();
+        String inputFile = null;
+        String fixed = null;
+        for (int i = 1; i < args.length; i++) {
+            if (args[i].equals("--input") && i + 1 < args.length) {
+                inputFile = args[++i];
+            } else if (args[i].equals("--fixed") && i + 1 < args.length) {
+                fixed = args[++i];
+            } else {
+                pos.add(args[i]);
+            }
+        }
+        if (pos.size() != 3 || pos.stream().anyMatch(x -> x.startsWith("--"))) {
+            out.println("사용법: mergeguard check <프로젝트 ID> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]");
+            out.println("  입력을 빼면 연결 파일의 exampleInput으로 점검합니다. 서버가 켜져 있어야 합니다");
+            out.println("  --fixed를 주면 고친 브랜치도 같은 입력으로 돌려 위반이 사라졌는지 봅니다");
+            return 64;
+        }
+        JsonNode input;
+        if (inputFile != null) {
+            Path f = cwd.resolve(inputFile);
+            if (!Files.isRegularFile(f)) {
+                out.println("파일이 없습니다: " + f);
+                return 1;
+            }
+            try {
+                input = JSON.readTree(Files.readString(f));
+            } catch (tools.jackson.core.JacksonException e) {
+                out.println("오류: 입력 JSON 문법 오류: " + e.getOriginalMessage());
+                return 1;
+            }
+        } else {
+            ProjectRegistry.Project p = new ProjectRegistry(List.of(), projectsDir).find(pos.get(0)).orElse(null);
+            ParseResult<Adapter> a = p != null && p.custom() ? new CustomProjects().adapter(p) : null;
+            if (a == null || !a.ok() || a.value().exampleInput() == null) {
+                out.println("오류: 이 프로젝트에는 쓸 예시 입력이 없습니다. --input <입력.json>으로 알려 주세요");
+                return 1;
+            }
+            input = a.value().exampleInput();
+        }
+        ObjectNode body = JSON.createObjectNode().put("projectId", pos.get(0)).put("a", pos.get(1)).put("b", pos.get(2))
+                .put("source", inputFile == null ? "terminal:exampleInput" : "terminal:" + Path.of(inputFile).getFileName());
+        body.set("input", input);
+        if (fixed != null) {
+            body.put("fixed", fixed);
+        }
+        String id = http("POST", server + "/api/runs", JSON.writeValueAsString(body)).path("runId").asString();
+        out.println("점검 " + id + " 시작: " + pos.get(1) + " 와 " + pos.get(2) + " (입력 " + input.path("caseId").asString("?") + ")");
+        JsonNode run;
+        String lastProgress = "";
+        long deadline = System.nanoTime() + java.time.Duration.ofMinutes(30).toNanos();
+        while (true) {
+            run = http("GET", server + "/api/runs/" + id, null);
+            String status = run.path("status").asString();
+            if (status.equals("done") || status.equals("failed")) {
+                break;
+            }
+            String now = run.path("progress").isObject() ? progressLine(run.path("progress"))
+                    : status.equals("queued") ? "다른 점검이 끝나기를 기다리는 중" : "";
+            if (!now.isEmpty() && !now.equals(lastProgress)) {
+                out.println("  " + now);
+                lastProgress = now;
+            }
+            if (System.nanoTime() > deadline) {
+                out.println("30분이 지나 기다리기를 멈춥니다. 결과는 화면에서 확인하세요: " + server + "/#/runs/" + id);
+                return 3;
+            }
+            Thread.sleep(pollMillis);
+        }
+        String link = server + "/#/runs/" + id;
+        if (run.path("status").asString().equals("failed")) {
+            out.println("실행 실패: " + run.path("error").path("code").asString() + " " + run.path("error").path("message").asString());
+            out.println("자세히: " + link);
+            return 3;
+        }
+        JsonNode rec = run.path("record").isObject() ? run.path("record") : run;
+        rec.path("executions").forEachEntry((v, e) -> out.println("  " + String.format("%-7s", v) + e.path("status").asString()
+                + (e.path("detail").isString() ? "  " + e.path("detail").asString() : "")));
+        String outcome = run.path("outcome").asString("");
+        switch (outcome) {
+            case "PASS" -> out.println("결과: 문제 없음. 이 입력에서는 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
+            case "VIOLATION" -> {
+                out.println("결과: 규칙 위반 " + run.path("violationCount").asInt() + "건. 지금 합치면 안 됩니다.");
+                int shown = 0;
+                for (JsonNode f : run.path("violations")) {
+                    if (shown++ == 10) {
+                        out.println("  … 나머지는 화면에서");
+                        break;
+                    }
+                    out.println("  " + f.path("rule").asString() + " " + f.path("subjectId").asString() + ": 기대 "
+                            + f.path("expected").asString() + ", 실제 " + f.path("actual").asString()
+                            + ("MERGE_ONLY".equals(f.path("classification").asString()) ? " (합친 결과에서만)"
+                                    : " (" + f.path("classification").asString() + ")"));
+                }
+            }
+            case "TEXT_CONFLICT" -> out.println("결과: Git 충돌. 먼저 충돌을 풀어야 점검할 수 있습니다.");
+            default -> out.println("결과: 판정 보류(" + outcome + "). 빌드나 실행이 끝까지 되지 않았습니다. 문제 없음이 아닙니다. "
+                    + run.path("reasons"));
+        }
+        if (fixed != null && outcome.equals("VIOLATION")) {
+            int open = 0;
+            for (JsonNode f : run.path("violations")) {
+                open += f.path("resolvedInFixed").asBoolean(false) ? 0 : 1;
+            }
+            int fresh = rec.path("verdict").path("fixedOnlyViolations").size();
+            String fixedStatus = rec.path("executions").path("FIXED").path("status").asString("");
+            if (!fixedStatus.equals("OK")) {
+                out.println("고친 브랜치 " + fixed + ": 실행이 끝까지 되지 않아(" + fixedStatus + ") 고쳐졌는지 알 수 없습니다.");
+                out.println("자세히: " + link);
+                return 3;
+            }
+            out.println("고친 브랜치 " + fixed + ": " + (open == 0 && fresh == 0 ? "위의 위반이 모두 사라졌습니다. 이 입력에서는 고쳐졌습니다."
+                    : "아직 남은 위반 " + open + "건" + (fresh > 0 ? ", 새로 생긴 위반 " + fresh + "건" : "") + "."));
+            out.println("자세히: " + link);
+            return open == 0 && fresh == 0 ? 0 : 1;
+        }
+        out.println("자세히: " + link);
+        return switch (outcome) {
+            case "PASS" -> 0;
+            case "VIOLATION" -> 1;
+            case "TEXT_CONFLICT" -> 2;
+            default -> 3;
+        };
+    }
+
+    /** 점검 상태를 다시 묻는 간격. 테스트에서 줄인다. */
+    long pollMillis = 2000;
+
+    private int doctor(String id) {
+        ProjectRegistry reg = new ProjectRegistry(List.of(), projectsDir);
+        CustomProjects custom = new CustomProjects();
+        boolean ok = true;
+        boolean any = false;
+        for (ProjectRegistry.Project p : reg.all()) {
+            if (id != null && !id.equals(p.id())) {
+                continue;
+            }
+            any = true;
+            out.println(p.id() + " (" + p.domain() + ", " + p.title() + ") " + p.repo());
+            for (Map<String, Object> c : custom.checks(p, reg.branches(p))) {
+                ok &= (Boolean) c.get("ok");
+                out.println("  " + (Boolean.TRUE.equals(c.get("ok")) ? "정상 " : "필요 ") + c.get("name") + ": " + c.get("message"));
+            }
+        }
+        if (!any) {
+            out.println(id == null ? "등록한 프로젝트가 없습니다. 저장소 폴더에서 'mergeguard register'로 등록합니다" : "등록되지 않은 프로젝트: " + id);
+            return 1;
+        }
+        return ok ? 0 : 2;
+    }
+
+    private int decide(String[] args, Console console) throws IOException, InterruptedException {
+        if (args.length != 3) {
+            out.println("사용법: mergeguard approve|reject <분석 ID> <제안 ID>  또는  approve-rule|reject-rule <프로젝트 ID> <규칙 ID>");
+            return 64;
+        }
+        if (console == null) {
+            out.println("승인과 거절은 사람이 직접 연 터미널에서만 할 수 있습니다. 화면에서 결정해도 됩니다.");
+            return 77;
+        }
+        boolean rule = args[0].endsWith("-rule");
+        boolean adopt = args[0].startsWith("approve");
+        String base = server + (rule ? "/api/projects/" : "/api/analyses/") + args[1];
+        JsonNode all = http("GET", rule ? base + "/rules" : base, null);
+        JsonNode target = null;
+        for (JsonNode n : all.path(rule ? "rules" : "proposals")) {
+            if (n.path("id").asString().equals(args[2])) {
+                target = n;
+            }
+        }
+        if (target == null) {
+            out.println("없습니다: " + args[2]);
+            return 1;
+        }
+        if (rule) {
+            out.println("요구사항: " + target.path("requirement").asString() + "\n판정 규칙: " + target.path("readable").asString());
+        } else {
+            out.println(target.path("type").asString() + ": " + target.path("title").asString() + "\n이유: " + target.path("reason").asString());
+            out.println(target.path("fix").isObject() ? target.path("fix").path("diff").asString() : target.path("input").isObject()
+                    ? target.path("input").toString() : target.path("explanation").path("cause").asString());
+        }
+        String by = console.readLine("%n이름: ");
+        String note = console.readLine("메모(없으면 Enter): ");
+        if (!"yes".equals(console.readLine("%s하려면 yes 입력: ", adopt ? "채택" : "기각"))) {
+            out.println("그대로 두었습니다");
+            return 1;
+        }
+        ObjectNode body = JSON.createObjectNode().put("decision", adopt ? "adopted" : "rejected").put("by", by).put("via", "terminal")
+                .put("note", note == null || note.isBlank() ? null : note);
+        http("POST", base + (rule ? "/rules/" : "/proposals/") + args[2] + "/decision", JSON.writeValueAsString(body));
+        out.println("기록했습니다");
+        return 0;
+    }
+
+    private JsonNode http(String method, String url, String body) throws IOException, InterruptedException {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
+        if (body == null) {
+            b.GET();
+        } else {
+            b.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
+        }
+        HttpResponse<String> r;
+        try {
+            r = HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+        } catch (java.net.ConnectException e) {
+            throw new IOException("서버에 연결할 수 없습니다(" + server + "). server/bin/mergeguard start로 켜세요");
+        }
+        JsonNode n = JSON.readTree(r.body());
+        if (r.statusCode() / 100 != 2) {
+            throw new IOException(n.path("message").asString("HTTP " + r.statusCode()));
+        }
+        return n;
+    }
+}
