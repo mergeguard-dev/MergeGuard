@@ -668,3 +668,9 @@
 - 변경 파일 — server `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`, `AnalysisService`, `AnalysisController`, `RepoImporter`, `AppConfig`, `RunController`, `build.gradle.kts`, 테스트 `ConnectTest`. web `SettingsScreen`, `RunSetup`, `AnalysisScreen`, `App`, `router`, `api/*`, `components/Ai`, `index.css`, 테스트 2개. `server/API.md`, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`.
 - 테스트 — server 80 → 88, web 76 → 80. inputgen 44, backend, runner는 그대로.
 - 남은 것 — 실제 계정으로 OpenRouter 로그인과 GitHub 로그인을 끝까지 해 보기(김수빈), 내장 무료 모델, 데모 페이지, 8080을 새 판으로 바꾸기.
+
+### 2026-12-21 (배포 4: 이 PC의 무료 모델) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `LocalModel.java`, `AiClient.java`, `AiAssist.java`, `ConnectController.java`, `AppConfig.java`, 테스트 `ConnectTest`, `LocalModelLiveTest`. web `SettingsScreen.tsx`, `api/*`, 테스트. `.github/workflows/local-model.yml`. `server/API.md`, `docs/QUICKSTART.md`.
+- 테스트 — server 89 → 92(1건은 GitHub Actions에서만), web 80 → 82.
+- 남은 것 — GitHub Actions에서 진짜 모델 결과 확인.

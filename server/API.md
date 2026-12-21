@@ -409,6 +409,8 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 | `PUT /api/ai` | `{provider, model?, baseUrl?, apiKey?}`. `provider`는 `openrouter`, `anthropic`, `openai`, `gemini`, `local`, `compatible`. 키를 비우면 같은 서비스의 같은 주소에 저장된 키를 그대로 쓴다. 서비스나 주소가 바뀌면 저장된 키는 버린다. 주소는 `local`(이 PC 안의 주소만), `compatible`(https, 이 PC 안의 주소는 http 가능)만 받는다 |
 | `DELETE /api/ai` | 연결을 끊고 키 파일을 지운다 |
 | `POST /api/ai/test` | 연결한 서비스에 짧은 글 하나를 보내 본다. `{ok, provider, model}` |
+| `GET /api/ai/local` | 이 PC의 무료 모델(Ollama) 상태. `{state, model, server, status?, completed?, total?, error?}`. `state`는 `not_running`(Ollama가 꺼져 있음), `no_model`, `pulling`(받는 중), `ready` |
+| `POST /api/ai/local/setup` | 모델을 받고(이미 있으면 바로) `local`로 연결한다. 받는 일은 뒤에서 하고 진행은 `GET /api/ai/local`로 본다. Ollama가 꺼져 있으면 `409 LOCAL_MODEL_NOT_RUNNING` |
 | `POST /api/ai/openrouter/login` | OpenRouter 로그인(OAuth PKCE)을 시작한다. `{url}`로 브라우저를 옮긴다 |
 | `GET /api/ai/openrouter/callback` | OpenRouter가 돌려보내는 주소. 코드를 키로 바꿔 저장하고 `/#/settings?ai=connected` 또는 `ai=failed`로 보낸다 |
 
