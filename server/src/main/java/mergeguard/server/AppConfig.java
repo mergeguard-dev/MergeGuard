@@ -74,9 +74,9 @@ class AppConfig implements WebMvcConfigurer {
 
     /** 자동 준비의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. */
     @Bean
-    AutoSetup.Trial setupTrial(CustomProjects custom) {
+    AutoSetup.Trial setupTrial(CustomProjects custom, WeakIsolation weak) {
         return new AutoSetup.RunnerTrial(Path.of(props.runnerCommand() == null
-                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand()).toAbsolutePath().normalize(), custom, props.isolation());
+                ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand()).toAbsolutePath().normalize(), custom, weak::forRun);
     }
 
     @Bean

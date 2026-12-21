@@ -32,6 +32,13 @@ public class AutoSetup {
     public interface Trial {
         Result run(ProjectRegistry.Project p, String branch);
 
+        /**
+         * 연결 시험을 띄워도 되는 상태인지 본다. 안 되면 ApiException을 던진다
+         * (Docker가 꺼져 있는데 약한 격리로 띄워도 되는지 아직 확인받지 않은 때).
+         */
+        default void ready() {
+        }
+
         /** @param output 실행기가 쓴 글(요청별 응답, 관측한 행, 실패 이유와 로그 끝부분) */
         record Result(boolean ok, String output) {
         }
@@ -147,6 +154,8 @@ public class AutoSetup {
      * @param requirement 사용자가 말로 적은 지켜야 할 것(없어도 된다). 있으면 그 문장 그대로 첫 규칙의 요구사항이 된다
      */
     public JsonNode start(String projectId, String a, String b, String requirement) {
+        // 연결 시험은 점검하는 앱을 실제로 띄운다. 띄우면 안 되는 상태면 AI를 부르기 전에 여기서 거절한다
+        trial.ready();
         ProjectRegistry.Project p = projects.find(projectId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다"));
         if (!p.custom() || p.dir() == null) {
@@ -337,10 +346,13 @@ public class AutoSetup {
     static final class RunnerTrial implements Trial {
         private final Path runner;
         private final CustomProjects custom;
-        private final String isolation;
+        private final java.util.function.Supplier<String> isolation;
 
-        /** @param isolation 서버의 격리 설정(docker 또는 process). 점검과 같은 방식으로 띄운다. */
-        RunnerTrial(Path runner, CustomProjects custom, String isolation) {
+        /**
+         * @param isolation 지금 쓸 격리 방식(docker 또는 process)을 돌려준다. 점검과 같은 방식으로 띄운다.
+         *                  약한 격리를 아직 확인받지 않았으면 ApiException을 던진다({@link WeakIsolation#forRun()})
+         */
+        RunnerTrial(Path runner, CustomProjects custom, java.util.function.Supplier<String> isolation) {
             this.isolation = isolation;
             // 윈도우 설치본의 실행기는 같은 이름에 .bat이 붙는다.
             Path bat = runner.resolveSibling(runner.getFileName() + ".bat");
@@ -349,7 +361,19 @@ public class AutoSetup {
         }
 
         @Override
+        public void ready() {
+            isolation.get();
+        }
+
+        @Override
         public Result run(ProjectRegistry.Project p, String branch) {
+            String how;
+            try {
+                // 준비를 맡긴 뒤에 확인이 취소됐을 수도 있으므로 띄우기 직전에 다시 본다
+                how = isolation.get();
+            } catch (ApiException e) {
+                return new Result(false, e.getMessage());
+            }
             ParseResult<Adapter> a = custom.adapter(p);
             if (!a.ok() || a.value().exampleInput() == null) {
                 return new Result(false, "연결 파일을 읽지 못했습니다: " + String.join(" / ", a.errors()));
@@ -364,7 +388,7 @@ public class AutoSetup {
                 log = Files.createTempFile("mergeguard-setup-", ".log");
                 JSON.writeValue(input.toFile(), a.value().exampleInput());
                 Process proc = new ProcessBuilder(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
-                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", isolation)
+                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", how)
                         .redirectErrorStream(true).redirectOutput(log.toFile()).start();
                 if (!proc.waitFor(20, TimeUnit.MINUTES)) {
                     proc.descendants().forEach(ProcessHandle::destroyForcibly);

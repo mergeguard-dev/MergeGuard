@@ -138,6 +138,30 @@ class WeakIsolationTest {
     }
 
     @Test
+    void 자동_준비도_확인_전에는_맡지_않아_연결_시험으로_앱을_띄우지_않는다(@TempDir Path dir) throws Exception {
+        // 화면에서 누른 요청이어도 확인 전이면 AI를 부르기 전에 거절한다
+        HttpResponse<String> r = post("/api/projects/notice-lab/setup", "{\"a\":\"feature/department\",\"b\":\"feature/keyword\"}", base());
+        assertEquals(409, r.statusCode(), r.body());
+        assertEquals(WeakIsolation.CODE, json.readTree(r.body()).path("error").asString(), r.body());
+
+        // 연결 시험 자체도 띄우기 직전에 다시 본다: 확인이 없으면 실행기를 실행하지 않는다
+        Path marker = dir.resolve("launched");
+        Path runner = dir.resolve("fake-runner");
+        Files.writeString(runner, "#!/bin/sh\ntouch '" + marker + "'\n");
+        runner.toFile().setExecutable(true);
+        WeakIsolation weak = new WeakIsolation("confirm", dir.resolve("data"));
+        AutoSetup.RunnerTrial trial = new AutoSetup.RunnerTrial(runner, new CustomProjects(), weak::forRun);
+        assertEquals(WeakIsolation.CODE, assertThrows(ApiException.class, trial::ready).code());
+        AutoSetup.Trial.Result res = trial.run(null, "main");
+        assertFalse(res.ok());
+        assertTrue(res.output().contains("아직 확인하지 않았습니다"), res.output());
+        assertFalse(Files.exists(marker), "확인 전에 실행기가 실행됐다");
+        // 확인한 뒤에는 준비 상태가 된다
+        weak.confirm("screen");
+        trial.ready();
+    }
+
+    @Test
     void 격리_방식을_명시해_켠_서버는_확인을_묻지도_받지도_않는다(@TempDir Path dir) {
         WeakIsolation docker = new WeakIsolation("docker", dir);
         assertEquals("docker", docker.state());
