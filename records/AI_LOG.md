@@ -1338,6 +1338,8 @@
 
 - 덧붙임(2026-12-21, 통합 검토에서 나온 것) — "AI에게 준비 맡기기" 버튼 바로 위에 누르기 전에 알아 둘 것 두 가지를 적었다. (1) 한 번 누르면 연결한 AI를 최대 4번 부르고, 유료 서비스면 그만큼 요금이 나갈 수 있다(이 PC의 모델을 연결했으면 요금이 나가지 않는다고 적는다). (2) 사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄운다. 횟수는 화면에 따로 적지 않고 서버가 `GET /api/projects/{id}/setup`의 `maxAiCalls`로 알려 준다. README, QUICKSTART, API 문서에도 적었다. 테스트: 화면 테스트에 두 문구 확인, `AutoSetupTest`에 `maxAiCalls` 확인. web `tsc -b` 통과, vitest 88건 통과. `./gradlew test --tests '*AutoSetupTest' --tests '*WeakIsolationTest' -PlibsDir=libs-next` 종료 0.
 
+- 덧붙임(2026-12-21, CI에서 드러난 것) — PR 30의 server 테스트에서 `AutoSetupTest` 하나가 실패했다(실행 50757238348: 준비 도중 상태를 묻는 요청이 404 `UNKNOWN_PROJECT`). 원인은 경합이다. 초안을 저장할 때 `project.json`과 `adapter.json`을 제자리에 썼고, 등록부는 읽지 못한 `project.json`을 없는 프로젝트로 다룬다. 그래서 자동 준비가 초안을 저장하는 바로 그 순간 화면이 상태를 물으면 "등록되지 않은 프로젝트입니다"가 나올 수 있었다. 자동 준비 화면은 상태를 되풀이해 묻기 때문에 실제 사용에서도 생길 수 있는 문제다. `CustomProjects.replace`를 두어 옆에 다 쓴 뒤 이름을 바꾸게 했다(`project.json` 두 곳, `adapter.json`, `rules.json`. 윈도우에서 이름 바꾸기가 잠깐 거절되면 몇 번 다시 한다). 테스트 `ReplaceFileTest`: 한쪽에서 300번 바꾸는 동안 다른 쪽이 계속 읽어도 언제나 온전한 파일이 보인다. 예전처럼 제자리에 쓰면 이 테스트가 실패하는 것을 한 번 바꿔 돌려 확인했다(UnexpectedEndOfInputException). `./gradlew test --tests '*ReplaceFileTest' --tests '*AutoSetupTest' --tests '*RealUseCliTest' --tests '*ImportTest' -PlibsDir=libs-next` 종료 0(1, 3, 13, 6건). 판정과 실행 동작은 바꾸지 않았다. 처음 등록할 때 `project.json`을 만드는 두 곳(가져오기, `mergeguard init`)은 아직 읽는 쪽이 없을 때라 그대로 두었다.
+
 ## 2026-12-21 DEPLOY-09 첫 실행 안내와 오류별 안내 화면, AI 없이 이어 가기 김수빈(요청)
 
 - 해결하려던 문제 — 김수빈: "최초 실행 할 때 가이드도 나오게 해주고, 중간에 뭐 오류같은거 생기면 그거에 맞는 가이드까지 만들어서 사용자가 사용할 때 어려움 안 느끼게 해줘"(2026-12-21 15:47 KST), "그것들은 각각의 화면들 만들고 try - catch로 ai가 없어도 진행될 수 있게"(15:54 KST).

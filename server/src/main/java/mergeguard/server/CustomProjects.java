@@ -187,7 +187,7 @@ public class CustomProjects {
         }
         try {
             Path file = p.dir().resolve("adapter.json");
-            Files.writeString(file, text);
+            replace(file, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             ObjectNode meta = (ObjectNode) meta(p);
             meta.remove(List.of("skeletonSha", "adapterApproved"));
             ObjectNode d = meta.putObject("adapterDraft");
@@ -197,7 +197,7 @@ public class CustomProjects {
             if (note != null && !note.isBlank()) {
                 d.put("note", note);
             }
-            PRETTY.writeValue(p.dir().resolve("project.json").toFile(), meta);
+            replace(p.dir().resolve("project.json"), PRETTY.writeValueAsBytes(meta));
         } catch (IOException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "연결 파일을 저장하지 못했습니다: " + e.getMessage());
         }
@@ -227,8 +227,8 @@ public class CustomProjects {
             } else if (decision.equals("rejected")) {
                 d.put("rejected", true);
             }
-            PRETTY.writeValue(p.dir().resolve("project.json").toFile(), meta);
-        } catch (RuntimeException e) {
+            replace(p.dir().resolve("project.json"), PRETTY.writeValueAsBytes(meta));
+        } catch (IOException | RuntimeException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "저장하지 못했습니다: " + e.getMessage());
         }
     }
@@ -313,11 +313,42 @@ public class CustomProjects {
 
     private static void write(ProjectRegistry.Project p, ArrayNode rules) {
         try {
-            Path tmp = p.dir().resolve("rules.json.tmp");
-            PRETTY.writeValue(tmp.toFile(), rules);
-            Files.move(tmp, p.dir().resolve("rules.json"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            replace(p.dir().resolve("rules.json"), PRETTY.writeValueAsBytes(rules));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * 파일을 통째로 바꾼다. 옆에 다 쓴 뒤 이름을 바꾸므로, 그 사이에 읽는 쪽은 예전 것이나 새것 가운데 하나를 온전히 본다.
+     * 제자리에 쓰면 쓰는 도중에 읽은 쪽이 반쯤 쓰인 파일을 보게 된다. 등록부는 읽지 못한 project.json을 없는 프로젝트로
+     * 다루므로, 자동 준비가 초안을 저장하는 순간 화면이 상태를 물으면 "등록되지 않은 프로젝트"가 나왔다.
+     * 윈도우에서는 누가 그 파일을 읽고 있으면 이름 바꾸기가 잠깐 거절될 수 있어 몇 번 다시 해 본다.
+     */
+    static void replace(Path file, byte[] content) throws IOException {
+        Path tmp = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
+        try {
+            Files.write(tmp, content);
+            IOException last = null;
+            for (int i = 0; i < 20; i++) {
+                try {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                    return;
+                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                    throw e;
+                } catch (IOException e) {
+                    last = e;
+                    try {
+                        Thread.sleep(25);
+                    } catch (InterruptedException x) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
+            }
+            throw last;
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 
