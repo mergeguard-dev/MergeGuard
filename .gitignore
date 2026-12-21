@@ -1,0 +1,32 @@
+.env
+.env.*
+!.env.example
+*.local
+*.log
+.gradle/
+build/
+target/
+node_modules/
+dist/
+out/
+*.class
+__pycache__/
+.idea/
+.DS_Store
+workspaces/
+private-evaluation/
+runtime-data/
+
+# 테스트 실행 근거 로그는 보관한다
+!backend/evidence/*.log
+!runner/evidence/*.log
+!runs/**/*.log
+!inputgen/evidence/*.log
+!server/evidence/*.log
+!web/evidence/*.log
+
+# 서버 실행 중 생기는 데이터와 가져온 외부 저장소
+server/data/
+server/projects/
+# 평가 실행 증거 묶음(평가 입력이 들어 있어 저장소에 올리지 않는다)
+records/eval-run/*.zip
