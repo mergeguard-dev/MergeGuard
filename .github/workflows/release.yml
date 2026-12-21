@@ -67,6 +67,40 @@ jobs:
           curl -sf http://127.0.0.1:18080/ | grep -qi "<!doctype html" || { echo "화면이 나오지 않습니다"; exit 1; }
           test "$(curl -sf http://127.0.0.1:18080/api/projects)" = "[]"
 
+      # Java 21과 Docker가 없는 PC처럼 꾸며 본다: 설치가 JDK를 받아 두고, 시작이 멈추지 않고 약한 격리로 켜지고, 브라우저를 여는지.
+      - name: Java와 Docker 없이 설치하고 켜 보기
+        run: |
+          SHIM="$RUNNER_TEMP/shim"; mkdir -p "$SHIM"
+          # 낮은 판의 java, 꺼진 docker, 주소를 받아 적는 브라우저 열기 명령.
+          printf '#!/bin/sh\necho "    java.specification.version = 17" >&2\n' > "$SHIM/java"
+          printf '#!/bin/sh\nexit 1\n' > "$SHIM/docker"
+          printf '#!/bin/sh\necho "$1" > "%s/opened.txt"\n' "$RUNNER_TEMP" > "$SHIM/xdg-open"
+          chmod +x "$SHIM"/*
+          export PATH="$SHIM:$PATH"
+          unset JAVA_HOME
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/bare/share" MERGEGUARD_BIN="$RUNNER_TEMP/bare/bin" MERGEGUARD_HOME="$RUNNER_TEMP/bare/home"
+          bash packaging/install.sh --from "build/dist/mergeguard-${{ steps.v.outputs.version }}.tar.gz" 2>&1 | tee "$RUNNER_TEMP/bare-install.log"
+          grep -q "Java를 받아 두었습니다" "$RUNNER_TEMP/bare-install.log"
+          JDK="$(cat "$MERGEGUARD_PREFIX/java-home")"
+          "$JDK/bin/java" -version
+          "$MERGEGUARD_BIN/mergeguard" version
+          # 터미널에서 켠 것처럼 보이게 script 로 감싼다(브라우저는 터미널에서 직접 켰을 때만 연다).
+          script -qfec "$MERGEGUARD_BIN/mergeguard start --server.port=18081" "$RUNNER_TEMP/bare-server.log" > /dev/null 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:18081/api/system > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:18081/api/system | tee "$RUNNER_TEMP/bare-system.json"
+          grep -q '"isolation":"process"' "$RUNNER_TEMP/bare-system.json" || { echo "Docker가 없는데 약한 격리로 켜지지 않았습니다"; cat "$RUNNER_TEMP/bare-server.log"; exit 1; }
+          grep -q "격리가 약합니다" "$RUNNER_TEMP/bare-server.log" || { echo "터미널에 약한 격리 안내가 없습니다"; exit 1; }
+          PID="$(pgrep -f 'mergeguard-server.jar.*--server.port=18081' | head -1)"
+          readlink "/proc/$PID/exe" | grep -q "^$MERGEGUARD_PREFIX/jdk-21/" || { echo "받아 둔 JDK로 켜지지 않았습니다: $(readlink "/proc/$PID/exe")"; exit 1; }
+          for i in $(seq 1 15); do [ -f "$RUNNER_TEMP/opened.txt" ] && break; sleep 1; done
+          test "$(cat "$RUNNER_TEMP/opened.txt")" = "http://127.0.0.1:18081" || { echo "브라우저를 열지 않았습니다"; exit 1; }
+          # Docker를 쓰라고 직접 적었으면 대체하지 않고 멈춘다.
+          if "$MERGEGUARD_BIN/mergeguard" start --server.port=18082 --mergeguard.isolation=docker > "$RUNNER_TEMP/bare-docker.log" 2>&1; then echo "멈춰야 하는데 켜졌습니다"; exit 1; fi
+          grep -q "Docker가 꺼져 있습니다" "$RUNNER_TEMP/bare-docker.log"
+          # 다시 설치하면 JDK를 또 받지 않는다.
+          bash packaging/install.sh --from "build/dist/mergeguard-${{ steps.v.outputs.version }}.tar.gz" 2>&1 | tee "$RUNNER_TEMP/bare-install2.log"
+          ! grep -q "JDK 21을 받습니다" "$RUNNER_TEMP/bare-install2.log"
+
       - uses: actions/upload-artifact@v4
         with:
           name: mergeguard-${{ steps.v.outputs.version }}

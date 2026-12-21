@@ -58,10 +58,7 @@ jobs:
         run: |
           echo "MERGEGUARD_HOME=$RUNNER_TEMP\\mg-home" >> "$GITHUB_ENV"
           echo "MERGEGUARD_PREFIX=$RUNNER_TEMP\\mg" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
+      # Java 21을 따로 깔지 않는다. 설치 스크립트가 받아 두는 JDK로 끝까지 간다.
       - uses: actions/download-artifact@v4
         with:
           name: bundle
@@ -70,8 +67,14 @@ jobs:
       - name: 설치 (윈도우에 기본으로 있는 PowerShell 5.1)
         shell: powershell
         run: |
+          # 러너에 Java 21이 이미 있어도 받는 길을 확인하려고, 이 단계에서만 PATH에서 Java 폴더를 뺀다.
+          $env:Path = (($env:Path -split ';') | Where-Object { $_ -and (-not (Test-Path (Join-Path $_ 'java.exe'))) }) -join ';'
+          $env:JAVA_HOME = ''
           powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          $marker = "$env:MERGEGUARD_PREFIX\java-home"
+          if (-not (Test-Path $marker)) { throw '설치가 JDK를 받아 두지 않았습니다' }
+          & (Join-Path (Get-Content $marker -Raw).Trim() 'bin\java.exe') -version
           "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: 명령 확인
@@ -93,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\server.log"
-          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 --mergeguard.isolation=process > `"$log`" 2>&1" -WindowStyle Hidden
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 > `"$log`" 2>&1" -WindowStyle Hidden
           $ok = $false
           foreach ($i in 1..60) {
             try { Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system" | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 2 }
@@ -101,6 +104,9 @@ jobs:
           if (-not $ok) { Get-Content $log -Tail 60; throw '서버가 켜지지 않았습니다' }
           $sys = Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system"
           if ($sys.version -ne '0.0.0-win') { throw "판이 다릅니다: $($sys.version)" }
+          # 이 러너의 Docker는 윈도우 컨테이너만 된다. 멈추지 않고 약한 격리로 켜져야 한다.
+          if ($sys.isolation -ne 'process') { Get-Content $log -Tail 30; throw "약한 격리로 켜지지 않았습니다: $($sys.isolation)" }
+          if (-not (Select-String -Path $log -Pattern '격리가 약합니다' -Encoding UTF8 -Quiet)) { Get-Content $log -Tail 30; throw '터미널에 약한 격리 안내가 없습니다' }
           $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
           if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
 
