@@ -25,6 +25,7 @@ v1.1 (2026-12-18): 화면 담당 요청으로 버전별 관측·로그 경로와
 |---|---|---|---|
 | GET | `/api/projects` | 등록된 실험 프로젝트와 브랜치 목록(실행 설정 화면) | 200 `Project[]` |
 | POST | `/api/runs` | 새 실행(또는 수정본 재검증) 접수 | 202 `RunDetail` |
+| GET | `/api/examples` | 실행 설정 화면의 예시 입력. 입력 스키마와 같은 폴더(`examples/`)의 공개 예시를 이름순으로. 화면은 이름이 프로젝트의 `domain`으로 시작하는 것을 그 프로젝트의 예시로 보여 준다 | 200 `[{name, input}]` |
 | GET | `/api/runs?limit=50` | 실행 목록, 최신 순 | 200 `RunSummary[]` |
 | GET | `/api/runs/{runId}` | 실행 상세 | 200 `RunDetail` |
 | POST | `/api/runs/{runId}/replay` | 같은 입력·같은 커밋으로 재실행. 원본은 그대로, 새 실행 ID | 202 `RunDetail` |
