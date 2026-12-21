@@ -92,6 +92,7 @@ jobs:
           printf '0.9\n' > evil3/mergeguard-evil/VERSION
           for n in 1 2 3; do tar -czf "evil$n.tar.gz" -C "evil$n" mergeguard-evil; done
           ls -l evil*.tar.gz
+      # 윈도우 PowerShell 5.1은 BOM 없는 스크립트의 한글을 깨뜨리므로 이 단계 안의 글은 영문으로만 쓴다.
       - name: 판 이름이 이상한 묶음은 설치하지 않는다
         shell: powershell
         run: |
@@ -106,12 +107,13 @@ jobs:
             $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From "$env:RUNNER_TEMP\evil$n.tar.gz" -NoPath 2>&1 | Out-String)
             $code = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
-            if ($code -eq 0) { Write-Host $out; throw "손댄 묶음 $n 이 설치됐습니다" }
-            if (-not (Test-Path "$w\share\keep.txt") -or -not (Test-Path "$w\share\mergeguard\0.1.0\keep.txt")) { Write-Host $out; throw "손댄 묶음 $n 에서 있던 파일이 지워졌습니다" }
-            if (Test-Path "$w\bin\mergeguard.cmd") { throw "손댄 묶음 $n 이 명령 파일을 만들었습니다" }
+            Write-Host "bundle ${n}: exit code $code"
+            if ($code -eq 0) { Write-Host $out; throw "tampered bundle $n was installed" }
+            if (-not (Test-Path "$w\share\keep.txt") -or -not (Test-Path "$w\share\mergeguard\0.1.0\keep.txt")) { Write-Host $out; throw "tampered bundle $n deleted existing files" }
+            if (Test-Path "$w\bin\mergeguard.cmd") { throw "tampered bundle $n created the command file" }
           }
           & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -Version '..\x' -NoPath
-          if ($LASTEXITCODE -ne 64) { throw "이상한 -Version 을 거절하지 않았습니다: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 64) { throw "a bad -Version was not refused: $LASTEXITCODE" }
           exit 0
 
       - name: 명령 확인
