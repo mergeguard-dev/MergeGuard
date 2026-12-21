@@ -1,17 +1,11 @@
 # Ollama가 없는 PC에서 "무료 모델 설치하고 연결" 한 번으로 끝까지 가는지, 진짜 윈도우와 맥에서 확인한다.
 # 서버가 Ollama 릴리스 파일(윈도우 약 1.8GB, 맥 약 0.2GB)과 모델(약 1GB)을 실제로 내려받는다.
-# 그래서 평소 PR에서는 돌지 않고, 이 기능의 코드나 이 파일을 바꿀 때와 직접 실행할 때만 돈다.
+# 윈도우와 맥 러너를 쓰고 내려받는 양이 커서 PR에서는 돌지 않는다. 이 기능을 바꿨을 때 직접 실행한다.
+# 2026-12-22에 PR 46에서 돌린 결과: 맥 45초(실행 50838569131), 윈도우 137초에 푼 실행기 2330MB(실행 50839534717).
 name: local-runtime
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - server/src/main/java/mergeguard/server/OllamaRuntime.java
-      - server/src/main/java/mergeguard/server/LocalModel.java
-      - server/src/main/resources/application-dist.yml
-      - tools/check_local_runtime.py
-      - .github/workflows/local-runtime.yml
 
 permissions:
   contents: read
