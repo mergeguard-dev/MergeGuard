@@ -44,7 +44,7 @@ if [ -z "$FROM" ]; then
   URL="https://github.com/$REPO/releases/download/v$VERSION"
   echo "MergeGuard $VERSION 을 받습니다..." >&2
   if ! { curl -fsSL -o "$TMP/$FILE" "$URL/$FILE" && curl -fsSL -o "$TMP/$FILE.sha256" "$URL/$FILE.sha256"; } 2>/dev/null; then
-    # 저장소가 비공개인 동안에는 로그인한 gh 로 받는다.
+    # 바로 받지 못하면(사내 프록시 등) 로그인한 gh 로 한 번 더 받아 본다.
     { command -v gh >/dev/null && gh release download "v$VERSION" -R "$REPO" -D "$TMP" -p "$FILE" -p "$FILE.sha256" --clobber; } \
       || { echo "받지 못했습니다: $URL/$FILE" >&2; exit 1; }
   fi

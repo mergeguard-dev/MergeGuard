@@ -18,7 +18,7 @@ Claude Code에서 두 줄을 입력한다.
 /plugin install mergeguard@mergeguard
 ```
 
-터미널에서는 `claude plugin marketplace add mergeguard-dev/MergeGuard` 다음 `claude plugin install mergeguard@mergeguard`다. 저장소 맨 위의 `.claude-plugin/marketplace.json`이 이 목록이다. 저장소가 비공개인 동안은 이 PC의 git이 그 저장소를 받을 수 있어야 한다(로그인한 `gh`면 된다).
+터미널에서는 `claude plugin marketplace add mergeguard-dev/MergeGuard` 다음 `claude plugin install mergeguard@mergeguard`다. 저장소 맨 위의 `.claude-plugin/marketplace.json`이 이 목록이다.
 
 플러그인은 켜져 있는 MergeGuard 서버에 붙는다. 서버를 먼저 켠다. 설치본은 `mergeguard start`, 소스 폴더는 `server/bin/mergeguard start`다. `/mcp`에 mergeguard가 connected로 보이면 된다. 서버를 나중에 켰다면 `/mcp`에서 다시 연결한다.
 
