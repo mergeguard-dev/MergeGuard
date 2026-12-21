@@ -153,6 +153,43 @@ jobs:
           if not "%ERRORLEVEL%"=="64" exit /b 1
           exit /b 0
 
+      # Git을 방금 설치한 창은 PATH가 옛것이라 git 명령이 없다고 나온다. 그 창에서도 설치 스크립트와 mergeguard가 Git을 찾는지 본다.
+      - name: Git이 이 창의 PATH에 없어도 찾는다
+        shell: pwsh
+        run: |
+          $env:Path = (($env:Path -split ';') | Where-Object { $_ -and (-not (Test-Path (Join-Path $_ 'git.exe'))) }) -join ';'
+          if (Get-Command git -ErrorAction SilentlyContinue) { throw 'PATH에서 git을 빼지 못했습니다' }
+          $env:MERGEGUARD_HOME = "$env:RUNNER_TEMP\nogit-home"
+          $out = "$env:RUNNER_TEMP\nogit.log"
+
+          # 설치 스크립트: 다른 곳에서 찾았다고 알린다.
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath > `"$out`" 2>&1"
+          if ($LASTEXITCODE -ne 0) { Get-Content $out; throw '설치가 실패했습니다' }
+          if (-not (Select-String -Path $out -Pattern 'Git을 찾았습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw '설치 스크립트가 Git을 찾았다고 알리지 않았습니다' }
+
+          # 어디에서도 못 찾으면: 설치는 끝내되 분명히 알리고, mergeguard는 켜지 않고 이유를 말한다.
+          $env:MERGEGUARD_TEST_NO_GIT_SEARCH = '1'
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath > `"$out`" 2>&1"
+          if ($LASTEXITCODE -ne 0) { Get-Content $out; throw 'Git이 없을 때 설치가 실패했습니다' }
+          if (-not (Select-String -Path $out -Pattern 'Git을 찾지 못했습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw 'Git이 없다는 안내가 없습니다' }
+          cmd /c "mergeguard start --server.port=18076 --no-open > `"$out`" 2>&1 < NUL"
+          if ($LASTEXITCODE -ne 1) { Get-Content $out; throw "Git이 없는데 켜려고 했습니다 ($LASTEXITCODE)" }
+          if (-not (Select-String -Path $out -Pattern 'Git을 찾지 못해 실행하지 않았습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw 'Git이 없다는 안내가 없습니다' }
+          Write-Host 'Git을 못 찾을 때의 안내: 통과'
+          $env:MERGEGUARD_TEST_NO_GIT_SEARCH = ''
+
+          # mergeguard: 찾은 Git으로 서버를 켜고, 예제 저장소의 브랜치를 읽는다(git이 실제로 불려야 나온다).
+          $log = "$env:RUNNER_TEMP\nogit-server.log"
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18077 --no-open --mergeguard.isolation=process > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
+          $up = $false
+          foreach ($i in 1..60) { try { Invoke-RestMethod -Uri 'http://127.0.0.1:18077/api/system' | Out-Null; $up = $true; break } catch { Start-Sleep -Seconds 2 } }
+          if (-not $up) { Get-Content $log; throw 'PATH에 git이 없을 때 서버가 켜지지 않았습니다' }
+          $projects = Invoke-RestMethod -Uri 'http://127.0.0.1:18077/api/projects'
+          $lab = $projects | Where-Object { $_.id -eq 'notice-lab' }
+          if (-not $lab -or -not $lab.available -or $lab.branches.Count -lt 4) { Get-Content $log; throw "예제를 읽지 못했습니다: $($projects | ConvertTo-Json -Depth 5)" }
+          Write-Host "PATH에 git 없이 켠 서버: notice-lab 브랜치 $($lab.branches.Count)개"
+          Get-NetTCPConnection -LocalPort 18077 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+
       - name: 설치 폴더에 라이선스와 제3자 고지가 있는지 확인
         shell: pwsh
         run: |
