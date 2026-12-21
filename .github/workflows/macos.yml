@@ -74,7 +74,7 @@ jobs:
           set -uo pipefail
           mergeguard version
           mergeguard help > /dev/null
-          mergeguard nosuch > /dev/null 2>&1; code=$?
+          code=0; mergeguard nosuch > /dev/null 2>&1 || code=$?
           [ "$code" = 64 ] || { echo "::error::모르는 명령의 종료 코드가 $code 입니다(기대 64)"; exit 1; }
           app="$(dirname "$(dirname "$(readlink -f "$(command -v mergeguard)")")")"
           for f in LICENSE THIRD_PARTY_NOTICES; do [ -s "$app/$f" ] || { echo "::error::$f 가 설치 폴더에 없습니다"; exit 1; }; done
@@ -113,7 +113,7 @@ jobs:
             main feature/cancel-order feature/deferred-stock VIOLATION
       - name: 터미널로 등록하고 점검
         run: |
-          set -uo pipefail
+          set +e -uo pipefail   # 위반이면 check가 1로 끝난다. 그 값을 읽어야 하므로 바로 멈추지 않는다
           SRC="$PWD/lab/stockroom-src/mergeguard"
           git clone -q "$RUNNER_TEMP/stockroom" "$RUNNER_TEMP/stockroom-cli"
           (cd "$RUNNER_TEMP/stockroom-cli" && for b in feature/cancel-order feature/deferred-stock; do git branch -q "$b" "origin/$b"; done)
