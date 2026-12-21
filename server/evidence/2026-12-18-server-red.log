@@ -1,0 +1,182 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=33407 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+
+Welcome to Gradle 9.9.4!
+
+Here are the highlights of this release:
+ - Performance improvements for Kotlin DSL compilation
+ - Test filtering for non-method JUnit Platform tests
+ - Wrapper settings preserved on upgrade
+ - Predefined groups in the Problems API
+
+For more details see https://docs.gradle.org/9.9.4/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :backend:compileJava
+> Task :backend:processResources NO-SOURCE
+> Task :backend:classes
+> Task :backend:jar
+> Task :compileJava
+> Task :classes
+> Task :compileTestJava
+> Task :testClasses
+
+> Task :test
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=33407 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+
+InputValidatorTest > 스키마_위반은_위치가_담긴_이유로_돌려준다() PASSED
+
+InputValidatorTest > 스키마_파일이_없으면_시작할_때_실패한다() PASSED
+
+InputValidatorTest > 객체가_아니면_거절한다() PASSED
+
+InputValidatorTest > 예약_입력의_스키마_밖_값도_막는다() PASSED
+
+InputValidatorTest > 공개_예시_네_개는_모두_통과하고_domain과_caseId를_알려준다() PASSED
+
+InputValidatorTest > 스키마는_통과해도_판정_모듈_파서가_거절하면_거절한다() PASSED
+
+ProcessRunnerLauncherTest > 실행_파일이_없으면_IOException() PASSED
+
+ProcessRunnerLauncherTest > 제한_시간을_넘기면_프로세스를_끝내고_timedOut을_알린다() PASSED
+
+ProcessRunnerLauncherTest > 인자를_그대로_넘기고_출력과_종료_코드를_남긴다() PASSED
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+> Task :test
+
+RunApiTest > 목록은_최신순이고_limit을_따른다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.목록은_최신순이고_limit을_따른다(RunApiTest.java:364)
+
+RunApiTest > 스키마에_맞지_않는_입력은_400_INVALID_INPUT과_이유를_돌려준다() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.035Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.스키마에_맞지_않는_입력은_400_INVALID_INPUT과_이유를_돌려준다(RunApiTest.java:203)
+
+RunApiTest > 입력_domain과_프로젝트_domain이_다르면_400_DOMAIN_MISMATCH() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.067Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.입력_domain과_프로젝트_domain이_다르면_400_DOMAIN_MISMATCH(RunApiTest.java:261)
+
+RunApiTest > 실행기에는_등록된_저장소_경로와_서버가_저장한_입력만_넘긴다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.실행기에는_등록된_저장소_경로와_서버가_저장한_입력만_넘긴다(RunApiTest.java:161)
+
+RunApiTest > 입력이_없거나_필드가_빠지면_400_INVALID_REQUEST() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.106Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.입력이_없거나_필드가_빠지면_400_INVALID_REQUEST(RunApiTest.java:226)
+
+RunApiTest > 저장소에_없는_브랜치는_400_UNKNOWN_BRANCH() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.127Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.저장소에_없는_브랜치는_400_UNKNOWN_BRANCH(RunApiTest.java:245)
+
+RunApiTest > 정상_입력은_202_queued로_접수되고_완료되면_기록_필드가_채워진다() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.145Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <202> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.정상_입력은_202_queued로_접수되고_완료되면_기록_필드가_채워진다(RunApiTest.java:116)
+
+RunApiTest > 등록되지_않은_프로젝트나_경로_URL은_받지_않는다() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.160Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.등록되지_않은_프로젝트나_경로_URL은_받지_않는다(RunApiTest.java:237)
+
+RunApiTest > 등록_프로젝트와_브랜치를_보여주고_저장소_경로는_숨긴다() FAILED
+    org.opentest4j.AssertionFailedError: expected: <200> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:569)
+        at app//mergeguard.server.RunApiTest.등록_프로젝트와_브랜치를_보여주고_저장소_경로는_숨긴다(RunApiTest.java:99)
+
+RunApiTest > 한_번에_하나씩_돌고_나머지는_queued로_기다리며_진행_상황을_보여준다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.한_번에_하나씩_돌고_나머지는_queued로_기다리며_진행_상황을_보여준다(RunApiTest.java:347)
+
+RunApiTest > 저장소_폴더가_없는_프로젝트는_400_PROJECT_UNAVAILABLE() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.208Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.저장소_폴더가_없는_프로젝트는_400_PROJECT_UNAVAILABLE(RunApiTest.java:269)
+
+RunApiTest > 판정_모듈_파서가_거절하는_입력도_400이다() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.224Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.판정_모듈_파서가_거절하는_입력도_400이다(RunApiTest.java:219)
+
+RunApiTest > 수정본_재검증은_fixed와_parent를_넘기고_kind가_fixed_recheck다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.수정본_재검증은_fixed와_parent를_넘기고_kind가_fixed_recheck다(RunApiTest.java:176)
+
+RunApiTest > 옵션처럼_보이거나_형식이_이상한_브랜치_이름은_400_INVALID_REQUEST() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.267Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <400> but was: <404>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:601)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:461)
+        at app//mergeguard.server.RunApiTest.옵션처럼_보이거나_형식이_이상한_브랜치_이름은_400_INVALID_REQUEST(RunApiTest.java:252)
+
+RunApiTest > 재실행은_새_실행_ID를_만들고_원본_기록을_한_바이트도_바꾸지_않는다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.재실행은_새_실행_ID를_만들고_원본_기록을_한_바이트도_바꾸지_않는다(RunApiTest.java:283)
+
+RunApiTest > 없는_부모_실행을_지정하면_404() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.318Z","status":404,"error":"Not Found","path":"/api/runs"} ==> expected: <RUN_NOT_FOUND> but was: <Not Found>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1210)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:462)
+        at app//mergeguard.server.RunApiTest.없는_부모_실행을_지정하면_404(RunApiTest.java:192)
+
+RunApiTest > 없는_실행은_404() FAILED
+    org.opentest4j.AssertionFailedError: {"timestamp":"2026-12-18T06:27:07.345Z","status":404,"error":"Not Found","path":"/api/runs/R20990101-000000-0000"} ==> expected: <RUN_NOT_FOUND> but was: <Not Found>
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1210)
+        at app//mergeguard.server.RunApiTest.assertError(RunApiTest.java:462)
+        at app//mergeguard.server.RunApiTest.없는_실행은_404(RunApiTest.java:274)
+
+RunApiTest > 시간_초과는_failed와_RUNNER_TIMEOUT() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.시간_초과는_failed와_RUNNER_TIMEOUT(RunApiTest.java:335)
+
+RunApiTest > 버전별_관측_기록과_로그_끝부분을_내려준다() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.버전별_관측_기록과_로그_끝부분을_내려준다(RunApiTest.java:382)
+
+RunApiTest > 실행기가_기록_없이_끝나면_failed와_RUNNER_EXIT() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.실행기가_기록_없이_끝나면_failed와_RUNNER_EXIT(RunApiTest.java:323)
+
+RunApiTest > 실패한_실행은_재실행할_수_없다_409() FAILED
+    java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asString()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+        at mergeguard.server.RunApiTest.실패한_실행은_재실행할_수_없다_409(RunApiTest.java:313)
+
+RunStoreTest > 서버가_꺼질_때_돌던_실행은_다시_열면_failed_SERVER_RESTARTED가_된다() PASSED
+
+RunStoreTest > 이상한_ID로는_폴더를_찾지_않는다() PASSED
+
+RunStoreTest > 저장한_실행은_새로_연_저장소에서도_읽힌다() PASSED
+
+2026-12-18T06:27:07.483Z  INFO 1101 --- [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-18T06:27:07.486Z  INFO 1101 --- [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+> Task :test FAILED
+
+33 tests completed, 21 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///root/work/MergeGuard/server/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 34s
+5 actionable tasks: 5 executed

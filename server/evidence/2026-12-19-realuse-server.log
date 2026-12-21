@@ -1,0 +1,77 @@
+빌드하는 중입니다(처음에는 몇 분 걸릴 수 있습니다)...
+켜지면 브라우저에서 http://127.0.0.1:8081 를 엽니다. 끄려면 Ctrl+C
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.1)
+
+2026-12-19T01:10:53.987+09:00  INFO 9925 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Starting ServerApplication v0.1.0-SNAPSHOT using Java 21.0.8 with PID 9925 (/Users/USER/Development/MergeGuard/server/build/libs-next/mergeguard-server.jar started by USER in /Users/USER/Development/MergeGuard/server)
+2026-12-19T01:10:53.989+09:00  INFO 9925 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T01:10:54.472+09:00  INFO 9925 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8081 (http)
+2026-12-19T01:10:54.483+09:00  INFO 9925 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-19T01:10:54.483+09:00  INFO 9925 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-19T01:10:54.495+09:00  INFO 9925 --- [mergeguard-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 480 ms
+2026-12-19T01:10:54.777+09:00  INFO 9925 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8081 (http) with context path '/'
+2026-12-19T01:10:54.786+09:00  INFO 9925 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Started ServerApplication in 1.014 seconds (process running for 1.308)
+2026-12-19T01:11:36.588+09:00  INFO 9925 --- [mergeguard-server] [0.1-8081-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-19T01:11:36.590+09:00  INFO 9925 --- [mergeguard-server] [0.1-8081-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-19T01:11:36.592+09:00  INFO 9925 --- [mergeguard-server] [0.1-8081-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+Exception in thread "SpringApplicationShutdownHook" java.io.UncheckedIOException: java.io.IOException: Zip 'Central Directory File Header Record' not found at position 308138
+	at org.springframework.boot.loader.zip.ZipContent.loadZipCentralDirectoryFileHeaderRecord(ZipContent.java:258)
+	at org.springframework.boot.loader.zip.ZipContent.getEntry(ZipContent.java:207)
+	at org.springframework.boot.loader.jar.NestedJarFile.getContentEntry(NestedJarFile.java:286)
+	at org.springframework.boot.loader.jar.NestedJarFile.getNestedJarEntry(NestedJarFile.java:254)
+	at org.springframework.boot.loader.jar.NestedJarFile.getJarEntry(NestedJarFile.java:219)
+	at org.springframework.boot.loader.net.protocol.jar.JarUrlClassLoader$NestedOnlyOptimizedLoader.findClass(JarUrlClassLoader.java:302)
+	at org.springframework.boot.loader.net.protocol.jar.JarUrlClassLoader.findClass(JarUrlClassLoader.java:111)
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:593)
+	at org.springframework.boot.loader.net.protocol.jar.JarUrlClassLoader.loadClass(JarUrlClassLoader.java:124)
+	at org.springframework.boot.loader.launch.LaunchedClassLoader.loadClass(LaunchedClassLoader.java:80)
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:526)
+	at ch.qos.logback.classic.spi.LoggingEvent.<init>(LoggingEvent.java:145)
+	at ch.qos.logback.classic.Logger.buildLoggingEventAndAppend(Logger.java:429)
+	at ch.qos.logback.classic.Logger.filterAndLog_0_Or3Plus(Logger.java:388)
+	at ch.qos.logback.classic.Logger.log(Logger.java:805)
+	at org.apache.commons.logging.impl.Slf4jLogFactory$Slf4jLocationAwareLog.log(Slf4jLogFactory.java:126)
+	at org.apache.commons.logging.impl.Slf4jLogFactory$Slf4jLocationAwareLog.warn(Slf4jLogFactory.java:146)
+	at org.springframework.context.support.AbstractApplicationContext.doClose(AbstractApplicationContext.java:1192)
+	at org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext.doClose(ServletWebServerApplicationContext.java:165)
+	at org.springframework.context.support.AbstractApplicationContext.close(AbstractApplicationContext.java:1143)
+	at org.springframework.boot.SpringApplicationShutdownHook.closeAndWait(SpringApplicationShutdownHook.java:136)
+	at java.base/java.lang.Iterable.forEach(Iterable.java:75)
+	at org.springframework.boot.SpringApplicationShutdownHook.run(SpringApplicationShutdownHook.java:105)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Caused by: java.io.IOException: Zip 'Central Directory File Header Record' not found at position 308138
+	at org.springframework.boot.loader.zip.ZipCentralDirectoryFileHeaderRecord.load(ZipCentralDirectoryFileHeaderRecord.java:192)
+	at org.springframework.boot.loader.zip.ZipContent.loadZipCentralDirectoryFileHeaderRecord(ZipContent.java:252)
+	... 23 more
+빌드하는 중입니다(처음에는 몇 분 걸릴 수 있습니다)...
+켜지면 브라우저에서 http://127.0.0.1:8081 를 엽니다. 끄려면 Ctrl+C
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.1)
+
+2026-12-19T01:20:18.823+09:00  INFO 23765 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Starting ServerApplication v0.1.0-SNAPSHOT using Java 21.0.8 with PID 23765 (/Users/USER/Development/MergeGuard/server/build/libs-next/mergeguard-server.jar started by USER in /Users/USER/Development/MergeGuard/server)
+2026-12-19T01:20:18.824+09:00  INFO 23765 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T01:20:19.341+09:00  INFO 23765 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8081 (http)
+2026-12-19T01:20:19.351+09:00  INFO 23765 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-19T01:20:19.352+09:00  INFO 23765 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-19T01:20:19.368+09:00  INFO 23765 --- [mergeguard-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 515 ms
+2026-12-19T01:20:19.677+09:00  INFO 23765 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8081 (http) with context path '/'
+2026-12-19T01:20:19.687+09:00  INFO 23765 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Started ServerApplication in 1.125 seconds (process running for 1.607)
+2026-12-19T01:20:29.354+09:00  INFO 23765 --- [mergeguard-server] [0.1-8081-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-19T01:20:29.354+09:00  INFO 23765 --- [mergeguard-server] [0.1-8081-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-19T01:20:29.355+09:00  INFO 23765 --- [mergeguard-server] [0.1-8081-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-19T01:53:16.644+09:00  INFO 23765 --- [mergeguard-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-19T01:53:16.718+09:00  INFO 23765 --- [mergeguard-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete

@@ -1,0 +1,378 @@
+{
+ "id": "A20261218-075314-c3b5",
+ "status": "done",
+ "error": null,
+ "projectId": "shop-lab",
+ "domain": "custom",
+ "refs": {
+  "a": "feature/coupon",
+  "b": "feature/point"
+ },
+ "versions": {
+  "BASE": "f0b2bae809b6eacdbc903673a27c64de8bf4322e",
+  "A": "2279d046a4c636b560bb36ab1f77314f7e9fe144",
+  "B": "fd4253f00dbafef40d4bd142567857bef0ba5bf2"
+ },
+ "requestedBy": "claude-code",
+ "engine": {
+  "tool": "claude-code",
+  "model": null
+ },
+ "createdAt": "2026-12-18T07:53:14.829885Z",
+ "startedAt": "2026-12-18T07:53:14.936448Z",
+ "finishedAt": "2026-12-18T07:53:30.374152Z",
+ "durationMs": 15437,
+ "git": {
+  "merge": "clean",
+  "conflictFiles": [],
+  "changes": [
+   {
+    "side": "A",
+    "branch": "feature/coupon",
+    "files": [
+     {
+      "path": "src/main/java/shop/CouponController.java",
+      "added": 24,
+      "removed": 0
+     },
+     {
+      "path": "src/main/java/shop/CouponService.java",
+      "added": 28,
+      "removed": 0
+     },
+     {
+      "path": "src/test/java/shop/CouponServiceTest.java",
+      "added": 20,
+      "removed": 0
+     }
+    ]
+   },
+   {
+    "side": "B",
+    "branch": "feature/point",
+    "files": [
+     {
+      "path": "src/main/java/shop/PointController.java",
+      "added": 24,
+      "removed": 0
+     },
+     {
+      "path": "src/main/java/shop/PointService.java",
+      "added": 28,
+      "removed": 0
+     },
+     {
+      "path": "src/test/java/shop/PointServiceTest.java",
+      "added": 20,
+      "removed": 0
+     }
+    ]
+   }
+  ],
+  "sharedFiles": []
+ },
+ "ai": {
+  "summary": "A는 주문에 쿠폰을, B는 포인트를 적용한다. 두 기능 모두 원래 금액 price와 비교한 뒤 남은 금액 payable에서 뺀다. 같은 주문에 둘 다 쓰면 합계가 원래 금액을 넘을 수 있다.",
+  "changes": [
+   {
+    "side": "A",
+    "summary": "쿠폰 할인 API 추가",
+    "reads": [
+     {
+      "state": "Order.price",
+      "evidence": [
+       {
+        "kind": "code",
+        "version": "A",
+        "path": "src/main/java/shop/CouponService.java",
+        "line": 22,
+        "quote": "if (amount > order.price()) {",
+        "verified": true,
+        "found": "22행"
+       }
+      ]
+     }
+    ],
+    "writes": [
+     {
+      "state": "Order.payable",
+      "evidence": [
+       {
+        "kind": "code",
+        "version": "A",
+        "path": "src/main/java/shop/CouponService.java",
+        "line": 25,
+        "quote": "orders.save(order.minus(amount));",
+        "verified": true,
+        "found": "25행"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "side": "B",
+    "summary": "포인트 할인 API 추가",
+    "reads": [
+     {
+      "state": "Order.price",
+      "evidence": [
+       {
+        "kind": "code",
+        "version": "B",
+        "path": "src/main/java/shop/PointService.java",
+        "line": 22,
+        "quote": "if (amount > order.price()) {",
+        "verified": true,
+        "found": "22행"
+       }
+      ]
+     }
+    ],
+    "writes": [
+     {
+      "state": "Order.payable",
+      "evidence": [
+       {
+        "kind": "code",
+        "version": "B",
+        "path": "src/main/java/shop/PointService.java",
+        "line": 25,
+        "quote": "orders.save(order.minus(amount));",
+        "verified": true,
+        "found": "25행"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "interactions": [
+   {
+    "id": "I1",
+    "state": "Order.payable",
+    "title": "쿠폰과 포인트를 한 주문에 함께 사용",
+    "reason": "각 기능이 남은 금액이 아니라 원래 금액과 비교한다.",
+    "evidence": [
+     {
+      "kind": "code",
+      "version": "MERGED",
+      "path": "src/main/java/shop/PointService.java",
+      "line": 22,
+      "quote": "if (amount > order.price()) {",
+      "verified": true,
+      "found": "22행"
+     }
+    ]
+   }
+  ]
+ },
+ "proposals": [
+  {
+   "id": "P1",
+   "type": "input",
+   "title": "합계가 원래 금액을 넘는 주문",
+   "reason": "쿠폰 7000과 포인트 4000은 각각 한도 안이지만 합치면 10000을 넘는다",
+   "interactionId": "I1",
+   "engine": {
+    "tool": "claude-code",
+    "model": null
+   },
+   "createdAt": "2026-12-18T07:53:30.469042Z",
+   "decision": {
+    "status": "pending",
+    "by": null,
+    "via": null,
+    "note": null,
+    "at": null
+   },
+   "revises": null,
+   "supersededBy": null,
+   "runIds": [
+    "R20261218-075337-746b"
+   ],
+   "input": {
+    "caseId": "coupon-point-over",
+    "domain": "custom",
+    "values": {
+     "orders": [
+      {
+       "id": "O1",
+       "price": 10000,
+       "coupon": 7000,
+       "points": 4000
+      }
+     ]
+    }
+   },
+   "explanation": null,
+   "fix": null,
+   "check": {
+    "status": "valid",
+    "reasons": []
+   }
+  },
+  {
+   "id": "P2",
+   "type": "input",
+   "title": "합계가 한도 안인 비교 주문",
+   "reason": "함께 써도 한도 안인 경우",
+   "interactionId": "I1",
+   "engine": {
+    "tool": "claude-code",
+    "model": null
+   },
+   "createdAt": "2026-12-18T07:53:30.472857Z",
+   "decision": {
+    "status": "pending",
+    "by": null,
+    "via": null,
+    "note": null,
+    "at": null
+   },
+   "revises": null,
+   "supersededBy": null,
+   "runIds": [
+    "R20261218-075544-ceea"
+   ],
+   "input": {
+    "caseId": "coupon-point-within",
+    "domain": "custom",
+    "values": {
+     "orders": [
+      {
+       "id": "O1",
+       "price": 10000,
+       "coupon": 3000,
+       "points": 2000
+      }
+     ]
+    }
+   },
+   "explanation": null,
+   "fix": null,
+   "check": {
+    "status": "valid",
+    "reasons": []
+   }
+  },
+  {
+   "id": "P3",
+   "type": "explanation",
+   "title": "두 할인이 모두 원래 금액만 확인한다",
+   "reason": "병합본에서만 O1이 음수",
+   "interactionId": null,
+   "engine": {
+    "tool": "claude-code",
+    "model": null
+   },
+   "createdAt": "2026-12-18T07:55:43.935777Z",
+   "decision": {
+    "status": "pending",
+    "by": null,
+    "via": null,
+    "note": null,
+    "at": null
+   },
+   "revises": null,
+   "supersededBy": null,
+   "runIds": [],
+   "input": null,
+   "explanation": {
+    "runId": "R20261218-075337-746b",
+    "rule": "PAYABLE_NOT_NEGATIVE",
+    "subjectId": "O1",
+    "cause": "쿠폰 7000원이 먼저 적용돼 payable이 3000원이 된다. 이어서 포인트는 남은 3000원이 아니라 원래 금액 10000원과 비교하므로 4000원이 통과하고 payable이 -1000원이 된다.",
+    "evidence": [
+     {
+      "kind": "code",
+      "version": "MERGED",
+      "path": "src/main/java/shop/PointService.java",
+      "line": 22,
+      "quote": "if (amount > order.price()) {",
+      "verified": true,
+      "found": "22행"
+     },
+     {
+      "kind": "observation",
+      "version": "MERGED",
+      "match": {
+       "id": "O1",
+       "payable": -1000
+      },
+      "count": 1,
+      "verified": true,
+      "found": "1건"
+     },
+     {
+      "kind": "observation",
+      "version": "A",
+      "match": {
+       "id": "O1",
+       "payable": 3000
+      },
+      "count": 1,
+      "verified": true,
+      "found": "1건"
+     }
+    ]
+   },
+   "fix": null,
+   "check": {
+    "status": "valid",
+    "reasons": []
+   }
+  },
+  {
+   "id": "P4",
+   "type": "fix",
+   "title": "할인 한도를 남은 결제 금액으로 검사",
+   "reason": "순서가 바뀌어도 음수가 되지 않게 두 기능 모두 고친다",
+   "interactionId": null,
+   "engine": {
+    "tool": "claude-code",
+    "model": null
+   },
+   "createdAt": "2026-12-18T07:55:44.111575Z",
+   "decision": {
+    "status": "adopted",
+    "by": "통합 시험(사람 검토 아님)",
+    "via": "web",
+    "note": "개발 중 흐름 확인용",
+    "at": "2026-12-18T07:55:44.666662Z"
+   },
+   "revises": null,
+   "supersededBy": null,
+   "runIds": [
+    "R20261218-075544-0d3c"
+   ],
+   "input": null,
+   "explanation": null,
+   "fix": {
+    "runId": "R20261218-075337-746b",
+    "summary": "쿠폰과 포인트가 원래 금액 대신 남은 금액과 비교한다. 함께 쓰는 경우의 테스트를 더한다.",
+    "files": [
+     "src/main/java/shop/CouponService.java",
+     "src/main/java/shop/PointService.java",
+     "src/test/java/shop/DiscountTogetherTest.java"
+    ],
+    "diff": "diff --git a/src/main/java/shop/CouponService.java b/src/main/java/shop/CouponService.java\nindex fda0124..062bac0 100644\n--- a/src/main/java/shop/CouponService.java\n+++ b/src/main/java/shop/CouponService.java\n@@ -19,7 +19,7 @@ public class CouponService implements Discount {\n     /** @return 적용했으면 true, 금액이 커서 거절했으면 false */\n     public boolean apply(String orderId, int amount) {\n         Order order = orders.find(orderId).orElseThrow();\n-        if (amount > order.price()) {\n+        if (amount > order.payable()) {\n             return false;\n         }\n         orders.save(order.minus(amount));\ndiff --git a/src/main/java/shop/PointService.java b/src/main/java/shop/PointService.java\nindex 1bd1fa1..73c002a 100644\n--- a/src/main/java/shop/PointService.java\n+++ b/src/main/java/shop/PointService.java\n@@ -19,7 +19,7 @@ public class PointService implements Discount {\n     /** @return 적용했으면 true, 금액이 커서 거절했으면 false */\n     public boolean apply(String orderId, int amount) {\n         Order order = orders.find(orderId).orElseThrow();\n-        if (amount > order.price()) {\n+        if (amount > order.payable()) {\n             return false;\n         }\n         orders.save(order.minus(amount));\ndiff --git a/src/test/java/shop/DiscountTogetherTest.java b/src/test/java/shop/DiscountTogetherTest.java\nnew file mode 100644\nindex 0000000..8d1c2ac\n--- /dev/null\n+++ b/src/test/java/shop/DiscountTogetherTest.java\n@@ -0,0 +1,20 @@\n+package shop;\n+\n+import static org.junit.jupiter.api.Assertions.assertEquals;\n+import static org.junit.jupiter.api.Assertions.assertFalse;\n+import static org.junit.jupiter.api.Assertions.assertTrue;\n+\n+import org.junit.jupiter.api.Test;\n+\n+class DiscountTogetherTest {\n+    private final OrderStore orders = new OrderStore();\n+\n+    @Test\n+    void 쿠폰과_포인트를_함께_써도_남은_금액까지만_할인한다() {\n+        orders.save(new Order(\"O1\", 10000, 10000));\n+        assertTrue(new CouponService(orders).apply(\"O1\", 7000));\n+        assertFalse(new PointService(orders).apply(\"O1\", 4000));\n+        assertTrue(new PointService(orders).apply(\"O1\", 3000));\n+        assertEquals(0, orders.find(\"O1\").orElseThrow().payable());\n+    }\n+}\n",
+    "branch": "mergeguard/fix-c3b5-p4",
+    "commit": "572da0300715fb2dc524d9a7efff492708ad13ec",
+    "branchCreated": true
+   },
+   "check": {
+    "status": "valid",
+    "reasons": []
+   }
+  }
+ ],
+ "counts": {
+  "total": 0,
+  "invalid": 0,
+  "pending": 0,
+  "adopted": 0,
+  "modified": 0,
+  "rejected": 0
+ }
+}

@@ -1,0 +1,122 @@
+package mergeguard.server;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 실제 실행기 대신 쓰는 가짜. 실행기의 명령줄 규약(run/replay, --runs)만 흉내 내고
+ * run.json 모양은 runs/ 아래 실제 기록에서 쓰는 필드만 채운다. 판정 값은 고정된 가짜 값이다.
+ */
+final class FakeRunner implements RunnerLauncher {
+    enum Mode { NORMAL, NO_RECORD, TIMEOUT, BLOCK }
+
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    final List<List<String>> calls = new CopyOnWriteArrayList<>();
+    volatile Mode mode = Mode.NORMAL;
+    volatile CountDownLatch release = new CountDownLatch(0);
+    private final AtomicInteger seq = new AtomicInteger();
+
+    void reset() {
+        calls.clear();
+        mode = Mode.NORMAL;
+        release.countDown();
+        release = new CountDownLatch(0);
+    }
+
+    @Override
+    public Result launch(List<String> args, Path logFile, Duration timeout) throws IOException {
+        calls.add(List.copyOf(args));
+        Files.writeString(logFile, "fake runner " + String.join(" ", args) + "\n");
+        Path runs = Path.of(args.get(args.indexOf("--runs") + 1));
+        String runnerId = "F" + String.format("%05d", seq.incrementAndGet());
+        Path dir = Files.createDirectories(runs.resolve(runnerId));
+        Files.createDirectories(dir.resolve("BASE"));
+        Files.writeString(dir.resolve("BASE/observation.json"), "{\"status\":\"OK\",\"deliveries\":[]}");
+        Files.writeString(dir.resolve("BASE/build.log"), "x".repeat(70_000) + "END");
+        Files.createDirectories(dir.resolve("A"));
+        if (args.contains("--rules")) {
+            Files.createDirectories(dir.resolve("MERGED"));
+            Files.writeString(dir.resolve("MERGED/observation.json"),
+                    "{\"status\":\"OK\",\"rows\":{\"orders\":[{\"id\":\"S23\",\"payable\":-1000},{\"id\":\"O2\",\"payable\":5000}]}}");
+        }
+        switch (mode) {
+            case NO_RECORD -> {
+                return new Result(64, false);
+            }
+            case TIMEOUT -> {
+                return new Result(-1, true);
+            }
+            case BLOCK -> {
+                try {
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            default -> {
+            }
+        }
+        ObjectNode rec = JSON.createObjectNode();
+        rec.put("runId", runnerId);
+        byte[] input;
+        if (args.get(0).equals("replay")) {
+            Path parentDir = runs.resolve(args.get(1));
+            JsonNode parent = JSON.readTree(parentDir.resolve("run.json").toFile());
+            input = Files.readAllBytes(parentDir.resolve("input.json"));
+            rec.put("parentRunId", args.get(1));
+            rec.put("kind", "replay");
+            rec.set("versions", parent.get("versions"));
+            ObjectNode cmp = rec.putObject("comparedToParent");
+            cmp.put("sameInput", true).put("sameVersions", true).put("sameObservations", true).put("sameVerdict", true);
+        } else {
+            input = Files.readAllBytes(Path.of(args.get(args.indexOf("--input") + 1)));
+            rec.put("parentRunId", args.contains("--parent") ? args.get(args.indexOf("--parent") + 1) : null);
+            rec.put("kind", args.contains("--fixed") ? "fixed-recheck" : "run");
+            ObjectNode v = rec.putObject("versions");
+            v.put("A", "a".repeat(40)).put("B", "b".repeat(40)).put("BASE", "0".repeat(40)).put("MERGED", "m".repeat(40));
+            if (args.contains("--fixed")) {
+                v.put("FIXED", "f".repeat(40));
+            }
+        }
+        Files.write(dir.resolve("input.json"), input);
+        rec.put("caseId", JSON.readTree(input).path("caseId").asString());
+        rec.put("inputSha256", sha256(input));
+        rec.put("ruleVersion", "notice@fake");
+        rec.putObject("environment").put("isolation", "process").putNull("seed");
+        rec.putObject("executions").putObject("BASE").put("status", "OK");
+        ObjectNode verdict = rec.putObject("verdict");
+        verdict.put("outcome", "VIOLATION");
+        verdict.putArray("reasons");
+        verdict.putArray("findings").addObject().put("rule", "NOTICE_DUPLICATE").put("subjectId", "S23")
+                .put("classification", "MERGE_ONLY").put("expected", "1회").put("actual", "2회");
+        rec.put("durationMs", 5);
+        JSON.writeValue(dir.resolve("run.json").toFile(), rec);
+        return new Result(1, false);
+    }
+
+    static String sha256(byte[] b) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static String utf8(byte[] b) {
+        return new String(b, StandardCharsets.UTF_8);
+    }
+}

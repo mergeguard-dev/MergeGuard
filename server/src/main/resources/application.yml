@@ -1,0 +1,29 @@
+# MergeGuard 실행 서버. server/ 폴더에서 실행한다(상대 경로 기준).
+server:
+  address: 127.0.0.1   # 로컬 실행기만 부르므로 외부에 열지 않는다
+  port: 8080
+
+spring:
+  application:
+    name: mergeguard-server
+
+mergeguard:
+  runner-command: ../runner/build/install/mergeguard-run/bin/mergeguard-run
+  isolation: docker        # Docker가 없으면 process
+  data-dir: data
+  projects-dir: projects     # server/bin/mergeguard register가 쓰는 폴더
+  run-timeout: 20m
+  schema: ../examples/input.schema.json
+  cors-origins:
+    - http://localhost:5173
+  projects:
+    - id: notice-lab
+      domain: notice
+      title: 공지 알림 실험 저장소
+      repo: ../../MergeGuard-lab/notice-lab
+      pair: [feature/department, feature/keyword]   # 화면이 처음 골라 둘 A, B
+    - id: booking-lab
+      domain: booking
+      title: 예약 실험 저장소
+      repo: ../../MergeGuard-lab/booking-lab
+      pair: [feature/extend, feature/book]

@@ -1,0 +1,6 @@
+build/
+.gradle/
+data/
+# 테스트 실행 근거 로그는 보관한다(루트 .gitignore의 *.log 예외)
+!evidence/*.log
+projects/

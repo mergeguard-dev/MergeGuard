@@ -1,0 +1,386 @@
+package mergeguard.server;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 실행 접수·대기열·상태 관리. 실제 실행과 판정은 runner/ 실행기가 하고, 서버는 그 기록(run.json)을 읽어 보여 준다.
+ */
+@Service
+public class RunService {
+    static final List<String> VERSIONS = List.of("BASE", "A", "B", "MERGED", "FIXED");
+    private static final int SOURCE_MAX = 200;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+            .withZone(ZoneOffset.UTC);
+
+    public record CreateRun(String projectId, String a, String b, String fixed, String parentRunId, String source,
+            JsonNode input, String analysisId, String proposalId) {
+    }
+
+    private final ProjectRegistry projects;
+    private final InputValidator validator;
+    private final RunStore store;
+    private final RunnerLauncher launcher;
+    private final ExecutorService executor;
+    private final MergeGuardProperties props;
+    private final AnalysisStore analyses;
+    private final CustomProjects custom;
+
+    RunService(ProjectRegistry projects, InputValidator validator, RunStore store, RunnerLauncher launcher,
+            ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom) {
+        this.projects = projects;
+        this.validator = validator;
+        this.store = store;
+        this.launcher = launcher;
+        this.executor = runExecutor;
+        this.props = props;
+        this.analyses = analyses;
+        this.custom = custom;
+    }
+
+    // ---------------------------------------------------------------- 접수
+
+    public RunJob submit(CreateRun req) {
+        if (req == null || blank(req.projectId()) || req.a() == null || req.b() == null) {
+            throw ApiException.badRequest("INVALID_REQUEST", "projectId, a, b가 필요합니다");
+        }
+        if (req.input() == null || req.input().isNull()) {
+            throw ApiException.badRequest("INVALID_REQUEST", "input이 필요합니다");
+        }
+        for (String ref : new String[] {req.a(), req.b(), req.fixed()}) {
+            if (ref != null && !ProjectRegistry.BRANCH.matcher(ref).matches()) {
+                throw ApiException.badRequest("INVALID_REQUEST", "브랜치 이름 형식이 아닙니다: " + ref);
+            }
+        }
+        String source = req.source() == null ? "manual" : req.source();
+        if (source.length() > SOURCE_MAX || source.chars().anyMatch(Character::isISOControl)) {
+            throw ApiException.badRequest("INVALID_REQUEST", "source는 제어 문자 없이 " + SOURCE_MAX + "자 이하");
+        }
+        ProjectRegistry.Project project = projects.find(req.projectId())
+                .orElseThrow(() -> ApiException.badRequest("UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다"));
+
+        InputValidator.Checked checked = check(project, req.input());
+        if (!checked.errors().isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "입력이 스키마 또는 판정 규칙의 입력 조건과 맞지 않습니다",
+                    checked.errors());
+        }
+        if (!project.domain().equals(checked.domain())) {
+            throw ApiException.badRequest("DOMAIN_MISMATCH",
+                    "입력 domain(" + checked.domain() + ")과 프로젝트 domain(" + project.domain() + ")이 다릅니다");
+        }
+        List<String> branches = projects.branches(project);
+        if (branches.isEmpty()) {
+            throw ApiException.badRequest("PROJECT_UNAVAILABLE", "실험 저장소를 찾을 수 없습니다. lab/ 생성 스크립트를 먼저 실행하세요");
+        }
+        for (String ref : new String[] {req.a(), req.b(), req.fixed()}) {
+            if (ref != null && !branches.contains(ref)) {
+                throw ApiException.badRequest("UNKNOWN_BRANCH", "프로젝트에 없는 브랜치입니다: " + ref);
+            }
+        }
+        String rules = null;
+        if (project.custom()) {
+            rules = custom.approved(project);
+            if (rules.equals("[]")) {
+                throw new ApiException(HttpStatus.CONFLICT, "NO_APPROVED_RULES",
+                        "승인된 규칙이 없어 판정할 수 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 승인하세요");
+            }
+        }
+        RunJob parent = null;
+        if (req.parentRunId() != null) {
+            parent = store.find(req.parentRunId()).orElseThrow(() -> ApiException.runNotFound(req.parentRunId()));
+        }
+
+        byte[] input = JSON.writeValueAsBytes(req.input());
+        String kind = req.fixed() != null ? "fixed-recheck" : "run";
+        RunJob job = create(parent == null ? null : parent.runId(), kind, project.id(), project.domain(),
+                checked.caseId(), source, input, new RunJob.Refs(req.a(), req.b(), req.fixed()), null);
+
+        List<String> args = new ArrayList<>(List.of("run", "--repo", project.repo().toString(), "--a", req.a(),
+                "--b", req.b(), "--input", store.inputFile(job.runId()).toString()));
+        if (req.fixed() != null) {
+            args.addAll(List.of("--fixed", req.fixed()));
+        }
+        if (parent != null) {
+            args.addAll(List.of("--parent", parent.runId()));
+        }
+        args.addAll(List.of("--isolation", props.isolation(), "--runs", store.runnerRuns(job.runId()).toString()));
+        if (rules != null) {
+            // 접수한 순간의 연결 파일과 승인된 규칙을 고정한다. 기다리는 동안 바뀌어도 이 실행에는 영향이 없다.
+            try {
+                Path adapter = store.dir(job.runId()).resolve("adapter.json");
+                Path rulesFile = store.dir(job.runId()).resolve("rules.json");
+                Files.copy(project.dir().resolve("adapter.json"), adapter);
+                Files.writeString(rulesFile, rules);
+                args.addAll(List.of("--adapter", adapter.toString(), "--rules", rulesFile.toString()));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        enqueue(job, args, null);
+        return job;
+    }
+
+    /**
+     * 같은 입력 바이트와 같은 커밋 ID로 다시 실행한다. 원본 실행 폴더는 읽기만 하고, 실행기가 필요한 두 파일
+     * (run.json, input.json)을 새 실행 폴더로 복사해 그곳에서 replay를 돌린다.
+     */
+    public RunJob replay(String parentRunId) {
+        RunJob parent = store.find(parentRunId).orElseThrow(() -> ApiException.runNotFound(parentRunId));
+        Optional<JsonNode> rec = store.record(parent);
+        if (parent.status() != RunStatus.DONE || rec.isEmpty() || !rec.get().path("versions").has("A")
+                || !rec.get().path("versions").has("B")) {
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_REPLAYABLE",
+                    "완료되어 커밋 ID가 기록된 실행만 재실행할 수 있습니다(현재 " + parent.status().api() + ")");
+        }
+        try {
+            byte[] input = Files.readAllBytes(store.inputFile(parent.runId()));
+            String parentRunner = parent.runnerRunId();
+            RunJob job = create(parent.runId(), "replay", parent.projectId(), parent.domain(), parent.caseId(),
+                    parent.source(), input, parent.refs(), parentRunner);
+            Path src = store.runnerRuns(parent.runId()).resolve(parentRunner);
+            Path dst = Files.createDirectories(store.runnerRuns(job.runId()).resolve(parentRunner));
+            Files.copy(src.resolve("run.json"), dst.resolve("run.json"));
+            Files.copy(src.resolve("input.json"), dst.resolve("input.json"));
+            for (String f : List.of("adapter.json", "rules.json")) {
+                if (Files.isRegularFile(src.resolve(f))) {
+                    Files.copy(src.resolve(f), dst.resolve(f));
+                }
+            }
+            enqueue(job, List.of("replay", parentRunner, "--runs", store.runnerRuns(job.runId()).toString()),
+                    parentRunner);
+            return job;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private RunJob create(String parentRunId, String kind, String projectId, String domain, String caseId,
+            String source, byte[] input, RunJob.Refs refs, String replayOf) {
+        synchronized (store) {
+            String id;
+            do {
+                id = "R" + ID_TIME.format(Instant.now()) + "-"
+                        + String.format("%04x", ThreadLocalRandom.current().nextInt(0x10000));
+            } while (store.exists(id));
+            RunJob job = new RunJob(id, parentRunId, kind, RunStatus.QUEUED, projectId, domain, caseId, source,
+                    sha256(input), refs, Instant.now(), null, null, null, null);
+            try {
+                store.create(job, input);
+                if (replayOf != null) {
+                    Files.writeString(store.dir(id).resolve("replay-of"), replayOf);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return job;
+        }
+    }
+
+    private void enqueue(RunJob job, List<String> args, String exclude) {
+        executor.execute(() -> execute(job.runId(), args, exclude));
+    }
+
+    // ---------------------------------------------------------------- 실행
+
+    void execute(String runId, List<String> args, String exclude) {
+        RunJob job = store.find(runId).orElseThrow().running(Instant.now());
+        store.update(job);
+        Path runs = store.runnerRuns(runId);
+        try {
+            RunnerLauncher.Result r = launcher.launch(args, store.logFile(runId), props.runTimeout());
+            Optional<Path> out = RunStore.newestRunnerDir(runs, exclude);
+            String runnerId = out.map(p -> p.getFileName().toString()).orElse(null);
+            if (r.timedOut()) {
+                store.update(job.failed(Instant.now(), runnerId, "RUNNER_TIMEOUT",
+                        "실행 제한 시간(" + props.runTimeout() + ")을 넘겨 중단했습니다"));
+            } else if (out.isEmpty() || !Files.isRegularFile(out.get().resolve("run.json"))) {
+                store.update(job.failed(Instant.now(), runnerId, "RUNNER_EXIT",
+                        "실행기가 기록(run.json) 없이 끝났습니다(종료 코드 " + r.exitCode() + "). runner.log 참고"));
+            } else {
+                store.update(job.done(Instant.now(), runnerId));
+            }
+        } catch (IOException | RuntimeException e) {
+            store.update(job.failed(Instant.now(), null, "LAUNCH_FAILED", String.valueOf(e.getMessage())));
+        }
+    }
+
+    // ---------------------------------------------------------------- 조회
+
+    public List<Map<String, Object>> list(int limit) {
+        return store.list().stream().limit(Math.max(1, Math.min(limit, 500))).map(this::summary).toList();
+    }
+
+    public RunJob get(String runId) {
+        return store.find(runId).orElseThrow(() -> ApiException.runNotFound(runId));
+    }
+
+    /** 이 실행을 만든 AI 제안. 재실행과 사람이 쓴 수정본은 부모 실행을 따라간다. */
+    public Optional<AnalysisStore.Link> link(RunJob j) {
+        for (int i = 0; j != null && i < 50; i++) {
+            Optional<AnalysisStore.Link> l = analyses.link(j.runId());
+            if (l.isPresent()) {
+                return l;
+            }
+            j = j.parentRunId() == null ? null : store.find(j.parentRunId()).orElse(null);
+        }
+        return Optional.empty();
+    }
+
+    /** 프로젝트에 맞는 입력 검사. 공지·예약은 기존 스키마와 파서, 직접 등록한 프로젝트는 연결 파일의 스키마. */
+    public InputValidator.Checked check(ProjectRegistry.Project p, JsonNode input) {
+        return p.custom() ? custom.check(p, input) : validator.check(input);
+    }
+
+    /** caseId를 뺀 내용 비교용 키. 공지·예약은 평가용 가져오기와 같은 기준이다. */
+    public String contentKey(ProjectRegistry.Project p, JsonNode input) {
+        if (!p.custom()) {
+            return mergeguard.inputgen.Domain.of(p.domain()).check(input, JSON.writeValueAsString(input)).key();
+        }
+        return input.get("values").toString();
+    }
+
+    public JsonNode findings(RunJob j) {
+        return store.record(j).map(r -> r.path("verdict").path("findings")).orElseGet(JSON::createArrayNode);
+    }
+
+    public Optional<JsonNode> observation(RunJob j, String version) {
+        return !VERSIONS.contains(version) ? Optional.empty()
+                : runnerFile(j, version, "observation.json").map(f -> JSON.readTree(f.toFile()));
+    }
+
+    public Map<String, Object> summary(RunJob j) {
+        JsonNode rec = store.record(j).orElse(null);
+        JsonNode verdict = rec == null ? null : rec.path("verdict");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("runId", j.runId());
+        m.put("parentRunId", j.parentRunId());
+        m.put("kind", j.kind());
+        m.put("status", j.status().api());
+        m.put("projectId", j.projectId());
+        m.put("domain", j.domain());
+        m.put("caseId", j.caseId());
+        m.put("source", j.source());
+        m.put("inputSha256", j.inputSha256());
+        Map<String, Object> refs = new LinkedHashMap<>();
+        refs.put("a", j.refs().a());
+        refs.put("b", j.refs().b());
+        refs.put("fixed", j.refs().fixed());
+        m.put("refs", refs);
+        m.put("createdAt", j.createdAt());
+        m.put("startedAt", j.startedAt());
+        m.put("finishedAt", j.finishedAt());
+        m.put("durationMs", j.startedAt() != null && j.finishedAt() != null
+                ? Duration.between(j.startedAt(), j.finishedAt()).toMillis() : null);
+        m.put("outcome", verdict == null || !verdict.path("outcome").isString() ? null : verdict.get("outcome").asString());
+        m.put("violationCount", verdict == null ? null : verdict.path("findings").size());
+        Optional<AnalysisStore.Link> link = link(j);
+        m.put("analysisId", link.map(AnalysisStore.Link::analysisId).orElse(null));
+        m.put("proposalId", link.map(AnalysisStore.Link::proposalId).orElse(null));
+        return m;
+    }
+
+    public Map<String, Object> detail(RunJob j) {
+        JsonNode rec = store.record(j).orElse(null);
+        Map<String, Object> m = summary(j);
+        Map<String, Object> versions = new LinkedHashMap<>();
+        for (String v : VERSIONS) {
+            JsonNode id = rec == null ? null : rec.path("versions").get(v);
+            versions.put(v, id == null || !id.isString() ? null : id.asString());
+        }
+        m.put("versions", versions);
+        m.put("ruleVersion", rec == null ? null : textOrNull(rec.get("ruleVersion")));
+        m.put("seed", rec == null ? null : rec.path("environment").get("seed"));
+        m.put("logPath", store.root().getFileName() + "/" + j.runId() + "/runner.log");
+        m.put("runnerRunId", j.runnerRunId());
+        m.put("error", j.error());
+        m.put("progress", j.status() == RunStatus.RUNNING ? progress(j) : null);
+        m.put("violations", rec == null ? null : rec.path("verdict").path("findings"));
+        m.put("reasons", rec == null ? null : rec.path("verdict").path("reasons"));
+        m.put("comparedToParent", rec == null ? null : rec.get("comparedToParent"));
+        m.put("record", rec);
+        return m;
+    }
+
+    /**
+     * 실행 중 버전별 진행(추정). 실행기는 버전을 BASE→A→B→MERGED(→FIXED) 순서로 하나씩 돌며 시작할 때
+     * 버전 폴더를 만들고, 관측에 성공하면 observation.json을 남긴다.
+     * 직접 등록한 프로젝트는 빌드를 미리 함께 돌려 폴더가 일찍 생기므로, 폴더가 있다는 것만으로는 앞 버전이 끝났다고 보지 않는다.
+     * pending = 아직 시작 전, running = 빌드나 실행 중, observed = 관측 기록 있음,
+     * finished = 관측 없이 끝남(빌드 실패 등. 뒤 버전에 관측 기록이 생겨야 그렇게 본다).
+     */
+    Map<String, String> progress(RunJob j) {
+        List<String> order = new ArrayList<>(VERSIONS.subList(0, 4));
+        if (j.refs().fixed() != null) {
+            order.add("FIXED");
+        }
+        Map<String, String> p = new LinkedHashMap<>();
+        Optional<Path> dir = store.runnerDir(j);
+        for (int i = 0; i < order.size(); i++) {
+            String v = order.get(i);
+            if (dir.isEmpty() || !Files.isDirectory(dir.get().resolve(v))) {
+                p.put(v, "pending");
+            } else if (Files.isRegularFile(dir.get().resolve(v).resolve("observation.json"))) {
+                p.put(v, "observed");
+            } else {
+                boolean later = false;
+                for (String w : order.subList(i + 1, order.size())) {
+                    later |= Files.isRegularFile(dir.get().resolve(w).resolve("observation.json"));
+                }
+                p.put(v, later ? "finished" : "running");
+            }
+        }
+        return p;
+    }
+
+    /** 실행기 기록 폴더 안의 파일. 없으면 빈 값. */
+    public Optional<Path> runnerFile(RunJob j, String version, String file) {
+        return store.runnerDir(j).map(d -> d.resolve(version).resolve(file)).filter(Files::isRegularFile);
+    }
+
+    public Path inputFile(RunJob j) {
+        return store.inputFile(j.runId());
+    }
+
+    public Path logFile(RunJob j) {
+        return store.logFile(j.runId());
+    }
+
+    private static String textOrNull(JsonNode n) {
+        return n == null || !n.isString() ? null : n.asString();
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    static String sha256(byte[] b) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

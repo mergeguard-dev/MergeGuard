@@ -1,0 +1,36 @@
+빌드하는 중입니다(처음에는 몇 분 걸릴 수 있습니다)...
+화면을 만드는 중입니다...
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.52 kB
+dist/assets/index-laDSumVY.css   40.64 kB │ gzip:   9.01 kB
+dist/assets/index-B9dh_bZz.js   353.34 kB │ gzip: 107.92 kB
+
+✓ built in 490ms
+켜지면 브라우저에서 http://127.0.0.1:8080 를 엽니다. 끄려면 Ctrl+C
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.1)
+
+2026-12-19T03:32:03.214+09:00  INFO 35541 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Starting ServerApplication v0.1.0-SNAPSHOT using Java 21.0.8 with PID 35541 (/Users/USER/Development/MergeGuard/server/build/libs/mergeguard-server.jar started by USER in /Users/USER/Development/MergeGuard/server)
+2026-12-19T03:32:03.216+09:00  INFO 35541 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T03:32:03.640+09:00  INFO 35541 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-19T03:32:03.649+09:00  INFO 35541 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-19T03:32:03.649+09:00  INFO 35541 --- [mergeguard-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-19T03:32:03.661+09:00  INFO 35541 --- [mergeguard-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 416 ms
+2026-12-19T03:32:03.939+09:00  INFO 35541 --- [mergeguard-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T03:32:03.950+09:00  INFO 35541 --- [mergeguard-server] [           main] mergeguard.server.ServerApplication      : Started ServerApplication in 1.024 seconds (process running for 1.254)
+2026-12-19T03:32:05.489+09:00  INFO 35541 --- [mergeguard-server] [0.1-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-19T03:32:05.490+09:00  INFO 35541 --- [mergeguard-server] [0.1-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-19T03:32:05.490+09:00  INFO 35541 --- [mergeguard-server] [0.1-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 0 ms
+2026-12-19T03:59:31.646+09:00  INFO 35541 --- [mergeguard-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-19T03:59:31.728+09:00  INFO 35541 --- [mergeguard-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
