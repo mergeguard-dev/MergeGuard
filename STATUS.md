@@ -762,3 +762,48 @@
 - 한 것 — 처음 켜면 단계별 안내가 뜬다. 오류가 나면 그 코드의 원인, 할 일, 바로 가기가 있는 안내 화면으로 이어진다(84개 코드, 터미널 명령도 같은 안내). AI가 없거나 답하지 못해도 AI 없는 길로 이어 간다.
 - 테스트 — server +6(`GuidesTest`), web 86 → 100. 안내가 빠진 코드가 있으면 양쪽 테스트가 실패한다.
 - 남은 것 — 윈도우 브라우저에서 눈으로 보기. 시작 스크립트(Java 없음, Docker 꺼짐)의 문장을 같은 안내 파일에서 읽게 하기.
+
+### 2026-12-21 (통합 27차, PR 25·PR 24 검토 뒤 병합: 무료 모델 후속, 윈도우 지원, 맥 Docker 회귀) / Claude Code(Fable 5.2, 김수빈 결정 카드 "둘 다 병합", 조율 담당 전달) / 기준: main `1d283c2`
+
+- 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080은 건드리지 않았다. 맥에서 돌린 것은 아래 Docker 회귀(runner 빌드와 검증 스크립트 둘)뿐이고 단위 테스트는 돌리지 않았다.
+- 변경 파일 — 이 기록(`STATUS.md`, `records/AI_LOG.md`)과 회귀 로그 2개(`runner/evidence/2026-12-21-m2-docker-mac-pr24.log`, `2026-12-21-booking-docker-mac-pr24.log`). 통합 담당은 두 PR의 코드를 고치지 않았다. README는 PR 25와 PR 24가 각자 고쳤고, 이 기록에서 더 고칠 곳은 찾지 못했다.
+- PR 25(`fix/server-local-model-followup`) — 처음 본 HEAD `7bc680c`, 병합한 HEAD `ec51e1b`.
+  - 다른 AI가 연결돼 있으면 `POST /api/ai/local/setup`이 `replace: true` 없이는 409 `AI_ALREADY_CONNECTED`를 돌려주고 기존 연결과 키를 그대로 둔다(서버에서 강제, 테스트 있음). 화면은 그 안내문과 "무료 모델로 바꾸기", "그대로 두기"를 보여 준다.
+  - 처음 볼 때 남은 경로로 적은 것(모델을 받는 동안 다른 AI를 연결하면 끝날 때 덮어씀)은 브랜치 쪽이 고쳤다. 받기를 시작할 때의 연결과 끝났을 때의 연결이 다르면 덮어쓰지 않고 안내를 남긴다(테스트가 키 보존을 본다).
+  - 재시도: 서비스가 `local`이고 답이 5xx일 때만 한 번 더 보낸다. `local`은 로컬 주소만 받으므로 유료 호출이 두 번 나가는 경로는 없다(테스트가 로컬 2번, 호환 주소 1번을 본다).
+  - `local-model` 작업: Ollama `v0.40.25`를 GitHub 릴리스 파일로 받고 sha256을 대조한다. 고정한 해시가 릴리스가 공개한 그 파일의 digest와 같은 것을 확인했다. 이제 손으로 실행할 때와 워크플로 파일을 바꿀 때만 돈다.
+  - 진짜 모델 검사는 흔들린다: `7bc680c`에서 실패(실행 50740003603, Ollama가 500을 돌려줘 제안 0개), `f1ad760`과 `ec51e1b`에서 통과. 문서의 수치(1.5b 2/4, 0/3, 2/3, 3b 2/3, 2/3, 3/3, 메모리 1.2GB)는 Actions 로그와 대조했다.
+  - README: 통합 26차 보고에서 낸 빠진 목록(AI를 쓰는 길, 연결 메뉴와 외부 AI, "유료 API 호출 없이" 문장, 무료 모델과 바꾸기 전 확인, 내장 생성기, GitHub 로그인, `docs/MCP-CLIENTS.md` 링크, 요청을 받는 범위, 키와 토큰 저장 위치)이 들어갔고 문구가 동작과 맞는다.
+- PR 24(`feature/windows-support`) — 처음 본 HEAD `5f81ac7`, 병합한 HEAD `992ea68`. `backend/` 변경 0건, 판정 코드 변경 0건.
+  - runner는 `Exec.java`와 테스트 1개만 바뀌었다. 윈도우가 아니면 받은 명령 목록을 그대로 쓰므로 맥과 리눅스에서 실행되는 명령은 전과 같다. 윈도우에서만 `sh gradlew`를 `cmd /c gradlew.bat`으로, `sh mvnw`와 `mvn`을 cmd를 거쳐 부른다.
+  - `install.ps1`: 이 저장소의 GitHub Releases에서 묶음과 `.sha256`을 받아 대조하고, 관리자 권한 없이 `%LOCALAPPDATA%\MergeGuard`에 설치한다.
+  - 검토에서 낸 점: 묶음의 `VERSION` 검사가 `..`을 통과시켜 설치 폴더의 상위 폴더를 지울 수 있었다. 브랜치 쪽이 `install.ps1`과 `install.sh` 둘 다 판 이름을 숫자.숫자.숫자 꼴(뒤에 `-dev.12` 같은 꼬리)만 받게 고쳤고, 손댄 묶음을 거절하는지 보는 단계를 `release.yml`과 `windows.yml`에 넣었다. `install.sh`에도 같은 허점이 있었다는 것은 이 수정으로 알았다. 릴리스가 쓰는 판 이름(`X.Y.Z`, `X.Y.Z-dev.N`)은 새 검사를 통과한다.
+  - 윈도우 실행(windows-latest): 설치, 명령 확인, 서버 시작, 등록, 규칙 초안과 적용, 예제 점검까지 돌아 "규칙 위반 1건"이 나온다. 점검은 Docker 없이 프로세스 격리다. 규칙 적용은 CI가 API로 대신 하고 그렇게 기록한다. `doctor`의 종료 코드를 보지 않던 것은 브랜치 쪽이 보게 고쳤다.
+  - `5f81ac7` 이후 변경: `install.ps1`, `install.sh`, 워크플로 2개, 기록. runner와 backend는 다시 바뀌지 않았다. 새 HEAD `f2d637c`의 윈도우 작업은 새로 넣은 CI 단계에서 실패했다(Git Bash의 tar가 `D:\...`의 `D:`를 원격 호스트로 읽음, 제품 코드 아님). 브랜치 쪽이 상대 경로로 고쳤고(`0300e6e`, `992ea68`, 워크플로만) `992ea68`의 검사가 모두 통과했다.
+  - `CLAUDE.md`와 `CONTRIBUTING.md`에 README 규칙이 들어갔다("무엇을 바꾸든 README.md에서 달라져야 할 부분이 보이면 같은 PR에서 README도 고친다"). 김수빈의 말("이제 뭔갈 할 때마다 readme에 변경할게 보이면 readme도 수정하자", 15:08 KST)과 맞고, "같은 PR에서"는 덧붙인 해석이다.
+- 맥 Docker 회귀(PR 24가 runner를 바꿔서 돌림) — PR 24 HEAD `5f81ac7`, Docker 28.3.2, 예제 저장소는 `lab/build-notice-lab.sh`, `lab/build-booking-lab.sh`로 임시 폴더에 새로 만들었다. 병합한 HEAD `992ea68`까지 runner 변경이 없어 다시 돌리지 않았다.
+  - `runner/verify-m2.sh`(notice 8건): VIOLATION, VIOLATION(재실행), VIOLATION(수정본 재검증), PASS, VIOLATION, TEXT_CONFLICT, INCONCLUSIVE(빌드 실패), INCONCLUSIVE(환경 오류).
+  - `runner/verify-booking.sh`(booking 7건): VIOLATION, VIOLATION(재실행), VIOLATION(수정본 재검증), PASS, PASS, PASS, INCONCLUSIVE(환경 오류).
+  - 12월 18일 맥 기록(`2026-12-18-m2-docker-mac-full.log`, `2026-12-18-booking-docker-mac-full.log`)과 실행 ID와 저장소 경로만 가리고 비교했다. 15건 모두 같고 로그 전체에서 다른 줄이 0줄이다(커밋 ID, 발송·중복 수, 위반 대상, 이미지 digest 포함).
+  - 로그의 임시 폴더 경로는 `/tmp/lab27`로 바꿔 적었다. 시작할 때 다른 작업이 Docker와 Gradle을 쓰고 있어 끝나기를 기다렸다가 돌렸다. 띄운 컨테이너는 남지 않았고 별도 클론의 `runner/build`는 지웠다.
+- 병합(merge commit, 각각 병합 직전에 HEAD, 검사, mergeable 확인) — 근거는 김수빈의 결정 카드 답 "둘 다 병합"(15:38 KST, 질문 "병합할까요: 무료 모델 후속 PR 25와 윈도우 지원 PR 24?", 카드 설명 "PR 25, PR 24와 그 기록을 main에 합쳐요. 윈도우 설치 허점은 뒤에 고쳐요").
+  - PR 25 → `f35d674`(15:38 KST). HEAD `ec51e1b`, 검사 8개 통과("무료 모델로 끝까지" 포함), Pages 배포 건너뜀. 병합 뒤 main 검사 통과.
+  - PR 24 → `cdee260`(15:53 KST). PR 25 병합 뒤 기록 파일 3개가 충돌해 브랜치 쪽이 main을 합쳤다(자동 병합과 다른 곳은 그 기록 파일 3개뿐임을 확인). HEAD `992ea68`, 검사 10개 통과(윈도우 작업 포함), publish 건너뜀.
+- 걸리는 점(병합을 막지 않음)
+  - 윈도우는 GitHub Actions의 프로세스 격리로만 확인됐다. 윈도우 실제 PC, 윈도우의 Docker 격리, 화면, 윈도우에서의 단위 테스트 전체는 확인되지 않았다.
+  - 윈도우 설치와 명령이 `-ExecutionPolicy Bypass`로 PowerShell을 부른다.
+  - README의 "키와 토큰을 응답, 기록, 로그에 남기지 않습니다" 가운데 응답과 설정 표시는 코드와 테스트로 확인했지만 로그 전체는 따로 확인하지 못했다.
+  - `LocalModel.java`를 고쳐도 진짜 모델 검사는 자동으로 돌지 않는다(흔들림과 내려받기 크기 때문에 줄였다).
+  - 워크플로의 외부 액션은 태그(`@v4`) 고정이고 커밋 해시 고정은 아니다(기존 워크플로와 같다).
+- 확인하지 못한 것 — 위 걸리는 점의 첫째와 셋째, 맥에서의 단위 테스트 전체, 실제 로그인과 실제 키 호출, 모델 받기와 실행(맥), 실제 화면.
+- 디스크 여유(`df -h ~`) — 회귀 시작 4.2GB → notice 뒤 2.4GB → booking 뒤 3.7GB → 병합 뒤 5.4GB. 줄어든 것은 이 작업의 산출물(수 MB)이 아니라 Docker 가상 디스크와 스왑 쪽으로 보인다. 1.5GB 아래로 내려간 적은 없다.
+- 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, 화면 점검.
+- 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면("연결"의 무료 모델 바꾸기 확인 포함)을 점검한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 8: Java와 Docker 없이 시작, 약한 격리는 처음 한 번 확인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/install.sh`, `install.ps1`, `mergeguard`, `mergeguard.ps1`, `INSTALL.md`. runner `Main.java`, 테스트 `IsolationOptionTest`(새 파일). server `WeakIsolation.java`(새 파일), `RunService.java`, `RunController.java`, `Cli.java`, 테스트 `WeakIsolationTest`(새 파일), `WebAndSystemTest`. web `App.tsx`, `api/client.ts`, `api/http.ts`, 테스트 `realuse.test.tsx`. `.github/workflows/release.yml`, `windows.yml`. `README.md`.
+- 한 것 — Java 21이 없으면 설치가 판과 sha256을 고정한 Temurin JDK를 설치 폴더에 받아 둔다. 켜지면 브라우저를 연다. Docker가 꺼져 있으면 약한 격리로 점검해도 되는지 처음 한 번 묻고(터미널 또는 화면) 답을 이 PC에 기억한다. 확인 전에는 점검을 접수하지 않아 점검하는 앱이 뜨지 않는다. 터미널이 아닌 실행에서는 `--mergeguard.isolation=process`를 적었을 때만 약한 격리로 켠다. 경고("믿을 수 있는 저장소에만 쓰세요")는 터미널, 화면, README, 설치 문서에 있다.
+- 테스트 — server +5(`WeakIsolationTest`), runner +1(`IsolationOptionTest`), web +2(88건). 시작 스크립트 경로는 `release.yml`과 `windows.yml`이 설치본으로 확인한다.
+- 남은 것 — 사람이 해야 하는 것: Docker 설치(관리자 권한과 재시작이 필요할 수 있어 대신 하지 않는다), Git 설치, 약한 격리 확인. 확인하지 못한 것: 윈도우 터미널에서 묻고 답하는 경로, 실제 브라우저에서 확인 알림의 모양. 평가 스냅샷 영향: backend와 inputgen 변경 없음. runner는 `--isolation`에 모르는 값을 주면 실행하지 않고 멈춘다(`docker`와 `process`에서는 전과 같다). 서버는 격리 설정이 `confirm`이고 확인이 없을 때만 점검을 거절한다. 이어서 할 것: 자동 준비(PR 27)의 연결 시험이 서버 설정 값을 실행기에 그대로 넘기므로, 두 PR이 만나는 곳에서 `WeakIsolation.forRun()`을 쓰게 고쳐야 한다(고치기 전에는 확인을 묻는 방식에서 자동 준비의 연결 시험이 실행되지 않고 멈춘다).

@@ -48,9 +48,11 @@ public class RunService {
     private final MergeGuardProperties props;
     private final AnalysisStore analyses;
     private final CustomProjects custom;
+    private final WeakIsolation weak;
 
     RunService(ProjectRegistry projects, InputValidator validator, RunStore store, RunnerLauncher launcher,
-            ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom) {
+            ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom, WeakIsolation weak) {
+        this.weak = weak;
         this.projects = projects;
         this.validator = validator;
         this.store = store;
@@ -64,6 +66,8 @@ public class RunService {
     // ---------------------------------------------------------------- 접수
 
     public RunJob submit(CreateRun req) {
+        // 약한 격리를 확인받기 전에는 무엇도 접수하지 않는다. 접수하지 않으면 점검하는 앱도 뜨지 않는다
+        String isolation = weak.forRun();
         if (req == null || blank(req.projectId()) || req.a() == null || req.b() == null) {
             throw ApiException.badRequest("INVALID_REQUEST", "projectId, a, b가 필요합니다");
         }
@@ -130,7 +134,7 @@ public class RunService {
         if (parent != null) {
             args.addAll(List.of("--parent", parent.runId()));
         }
-        args.addAll(List.of("--isolation", props.isolation(), "--runs", store.runnerRuns(job.runId()).toString()));
+        args.addAll(List.of("--isolation", isolation, "--runs", store.runnerRuns(job.runId()).toString()));
         if (rules != null) {
             // 접수한 순간의 연결 파일과 승인된 규칙을 고정한다. 기다리는 동안 바뀌어도 이 실행에는 영향이 없다.
             try {

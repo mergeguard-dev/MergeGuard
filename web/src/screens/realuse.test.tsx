@@ -44,3 +44,39 @@ it('위치를 알려 주지 않는 서버에서는 상대 경로 명령으로 �
   await userEvent.click(await screen.findByText('프로젝트 추가'))
   expect(await screen.findByText('server/bin/mergeguard register')).toBeInTheDocument()
 })
+
+it('Docker가 꺼져 있고 확인 전이면 점검이 막혀 있다고 알리고, 화면에서 확인하면 약한 격리 알림으로 바뀐다', async () => {
+  window.location.hash = '#/'
+  const sys = { cli: '/work/mergeguard', plugin: '/work/plugin', isolationAsked: true }
+  const calls: boolean[] = []
+  const api = fakeApi({}, [], {
+    listAnalyses: async () => [],
+    getSystem: async () => ({ ...sys, isolation: 'unconfirmed' }),
+    setWeakIsolation: async (confirm) => {
+      calls.push(confirm)
+      return { ...sys, isolation: confirm ? 'process' : 'unconfirmed' }
+    },
+  })
+  render(<App api={api} />)
+  expect(await screen.findByText('Docker가 꺼져 있어 점검을 막아 두었습니다.')).toBeInTheDocument()
+  expect(screen.getByText(/믿을 수 있는\s+저장소에만 쓰세요/)).toBeInTheDocument()
+  expect(screen.queryByText('약한 격리로 실행 중입니다.')).not.toBeInTheDocument()
+  // 누르기 전에는 아무 확인도 서버로 가지 않는다
+  expect(calls).toEqual([])
+  await userEvent.click(screen.getByRole('button', { name: '약한 격리로 점검하기' }))
+  expect(await screen.findByText('약한 격리로 실행 중입니다.')).toBeInTheDocument()
+  expect(calls).toEqual([true])
+  // 확인으로 정한 것이므로 취소할 수 있고, 취소하면 다시 막힌다
+  await userEvent.click(screen.getByRole('button', { name: '확인 취소' }))
+  expect(await screen.findByText('Docker가 꺼져 있어 점검을 막아 두었습니다.')).toBeInTheDocument()
+  expect(calls).toEqual([true, false])
+})
+
+it('옵션으로 약한 격리를 고른 서버에서는 경고만 보이고 확인을 취소하는 버튼은 없다', async () => {
+  window.location.hash = '#/'
+  const api = fakeApi({}, [], { listAnalyses: async () => [], getSystem: async () => ({ cli: '/w/mergeguard', plugin: '/w/plugin', isolation: 'process', isolationAsked: false }), setWeakIsolation: async () => Promise.reject(new Error('부르면 안 된다')) })
+  render(<App api={api} />)
+  expect(await screen.findByText('약한 격리로 실행 중입니다.')).toBeInTheDocument()
+  expect(screen.getByText(/믿을 수 있는 저장소에만 쓰세요/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '확인 취소' })).not.toBeInTheDocument()
+})

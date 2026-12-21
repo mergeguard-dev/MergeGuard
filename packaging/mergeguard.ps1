@@ -72,7 +72,17 @@ switch -Regex ($cmd) {
     '^start$' {
         Assert-Java
         $port = 8080
-        foreach ($a in $rest) { if ($a -match '^--server\.port=(\d+)$') { $port = [int]$Matches[1] } }
+        foreach ($a in $rest) {
+            if ($a -like '--server.port=*') {
+                # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.
+                $v = $a.Substring('--server.port='.Length)
+                if ($v -notmatch '^\d{1,5}$' -or [int]$v -lt 1 -or [int]$v -gt 65535) {
+                    [Console]::Error.WriteLine("포트는 1에서 65535 사이의 숫자여야 합니다: $v")
+                    exit 64
+                }
+                $port = [int]$v
+            }
+        }
         $busy = $false
         try { $busy = [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) } catch { }
         if ($busy) {
@@ -90,16 +100,42 @@ switch -Regex ($cmd) {
         }
         $open = -not $env:MERGEGUARD_NO_OPEN
         if ($rest -contains '--no-open') { $open = $false; $rest = @($rest | Where-Object { $_ -ne '--no-open' }) }
+        # confirm(확인을 묻는 방식)은 아래에서 터미널로 켰을 때만 이 스크립트가 고른다.
+        if ($rest -contains '--mergeguard.isolation=confirm') {
+            [Console]::Error.WriteLine('--mergeguard.isolation 에는 docker 또는 process 를 적으세요')
+            exit 64
+        }
         if (-not $docker) {
+            $weak = '약한 격리에서는 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돕니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB 같은 함께 띄울 서비스는 쓸 수 없습니다. 믿을 수 있는 저장소에만 쓰세요.'
+            $consent = Join-Path (Join-Path $Data 'data') 'weak-isolation.json'
             $iso = @($rest | Where-Object { $_ -like '--mergeguard.isolation=*' })
-            if ($iso.Count -eq 0) {
-                # Docker가 없으면 멈추지 않고 약한 격리로 켠다. 화면에도 같은 안내가 나온다.
-                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없어 각 버전을 컨테이너 대신 이 PC의 프로세스로 실행합니다(격리가 약합니다: 점검하는 앱이 네트워크와 이 PC의 파일에 닿을 수 있고, DB 같은 함께 띄울 서비스는 쓸 수 없습니다).')
-                [Console]::Error.WriteLine('컨테이너로 격리하려면 Docker Desktop을 리눅스 컨테이너(WSL2) 방식으로 켠 뒤 MergeGuard를 다시 시작하세요.')
-                $rest += '--mergeguard.isolation=process'
-            } elseif ($iso -notcontains '--mergeguard.isolation=process') {
+            if ($iso -contains '--mergeguard.isolation=process') {
+                [Console]::Error.WriteLine("Docker 없이 약한 격리로 켭니다(--mergeguard.isolation=process). $weak")
+            } elseif ($iso.Count -gt 0) {
                 [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. Docker Desktop을 리눅스 컨테이너 방식으로 켠 뒤 다시 실행하세요')
                 exit 1
+            } elseif (-not [Console]::IsInputRedirected -and -not [Console]::IsErrorRedirected) {
+                # 터미널에서 직접 켰을 때만 묻는다. 답은 작업 폴더에 적어 두고 다음부터는 묻지 않는다. 화면에서도 확인하거나 취소할 수 있다.
+                if (Test-Path -LiteralPath $consent) {
+                    [Console]::Error.WriteLine("Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. 전에 확인한 대로 약한 격리로 켭니다. $weak")
+                    [Console]::Error.WriteLine("확인을 취소하려면 화면 위 알림의 `"확인 취소`"를 누르거나 이 파일을 지우세요: $consent")
+                } else {
+                    [Console]::Error.WriteLine("Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. $weak")
+                    $answer = Read-Host '약한 격리로 점검할까요? 답은 이 PC에 기억합니다. 진행하려면 yes 입력'
+                    if ("$answer".Trim() -ieq 'yes') {
+                        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $consent) | Out-Null
+                        $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+                        [System.IO.File]::WriteAllText($consent, "{`"confirmedAt`":`"$stamp`",`"via`":`"terminal`"}`n", (New-Object System.Text.UTF8Encoding($false)))
+                    } else {
+                        [Console]::Error.WriteLine('약한 격리를 확인하지 않았습니다. MergeGuard는 켜지만 점검은 막아 둡니다. Docker를 켜고 다시 시작하거나 화면 위의 알림에서 확인하면 점검할 수 있습니다.')
+                    }
+                }
+                $rest += '--mergeguard.isolation=confirm'
+            } else {
+                # 터미널이 아닌 곳(스크립트, CI, 서비스)에서는 묻지 못하므로 약한 격리로 바꾸지 않는다. 전에 한 확인도 쓰지 않는다.
+                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. 터미널에서 직접 켠 것이 아니어서 약한 격리로 바꾸지 않았습니다. 점검하려면 Docker Desktop을 리눅스 컨테이너 방식으로 켜세요.')
+                [Console]::Error.WriteLine('Docker 없이 점검하려면 옵션을 명시하세요: mergeguard start --mergeguard.isolation=process')
+                [Console]::Error.WriteLine($weak)
             }
         }
         $url = "http://127.0.0.1:$port"

@@ -1,6 +1,7 @@
 package mergeguard.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -72,5 +73,7 @@ class WebAndSystemTest {
         assertTrue(s.path("plugin").asString().endsWith("/plugin"), s.toString());
         // 화면이 약한 격리(process)일 때 안내를 띄울 수 있게 지금 방식을 알려 준다. 설정의 기본값은 docker다.
         assertEquals("docker", s.path("isolation").asString(), s.toString());
+        // 격리 방식을 설정으로 정한 서버는 확인을 묻지 않고, 화면에서 바꿀 수도 없다
+        assertFalse(s.path("isolationAsked").asBoolean(), s.toString());
     }
 }
