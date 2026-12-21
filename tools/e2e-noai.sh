@@ -12,7 +12,8 @@
 # 사용법: tools/e2e-noai.sh <서버 주소> <GitHub 주소> <연결 파일> <규칙 파일> <시험 브랜치> <브랜치 A> <브랜치 B> <기대 판정>
 #   규칙 파일은 [{"requirement": "...", "rule": {...}}] 꼴 (lab/*/mergeguard/rules.json).
 #   브랜치 A를 비우면 4번까지만 한다(규칙과 점검을 하지 않음).
-# 필요: curl, jq. 서버는 미리 켜 둔다.
+#   E2E_TRIAL_SHA를 주면 받은 저장소에 그 커밋을 가리키는 브랜치 e2e-pinned를 만들어 그 브랜치로 연결 시험을 한다(남의 저장소를 고정할 때).
+# 필요: curl, jq, git. 서버는 미리 켜 둔다.
 set -euo pipefail
 
 if [ $# -ne 8 ]; then
@@ -47,6 +48,11 @@ step "1. 저장소 받기: $REPO"
 expect 200 POST /api/projects/import "$(jq -cn --arg u "$REPO" '{url:$u}')"
 ID="$(json .id)"
 echo "id=$ID 연결 파일=$(json .adapter) 찾은 주소=$(json .endpoints)"
+if [ -n "${E2E_TRIAL_SHA:-}" ]; then
+  git -C "$(json .repoDir)" branch -f e2e-pinned "$E2E_TRIAL_SHA" || fail "받은 저장소에 커밋 $E2E_TRIAL_SHA 가 없습니다"
+  TRIAL=e2e-pinned
+  echo "연결 시험은 고정한 커밋 $E2E_TRIAL_SHA (브랜치 e2e-pinned)로 합니다"
+fi
 expect 200 GET "/api/projects/$ID"
 echo "브랜치: $(json '.branches // [] | join(" ")')"
 done_
