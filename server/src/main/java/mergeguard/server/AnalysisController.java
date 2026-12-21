@@ -95,6 +95,15 @@ class AnalysisController {
         return importer.importRepo(body == null ? null : body.get("url"));
     }
 
+    /** 사람이 AI가 쓴 연결 파일 초안을 승인하거나 거절한다. */
+    @PostMapping(path = "/projects/{id}/adapter/decision", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> decideAdapter(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        sameOrigin(req);
+        ProjectRegistry.Project p = find(id);
+        custom.decideAdapter(p, body == null ? null : String.valueOf(body.get("decision")));
+        return detail(p);
+    }
+
     @PostMapping("/projects/{id}/refresh")
     Map<String, Object> refresh(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
         sameOrigin(req);

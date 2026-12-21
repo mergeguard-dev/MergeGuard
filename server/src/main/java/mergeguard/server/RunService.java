@@ -102,6 +102,10 @@ public class RunService {
         }
         String rules = null;
         if (project.custom()) {
+            String blocked = custom.adapterBlock(project);
+            if (blocked != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", blocked);
+            }
             rules = custom.approved(project);
             if (rules.equals("[]")) {
                 throw new ApiException(HttpStatus.CONFLICT, "NO_APPROVED_RULES",
