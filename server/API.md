@@ -399,7 +399,7 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 둘 다 선택이다. 이 절의 바꾸는 요청(PUT, POST, DELETE)과 `engine: "connected"` 분석은 이 서버의 화면에서 온 것만 받는다. Origin이 없거나 다르면 `403 FORBIDDEN_ORIGIN`이다(스크립트와 다른 프로그램도 거절). 키와 토큰은 어떤 응답에도 넣지 않는다.
 
-모든 요청은 Host가 이 PC의 이름(`localhost`, `127.0.0.1`, `[::1]`)이어야 한다. 아니면 `403 FORBIDDEN_HOST`다. 바깥 도메인 이름을 이 PC 주소로 돌려 같은 출처인 척하는 공격을 막는다.
+모든 요청은 Host가 이 PC의 이름(`localhost`, `127.0.0.1`, `[::1]`)이거나 설정 `cors-origins`에 적은 주소의 호스트여야 한다. 아니면 `403 FORBIDDEN_HOST`다. 바깥 도메인 이름을 이 PC 주소로 돌려 같은 출처인 척하는 공격을 막는다.
 
 ## AI 연결
 
