@@ -2,6 +2,18 @@
   "name": "mergeguard",
   "version": "0.1.0",
   "description": "두 브랜치를 합쳤을 때만 생기는 기능 오류를 병합 전에 네 버전 실행으로 찾는다",
-  "author": { "name": "MergeGuard" },
-  "license": "MIT"
+  "author": {
+    "name": "MergeGuard"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/mergeguard-dev/MergeGuard",
+  "repository": "https://github.com/mergeguard-dev/MergeGuard",
+  "icon": ".claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://github.com/mergeguard-dev/MergeGuard/blob/main/docs/PRIVACY.md",
+  "keywords": [
+    "git",
+    "merge",
+    "spring-boot",
+    "testing"
+  ]
 }

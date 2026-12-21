@@ -107,6 +107,13 @@ Claude Code 플러그인이 세 가지 명령을 제공합니다.
 | `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
 | `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
 
+설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다. 저장소가 비공개인 동안은 이 PC의 git이 저장소를 받을 수 있어야 합니다.
+
+```text
+/plugin marketplace add mergeguard-dev/MergeGuard
+/plugin install mergeguard@mergeguard
+```
+
 AI의 역할은 **제안까지**입니다. 판정은 AI와 독립된 검증기가 규칙대로 하고, 규칙을 승인하거나 제안을 채택하는 일은 사람이 화면이나 터미널에서 직접 합니다.
 
 AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 됩니다.
@@ -118,7 +125,7 @@ AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 �
 | 다른 AI 도구 | Cursor, VS Code(Copilot), Gemini CLI, Codex처럼 MCP를 쓰는 도구에서 붙습니다. [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) |
 | 연결한 AI | 화면 위쪽 "연결"에서 무료 모델을 설치하거나 가진 AI를 연결하면 "병합 전 점검"의 "연결한 AI에게 맡기기"로 시험 상황을 제안받습니다 |
 
-"연결" 화면은 위에서부터 무료 모델 쓰기(버튼 하나), Claude Code로 쓰기(이 PC에 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다), OpenRouter 계정으로 로그인 순으로 나옵니다. Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 "고급: API 키로 직접 연결"에 접혀 있습니다. MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다. 외부 AI 연결은 사용자가 직접 켜는 선택 기능이고, 연결하지 않으면 유료 호출이 없습니다. 연결한 뒤에도 사용자가 눌렀을 때만 그 서비스를 부릅니다.
+"연결" 화면은 위에서부터 무료 모델 쓰기(버튼 하나), Claude Code로 쓰기(이 PC에 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다), OpenRouter 계정으로 로그인 순으로 나옵니다. Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 "고급: API 키로 직접 연결"에 접혀 있습니다. MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다. 외부 AI 연결은 사용자가 직접 켜는 선택 기능이고, 연결하지 않으면 유료 호출이 없습니다. 연결한 뒤에도 사용자가 눌렀을 때만 그 서비스를 부릅니다. 무엇이 언제 이 PC 밖으로 나가는지는 [docs/PRIVACY.md](docs/PRIVACY.md)에 있습니다.
 
 가진 AI가 없으면 이 PC의 무료 모델을 쓸 수 있습니다. "무료 모델 설치하고 연결"을 누르면 `qwen2.5-coder:1.5b`(약 1GB)를 받아 연결합니다. 모델을 돌리는 [Ollama](https://ollama.com)가 없는 PC에서는 설치본이 같은 누름으로 Ollama 릴리스 파일까지 받아 켭니다(윈도우는 1.8GB를 받아 2.3GB로 풀리고, 맥은 0.2GB를 받습니다. 받는 동안 디스크 여유가 윈도우 기준 7GB쯤 필요합니다. 받다가 연결이 끊기면 받은 데부터 이어 받습니다. 판과 sha256을 정해 둔 파일만 받고, 시스템에 설치하지 않고 작업 폴더의 `data/ollama`에 풀어 둡니다. 지우려면 그 폴더를 지웁니다). 이렇게 받은 Ollama는 MergeGuard가 켜고 끕니다. 무료 모델로 연결돼 있으면 MergeGuard를 켤 때 함께 켜지고, 연결 화면에서 "연결 해제"를 누르거나 다른 AI로 바꾸면 바로 꺼집니다. 직접 받고 켜는 일을 아예 하지 않게 하려면 `mergeguard start --mergeguard.local-runtime=off`로 켜거나 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`를 둡니다. 따로 설치해 켜 둔 Ollama는 MergeGuard가 끄지 않습니다. 리눅스는 이 PC에 zstd가 있으면 같은 방식으로 받습니다(1.8GB). zstd가 없는 리눅스와 소스 폴더에서 켠 서버는 Ollama를 직접 설치해 켜 두어야 합니다. 계정과 키가 필요 없고 변경 내용이 이 PC 밖으로 나가지 않습니다. 다만 작은 모델이라 제안이 서툽니다. 형식에 맞지 않는 제안이 섞이고, 예제에서 충돌을 드러내는 입력은 만들지 못했습니다. 다른 AI가 이미 연결돼 있으면 바꾸기 전에 묻습니다.
 
