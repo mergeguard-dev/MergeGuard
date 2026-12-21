@@ -8,9 +8,12 @@ export type Route =
   | { name: 'compare'; runId: string }
   | { name: 'detail'; runId: string; params: URLSearchParams }
   | { name: 'pair'; params: URLSearchParams }
-  | { name: 'analysis'; id: string }
+  | { name: 'analysis'; id: string; params: URLSearchParams }
   | { name: 'project'; id: string }
   | { name: 'settings'; params: URLSearchParams }
+  | { name: 'start' }
+  | { name: 'help' }
+  | { name: 'errorGuide'; code: string; params: URLSearchParams }
   | { name: 'notFound' }
 
 export function parseRoute(hash: string): Route {
@@ -23,7 +26,10 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'new') return { name: 'new', params }
   if (parts[0] === 'pair') return { name: 'pair', params }
   if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings', params }
-  if (parts[0] === 'analyses' && parts.length === 2) return { name: 'analysis', id: parts[1] }
+  if (parts[0] === 'start' && parts.length === 1) return { name: 'start' }
+  if (parts[0] === 'help' && parts.length === 1) return { name: 'help' }
+  if (parts[0] === 'help' && parts[1] === 'errors' && parts.length === 3) return { name: 'errorGuide', code: parts[2], params }
+  if (parts[0] === 'analyses' && parts.length === 2) return { name: 'analysis', id: parts[1], params }
   if (parts[0] === 'projects' && parts.length === 2) return { name: 'project', id: parts[1] }
   if (parts[0] === 'runs' && parts.length === 2) return { name: 'compare', runId: parts[1] }
   if (parts[0] === 'runs' && parts.length === 3 && parts[2] === 'detail') return { name: 'detail', runId: parts[1], params }

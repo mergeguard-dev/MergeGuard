@@ -1,0 +1,123 @@
+# 앱 안의 자동 준비를 진짜 Ollama와 진짜 작은 모델로 끝까지 돌려 본다. 유료 호출은 없다.
+# 소스 읽기, 연결 파일 초안, 두 브랜치를 실제로 띄우는 연결 시험, 규칙 후보까지 간다. 승인은 하지 않는다.
+# 모델의 품질은 합격 조건이 아니라 기록할 대상이다. 결과는 작업 요약과 올려 둔 파일에 그대로 남는다.
+# 모델을 1GB쯤 내려받고 앱을 여러 번 빌드하므로 관련 파일이 바뀐 PR과 직접 실행할 때만 돈다.
+name: auto-setup-live
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - server/src/main/java/mergeguard/server/AutoSetup.java
+      - server/src/main/java/mergeguard/server/SetupSource.java
+      - .github/scripts/auto_setup_live.py
+      - .github/workflows/auto-setup-live.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-setup-live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: 무료 모델로 자동 준비 (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ollama를 설치한 그대로. 사용자가 아무것도 바꾸지 않았을 때의 결과다.
+          - label: Ollama 기본 설정
+            ctx: ""
+          # 문맥 길이만 늘린 경우. 기본 문맥이 모자라 생기는 문제와 모델의 한계를 가른다.
+          - label: 문맥 16384
+            ctx: "16384"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 묶음을 만들어 설치하기
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)-live.${GITHUB_RUN_NUMBER}"
+          packaging/build-dist.sh "$V"
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin"
+          bash packaging/install.sh --from "build/dist/mergeguard-$V.tar.gz"
+          "$MERGEGUARD_BIN/mergeguard" version
+
+      - name: Ollama 설치하고 켜기
+        env:
+          CTX: ${{ matrix.ctx }}
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          # 설정을 정해서 켜려고 설치 스크립트가 켠 서비스는 끄고 직접 켠다.
+          sudo systemctl stop ollama 2>/dev/null || true
+          if [ -n "$CTX" ]; then export OLLAMA_CONTEXT_LENGTH="$CTX"; fi
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:11434/api/version > /dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+
+      - name: 예제 저장소 만들기 (연결 파일이 없는 평범한 Spring Boot 저장소)
+        run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/lab/stockroom"
+
+      - name: 서버 켜기
+        run: |
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg/home"
+          # 받는 주소는 github.com 꼴만 되므로, 이 작업에서만 그 주소를 방금 만든 폴더로 돌린다.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$RUNNER_TEMP/lab/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/mg-local/"
+          docker info > /dev/null
+          nohup "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18080 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:18080/api/system > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:18080/api/system
+
+      - name: 모델 받기, 연결, 자동 준비
+        run: |
+          python3 .github/scripts/auto_setup_live.py http://127.0.0.1:18080 https://github.com/mg-local/stockroom \
+            feature/cancel-order feature/deferred-stock "$RUNNER_TEMP/live" | tee "$RUNNER_TEMP/live.log"
+
+      - name: 결과 요약
+        if: always()
+        env:
+          LABEL: ${{ matrix.label }}
+        run: |
+          {
+            echo "### 무료 모델로 자동 준비: $LABEL"
+            echo '```'
+            grep -E "^LIVE-(MODEL|PROJECT|RESULT)" "$RUNNER_TEMP/live.log" 2>/dev/null || echo "결과 줄 없음"
+            echo '```'
+            echo '진행'
+            echo '```'
+            grep -E "^LIVE-LOG" "$RUNNER_TEMP/live.log" 2>/dev/null | cut -c1-300 || true
+            echo '```'
+            if [ -f "$RUNNER_TEMP/live/adapter.json" ]; then
+              echo '남은 연결 파일'
+              echo '```json'
+              head -c 6000 "$RUNNER_TEMP/live/adapter.json"
+              echo
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -iE "truncat|context|n_ctx" "$RUNNER_TEMP/ollama.log" 2>/dev/null | tail -20 || true
+          tail -40 "$RUNNER_TEMP/server.log" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auto-setup-live-${{ matrix.ctx || 'default' }}
+          path: |
+            ${{ runner.temp }}/live
+            ${{ runner.temp }}/live.log
+            ${{ runner.temp }}/ollama.log
+            ${{ runner.temp }}/server.log
+          retention-days: 14

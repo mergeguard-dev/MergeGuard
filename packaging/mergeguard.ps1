@@ -46,6 +46,7 @@ function Assert-Java {
         }
     }
     [Console]::Error.WriteLine('Java 21 이상이 필요합니다.')
+    [Console]::Error.WriteLine('이 상황의 안내 코드는 START_JAVA_MISSING 입니다. 자세한 설명은 설치 폴더의 docs\INSTALL.md에 있습니다.')
     [Console]::Error.WriteLine('설치 스크립트(install.ps1)를 다시 실행하면 이 PC의 다른 Java를 건드리지 않고 받아 둡니다. 직접 설치해도 됩니다 (예: winget install EclipseAdoptium.Temurin.21.JDK)')
     exit 1
 }
@@ -112,7 +113,7 @@ switch -Regex ($cmd) {
             if ($iso -contains '--mergeguard.isolation=process') {
                 [Console]::Error.WriteLine("Docker 없이 약한 격리로 켭니다(--mergeguard.isolation=process). $weak")
             } elseif ($iso.Count -gt 0) {
-                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. Docker Desktop을 리눅스 컨테이너 방식으로 켠 뒤 다시 실행하세요')
+                [Console]::Error.WriteLine('Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. Docker Desktop을 리눅스 컨테이너 방식으로 켠 뒤 다시 실행하세요 (안내 코드 START_DOCKER_OFF)')
                 exit 1
             } elseif (-not [Console]::IsInputRedirected -and -not [Console]::IsErrorRedirected) {
                 # 터미널에서 직접 켰을 때만 묻는다. 답은 작업 폴더에 적어 두고 다음부터는 묻지 않는다. 화면에서도 확인하거나 취소할 수 있다.
@@ -137,6 +138,7 @@ switch -Regex ($cmd) {
                 [Console]::Error.WriteLine('Docker 없이 점검하려면 옵션을 명시하세요: mergeguard start --mergeguard.isolation=process')
                 [Console]::Error.WriteLine($weak)
             }
+            [Console]::Error.WriteLine('이 상황의 안내 코드는 START_DOCKER_OFF 입니다. 켜진 뒤 화면의 도움말에서 이 코드로 자세한 설명을 볼 수 있습니다.')
         }
         $url = "http://127.0.0.1:$port"
         [Console]::Error.WriteLine("$url 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C")

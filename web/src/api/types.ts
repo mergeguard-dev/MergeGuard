@@ -364,6 +364,27 @@ export interface AdapterState {
   note?: string | null
 }
 
+/** 앱 안의 자동 준비(연결한 AI가 연결 파일 초안과 규칙 후보를 쓰고 두 브랜치를 띄워 시험)의 진행 상태 */
+export interface SetupState {
+  status: 'idle' | 'running' | 'done' | 'failed'
+  a?: string
+  b?: string
+  engine?: { tool: string; model: string | null }
+  /** 서버가 한 일을 차례로 적은 줄 */
+  log?: { at: string; text: string }[]
+  /** 마지막 초안으로 한 연결 시험. output은 실행기가 쓴 글 */
+  trials?: { branch: string; ok: boolean; output: string }[]
+  trialPassed?: boolean
+  /** 규칙 후보가 초안으로 들어갔는지(pending), 연결 파일과 맞지 않아 거절됐는지(refused) */
+  rules?: { id: string | null; readable?: string | null; status: 'pending' | 'refused'; reason?: string }[]
+  filesSent?: number
+  filesNotSent?: number
+  aiCalls?: number
+  /** 한 번 맡기면 AI를 부르는 최대 횟수. 누르기 전에 알려 준다 */
+  maxAiCalls?: number
+  error?: { code: string; message: string }
+}
+
 export interface ProjectRule {
   id: string
   requirement: string

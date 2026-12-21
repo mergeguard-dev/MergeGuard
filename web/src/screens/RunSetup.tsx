@@ -16,6 +16,8 @@ import { DataTables } from './custom'
  * 병합 전 점검. 위에서 아래로 한 번 읽으면 끝나게 한다: 합칠 브랜치, 시험할 상황, 시작 단추.
  * 브랜치와 상황에는 기본값을 넣어 두어서 그대로 시작할 수 있고, 막힌 이유는 해당 칸 바로 아래에 적는다.
  */
+import { AI_DOWN, rememberError } from '../guides/guides'
+
 export function RunSetup({ params }: { params: URLSearchParams }) {
   const api = useApi()
   const fromId = params.get('from')
@@ -190,7 +192,16 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
       const n = await api.createAnalysis({ projectId, a, b, engine: 'connected' })
       navigate(`/analyses/${n.id}`)
     } catch (e) {
-      setSubmitErr(e as Error)
+      const code = (e as { code?: string }).code ?? ''
+      if (!AI_DOWN.has(code)) return setSubmitErr(e as Error)
+      // AI가 없거나 답하지 못해도 멈추지 않는다. AI 없이 만드는 길로 이어 가고, 그렇게 했다는 것을 다음 화면에 알린다
+      try {
+        const n = await api.createAnalysis({ projectId, a, b, engine: 'builtin' })
+        rememberError(e as Error & { code?: string })
+        navigate(`/analyses/${n.id}?without=${encodeURIComponent(code)}`)
+      } catch (e2) {
+        setSubmitErr(e2 as Error)
+      }
     }
   }
   const chooseProject = (id: string) => {

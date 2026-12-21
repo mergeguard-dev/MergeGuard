@@ -748,6 +748,23 @@
 - 테스트 — runner +4(`ExecHostTest`), server +1(`InstallTest`).
 - 남은 것 — 윈도우에서 Docker 격리로 점검, 실제 윈도우 데스크톱에서 화면 확인, 윈도우에서 단위 테스트 전체. 평가 스냅샷 영향: runner의 빌드 명령 실행이 운영체제에 따라 달라지지만 macOS와 Linux에서는 그대로다.
 
+
+### 2026-12-21 (배포 7: 앱 안의 자동 준비) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
+- 한 것 — AI를 연결해 두면 프로젝트 화면의 버튼 하나로 연결 파일 초안과 규칙 후보를 받는다. 서버가 두 브랜치를 실제로 띄워 시험하고 실패하면 AI에게 고치게 한다. 승인은 사람이 한다. 플러그인 설치 없이 된다.
+- 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
+- 남은 것 — Java 자동 받기, Docker가 없을 때의 동작, 시작할 때 브라우저 열기(PR 28에서 다룸).
+- 진짜 모델로 돌려 본 결과(GitHub Actions 50743659731, 50746691773, 무료 모델 `qwen2.5-coder:1.5b`) — 초안 맡기기, 형식 검사와 돌려보내기, 실제 빌드와 연결 시험, 잘못된 규칙 후보 거절, 실패했을 때 초안을 남기고 사람에게 넘기기까지 끝까지 돌았다. 이 모델은 연결 시험을 통과하는 연결 파일을 쓰지 못했다(문맥 16384에서 초안은 형식을 통과했지만 연결 시험 3번 실패, 기본 문맥에서는 첫 호출이 300초 한도를 넘김). 더 큰 모델이나 유료 모델로는 확인하지 못했다. 고칠 것: 응답 시간 한도를 넘겼을 때의 안내문이 연결 문제처럼 읽힌다.
+
+### 2026-12-21 (배포 9: 첫 실행 안내와 오류별 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `guides.json`, `Guides.java`, `Cli.java`, `ServerApplication.java`, 테스트 `GuidesTest`, `RealUseCliTest`. web `guides/guides.ts`, `components/Guide.tsx`, `screens/GuideScreens.tsx`, `App.tsx`, `router.ts`, `components/ui.tsx`, `RunSetup.tsx`, `AnalysisScreen.tsx`, `ProjectScreen.tsx`, `RunCompare.tsx`, `index.css`, 테스트 `guides.test.tsx`. 문서 `README.md`, `docs/QUICKSTART.md`.
+- 한 것 — 처음 켜면 단계별 안내가 뜬다. 오류가 나면 그 코드의 원인, 할 일, 바로 가기가 있는 안내 화면으로 이어진다(85개 코드, 터미널 명령도 같은 안내). AI가 없거나 답하지 못해도 AI 없는 길로 이어 간다.
+- 테스트 — server +6(`GuidesTest`), web 86 → 100. 안내가 빠진 코드가 있으면 양쪽 테스트가 실패한다.
+- 남은 것 — 윈도우 브라우저에서 눈으로 보기. 시작 스크립트(Java 없음, Docker 꺼짐)의 문장을 같은 안내 파일에서 읽게 하기.
+- 덧붙임 — PR 28과 PR 27을 합치며 `WEAK_ISOLATION_NOT_CONFIRMED` 안내를 더했고(85개), 자동 준비의 연결 시험도 약한 격리 확인을 거치게 고쳤다(`AutoSetup.RunnerTrial`, `AppConfig`). server +1(`WeakIsolationTest`), web 102건.
+
 ### 2026-12-21 (통합 27차, PR 25·PR 24 검토 뒤 병합: 무료 모델 후속, 윈도우 지원, 맥 Docker 회귀) / Claude Code(Fable 5.2, 김수빈 결정 카드 "둘 다 병합", 조율 담당 전달) / 기준: main `1d283c2`
 
 - 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080은 건드리지 않았다. 맥에서 돌린 것은 아래 Docker 회귀(runner 빌드와 검증 스크립트 둘)뿐이고 단위 테스트는 돌리지 않았다.
@@ -834,3 +851,37 @@
 - 변경 파일 — `packaging/ThirdPartyNotices.java`, `third-party-web.mjs`, `THIRD_PARTY_HEADER.txt`(새 파일), `build-dist.sh`. `.github/workflows/release.yml`. `plugin/.claude-plugin/marketplace.json`. `README.md`.
 - 한 것 — 설치 묶음에 `THIRD_PARTY_NOTICES`를 넣는다. 묶음에 실제로 들어간 라이브러리에서 라이선스 표시와 LICENSE, NOTICE 원문을 읽어 만들고, 표시를 확인하지 못한 것이 있으면 묶음을 만들지 않는다. 플러그인 목록에 MIT를 적었다.
 - 남은 것 — 법률 검토는 하지 않았다. 설치 스크립트가 받는 JDK의 고지는 그 JDK 폴더 안에 있다고만 적었다.
+
+### 2026-12-21 (배포 11: AI의 답이 늦을 때의 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/src/test/java/mergeguard/server/AiClientTimeoutTest.java`(새 파일).
+- 한 것 — 연결은 됐는데 답이 5분 안에 오지 않은 경우를 연결 실패와 다른 말로 알린다. 이 PC의 모델이면 할 수 있는 일을 덧붙인다.
+- 남은 것 — Anthropic 공식 SDK 경로의 시간 초과 문구는 그대로다.
+
+### 2026-12-21 (통합 29차, PR 32·PR 27·PR 30·PR 34 병합: 제3자 고지, 자동 준비, 안내 화면, 시간 초과 문구) / Claude Code(Fable 5.2, 김수빈의 답 "ㄱㄱ"(18:00 KST)와 결정 카드 "안내 고친 뒤 병합", 조율 담당 전달) / 기준: main `449dfe9`
+
+- 작업 위치: 별도 복제본 `MergeGuard-integ`. 읽기는 `gh api`와 `git fetch`로만 했다. 맥에서 빌드·테스트·모델 실행은 하지 않았다.
+- 변경 파일: `STATUS.md`, `records/AI_LOG.md` (이 기록뿐).
+- 병합 (모두 merge commit, 병합 직전에 head·mergeable·검사를 다시 봄):
+  - PR 32 (head `29eed93`) → main `6af53f9` (18:01 KST). 제3자 라이선스 고지.
+  - PR 27 (head `0ef5cdf`) → main `c23158d` (18:02 KST). 자동 준비.
+  - PR 30 (head `75cedba`) → main `af219b4` (18:03 KST). 첫 실행 안내와 오류별 안내.
+  - PR 34 (head `2ad03ac`) → main `d0726aa` (18:09 KST). AI의 답이 늦을 때의 문구.
+- 병합의 근거: 17:21 KST 결정 카드의 답 "안내 고친 뒤 병합"(PR 32·34는 지금, PR 27·30은 화면 안내 보강 뒤)은 통합 담당에게 서버의 사본으로만 왔다. 사본은 승인이 아니어서 병합을 멈추고 직접 답을 요청했고, 18:00 KST에 김수빈의 "ㄱㄱ"가 본인 메시지로 도착한 뒤 병합했다. 범위는 카드에 있던 네 PR로 잡았다.
+- PR 35는 병합하지 않았다. 카드에 없던 PR이고, "35까지"를 묻는 조율 담당의 질문 원문이 통합 담당에게는 조율 담당의 말로만 전해져 "ㄱㄱ"가 거기까지 포함하는지 확인할 수 없었다.
+- PR 27 안내 보강 확인 (`52ad713` 이후): 맡기는 버튼 바로 위에 "한 번 누르면 연결한 AI를 최대 4번 부릅니다. 유료 서비스면 그만큼 요금이 나갈 수 있습니다"와 "사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다. 믿을 수 있는 저장소에서만 누르세요"가 들어갔다. 숫자는 서버가 내려주는 `maxAiCalls`이고 `AutoSetup.MAX_CALLS = 4`와 같다. web 테스트가 문구를 확인한다.
+- PR 27의 안내 외 변경: `CustomProjects.replace`. `adapter.json`·`project.json`·`rules.json`을 같은 폴더의 임시 파일에 다 쓴 뒤 원자적 이름 바꾸기로 교체한다. 실패하면 원본이 남고 임시 파일은 지운다. 이름 바꾸기가 거절되면 25ms 간격으로 20번까지 다시 한다. `ReplaceFileTest`가 있다.
+- PR 30 확인 (`565a2e4` 이후): 시작 스크립트 두 개는 안내 코드(`START_JAVA_MISSING`, `START_DOCKER_OFF`)를 적는 출력만 늘었고 종료 코드와 분기는 그대로다. `GuidesTest`가 화면용·시작용 안내 11개도 쓰는 곳과 대조한다.
+- PR 34 확인: 새 head `2ad03ac`는 `3848ee9`에 main `6af53f9`를 합친 것뿐이다. main과의 차이는 PR 34의 다섯 파일(`AiClient.java`, `AiClientTimeoutTest.java`, 기록 셋)뿐이고 `AiClient.java`는 `3848ee9`와 같다.
+- 검사: 병합 직전 네 PR 모두 통과. main `6af53f9` 7개 성공, `af219b4` 8개 성공(Pages 배포는 건너뜀). `c23158d`는 1분 뒤의 다음 병합으로 runner·server 테스트가 취소됐고, 같은 내용을 담은 `af219b4`에서 통과했다. `d0726aa`의 main 검사는 이 기록을 쓰는 시점에 끝나지 않았다.
+- 정정 (통합 28차): PR 28 head `489854b`에서 윈도우 "서버 켜기"가 오류 문구 없이 종료 코드 1로 끝난 것(실행 50750674408)을 "원인 미확정"으로 적었다. 원인은 CI 단계에 남은 종료 코드다. 포트 값 확인에서 `mergeguard`가 64로 끝난 뒤 단계 끝에 `exit`가 없어 러너가 그것을 단계의 결과로 삼았다. 확인용 실행 50755576360의 로그에서 그것만으로 같은 증상이 나오는 것을 봤다("mergeguard의 종료 코드: 64", 오류 없이 끝까지 진행, "Process completed with exit code 1"). 제품 결함이 아니다. 이 확인과 주석은 PR 35에 있고 아직 main에 없다.
+- 걸리는 점:
+  - `CustomProjects.replace`는 `Files.createTempFile`을 써서, 맥과 리눅스에서는 새로 쓴 파일의 권한이 소유자 전용(0600)이 된다. 해는 없지만 전과 다르다.
+  - 손으로 확인한 라이선스 12개는 main에서 아직 판에 묶여 있지 않다(PR 35가 판과 sha256으로 고정). 윈도우 작업의 고지 확인도 PR 35에 있다.
+  - 자동 준비는 작은 무료 모델로는 쓸 만한 연결 파일을 내지 못했다(기록용 작업의 결과, 판정하지 않는 작업).
+- 확인하지 못한 것: 실제 화면(안내 문구의 모양, 안내 화면), 맥에서의 로컬 실행, 실제 유료 AI로 한 자동 준비, 묶음에 든 `THIRD_PARTY_NOTICES`의 내용, 손으로 확인한 라이선스 값의 Maven Central 대조.
+- README: PR 27이 README와 QUICKSTART에 자동 준비의 두 가지 주의를, PR 32가 묶음의 제3자 고지를 적었다. 이번 병합으로 더 고칠 곳은 찾지 못했다.
+- 디스크: 여유 5.0GB.
+- 하지 않은 것: 태그, 릴리스(v0.10.0 포함), 공개 전환, PR 35 병합, 맥 작업 폴더와 8080 포트 손대기.
+- 다음 한 가지: 맥 작업 폴더가 비면 8080의 서버를 최신 main으로 바꾸고 화면을 점검한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)

@@ -105,6 +105,80 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(prep).getByText('위의 단계를 마치면 시작할 수 있습니다')).toBeInTheDocument()
   })
 
+  it('AI를 연결했으면 화면에서 바로 준비를 맡기고, 끝나면 초안을 사람이 승인하게 한다', async () => {
+    go('#/projects/order-service')
+    const calls: string[] = []
+    const skeleton = { ...mine, adapterState: { source: 'skeleton' as const }, checks: [{ name: 'adapter', ok: false, message: '뼈대 그대로' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const draft = { ...skeleton, steps: ['order: POST /api/orders'], observe: ['orders: GET /api/orders'], adapterState: { source: 'ai-draft' as const, draftedBy: { tool: 'openrouter', model: 'some-model' }, at: '2026-12-21T06:00:00Z', note: '쿠폰과 포인트를 같은 주문에 쓴다' } }
+    let done = false
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => (done ? draft : skeleton),
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      getAi: async () => ({ connected: true, provider: 'openrouter', title: 'OpenRouter', model: 'some-model', providers: [] }),
+      getSetup: async () => ({ status: 'idle' }),
+      startSetup: async (id, a, b, requirement) => {
+        calls.push(`setup:${id}:${a}:${b}:${requirement ?? ''}`)
+        done = true
+        return {
+          status: 'done',
+          a,
+          b,
+          trialPassed: true,
+          filesSent: 4,
+          filesNotSent: 1,
+          aiCalls: 2,
+          trials: [
+            { branch: a, ok: true, output: '결과: 연결이 동작합니다.' },
+            { branch: b, ok: true, output: '결과: 연결이 동작합니다.' },
+          ],
+          rules: [
+            { id: 'PAYABLE_NOT_NEGATIVE', readable: 'orders의 각 행에서 payable은 0 이상', status: 'pending' },
+            { id: 'NO_SUCH_TABLE', status: 'refused', reason: 'table: 연결 파일에 없는 표' },
+          ],
+        }
+      },
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    // 무엇이 어디로 나가는지와 실제로 빌드해 띄운다는 것을 누르기 전에 알린다. Claude Code에 맡기는 길도 그대로 있다.
+    expect(await within(prep).findByText(/소스 일부.*연결한 AI\(OpenRouter, some-model\)에 보내고.*실제로 빌드해 띄워 봅니다/)).toBeInTheDocument()
+    // 버튼 바로 위에서: AI를 몇 번까지 부르는지와 요금, 읽기 전의 초안으로 앱을 띄운다는 것
+    const know = within(prep).getByRole('list', { name: '누르기 전에 알아 둘 것' })
+    expect(within(know).getByText(/연결한 AI를 최대 4번 부릅니다.*유료 서비스면 그만큼 요금이 나갈 수 있습니다/)).toBeInTheDocument()
+    expect(within(know).getByText(/사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다/)).toBeInTheDocument()
+    expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
+    expect(within(prep).getByLabelText('자동 준비 브랜치 A')).toHaveValue('feature/coupon')
+    expect(within(prep).getByLabelText('자동 준비 브랜치 B')).toHaveValue('feature/point')
+    await userEvent.type(within(prep).getByPlaceholderText(/결제 금액은 음수가/), '결제 금액은 음수가 되면 안 된다')
+    await userEvent.click(within(prep).getByRole('button', { name: 'AI에게 준비 맡기기' }))
+    expect(calls).toContain('setup:order-service:feature/coupon:feature/point:결제 금액은 음수가 되면 안 된다')
+    // 끝나면 초안이 올라오고, 시험 결과와 넣지 못한 규칙 후보를 보여 준다. 승인은 사람이 누른다.
+    expect(await within(prep).findByText('AI 초안, 승인 필요')).toBeInTheDocument()
+    expect(within(prep).getByText('연결 시험 통과')).toBeInTheDocument()
+    expect(within(prep).getByText(/AI에 보낸 소스 파일 4개, 보내지 않은 파일 1개, AI 호출 2번/)).toBeInTheDocument()
+    expect(within(prep).getByText(/NO_SUCH_TABLE.*넣지 않았습니다/)).toBeInTheDocument()
+    expect(within(prep).getByRole('button', { name: '연결 파일 승인' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.startsWith('adapter:'))).toEqual([])
+  })
+
+  it('AI를 연결하지 않았으면 연결하러 가는 길을 보여 주고 맡기는 버튼은 없다', async () => {
+    go('#/projects/order-service')
+    const api = fakeApi({}, [], {
+      listProjects: async () => [mine],
+      getProject: async () => ({ ...mine, adapterState: { source: 'skeleton' }, checks: [{ name: 'adapter', ok: false, message: '뼈대 그대로' }] }),
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      getAi: async () => ({ connected: false, providers: [] }),
+      getSetup: async () => ({ status: 'idle' }),
+      startSetup: async () => Promise.reject(new Error('x')),
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(await within(prep).findByRole('link', { name: 'AI 연결하기' })).toHaveAttribute('href', '#/settings')
+    expect(within(prep).queryByRole('button', { name: 'AI에게 준비 맡기기' })).not.toBeInTheDocument()
+    expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
+  })
+
   it('받지 못하면 서버가 말한 이유를 보여 주고 첫 화면에 남는다', async () => {
     const api = fakeApi({}, [], { listProjects: async () => [example], importRepo: async () => Promise.reject(new ApiError(502, 'IMPORT', '저장소를 받지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다')) })
     render(<App api={api} />)

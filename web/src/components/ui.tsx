@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { currentPath, rememberError } from '../guides/guides'
+import { GuideHint } from './Guide'
 import type { Tone } from '../model/labels'
 
 const PATH: Record<Tone, ReactNode> = {
@@ -123,6 +125,8 @@ export function Loading({ what = '불러오는 중' }: { what?: string }) {
 
 export function ErrorBox({ error, onRetry, title = '불러오지 못했습니다' }: { error: Error; onRetry?: () => void; title?: string }) {
   const e = error as Error & { code?: string; details?: string[] }
+  // 안내 화면이 방금 난 오류의 문장을 그대로 보여 줄 수 있게 적어 둔다
+  useEffect(() => rememberError(e), [e])
   return (
     <div className="state state-error" role="alert">
       <strong>{title}</strong>
@@ -141,6 +145,7 @@ export function ErrorBox({ error, onRetry, title = '불러오지 못했습니다
           ))}
         </ul>
       )}
+      {e.code && <GuideHint code={e.code} from={currentPath()} />}
       {onRetry && (
         <button className="btn" onClick={onRetry}>
           다시 시도
