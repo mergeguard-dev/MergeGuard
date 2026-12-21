@@ -160,7 +160,7 @@ export function StartGuideScreen() {
               {!loading && !st.ai && <span className="dim">상태를 확인하지 못했습니다</span>}
             </div>
             <p className="dim">
-              연결하면 연결 파일 초안, 규칙 후보, 시험 입력을 AI가 써 줍니다. 계정이 없으면 이 PC에 무료 모델을 받아 쓸 수 있습니다. 연결하지 않거나 AI가 답하지 못해도 직접 쓰기와 "AI
+              연결하면 연결 파일 초안, 규칙 후보, 시험 입력을 AI가 써 줍니다. 계정이나 키가 없어도 버튼 하나로 이 PC에 무료 모델을 설치해 쓸 수 있습니다. 연결하지 않거나 AI가 답하지 못해도 직접 쓰기와 "AI
               없이 만들기"로 같은 일을 할 수 있습니다.
             </p>
             {!st.ai?.connected && (
