@@ -98,9 +98,12 @@ public class OllamaRuntime {
         return binary() != null;
     }
 
-    /** 받고 푸는 데 필요한 여유 공간. 압축 파일과 푼 것이 잠깐 함께 있다. */
+    /**
+     * 받고 푸는 데 필요한 여유 공간. 압축 파일과 푼 것이 잠깐 함께 있고, 그 뒤에 모델(약 1GB)을 받는다.
+     * 윈도우에서 잰 값: 압축 1.8GB, 푼 것 2.3GB(GitHub Actions 실행 50839534717).
+     */
     public long spaceNeeded() {
-        return bytes() * 4 + 512L * 1024 * 1024;
+        return bytes() * 3 + 1_200_000_000L;
     }
 
     public long spaceFree() {
