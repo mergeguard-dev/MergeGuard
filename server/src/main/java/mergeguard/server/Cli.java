@@ -64,6 +64,10 @@ final class Cli {
                     } catch (IOException | ApiException e) {
                         // 종료 코드 1은 "규칙 위반"이라는 뜻이므로, 점검을 시작하지 못한 경우는 3으로 구분한다.
                         out.println("오류: " + e.getMessage());
+                        if (e instanceof ApiException a) {
+                            a.details().forEach(d -> out.println("  - " + d));
+                            Guides.print(out, a.code(), server);
+                        }
                         yield 3;
                     }
                 }
@@ -73,6 +77,7 @@ final class Cli {
         } catch (ApiException e) {
             out.println("오류: " + e.getMessage());
             e.details().forEach(d -> out.println("  - " + d));
+            Guides.print(out, e.code(), server);
             return 1;
         } catch (IOException e) {
             out.println("오류: " + e.getMessage());
@@ -424,6 +429,7 @@ final class Cli {
         String link = server + "/#/runs/" + id;
         if (run.path("status").asString().equals("failed")) {
             out.println("실행 실패: " + run.path("error").path("code").asString() + " " + run.path("error").path("message").asString());
+            Guides.print(out, run.path("error").path("code").asString(), null);
             out.println("자세히: " + link);
             return 3;
         }
@@ -557,11 +563,17 @@ final class Cli {
         try {
             r = HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
         } catch (java.net.ConnectException e) {
-            throw new IOException("서버에 연결할 수 없습니다(" + server + "). server/bin/mergeguard start로 켜세요");
+            // 서버가 꺼져 있으면 화면 주소를 알려 줘도 열리지 않으므로 안내 글만 붙인다
+            throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "START_SERVER_UNREACHABLE", "서버에 연결할 수 없습니다(" + server + ")");
         }
         JsonNode n = JSON.readTree(r.body());
         if (r.statusCode() / 100 != 2) {
-            throw new IOException(n.path("message").asString("HTTP " + r.statusCode()));
+            // 서버가 준 오류 코드를 그대로 들고 올라가 그 코드의 안내를 붙인다
+            List<String> details = new ArrayList<>();
+            n.path("details").forEach(d -> details.add(d.asString()));
+            org.springframework.http.HttpStatus st = org.springframework.http.HttpStatus.resolve(r.statusCode());
+            throw new ApiException(st == null ? org.springframework.http.HttpStatus.BAD_GATEWAY : st, n.path("error").asString("HTTP_ERROR"),
+                    n.path("message").asString("HTTP " + r.statusCode()), details);
         }
         return n;
     }
