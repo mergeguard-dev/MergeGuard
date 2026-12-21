@@ -42,6 +42,13 @@ public final class RepoImporter {
     UnaryOperator<String> remote = UnaryOperator.identity();
     private final Object lock = new Object();
 
+    private volatile java.util.function.Supplier<java.util.Optional<String>> token = java.util.Optional::empty;
+
+    /** GitHub 로그인 토큰을 주는 곳. 없으면 지금까지처럼 공개 저장소이거나 이 PC의 git 로그인으로 받는다. */
+    public void tokenSource(java.util.function.Supplier<java.util.Optional<String>> source) {
+        this.token = source;
+    }
+
     public RepoImporter(Path reposDir, Path projectsDir, ProjectRegistry registry) {
         this.reposDir = reposDir.toAbsolutePath().normalize();
         this.projectsDir = projectsDir.toAbsolutePath().normalize();
@@ -198,6 +205,13 @@ public final class RepoImporter {
             pb.environment().put("GIT_TERMINAL_PROMPT", "0");
             pb.environment().put("GIT_ASKPASS", "true");
             pb.environment().put("GCM_INTERACTIVE", "never");
+            // GitHub에 로그인했으면 그 토큰으로 받는다. 명령줄이나 저장소 설정에 남지 않게 환경 변수로만 넘긴다.
+            token.get().ifPresent(t -> {
+                pb.environment().put("GIT_CONFIG_COUNT", "1");
+                pb.environment().put("GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader");
+                pb.environment().put("GIT_CONFIG_VALUE_0", "Authorization: Basic " + java.util.Base64.getEncoder()
+                        .encodeToString(("x-access-token:" + t).getBytes(StandardCharsets.UTF_8)));
+            });
             Process proc = pb.start();
             proc.getOutputStream().close();
             StringBuilder sb = new StringBuilder();
