@@ -8,9 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.JsonNode;
@@ -23,10 +22,11 @@ import tools.jackson.databind.node.ObjectNode;
  * 설치 묶음에는 예제 저장소가 Git 묶음 파일(git bundle)로 들어 있다. 서버를 켤 때 아직 없는 예제만
  * 작업 폴더의 {@code data/examples/<id>}로 풀고 {@code projects/<id>/project.json}에 예제로 등록한다.
  * 네트워크를 쓰지 않고, 이미 있는 프로젝트나 폴더는 건드리지 않는다. 실패해도 서버는 그대로 켜진다.
+ * 서버가 요청을 받기 전에 끝낸다. 포트가 열린 뒤에 풀면 처음 연 화면이나 첫 요청이 빈 목록을 볼 수 있다.
  * 소스 폴더에서 켤 때는 묶음 폴더 설정이 없어 아무 일도 하지 않는다(설정에 적은 실험 저장소를 쓴다).
  */
 @Component
-class Examples implements ApplicationRunner {
+class Examples implements SmartInitializingSingleton {
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private final String bundles;
     private final MergeGuardProperties props;
@@ -36,15 +36,21 @@ class Examples implements ApplicationRunner {
         this.props = props;
     }
 
+    /** 모든 빈이 만들어진 뒤, 웹 서버가 포트를 열기 전에 불린다. */
     @Override
-    public void run(ApplicationArguments args) {
+    public void afterSingletonsInstantiated() {
         if (bundles == null || bundles.isBlank()) {
             return;
         }
-        Path data = Path.of(props.dataDir() == null ? "data" : props.dataDir()).toAbsolutePath().normalize();
-        Path projects = Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()).toAbsolutePath().normalize();
-        for (String line : install(Path.of(bundles), data.resolve("examples"), projects)) {
-            System.err.println(line);
+        try {
+            Path data = Path.of(props.dataDir() == null ? "data" : props.dataDir()).toAbsolutePath().normalize();
+            Path projects = Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()).toAbsolutePath().normalize();
+            for (String line : install(Path.of(bundles), data.resolve("examples"), projects)) {
+                System.err.println(line);
+            }
+        } catch (RuntimeException e) {
+            // 여기서 던지면 서버가 켜지지 않는다. 예제가 없어도 서버는 쓸 수 있어야 한다.
+            System.err.println("예제를 준비하지 못했습니다: " + e);
         }
     }
 
