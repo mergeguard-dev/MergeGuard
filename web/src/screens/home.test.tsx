@@ -1,0 +1,78 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it } from 'vitest'
+import App from '../App'
+import { ApiError } from '../api/client'
+import type { Project } from '../api/types'
+import { fakeApi } from '../test/fakeApi'
+
+const go = (h: string) => {
+  window.location.hash = h
+}
+const example: Project = { id: 'notice-lab', domain: 'notice', title: '공지 알림 실험 저장소', branches: ['feature/department', 'feature/keyword', 'main'], available: true, example: true, origin: null }
+const example2: Project = { id: 'booking-lab', domain: 'booking', title: '예약 실험 저장소', branches: ['feature/book', 'feature/extend', 'main'], available: true, example: true, origin: null }
+const mine: Project = { id: 'order-service', domain: 'custom', title: 'acme/order-service', branches: ['feature/coupon', 'feature/point', 'main'], available: true, example: false, origin: 'https://github.com/acme/order-service' }
+
+describe('첫 화면은 내 저장소, 예제는 따로', () => {
+  beforeEach(() => go(''))
+
+  it('불러온 저장소가 없으면 주소 입력만 보이고 예제와 그 기록은 나오지 않는다', async () => {
+    render(<App api={fakeApi({}, [], { listProjects: async () => [example, example2], importRepo: async () => Promise.reject(new Error('x')) })} />)
+    expect(await screen.findByLabelText('GitHub 저장소 주소')).toBeInTheDocument()
+    expect(screen.getByText(/아직 불러온 저장소가 없습니다/)).toBeInTheDocument()
+    expect(screen.queryByText('공지 알림 실험 저장소')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '점검 이력' })).not.toBeInTheDocument()
+    expect(screen.getByText('아직 점검한 적이 없습니다')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '예제로 써 보기' })).toHaveAttribute('href', '#/examples')
+  })
+
+  it('예제 화면에는 예제 저장소와 그 기록이 있고 주소 입력은 없다', async () => {
+    go('#/examples')
+    render(<App api={fakeApi({}, [], { listProjects: async () => [example, mine], importRepo: async () => Promise.reject(new Error('x')) })} />)
+    expect(await screen.findByRole('heading', { name: '예제로 써 보기' })).toBeInTheDocument()
+    expect((await screen.findAllByText('공지 알림 실험 저장소')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('acme/order-service')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('GitHub 저장소 주소')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '점검 이력' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: '병합 전 점검' }).map((l) => l.getAttribute('href'))).toContain('#/new?project=notice-lab')
+  })
+
+  it('주소를 넣고 불러오면 그 프로젝트 화면으로 간다', async () => {
+    const calls: string[] = []
+    let list = [example]
+    const api = fakeApi({}, calls, {
+      listProjects: async () => list,
+      importRepo: async (url) => {
+        calls.push(`import:${url}`)
+        list = [example, mine]
+        return { id: mine.id, created: true, adapter: 'skeleton', adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+      },
+      getProject: async () => ({ ...mine, checks: [{ name: 'adapter', ok: false, message: '자동으로 만든 뼈대 그대로입니다' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }),
+      getRules: async () => null,
+    })
+    render(<App api={api} />)
+    await userEvent.type(await screen.findByLabelText('GitHub 저장소 주소'), ' https://github.com/acme/order-service ')
+    await userEvent.click(screen.getByRole('button', { name: '불러오기' }))
+    expect(await screen.findByRole('heading', { name: 'acme/order-service' })).toBeInTheDocument()
+    expect(calls).toContain('import:https://github.com/acme/order-service')
+    expect(await screen.findByText('자동으로 만든 뼈대 그대로입니다')).toBeInTheDocument()
+    const origin = screen.getByRole('heading', { name: 'GitHub 저장소' }).closest('section') as HTMLElement
+    expect(within(origin).getByText('/srv/projects/order-service/adapter.json')).toBeInTheDocument()
+  })
+
+  it('받지 못하면 서버가 말한 이유를 보여 주고 첫 화면에 남는다', async () => {
+    const api = fakeApi({}, [], { listProjects: async () => [example], importRepo: async () => Promise.reject(new ApiError(502, 'IMPORT', '저장소를 받지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다')) })
+    render(<App api={api} />)
+    await userEvent.type(await screen.findByLabelText('GitHub 저장소 주소'), 'https://github.com/acme/none')
+    await userEvent.click(screen.getByRole('button', { name: '불러오기' }))
+    expect(await screen.findByText(/주소가 틀렸거나 비공개 저장소입니다/)).toBeInTheDocument()
+    expect(screen.getByLabelText('GitHub 저장소 주소')).toHaveValue('https://github.com/acme/none')
+  })
+
+  it('점검 시작 화면은 내 저장소가 없으면 예제를 대신 고르지 않는다', async () => {
+    go('#/new')
+    render(<App api={fakeApi({}, [], { listProjects: async () => [example] })} />)
+    expect(await screen.findByText('아직 불러온 저장소가 없습니다')).toBeInTheDocument()
+    expect(screen.queryByLabelText('프로젝트')).not.toBeInTheDocument()
+  })
+})
