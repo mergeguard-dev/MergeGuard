@@ -1324,3 +1324,20 @@
 - 증거 파일 또는 커밋 ID, 실행 ID — PR 25 병합 `f35d674`(HEAD `ec51e1b`). PR 24 병합 `cdee260`(HEAD `992ea68`). 회귀 실행 ID는 로그에 있다(`R20261221-0623…`부터 15개, 실행 기록 폴더는 커밋하지 않았다).
 - 다음 작업 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면을 점검한다.
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 DEPLOY-10 설치 묶음의 제3자 라이선스 고지, 플러그인 목록의 라이선스 표시 김수빈(요청)
+
+- 해결하려던 문제와 기존 동작 — 저장소가 MIT 라이선스로 정해진 뒤(PR 31) 통합 검토에서 나온 두 가지. 설치 묶음에는 Spring Boot, Jackson, React 등 다른 사람의 라이브러리가 들어 있는데 그 목록과 라이선스 고지가 없었다. `plugin/.claude-plugin/marketplace.json`에는 라이선스 표시가 없었다(저장소 맨 위의 목록에는 있었다). 조율 담당이 전달.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥.
+- AI가 제안한 기능·코드와 실제로 반영한 변경 내역
+  1. `packaging/ThirdPartyNotices.java`(JDK만으로 도는 한 파일짜리 도구): 묶음에 실제로 들어간 jar(서버 jar 안의 BOOT-INF/lib, runner/lib)마다 라이선스 표시를 jar 안에서 읽는다(MANIFEST의 Bundle-License, pom.xml의 licenses, LICENSE 파일의 첫머리 순). 표시를 읽은 곳을 함께 적고, jar에 든 LICENSE와 NOTICE 원문을 같은 글은 한 번씩만 붙인다. 어느 것도 없는 jar가 있으면 종료 코드 2로 끝나 묶음을 만들지 않는다.
+  2. jar 안에 표시가 없는 12개(victools jsonschema 3개, kotlin 4개, okhttp, okio, opentelemetry 3개)는 Gradle이 받아 둔 Maven Central의 pom.xml(victools는 상위 pom)에서 Apache License 2.0임을 확인하고 도구 안의 표에 적었다. 표에 없는 jar가 표시 없이 들어오면 빌드가 멈추므로 그때 확인해 더한다.
+  3. `packaging/third-party-web.mjs`: 화면에 묶이는 패키지(package-lock.json에서 개발용이 아닌 것: react, react-dom, scheduler)의 판과 라이선스를 각 package.json에서 읽고 LICENSE 원문을 붙인다.
+  4. `packaging/build-dist.sh`: 위 둘과 머리말(`packaging/THIRD_PARTY_HEADER.txt`)로 묶음 맨 위에 `THIRD_PARTY_NOTICES`를 만든다. 설치 스크립트가 따로 받는 Temurin JDK는 묶음에 들어 있지 않다는 것과 그 고지가 있는 곳을 머리말에 적었다.
+  5. `release.yml`: 설치한 폴더에 LICENSE와 THIRD_PARTY_NOTICES가 있는지, runner/lib의 모든 라이브러리가 고지에 있는지, "표시 없음"이 없는지 확인한다.
+  6. `plugin/.claude-plugin/marketplace.json`에 `"license": "MIT"`. README "라이선스"에 고지 파일 설명.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
+- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — `java packaging/ThirdPartyNotices.java server/build/libs-next/mergeguard-server.jar runner/build/install/mergeguard-run/lib`: 종료 0, 라이브러리 63개, 표시 없음 0개, 원문 32개. `node packaging/third-party-web.mjs web`: 종료 0, 3개 모두 MIT. 묶음 전체를 만들어 보는 것은 맥에서 하지 않았다(켜져 있는 서버가 쓰는 화면 폴더를 다시 만들게 된다). GitHub Actions의 묶음 작업으로 확인한다. 라이선스 이름은 각 프로젝트가 적은 표시를 그대로 옮긴 것이고, 법률 검토는 아니다.
+- 평가 스냅샷에 미치는 영향 — backend, runner, inputgen, server의 동작 변경 없음.
+- 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
