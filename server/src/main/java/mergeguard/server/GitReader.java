@@ -95,6 +95,19 @@ final class GitReader implements AutoCloseable {
         return text(tempObjects, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", from, to);
     }
 
+    /** @return 그 커밋에서 prefix 아래에 있는 파일 경로(없으면 빈 목록) */
+    List<String> list(String treeish, String prefix) {
+        Out o = run(Map.of(), null, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", treeish, "--", prefix);
+        return o.code == 0 ? o.text().lines().filter(l -> !l.isBlank()).toList() : List.of();
+    }
+
+    /** @return 그 커밋에서 prefix 아래 파일 가운데 정규식(확장)이 한 번이라도 맞는 파일 경로 */
+    List<String> grep(String treeish, String regex, String prefix) {
+        Out o = run(Map.of(), null, "-c", "core.quotePath=false", "grep", "-l", "-I", "-E", "-e", regex, treeish, "--", prefix);
+        String head = treeish + ":";
+        return o.code == 0 ? o.text().lines().filter(l -> l.startsWith(head)).map(l -> l.substring(head.length())).toList() : List.of();
+    }
+
     /** @param treeish 커밋 또는 트리 ID */
     Optional<String> file(String treeish, String path) {
         Out o = run(tempObjects, null, "cat-file", "blob", treeish + ":" + path);

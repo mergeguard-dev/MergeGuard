@@ -748,6 +748,14 @@
 - 테스트 — runner +4(`ExecHostTest`), server +1(`InstallTest`).
 - 남은 것 — 윈도우에서 Docker 격리로 점검, 실제 윈도우 데스크톱에서 화면 확인, 윈도우에서 단위 테스트 전체. 평가 스냅샷 영향: runner의 빌드 명령 실행이 운영체제에 따라 달라지지만 macOS와 Linux에서는 그대로다.
 
+### 2026-12-21 (배포 7: 앱 안의 자동 준비) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
+- 한 것 — AI를 연결해 두면 프로젝트 화면의 버튼 하나로 연결 파일 초안과 규칙 후보를 받는다. 서버가 두 브랜치를 실제로 띄워 시험하고 실패하면 AI에게 고치게 한다. 승인은 사람이 한다. 플러그인 설치 없이 된다.
+- 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
+- 남은 것 — Java 자동 받기, Docker가 없을 때의 동작, 시작할 때 브라우저 열기(PR 28에서 다룸).
+- 진짜 모델로 돌려 본 결과(GitHub Actions 50743659731, 50746691773, 무료 모델 `qwen2.5-coder:1.5b`) — 초안 맡기기, 형식 검사와 돌려보내기, 실제 빌드와 연결 시험, 잘못된 규칙 후보 거절, 실패했을 때 초안을 남기고 사람에게 넘기기까지 끝까지 돌았다. 이 모델은 연결 시험을 통과하는 연결 파일을 쓰지 못했다(문맥 16384에서 초안은 형식을 통과했지만 연결 시험 3번 실패, 기본 문맥에서는 첫 호출이 300초 한도를 넘김). 더 큰 모델이나 유료 모델로는 확인하지 못했다. 고칠 것: 응답 시간 한도를 넘겼을 때의 안내문이 연결 문제처럼 읽힌다.
+
 ### 2026-12-21 (통합 27차, PR 25·PR 24 검토 뒤 병합: 무료 모델 후속, 윈도우 지원, 맥 Docker 회귀) / Claude Code(Fable 5.2, 김수빈 결정 카드 "둘 다 병합", 조율 담당 전달) / 기준: main `1d283c2`
 
 - 작업 위치 — 맥의 별도 클론 `~/Development/MergeGuard-integ`. `~/Development/MergeGuard`와 8080은 건드리지 않았다. 맥에서 돌린 것은 아래 Docker 회귀(runner 빌드와 검증 스크립트 둘)뿐이고 단위 테스트는 돌리지 않았다.

@@ -49,7 +49,7 @@ class RunController {
     @GetMapping("/system")
     Map<String, Object> system() {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("api", "1.7");
+        m.put("api", "1.8");
         m.put("import", true);
         java.nio.file.Path app = Install.app();
         m.put("version", Install.version(app));
