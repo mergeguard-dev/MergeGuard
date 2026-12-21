@@ -96,6 +96,10 @@ class ConnectController {
     Map<String, Object> connect(@RequestBody AiBody body, HttpServletRequest req) {
         origin.screenOnly(req);
         ai.save(body.provider(), body.baseUrl(), body.model(), body.apiKey());
+        if (!"local".equals(body.provider())) {
+            // 다른 AI로 바꿨으면 무료 모델 실행기가 메모리를 잡고 있을 까닭이 없다.
+            local.released();
+        }
         return ai.view();
     }
 
@@ -103,6 +107,7 @@ class ConnectController {
     Map<String, Object> disconnect(HttpServletRequest req) {
         origin.screenOnly(req);
         ai.clear();
+        local.released();
         return ai.view();
     }
 
