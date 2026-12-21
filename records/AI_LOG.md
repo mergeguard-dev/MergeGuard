@@ -1209,3 +1209,23 @@
 - 증거 파일 또는 커밋 ID, 실행 ID — PR 16 병합 `09ae645`(HEAD `3657d2d`, 병합 직전 main `c994ba0`). 브랜치 쪽 수정 커밋 `342b276`, `bea003e`, `3657d2d`, main 병합 `12a5b05`.
 - 다음 작업 — PR 19(`fix/server-form-post`)를 검토해 남은 Origin 검사가 메워지는지 확인한다.
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 DEPLOY-06 윈도우 지원 김수빈(요청)
+
+- 해결하려던 문제 — 김수빈: "둘 다 되게 만들자"(2026-12-21, 조율 담당이 "윈도우까지 되게 만들까요?"에 대한 답으로 원문을 붙여 전달). 설치 스크립트와 명령이 bash뿐이라 윈도우에서는 WSL2 안에서만 쓸 수 있었다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥. 윈도우 확인은 GitHub Actions의 windows-latest(맥 디스크를 쓰지 않으려고).
+- 바꾼 것
+  1. `packaging/install.ps1`, `packaging/mergeguard.cmd`, `packaging/mergeguard.ps1`: PowerShell용 설치와 명령. bash 쪽과 같은 명령과 종료 코드. `%LOCALAPPDATA%\MergeGuard`에 설치하고 사용자 PATH에 넣는다. 관리자 권한을 쓰지 않는다. `.ps1`은 UTF-8 BOM과 CRLF로 둔다(Windows PowerShell 5.1이 BOM 없는 한글 스크립트를 잘못 읽는다). `.gitattributes`로 줄바꿈을 고정했다.
+  2. runner `Exec.forHost`: 윈도우에서는 `sh gradlew`를 `cmd /c gradlew.bat`으로, `sh mvnw`를 `cmd /c mvnw.cmd`로, `mvn`을 `cmd /c mvn`으로 바꿔 실행한다. 기록에 남는 빌드 명령 글자는 그대로다.
+  3. server `Install.script`: 윈도우에서는 실행기와 명령 경로에 `.bat`, `.cmd`를 붙인다.
+  4. `packaging/build-dist.sh`가 묶음에 윈도우 명령을 넣고, `release.yml`이 릴리스에 `install.ps1`을 함께 올린다.
+  5. `.github/workflows/windows.yml`: 리눅스에서 묶음을 만들고 windows-latest에서 설치, 명령 확인, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검까지 돈다.
+  6. 문서: `packaging/INSTALL.md` "Windows에서", README "써 보기". 작업 규칙: 바꿀 때마다 README도 함께 고친다(김수빈 "이제 뭔갈 할 때마다 readme에 변경할게 보이면 readme도 수정하자", 2026-12-21)를 `CLAUDE.md`와 `CONTRIBUTING.md`에 적었다.
+- 확인한 것 — GitHub Actions 실행 50741083371(HEAD `bc02754`) 통과. windows-latest에서 Windows PowerShell 5.1로 설치, `mergeguard version`(한글 출력 정상), `help`, 모르는 명령의 종료 코드 64, 서버 시작(프로세스 격리), stockroom 예제 등록, 규칙 초안과 적용, `mergeguard check stockroom feature/cancel-order feature/deferred-stock`이 네 버전을 모두 띄우고 종료 코드 1(위반)로 끝남. 같은 HEAD에서 ci, release, action-selftest 작업도 통과. 이 맥에서는 `ExecHostTest` 4건과 `InstallTest`가 통과.
+- 고치며 만난 것 — 작업 수준 `env`에서는 `runner` 값을 쓸 수 없다(단계에서 `GITHUB_ENV`로 넘김). 한글이 든 단계는 `pwsh`로 돌려야 한다. 배치 파일에서 `.cmd`를 부를 때 `call`이 없으면 그 줄에서 끝난다(문서에 적음). 위반을 찾아 종료 코드 1로 끝나는 것이 단계의 실패로 잡혀 마지막에 `exit 0`을 넣었다.
+- 윈도우에서 Docker가 필요한 부분 — 각 버전을 컨테이너에 격리하는 것과 연결 파일의 `services`(DB 컨테이너 등)는 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 있어야 한다. 없으면 `--mergeguard.isolation=process`로 시작해 격리가 약한 방식으로 돈다. GitHub의 윈도우 서버에는 리눅스 컨테이너용 Docker가 없어 확인은 프로세스 격리로만 했다.
+- 확인하지 못한 것 — 윈도우에서 Docker 격리로 점검하기. 윈도우 데스크톱에서 화면을 직접 눌러 보기. 단위 테스트 전체를 윈도우에서 돌리기(지금 ci 작업은 리눅스에서만 돈다). 윈도우에서 Maven 프로젝트 점검(Gradle 예제만 돌렸다). 릴리스에서 받는 경로(`install.ps1`을 인자 없이 실행)는 저장소가 비공개라 해 보지 못했다.
+- 평가 스냅샷에 미치는 영향 — runner의 실행 동작을 바꿨다: 빌드 명령을 운영체제에 맞게 바꿔 실행한다. macOS와 Linux에서는 바뀌는 것이 없고(`forHost`가 명령을 그대로 돌려준다), 기록되는 명령 글자와 판정 코드는 그대로다. 20건 평가는 맥에서 돈 스냅샷이므로 결과에 영향이 없다. backend, inputgen은 바꾸지 않았다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 윈도우도 지원한다는 결정(김수빈). 그 밖은 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)

@@ -693,3 +693,10 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, PR 19 검토.
 - 다음 한 가지 — PR 19(`fix/server-form-post`)를 검토해 제안 실행·decision·`POST /api/runs`의 Origin 검사가 메워지는지 확인한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 6: 윈도우 지원) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/install.ps1`, `mergeguard.cmd`, `mergeguard.ps1`, `build-dist.sh`, `INSTALL.md`. runner `Exec.java`, 테스트 `ExecHostTest`. server `Install.java`, `AppConfig.java`, 테스트 `InstallTest`. `.gitattributes`, `.github/workflows/windows.yml`, `release.yml`. `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`.
+- 한 것 — 윈도우에서 PowerShell로 설치하고 같은 명령을 쓴다. GitHub Actions의 윈도우 서버에서 설치부터 예제 점검(위반 1건)까지 통과. 바꿀 때마다 README도 함께 고친다는 규칙을 작업 규칙 문서에 넣었다.
+- 테스트 — runner +4(`ExecHostTest`), server +1(`InstallTest`).
+- 남은 것 — 윈도우에서 Docker 격리로 점검, 실제 윈도우 데스크톱에서 화면 확인, 윈도우에서 단위 테스트 전체. 평가 스냅샷 영향: runner의 빌드 명령 실행이 운영체제에 따라 달라지지만 macOS와 Linux에서는 그대로다.
