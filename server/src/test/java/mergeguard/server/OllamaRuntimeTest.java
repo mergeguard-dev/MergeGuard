@@ -127,9 +127,11 @@ class OllamaRuntimeTest {
         assertTrue(OllamaRuntime.forPc("Windows 11", "amd64").url().endsWith("ollama-windows-amd64.zip"));
         assertTrue(OllamaRuntime.forPc("Windows 11", "aarch64").url().endsWith("ollama-windows-arm64.zip"));
         assertTrue(OllamaRuntime.forPc("Mac OS X", "aarch64").url().endsWith("ollama-darwin.tgz"));
-        assertNull(OllamaRuntime.forPc("Linux", "amd64"));
+        assertTrue(OllamaRuntime.forPc("Linux", "amd64").url().endsWith("ollama-linux-amd64.tar.zst"));
+        assertTrue(OllamaRuntime.forPc("Linux", "aarch64").url().endsWith("ollama-linux-arm64.tar.zst"));
+        assertNull(OllamaRuntime.forPc("Linux", "riscv64"));
         assertNull(OllamaRuntime.forPc("Windows 11", "x86"));
-        for (String[] pc : new String[][] {{"Windows 11", "amd64"}, {"Windows 11", "aarch64"}, {"Mac OS X", "x86_64"}}) {
+        for (String[] pc : new String[][] {{"Windows 11", "amd64"}, {"Windows 11", "aarch64"}, {"Mac OS X", "x86_64"}, {"Linux", "amd64"}, {"Linux", "aarch64"}}) {
             OllamaRuntime.Asset a = OllamaRuntime.forPc(pc[0], pc[1]);
             assertTrue(a.url().startsWith("https://github.com/ollama/ollama/releases/download/v" + OllamaRuntime.VERSION + "/"), a.url());
             assertTrue(a.sha256().matches("[0-9a-f]{64}"), a.sha256());
@@ -201,6 +203,25 @@ class OllamaRuntimeTest {
         server.removeContext("/release.zip");
         rt.install((a, b) -> { });
         assertNotNull(rt.binary());
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void 리눅스의_zstd_압축은_zstd가_있으면_푼다() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(OllamaRuntime.zstd() != null, "이 PC에 zstd가 없다");
+        Path src = Files.createDirectories(tmp.resolve("src/bin"));
+        Files.writeString(src.resolve("ollama"), "#!/bin/sh\n");
+        Files.createDirectories(tmp.resolve("src/lib/ollama"));
+        Files.writeString(tmp.resolve("src/lib/ollama/readme.txt"), "lib");
+        Path tar = tmp.resolve("release.tar");
+        assertEquals(0, new ProcessBuilder("tar", "-cf", tar.toString(), "-C", tmp.resolve("src").toString(), ".").start().waitFor());
+        Path zst = tmp.resolve("release.tar.zst");
+        assertEquals(0, new ProcessBuilder(OllamaRuntime.zstd().toString(), "-q", tar.toString(), "-o", zst.toString()).start().waitFor());
+        Path target = Files.createDirectories(tmp.resolve("target"));
+        OllamaRuntime.untar(zst, target, "tar.zst");
+        assertTrue(Files.isRegularFile(target.resolve("bin/ollama")));
+        assertEquals("lib", Files.readString(target.resolve("lib/ollama/readme.txt")));
+        assertThrows(IOException.class, () -> OllamaRuntime.untar(tar, Files.createDirectories(tmp.resolve("t2")), "tar.zst"), "zstd가 아니면 실패로 알린다");
     }
 
     @Test

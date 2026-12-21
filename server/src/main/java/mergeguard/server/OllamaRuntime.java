@@ -44,6 +44,11 @@ public class OllamaRuntime {
             "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a", 466_000_000L, "zip");
     private static final Asset MAC = new Asset(BASE + "ollama-darwin.tgz",
             "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988", 196_000_000L, "tgz");
+    /** 리눅스 파일은 zstd 압축이라 JDK만으로는 못 푼다. 이 PC에 zstd가 있을 때만 받는다(supported). */
+    private static final Asset LINUX_X64 = new Asset(BASE + "ollama-linux-amd64.tar.zst",
+            "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99", 1_756_992_961L, "tar.zst");
+    private static final Asset LINUX_ARM = new Asset(BASE + "ollama-linux-arm64.tar.zst",
+            "cdc2e8b70f6550fc42979eafc2dc1b8d1d2ed9343f430660696bb0a81027c373", 1_822_796_688L, "tar.zst");
 
     private final Path dir;
     private final Asset asset;
@@ -76,11 +81,28 @@ public class OllamaRuntime {
         if (os.startsWith("windows")) {
             return arch.equals("aarch64") || arch.equals("arm64") ? WINDOWS_ARM : arch.equals("amd64") || arch.equals("x86_64") ? WINDOWS_X64 : null;
         }
+        if (os.startsWith("linux")) {
+            return arch.equals("aarch64") || arch.equals("arm64") ? LINUX_ARM : arch.equals("amd64") || arch.equals("x86_64") ? LINUX_X64 : null;
+        }
         return os.startsWith("mac") ? MAC : null;
     }
 
     public boolean supported() {
-        return asset != null;
+        return asset != null && (!asset.kind().equals("tar.zst") || zstd() != null);
+    }
+
+    /** PATH에서 zstd를 찾는다. 없으면 null. */
+    static Path zstd() {
+        for (String d : System.getenv().getOrDefault("PATH", "").split(java.io.File.pathSeparator)) {
+            if (d.isBlank()) {
+                continue;
+            }
+            Path p = Path.of(d, "zstd");
+            if (Files.isRegularFile(p) && Files.isExecutable(p)) {
+                return p;
+            }
+        }
+        return null;
     }
 
     public long bytes() {
@@ -159,7 +181,7 @@ public class OllamaRuntime {
             if (asset.kind().equals("zip")) {
                 unzip(archive, tmp);
             } else {
-                untar(archive, tmp);
+                untar(archive, tmp, asset.kind());
             }
             deleteTree(home());
             Files.move(tmp, home(), StandardCopyOption.ATOMIC_MOVE);
@@ -288,7 +310,30 @@ public class OllamaRuntime {
         }
     }
 
-    private static void untar(Path archive, Path target) throws IOException, InterruptedException {
+    static void untar(Path archive, Path target, String kind) throws IOException, InterruptedException {
+        if (kind.equals("tar.zst")) {
+            Path zstd = zstd();
+            if (zstd == null) {
+                throw new IOException("zstd가 없어 압축을 풀 수 없습니다");
+            }
+            // zstd -dc 받은파일 | tar -xf - : 풀린 tar를 디스크에 한 번 더 쓰지 않는다.
+            List<Process> ps = ProcessBuilder.startPipeline(List.of(
+                    new ProcessBuilder(zstd.toString(), "-dcq", archive.toString()).redirectError(ProcessBuilder.Redirect.DISCARD),
+                    new ProcessBuilder("tar", "-xf", "-", "-C", target.toString()).redirectErrorStream(true)));
+            Process tar = ps.get(1);
+            String text = new String(tar.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+            boolean ok = true;
+            for (Process p : ps) {
+                if (!p.waitFor(10, TimeUnit.MINUTES) || p.exitValue() != 0) {
+                    p.destroyForcibly();
+                    ok = false;
+                }
+            }
+            if (!ok) {
+                throw new IOException("압축을 풀지 못했습니다: " + (text.length() > 200 ? text.substring(0, 200) : text));
+            }
+            return;
+        }
         Process p = new ProcessBuilder("tar", "-xzf", archive.toString(), "-C", target.toString()).redirectErrorStream(true).start();
         p.getOutputStream().close();
         String text = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
