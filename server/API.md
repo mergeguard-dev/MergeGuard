@@ -410,7 +410,7 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 | `DELETE /api/ai` | 연결을 끊고 키 파일을 지운다 |
 | `POST /api/ai/test` | 연결한 서비스에 짧은 글 하나를 보내 본다. `{ok, provider, model}` |
 | `GET /api/ai/local` | 이 PC의 무료 모델(Ollama) 상태. `{state, model, server, status?, completed?, total?, error?}`. `state`는 `not_running`(Ollama가 꺼져 있음), `no_model`, `pulling`(받는 중), `ready` |
-| `POST /api/ai/local/setup` | 모델을 받고(이미 있으면 바로) `local`로 연결한다. 받는 일은 뒤에서 하고 진행은 `GET /api/ai/local`로 본다. Ollama가 꺼져 있으면 `409 LOCAL_MODEL_NOT_RUNNING` |
+| `POST /api/ai/local/setup` | 모델을 받고(이미 있으면 바로) `local`로 연결한다. 받는 일은 뒤에서 하고 진행은 `GET /api/ai/local`로 본다. Ollama가 꺼져 있으면 `409 LOCAL_MODEL_NOT_RUNNING`. 다른 AI가 연결돼 있으면 `409 AI_ALREADY_CONNECTED`로 묻고, 본문 `{"replace": true}`를 보내면 있던 연결과 저장된 키를 지우고 바꾼다 |
 | `POST /api/ai/openrouter/login` | OpenRouter 로그인(OAuth PKCE)을 시작한다. `{url}`로 브라우저를 옮긴다 |
 | `GET /api/ai/openrouter/callback` | OpenRouter가 돌려보내는 주소. 코드를 키로 바꿔 저장하고 `/#/settings?ai=connected` 또는 `ai=failed`로 보낸다 |
 

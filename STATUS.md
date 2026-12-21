@@ -699,3 +699,10 @@
 - 변경 파일 — server `LocalModel.java`, `AiClient.java`, `AiAssist.java`, `ConnectController.java`, `AppConfig.java`, 테스트 `ConnectTest`, `LocalModelLiveTest`. web `SettingsScreen.tsx`, `api/*`, 테스트. `.github/workflows/local-model.yml`. `server/API.md`, `docs/QUICKSTART.md`.
 - 테스트 — server 89 → 92(1건은 GitHub Actions에서만), web 80 → 82.
 - 남은 것 — GitHub Actions에서 진짜 모델 결과 확인.
+
+### 2026-12-21 (배포 5: 무료 모델 후속) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `LocalModel.java`, `ConnectController.java`, 테스트 `ConnectTest`. web `SettingsScreen.tsx`, `api/client.ts`, `api/http.ts`, `settings.test.tsx`. `.github/workflows/local-model.yml`. `docs/QUICKSTART.md`, `server/API.md`.
+- 한 것 — 다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다. 자동 확인 작업은 Ollama 판과 해시를 고정하고 직접 실행할 때만 돈다. 1.5b와 3b를 세 번씩 비교해 1.5b를 유지했다(둘 다 충돌을 찾는 입력을 내지 못함, 3b는 비상업 연구용 라이선스).
+- 테스트 — server 92 → 93(1건은 GitHub Actions에서만), web 82 → 83.
+- 남은 것 — 실제 화면에서 바꾸기 확인 눌러 보기.
