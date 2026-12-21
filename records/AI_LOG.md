@@ -1356,6 +1356,8 @@
 - 사람이 실제로 확인한 요구사항 및 수정 내용 — 위 두 요청(김수빈). 그 밖은 아직 없음
 - 검토 담당자 및 검토 일자 — 검토 대기(김수빈)
 
+- 덧붙임(2026-12-21, 약한 격리 확인(PR 28)과 자동 준비(PR 27)를 합치며) — (1) 오류 안내에 `WEAK_ISOLATION_NOT_CONFIRMED`를 더하고(안내 85개), `START_DOCKER_OFF`와 `ISOLATION_UNAVAILABLE`의 안내를 "처음 한 번 확인받기"에 맞게 고쳤다. 안내가 없으면 `GuidesTest`가 실패하므로 두 PR이 만나는 이 브랜치에서 넣었다. (2) 자동 준비의 연결 시험(`AutoSetup.RunnerTrial`)이 서버의 격리 설정 값을 실행기에 그대로 넘기고 있었다. PR 28이 설정 값 `confirm`을 더하면서 이 값이 실행기로 새면 확인 없이 약한 격리로 연결 시험이 돌 수 있었다(실행기는 docker가 아닌 값을 모두 process로 받아들였다). PR 28에서 실행기가 모르는 값을 거절하게 막았고, 여기서는 연결 시험이 `WeakIsolation.forRun()`을 쓰게 고쳤다. 확인 전에는 `POST /api/projects/{id}/setup`이 AI를 부르기 전에 409로 거절하고, 연결 시험은 띄우기 직전에 다시 본다. 테스트: `WeakIsolationTest`에 1건 추가(가짜 실행기가 실행되지 않는지 표식 파일로 확인). `./gradlew test --tests '*WeakIsolationTest' --tests '*GuidesTest' --tests '*AutoSetupTest' --tests '*RealUseCliTest' -PlibsDir=libs-next` 종료 0(6, 6, 3, 13건). web `npx vitest run` 12개 파일 102건 통과.
+
 ## 2026-12-21 INTEG-22 PR 25(무료 모델 후속)·PR 24(윈도우 지원) 검토 뒤 병합, 맥 Docker 회귀 김수빈(요청)
 
 - 해결하려던 문제와 기존 동작 — 무료 모델 연결이 기존 연결과 키를 묻지 않고 덮어쓰던 것을 고친 PR 25와, 윈도우에서 설치와 점검이 되게 하는 PR 24를 검토하고 사람이 정하면 main에 합치는 일. PR 24가 runner의 명령 실행을 건드려 맥에서 판정이 그대로인지 다시 확인해야 했다.
