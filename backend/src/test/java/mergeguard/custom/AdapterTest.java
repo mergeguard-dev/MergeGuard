@@ -50,6 +50,19 @@ class AdapterTest {
     }
 
     @Test
+    void 채우지_않고_보내는_주소에_자리표시가_있으면_실행_전에_거절한다() {
+        // 관측, 준비 확인, 초기화, 기능 묻기 주소는 그대로 보낸다. {id}가 있으면 실행할 때 주소가 깨지던 것을(무료 모델의 초안에서 봄) 형식 검사에서 막는다.
+        ParseResult<Adapter> a = Adapter.parse(adapter(FILE_FEATURES + "\"readyPath\":\"/api/orders/{id}\",\"resetPath\":\"/reset/{saved.token}\",")
+                .replace("\"path\":\"/api/orders\"}]", "\"path\":\"/api/orders/{id}/cancel\"}]"));
+        assertFalse(a.ok());
+        assertEquals(3, a.errors().stream().filter(e -> e.contains("자리표시({...})를 쓸 수 없다")).count(), a.errors().toString());
+        assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("observe[0].path:")), a.errors().toString());
+        assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("readyPath:")), a.errors().toString());
+        assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("resetPath:")), a.errors().toString());
+        assertTrue(Adapter.parse(adapter(FILE_FEATURES)).ok(), "단계 주소의 {id}는 입력으로 채우므로 된다");
+    }
+
+    @Test
     void 기능을_알_방법이_없는데_단계가_기능을_가리키면_무엇을_적을지_알려_준다() {
         ParseResult<Adapter> a = Adapter.parse(adapter(""));
         assertFalse(a.ok());

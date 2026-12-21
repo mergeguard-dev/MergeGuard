@@ -108,7 +108,8 @@ class AiClientSchemaTest {
     void 고칠_방법이_하나뿐인_실수는_사람_대신_고친다() {
         JsonNode bad = JSON.readTree("{\"readyPath\":\"http://localhost:8080/actuator\",\"headers\":{\"Content-Type\":\"application/json\"},"
                 + "\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"/x\",\"accept\":[404,409,500]},{\"name\":\"b\",\"method\":\"POST\",\"path\":\"/y\",\"accept\":[404]}],"
-                + "\"observe\":[{\"name\":\"orders\",\"path\":\"/api/orders\",\"rowsAt\":\"$.content[*]\"},{\"name\":\"items\",\"path\":\"/api/items\",\"rowsAt\":\"page.content\"}]}");
+                + "\"observe\":[{\"name\":\"orders\",\"path\":\"/api/orders\",\"rowsAt\":\"$.content[*]\"},{\"name\":\"items\",\"path\":\"/api/items\",\"rowsAt\":\"page.content\"},"
+                + "{\"name\":\"odd\",\"path\":\"/api/odd\",\"rowsAt\":\"a b\"}]}");
         List<String> said = new java.util.ArrayList<>();
         JsonNode fixed = AutoSetup.repair(bad, said);
         assertEquals(List.of(
@@ -117,20 +118,42 @@ class AiClientSchemaTest {
                 "단계 \"b\"의 accept에서 404 뺌(404와 4xx가 아닌 코드는 받지 않음)",
                 "머리글 Content-Type 뺌(실행기가 정하는 머리글)",
                 "readyPath \"http://localhost:8080/actuator\" 뺌(앱 안의 경로가 아님. 첫 observe 주소를 씀)",
-                "표 orders의 rowsAt \"$.content[*]\" 뺌(필드 이름 꼴이 아님)"), said);
+                "표 orders의 rowsAt \"$.content[*]\"을(를) \"content\"(으)로 고침(필드 이름 꼴로 씀)",
+                "표 odd의 rowsAt \"a b\" 뺌(필드 이름 꼴이 아님)"), said);
         assertFalse(fixed.has("readyPath"), "앱 밖 주소의 readyPath는 뺀다");
         assertFalse(fixed.has("headers"), "실행기가 정하는 머리글은 뺀다");
         assertEquals("[409]", fixed.path("steps").get(0).path("accept").toString(), "404와 4xx가 아닌 코드는 뺀다");
         assertFalse(fixed.path("steps").get(1).has("accept"), "남는 코드가 없으면 accept를 뺀다");
-        assertFalse(fixed.path("observe").get(0).has("rowsAt"), "필드 이름 꼴이 아닌 rowsAt은 뺀다");
+        assertEquals("content", fixed.path("observe").get(0).path("rowsAt").asString(), "JSONPath처럼 쓴 rowsAt은 필드 이름 꼴로 고친다");
+        assertFalse(fixed.path("observe").get(2).has("rowsAt"), "고쳐도 꼴이 아닌 rowsAt은 뺀다");
         assertEquals("page.content", fixed.path("observe").get(1).path("rowsAt").asString(), "맞는 rowsAt은 그대로 둔다");
         List<String> again = new java.util.ArrayList<>();
         assertEquals(AutoSetup.repair(fixed, again), fixed, "고친 것을 다시 고쳐도 같다");
         assertTrue(again.isEmpty(), again.toString());
 
+        // 무료 모델이 실제로 쓴 실수(2026-12-22 auto-setup-live): 자리표시가 있는 관측·준비 주소, JSONPath 꼴 save, 지어낸 feature
+        List<String> seen = new java.util.ArrayList<>();
+        JsonNode live = AutoSetup.repair(JSON.readTree("{\"readyPath\":\"/api/orders/{id}/cancel\",\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"a/C.java\"}],"
+                + "\"steps\":[{\"name\":\"order\",\"method\":\"POST\",\"path\":\"/api/orders\",\"save\":{\"orderId\":\"$.id\",\"ok\":\"data.id\"}},"
+                + "{\"name\":\"look\",\"method\":\"GET\",\"path\":\"/api/orders\",\"feature\":\"GET\"},{\"name\":\"cancel\",\"method\":\"POST\",\"path\":\"/api/orders/{saved.orderId}/cancel\",\"feature\":\"CANCEL\"}],"
+                + "\"observe\":[{\"name\":\"Canceling\",\"path\":\"/api/orders/{id}/cancel\"},{\"name\":\"orders\",\"path\":\"/api/orders\"}]}"), seen);
+        assertEquals(List.of(
+                "단계 \"order\"의 save.orderId \"$.id\"을(를) \"id\"(으)로 고침(필드 이름 꼴로 씀)",
+                "단계 \"look\"의 feature GET 뺌(features에 없는 기능. 모든 버전에서 보냄)",
+                "readyPath \"/api/orders/{id}/cancel\" 뺌(자리표시는 채우지 않고 보내 주소가 깨짐. 첫 observe 주소를 씀)",
+                "관측 Canceling \"/api/orders/{id}/cancel\" 뺌(자리표시는 채우지 않고 보내 주소가 깨짐. 다른 관측 주소가 남음)"), seen);
+        assertEquals("id", live.path("steps").get(0).path("save").path("orderId").asString());
+        assertEquals("data.id", live.path("steps").get(0).path("save").path("ok").asString(), "맞는 save는 그대로 둔다");
+        assertEquals("CANCEL", live.path("steps").get(2).path("feature").asString(), "features에 있는 기능은 그대로 둔다");
+        assertEquals("[{\"name\":\"orders\",\"path\":\"/api/orders\"}]", live.path("observe").toString());
+        List<String> only = new java.util.ArrayList<>();
+        JsonNode one = AutoSetup.repair(JSON.readTree("{\"steps\":[],\"observe\":[{\"name\":\"o\",\"path\":\"/api/orders/{id}\"}]}"), only);
+        assertEquals(1, one.path("observe").size(), "관측 주소가 그것 하나뿐이면 빼지 않고 형식 검사가 알리게 둔다");
+        assertTrue(only.isEmpty(), only.toString());
+
         // 기능에만 있는 주소인데 feature를 빠뜨린 단계(무료 모델이 실제로 쓴 연결 파일)
         List<String> attached = new java.util.ArrayList<>();
-        JsonNode forgot = AutoSetup.repair(JSON.readTree("{\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"src/main/java/a/CancelController.java\",\"whenText\":\"/api/orders/{id}/cancel\"}],"
+        JsonNode forgot = AutoSetup.repair(JSON.readTree("{\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"src/main/java/a/CancelController.java\",\"whenText\":\"/api/orders/{id}/cancel\"},{\"name\":\"CONFIRM\",\"whenFile\":\"src/main/java/a/ConfirmController.java\"}],"
                 + "\"steps\":[{\"name\":\"order\",\"method\":\"POST\",\"path\":\"/api/orders\"},{\"name\":\"cancel\",\"method\":\"POST\",\"path\":\"/api/orders/O1/cancel\"},"
                 + "{\"name\":\"cancel each\",\"method\":\"POST\",\"path\":\"/api/orders/{item}/cancel\"},{\"name\":\"other\",\"method\":\"POST\",\"path\":\"/api/orders/O1/confirm\",\"feature\":\"CONFIRM\"}]}"), attached);
         assertEquals(List.of(
@@ -156,5 +179,24 @@ class AiClientSchemaTest {
         List<Error> errors = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
                 .getSchema(AutoSetup.ANSWER_SCHEMA).validate(JSON.readTree(AutoSetup.EXAMPLE));
         assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
+    void 연결_시험_출력은_요약과_앱_로그의_오류_줄만_돌려준다() {
+        String out = """
+                연결 시험: feature/cancel-order (16d78fe)
+                  빌드   sh gradlew bootJar  7.6초  정상
+                결과: 실패. IllegalArgumentException: Illegal character in path at index 33: http://127.0.0.1:8080/api/orders/{id}/cancel
+                --- 앱 로그 끝부분 ---
+                  .   ____          _
+                 :: Spring Boot ::                (v4.2.1)
+                2026-12-21T22:29:24.829Z  INFO 7 --- [main] c.e.stockroom.StockroomApplication : Starting
+                2026-12-21T22:29:25.000Z ERROR 7 --- [main] o.s.web : Request failed
+                """;
+        String fed = AutoSetup.trialFeedback(out);
+        assertTrue(fed.startsWith("연결 시험: feature/cancel-order") && fed.contains("결과: 실패. IllegalArgumentException"), fed);
+        assertTrue(fed.contains("ERROR 7 --- [main] o.s.web : Request failed"), fed);
+        assertFalse(fed.contains("Spring Boot") || fed.contains("INFO"), fed);
+        assertEquals("요약만", AutoSetup.trialFeedback("요약만"), "앱 로그가 없으면 그대로");
     }
 }

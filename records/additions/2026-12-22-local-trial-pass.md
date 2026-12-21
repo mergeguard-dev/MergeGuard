@@ -1,0 +1,28 @@
+# FEAT-AI-13 무료 모델 초안이 연결 시험을 통과하게
+
+## AI_LOG.md에 추가
+
+### 2026-12-22 FEAT-AI-13 연결 시험 실패 원인 고치기 김수빈(요청, 지시는 코디네이터)
+
+- 해결하려던 문제와 기존 동작 — PR 29 뒤 무료 모델(qwen2.5-coder:1.5b)이 자동 준비를 끝내 초안을 남기지만 연결 시험은 통과하지 못했다. auto-setup-live의 올린 파일(setup-state.json, adapter.json)에서 실제 원인을 읽었다(run 50913509185).
+  - 기본 설정 갈래: 두 브랜치 모두 `IllegalArgumentException: Illegal character in path ... /api/orders/{id}/cancel`. 초안의 readyPath와 관측 주소에 `{id}`가 있었다. 단계 주소만 입력으로 채우고 관측·준비 주소는 그대로 보내는데, 형식 검사는 이 자리표시를 받아 주었다(검사의 구멍).
+  - 문맥 16384 갈래: 형식 검사에서 `save.orderId: 저장할 값`(`$.id`처럼 JSONPath로 씀)과 지어낸 feature 이름(`GET`)으로 세 번 돌려보내졌다.
+  - 그리고 연결 시험이 실패하면 출력 4000자 남짓(대부분 Spring 시작 그림과 INFO 줄)을 그대로 돌려보내, 다음 요청이 길어져 5분 안에 답이 오지 않았다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Opus 5.5).
+- AI가 제안한 기능·코드와 실제로 반영한 변경 내역
+  - 형식 검사(`Adapter`): 관측, readyPath, resetPath, featuresPath 주소에 자리표시가 있으면 거절한다. 실행할 때 깨질 것을 미리 알려 돌려보낸다.
+  - 자동으로 고치기(`AutoSetup.repair`, 고친 것은 serverRepairs로 승인 화면에 보인다): JSONPath 꼴 save 값과 rowsAt을 필드 이름 꼴로 고친다. 자리표시가 있는 readyPath를 빼고, 자리표시가 있는 관측 주소는 다른 관측 주소가 남을 때 뺀다. features에 없는 기능을 가리키는 feature를 뺀다.
+  - 연결 시험 출력은 요약과 앱 로그의 오류·경고 줄만 AI에게 돌려준다(`trialFeedback`).
+  - 프롬프트에 "관측 주소와 readyPath는 그대로 보낸다. 자리표시를 쓰지 않는다"를 더했다.
+  - auto-setup-live: 직접 실행할 때 갈래마다 몇 번 돌릴지(1, 3, 5) 고를 수 있게 하고, 시험마다 "결과:" 줄을 결과에 적는다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — `AdapterTest`(자리표시 거절), `AiClientSchemaTest`(고치기 규칙마다 목록 글, 시험 출력 줄이기). 맥 디스크가 모자라 로컬에서 돌리지 않고 CI로 본다. 측정 결과는 아래에 적는다.
+- 평가 스냅샷에 미치는 영향 — 없음. 형식 검사가 더 엄해졌지만 저장소의 예제 연결 파일 가운데 그런 주소를 쓰는 것은 없었다.
+- 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## STATUS.md에 추가
+
+### 2026-12-22 (무료 모델 연결 시험) / Claude Code
+
+- 변경 파일 — `backend/src/main/java/mergeguard/custom/Adapter.java`, `server/src/main/java/mergeguard/server/AutoSetup.java`, `.github/workflows/auto-setup-live.yml`, `.github/scripts/auto_setup_live.py`, 테스트 둘.
+- 한 것 — 연결 시험 실패 원인을 형식 검사, 자동 고치기, 짧은 되돌림으로 줄임.
