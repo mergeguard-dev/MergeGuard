@@ -41,7 +41,6 @@ server/bin/mergeguard start
 | [examples/](examples/README.md), [prompts/](prompts) | 입력 스키마와 예시 입력, 입력 생성 요청문 |
 | [docs/](docs) | 계획, 판정 계약, 평가 방법, 제출 일정 |
 | [records/](records), [runs/](runs) | AI 활용 기록, 결정 기록, 실행 기록과 화면 캡처 |
-| [submission/](submission) | 수행계획서, 활용보고서, 발표자료와 생성 스크립트 |
 
 ## 테스트
 
@@ -68,4 +67,5 @@ Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/v
 - 합성 데이터와 모의 알림만 쓴다. 실제 메일, 문자, 푸시는 보내지 않는다.
 - 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)다. 시험하는 저장소의 코드는 바꾸지 않는다.
 - 평가 정답 자료와 비밀 값은 이 저장소에 두지 않는다.
+- 수행계획서, 활용보고서, 발표자료 같은 제출 문서도 저장소에 올리지 않는다. 각자 PC의 `submission/` 폴더에만 둔다.
 - 팀원 이름과 실행 기록의 개인 경로가 들어 있어 비공개 저장소로 둔다. 공개로 바꾸기 전에 공개 범위를 다시 확인한다.
