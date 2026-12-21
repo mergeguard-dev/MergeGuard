@@ -195,6 +195,27 @@ class AiClientSchemaTest {
     }
 
     @Test
+    void 규칙_후보는_종류마다_필요한_필드를_다_갖춰야_답의_모양에_맞는다() {
+        // 무료 모델이 type과 table만 쓰고 필드를 빠뜨려 후보가 모두 거절되던 것(2026-12-22 측정)을 답의 모양에서 막는다
+        var schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(AutoSetup.ANSWER_SCHEMA);
+        JsonNode example = JSON.readTree(AutoSetup.EXAMPLE);
+        for (String rule : new String[] {
+                "{\"id\":\"C001\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\"}",
+                "{\"id\":\"C002\",\"title\":\"t\",\"type\":\"noOverlap\",\"table\":\"orders\",\"by\":[\"id\"]}",
+                "{\"id\":\"C003\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"op\":\"<=\"}" }) {
+            ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
+            assertFalse(schema.validate(example).isEmpty(), rule);
+        }
+        for (String rule : new String[] {
+                "{\"id\":\"STOCK_SUM\",\"title\":\"t\",\"type\":\"group\",\"table\":\"orders\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"op\":\"<=\",\"right\":\"$stock\"}",
+                "{\"id\":\"ONE_EACH\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"]}",
+                "{\"id\":\"SAME_ROW\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"a\",\"op\":\"<=\",\"right\":{\"field\":\"b\"}}" }) {
+            ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
+            assertTrue(schema.validate(example).isEmpty(), rule + " " + schema.validate(example));
+        }
+    }
+
+    @Test
     void 연결_시험_출력은_요약과_앱_로그의_오류_줄만_돌려준다() {
         String out = """
                 연결 시험: feature/cancel-order (16d78fe)
