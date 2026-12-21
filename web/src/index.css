@@ -699,3 +699,11 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 @media (forced-colors: active) {
   .pip, .branch i, .field-label i, .strip i, .tl-bar, .tl-overlap, .mk, .stn-line::before { forced-color-adjust: none; }
 }
+
+/* 연결 설정 */
+.settings-lead { max-width: 62em; color: var(--ink-2, var(--ink)); }
+.settings-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+input.text { width: 100%; max-width: 440px; min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); }
+input.text:hover { border-color: var(--ink-3); }
+.device-code { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
+.device-code-value { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: 0.12em; user-select: all; }

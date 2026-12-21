@@ -223,6 +223,34 @@ export interface CreateRunRequest {
   proposalId?: string | null
 }
 
+/** 연결한 AI 서비스의 상태. 키는 서버가 내보내지 않는다 (API v1.7). */
+export interface AiProvider {
+  id: string
+  title: string
+  /** 정해진 주소. null이면 사용자가 적는다 */
+  baseUrl: string | null
+  defaultModel: string | null
+  keyRequired: boolean
+  /** 키를 만드는 페이지 */
+  keyPage: string | null
+}
+export interface AiStatus {
+  connected: boolean
+  provider?: string
+  title?: string
+  model?: string
+  baseUrl?: string | null
+  keySet?: boolean
+  providers: AiProvider[]
+}
+export interface GithubStatus {
+  connected: boolean
+  login?: string | null
+  /** 사용자가 GitHub 페이지에 넣을 코드. 허락을 기다리는 동안에만 있다 */
+  pending?: { userCode: string; verificationUri: string; expiresAt: string }
+  error?: string
+}
+
 export interface ApiErrorBody {
   error: string
   message: string

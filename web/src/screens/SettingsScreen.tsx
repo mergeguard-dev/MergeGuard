@@ -1,0 +1,276 @@
+import { useEffect, useState } from 'react'
+import type { AiProvider, AiStatus, GithubStatus } from '../api/types'
+import { ActionButton, Badge, ErrorBox, Loading } from '../components/ui'
+import { useApi, useAsync } from '../hooks'
+import { href } from '../router'
+
+/** 이 앱의 선택 로그인 두 가지: AI 연결과 GitHub 로그인. 둘 다 없어도 점검은 된다. */
+export function SettingsScreen({ params }: { params: URLSearchParams }) {
+  const api = useApi()
+  if (!api.getAi || !api.getGithub) {
+    return (
+      <div className="page">
+        <h1>연결</h1>
+        <p className="lead">이 화면은 저장된 기록만 보여 주는 중이라 연결 설정이 없습니다.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>연결</h1>
+          <p className="lead">둘 다 선택입니다. 연결하지 않아도 점검과 시험 상황 자동 만들기는 그대로 됩니다. 키와 토큰은 이 PC에만 저장됩니다.</p>
+        </div>
+      </div>
+      <AiPanel back={params.get('ai')} />
+      <GithubPanel />
+    </div>
+  )
+}
+
+function AiPanel({ back }: { back: string | null }) {
+  const api = useApi()
+  const [loaded, reload] = useAsync(() => api.getAi!(), [api])
+  const [status, setStatus] = useState<AiStatus | null>(null)
+  const [provider, setProvider] = useState('openrouter')
+  const [model, setModel] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [error, setError] = useState<Error | null>(null)
+  const [note, setNote] = useState<string | null>(back === 'connected' ? 'OpenRouter에 연결했습니다.' : null)
+  useEffect(() => {
+    if (loaded.state !== 'ready' || !loaded.data) return
+    setStatus(loaded.data)
+    if (loaded.data.connected && loaded.data.provider) {
+      setProvider(loaded.data.provider)
+      setModel(loaded.data.model ?? '')
+      setBaseUrl(loaded.data.baseUrl ?? '')
+    }
+  }, [loaded])
+  if (loaded.state === 'loading' && !status) return <Loading what="AI 연결 상태를 불러오는 중" />
+  if (loaded.state === 'error') return <ErrorBox error={loaded.error} onRetry={reload} />
+  if (!status) return null
+  const p: AiProvider | undefined = status.providers.find((x) => x.id === provider)
+  const attempt = async (fn: () => Promise<void>) => {
+    setError(null)
+    setNote(null)
+    try {
+      await fn()
+    } catch (e) {
+      setError(e as Error)
+    }
+  }
+  const save = () =>
+    attempt(async () => {
+      const next = await api.connectAi!({ provider, model: model.trim() || undefined, baseUrl: baseUrl.trim() || undefined, apiKey: apiKey.trim() || undefined })
+      setStatus(next)
+      setApiKey('')
+      setModel(next.model ?? '')
+      setNote('저장했습니다. "연결 시험"으로 실제로 답이 오는지 확인할 수 있습니다.')
+    })
+  const sameProvider = status.connected && status.provider === provider
+  const editableUrl = !!p && (p.baseUrl == null || p.id === 'local') && p.id !== 'anthropic'
+  return (
+    <section className="panel" aria-labelledby="h-ai">
+      <div className="panel-head">
+        <h2 id="h-ai">AI 연결</h2>
+        {status.connected ? <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge> : <Badge tone="muted">AI 없이 쓰는 중</Badge>}
+      </div>
+      <p className="settings-lead">
+        가진 AI를 연결하면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 그때 입력 형식, 승인한 규칙, 두 브랜치의 변경 내용이
+        연결한 서비스로 전송되고, 요금은 그 서비스의 내 계정에서 나갑니다. Claude Code를 쓴다면 연결 없이 <code>/mergeguard:check</code>로도 됩니다.
+      </p>
+      {back === 'failed' && !note && !error && (
+        <p className="banner banner-warn" role="alert">
+          OpenRouter 로그인을 끝내지 못했습니다. 다시 눌러 주세요. 10분 안에 끝내야 합니다.
+        </p>
+      )}
+      {note && (
+        <p className="banner banner-ok" role="status">
+          {note}
+        </p>
+      )}
+      {error && <ErrorBox error={error} title="하지 못했습니다" />}
+
+      <div className="field">
+        <label className="field-label" htmlFor="ai-provider">
+          서비스
+        </label>
+        <div className="field-body">
+          <select id="ai-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setBaseUrl(''); setApiKey('') }}>
+            {status.providers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
+            ))}
+          </select>
+          {provider === 'openrouter' && (
+            <div className="settings-row">
+              <ActionButton
+                className="btn btn-primary"
+                busyLabel="여는 중…"
+                run={() =>
+                  attempt(async () => {
+                    const r = await api.openRouterLogin!()
+                    window.location.assign(r.url)
+                  })
+                }
+              >
+                로그인해서 연결
+              </ActionButton>
+              <span className="field-help">OpenRouter 페이지에서 로그인하고 허락하면 이 화면으로 돌아옵니다. 계정 하나로 여러 회사의 모델을 고를 수 있습니다. 아래에 키를 직접 넣어도 됩니다.</span>
+            </div>
+          )}
+          {provider === 'local' && <span className="field-help">Ollama처럼 이 PC에서 도는 모델 서버의 주소입니다. 아무것도 밖으로 나가지 않습니다. 모델 서버는 따로 설치해 켜 두어야 합니다.</span>}
+        </div>
+      </div>
+      {editableUrl && (
+        <div className="field">
+          <label className="field-label" htmlFor="ai-url">
+            주소
+          </label>
+          <div className="field-body">
+            <input id="ai-url" className="text" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder={p?.baseUrl ?? 'https://…/v1'} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+            <span className="field-help">OpenAI와 같은 형식(/chat/completions)을 받는 주소입니다. https만 되고, 이 PC 안의 주소는 http도 됩니다.</span>
+          </div>
+        </div>
+      )}
+      <div className="field">
+        <label className="field-label" htmlFor="ai-model">
+          모델
+        </label>
+        <div className="field-body">
+          <input id="ai-model" className="text" type="text" autoComplete="off" spellCheck={false} placeholder={p?.defaultModel ?? '모델 이름'} value={model} onChange={(e) => setModel(e.target.value)} />
+          <span className="field-help">{p?.defaultModel ? `비워 두면 ${p.defaultModel} 모델을 씁니다.` : '그 서비스에서 쓰는 모델 이름을 그대로 적습니다.'}</span>
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="ai-key">
+          키 {p && !p.keyRequired && <small>없어도 됨</small>}
+        </label>
+        <div className="field-body">
+          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={sameProvider && status.keySet ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <span className="field-help">
+            이 PC의 파일에만 저장되고 화면에 다시 보여 주지 않습니다.{' '}
+            {p?.keyPage && (
+              <a href={p.keyPage} target="_blank" rel="noreferrer">
+                키 만드는 곳
+              </a>
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="settings-row">
+        <ActionButton className="btn btn-primary" busyLabel="저장 중…" run={save}>
+          {sameProvider ? '바꾼 내용 저장' : '연결'}
+        </ActionButton>
+        {status.connected && (
+          <>
+            <ActionButton
+              className="btn"
+              busyLabel="보내는 중…"
+              title="짧은 글 하나를 보내 봅니다. 요금이 아주 조금 들 수 있습니다"
+              run={() =>
+                attempt(async () => {
+                  const r = await api.testAi!()
+                  setNote(`${r.model}에서 답이 왔습니다.`)
+                })
+              }
+            >
+              연결 시험
+            </ActionButton>
+            <ActionButton
+              className="btn"
+              busyLabel="끊는 중…"
+              run={() =>
+                attempt(async () => {
+                  setStatus(await api.disconnectAi!())
+                  setNote('연결을 끊고 이 PC에서 키를 지웠습니다.')
+                })
+              }
+            >
+              AI 없이 쓰기
+            </ActionButton>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function GithubPanel() {
+  const api = useApi()
+  const [loaded, reload] = useAsync(() => api.getGithub!(), [api])
+  const [status, setStatus] = useState<GithubStatus | null>(null)
+  const [error, setError] = useState<Error | null>(null)
+  useEffect(() => {
+    if (loaded.state === 'ready' && loaded.data) setStatus(loaded.data)
+  }, [loaded])
+  // 코드를 넣고 허락하는 동안 상태를 다시 읽는다.
+  const waiting = !!status?.pending
+  useEffect(() => {
+    if (!waiting) return
+    const t = window.setInterval(() => {
+      void api.getGithub!().then((s) => s && setStatus(s)).catch(() => undefined)
+    }, 2000)
+    return () => window.clearInterval(t)
+  }, [waiting, api])
+  if (loaded.state === 'loading' && !status) return <Loading what="GitHub 로그인 상태를 불러오는 중" />
+  if (loaded.state === 'error') return <ErrorBox error={loaded.error} onRetry={reload} />
+  if (!status) return null
+  const attempt = async (fn: () => Promise<GithubStatus>) => {
+    setError(null)
+    try {
+      setStatus(await fn())
+    } catch (e) {
+      setError(e as Error)
+    }
+  }
+  return (
+    <section className="panel" aria-labelledby="h-gh">
+      <div className="panel-head">
+        <h2 id="h-gh">GitHub 로그인</h2>
+        {status.connected ? <Badge tone="ok">로그인됨{status.login ? `: ${status.login}` : ''}</Badge> : <Badge tone="muted">로그인 안 함</Badge>}
+      </div>
+      <p className="settings-lead">
+        비공개 저장소를 주소만으로 가져오고 새로 고치려면 로그인합니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다. MergeGuard 계정은
+        없습니다.
+      </p>
+      {error && <ErrorBox error={error} title="하지 못했습니다" />}
+      {status.error && !status.pending && (
+        <p className="banner banner-warn" role="alert">
+          {status.error}
+        </p>
+      )}
+      {status.pending && (
+        <div className="device-code" role="status">
+          <p>
+            <a href={status.pending.verificationUri} target="_blank" rel="noreferrer">
+              {status.pending.verificationUri.replace(/^https:\/\//, '')}
+            </a>
+            을 열고 이 코드를 넣어 주세요. 허락하면 이 화면이 자동으로 바뀝니다.
+          </p>
+          <strong className="device-code-value">{status.pending.userCode}</strong>
+        </div>
+      )}
+      <div className="settings-row">
+        {!status.connected && (
+          <ActionButton className="btn btn-primary" busyLabel="코드 받는 중…" run={() => attempt(() => api.githubLogin!())}>
+            {status.pending ? '코드 새로 받기' : 'GitHub 로그인'}
+          </ActionButton>
+        )}
+        {(status.connected || status.pending) && (
+          <ActionButton className="btn" busyLabel="지우는 중…" run={() => attempt(() => api.githubLogout!())}>
+            {status.connected ? '로그아웃' : '취소'}
+          </ActionButton>
+        )}
+        {status.connected && (
+          <span className="field-help">
+            이 PC에서 토큰을 지웁니다. 허락 자체는 GitHub 설정의 Applications에서 거둘 수 있습니다. <a href={href('/')}>저장소 가져오기</a>
+          </span>
+        )}
+      </div>
+    </section>
+  )
+}

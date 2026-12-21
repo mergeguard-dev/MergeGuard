@@ -1,5 +1,5 @@
 import { ApiError, type MergeGuardApi } from './client'
-import type { Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
+import type { AiStatus, GithubStatus, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
 
 /** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
 export function createHttpApi(base = ''): MergeGuardApi {
@@ -49,6 +49,14 @@ export function createHttpApi(base = ''): MergeGuardApi {
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
     decideAdapter: (id, decision) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter/decision`, { decision }),
     refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),
+    getAi: () => optional<AiStatus>('/api/ai'),
+    connectAi: (req) => request<AiStatus>('/api/ai', { method: 'PUT', body: JSON.stringify(req) }),
+    disconnectAi: () => request<AiStatus>('/api/ai', { method: 'DELETE' }),
+    testAi: () => post<{ ok: boolean; provider: string; model: string }>('/api/ai/test'),
+    openRouterLogin: () => post<{ url: string }>('/api/ai/openrouter/login'),
+    getGithub: () => optional<GithubStatus>('/api/github'),
+    githubLogin: () => post<GithubStatus>('/api/github/login'),
+    githubLogout: () => request<GithubStatus>('/api/github', { method: 'DELETE' }),
     decideRule: (id, rid, decision, note) => post<RuleSet>(`/api/projects/${enc(id)}/rules/${enc(rid)}/decision`, { decision, note: note || null }),
     listProjects: () => request<Project[]>('/api/projects'),
     listRuns: () => request<RunSummary[]>('/api/runs?limit=50'),

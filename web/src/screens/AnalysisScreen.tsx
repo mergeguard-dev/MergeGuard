@@ -31,7 +31,12 @@ export function AnalysisView({ a, onChange }: { a: Analysis; onChange: (a: Analy
   const rest = a.proposals.filter((p) => p.type !== 'input')
   // AI 없이 서버가 만든 것(engine.tool이 mergeguard)은 AI가 한 일처럼 적지 않는다.
   const builtin = a.engine?.tool === 'mergeguard'
-  const head = builtin && a.status === 'done' ? { tone: 'info' as const, word: '입력 준비', title: `시험할 상황 ${inputs.length}개를 자동으로 만들었습니다` } : {
+  // 설정에서 연결한 AI는 서버가 직접 부른다. Claude Code처럼 변경 요약을 내지 않고 시험 상황만 제안한다.
+  const connected = !!a.engine && !builtin && a.engine.tool !== 'claude-code'
+  const head = connected && a.status !== 'failed' ? (a.status === 'done'
+    ? { tone: 'info' as const, word: '제안 준비', title: `연결한 AI가 시험할 상황 ${inputs.length}개를 제안했습니다` }
+    : { tone: 'busy' as const, word: '만드는 중', title: '연결한 AI가 두 브랜치의 변경을 읽고 있습니다' })
+    : builtin && a.status === 'done' ? { tone: 'info' as const, word: '입력 준비', title: `시험할 상황 ${inputs.length}개를 자동으로 만들었습니다` } : {
     requested: { tone: 'busy', word: '시작 대기', title: 'Claude Code에서 분석을 시작하세요' },
     in_progress: { tone: 'busy', word: '분석 중', title: 'Claude가 두 브랜치의 변경을 읽고 있습니다' },
     failed: { tone: 'bad', word: '분석 실패', title: '분석을 끝내지 못했습니다' },
@@ -143,7 +148,7 @@ export function AnalysisView({ a, onChange }: { a: Analysis; onChange: (a: Analy
       {(a.status === 'done' || a.proposals.length > 0) && (
         <section className="block">
           <div className="block-head">
-            <h2>{builtin ? '자동으로 만든 시험 상황' : 'Claude가 제안한 시험 상황'}</h2>
+            <h2>{builtin ? '자동으로 만든 시험 상황' : connected ? 'AI가 제안한 시험 상황' : 'Claude가 제안한 시험 상황'}</h2>
             <span className="dim">
               {builtin ? '실제로 돌려 봐야 문제인지 알 수 있습니다. AI를 쓰지 않고 정해진 방법으로 만들었습니다.' : '실제로 돌려 봐야 문제인지 알 수 있습니다. 판정은 AI가 하지 않습니다.'}
             </span>
