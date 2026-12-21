@@ -215,9 +215,12 @@ class AiClientSchemaTest {
 
     @Test
     void 같은_글자를_되풀이해_끊긴_답은_다시_물을_만한_실패로_가른다() {
+        // 같은 요청으로 한 번 더 물어도(5xx면 한 번 더 묻는다) 되풀이로 끊기면
+        statuses.add(500);
         statuses.add(500);
         AiClient client = new AiClient(null, Duration.ofSeconds(5));
         org.junit.jupiter.api.Assertions.assertThrows(AiClient.Repeated.class, () -> client.complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA));
+        statuses.add(502);
         statuses.add(502);
         ApiException other = org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> client.complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA));
         assertFalse(other instanceof AiClient.Repeated, "다른 서버 오류는 그대로 실패다");
