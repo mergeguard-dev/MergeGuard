@@ -20,6 +20,11 @@ while [ $# -gt 0 ]; do
     *) sed -n '2,9p' "$0" | sed 's/^# *//'; exit 64 ;;
   esac
 done
+# 판 이름은 폴더 이름과 받는 주소에 그대로 쓰인다. 숫자.숫자.숫자 꼴(뒤에 -dev.12 같은 꼬리)만 받는다.
+# ".." 이나 "." 같은 값이 통과하면 설치 폴더의 바깥을 지우거나 덮어쓸 수 있다.
+VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
+valid_version() { [[ "$1" =~ $VERSION_RE ]]; }
+if [ -n "$VERSION" ] && ! valid_version "$VERSION"; then echo "판 이름이 이상합니다: $VERSION (예: 0.9.0)" >&2; exit 64; fi
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
 TMP="$(mktemp -d)"
@@ -33,6 +38,7 @@ if [ -z "$FROM" ]; then
       VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
     fi
     [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다. --version 으로 판을 적거나 --from 으로 받은 묶음을 주세요" >&2; exit 1; }
+    valid_version "$VERSION" || { echo "최신 판의 이름이 이상합니다: $VERSION" >&2; exit 1; }
   fi
   FILE="mergeguard-$VERSION.tar.gz"
   URL="https://github.com/$REPO/releases/download/v$VERSION"
@@ -55,7 +61,7 @@ mkdir -p "$TMP/x" && tar -xzf "$FROM" -C "$TMP/x"
 SRC="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d -name 'mergeguard-*' | head -1)"
 { [ -x "$SRC/bin/mergeguard" ] && [ -f "$SRC/VERSION" ]; } || { echo "MergeGuard 묶음이 아닙니다: $FROM" >&2; exit 1; }
 VERSION="$(tr -d '[:space:]' < "$SRC/VERSION")"
-case "$VERSION" in *[!0-9A-Za-z.-]*|'') echo "판 이름이 이상합니다: $VERSION" >&2; exit 1 ;; esac
+valid_version "$VERSION" || { echo "묶음의 판 이름이 이상합니다: $VERSION. 설치하지 않습니다" >&2; exit 1; }
 mkdir -p "$PREFIX" "$BIN"
 rm -rf "${PREFIX:?}/${VERSION:?}"
 mv "$SRC" "$PREFIX/$VERSION"
