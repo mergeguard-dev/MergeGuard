@@ -244,6 +244,20 @@ public class OllamaRuntime {
         }
     }
 
+    /**
+     * 받는 양의 상한. 적어 둔 크기는 정확한 값이라 이보다 많이 오면 다른 파일이거나 끝없이 오는 응답이다.
+     * sha256 확인은 다 받은 뒤에야 하므로, 그 전에 디스크를 채우지 않게 여기서 끊는다. 여유는 1%와 1MB 가운데 큰 쪽.
+     */
+    long limit() {
+        return asset.bytes() + Math.max(1_000_000L, asset.bytes() / 100);
+    }
+
+    private IOException tooBig(Path to, long got) throws IOException {
+        Files.deleteIfExists(to);
+        return new Refused("받는 파일이 확인해 둔 크기(" + asset.bytes() / 1_000_000 + "MB)보다 커서(" + got / 1_000_000
+                + "MB 넘음) 멈추고 지웠습니다. 받는 주소가 다른 파일을 주고 있습니다");
+    }
+
     /** 이미 받은 만큼은 건너뛰고(Range) 나머지를 붙인다. 서버가 이어 받기를 받지 않으면 처음부터 받는다. */
     private void fetch(Path to, BiConsumer<Long, Long> progress) throws IOException, InterruptedException {
         long have = Files.exists(to) ? Files.size(to) : 0;
@@ -274,6 +288,10 @@ public class OllamaRuntime {
             long done = append ? have : 0;
             // 끝은 서버가 알려 준 길이로 잡는다. 적어 둔 크기와 다르면 받은 뒤의 sha256 확인이 걸러 낸다.
             long total = served(r, have, append);
+            if (total > limit()) {
+                throw tooBig(to, total);
+            }
+            boolean over = false;
             try (OutputStream out = append ? Files.newOutputStream(to, StandardOpenOption.APPEND)
                     : Files.newOutputStream(to, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
                 byte[] buf = new byte[1 << 16];
@@ -283,6 +301,11 @@ public class OllamaRuntime {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new InterruptedException();
                     }
+                    if (done + n > limit()) {
+                        done += n;
+                        over = true;
+                        break;
+                    }
                     out.write(buf, 0, n);
                     done += n;
                     if (done - told >= (1 << 20)) {
@@ -290,6 +313,9 @@ public class OllamaRuntime {
                         progress.accept(done, total);
                     }
                 }
+            }
+            if (over) {
+                throw tooBig(to, done);
             }
             progress.accept(done, total);
             if (done != total) {

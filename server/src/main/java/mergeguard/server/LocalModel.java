@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,6 +39,8 @@ public class LocalModel {
 
     private volatile Progress progress;
     private volatile String error;
+    /** 오류에 맞는 안내가 있으면 그 코드(화면이 안내 화면으로 잇는다). 지금은 디스크가 찼을 때만. */
+    private volatile String errorCode;
 
     private final OllamaRuntime runtime;
 
@@ -80,6 +83,9 @@ public class LocalModel {
         m.put("state", has == null ? "not_running" : has ? "ready" : "no_model");
         if (error != null) {
             m.put("error", error);
+            if (errorCode != null) {
+                m.put("errorCode", errorCode);
+            }
         }
         return m;
     }
@@ -107,11 +113,13 @@ public class LocalModel {
                         + gb(runtime.spaceNeeded()) + "GB쯤 필요한데 " + gb(runtime.spaceFree()) + "GB가 남아 있습니다");
             }
             error = null;
+            errorCode = null;
             progress = runtime.installed() ? new Progress("starting", "모델 실행기를 켜는 중", 0, 0) : new Progress("installing", "모델 실행기를 받는 중", 0, runtime.bytes());
             background.execute(() -> prepare(now));
             return view();
         }
         error = null;
+        errorCode = null;
         if (has) {
             connect();
             return view();
@@ -143,7 +151,11 @@ public class LocalModel {
             }
             progress = new Progress("pulling", "받을 준비 중", 0, 0);
         } catch (IOException | RuntimeException e) {
-            fail("무료 모델을 준비하지 못했습니다: ", e);
+            if (diskFull(e)) {
+                noSpace(runtime.spaceFree(), runtime.installed() ? MODEL_SPACE : runtime.spaceNeeded());
+            } else {
+                fail("무료 모델을 준비하지 못했습니다: ", e);
+            }
             progress = null;
             return;
         } catch (InterruptedException e) {
@@ -197,6 +209,47 @@ public class LocalModel {
     public void close() {
         if (runtime != null) {
             runtime.stop();
+        }
+    }
+
+    /** 모델 하나를 받아 두는 데 드는 공간 어림값(작은 모델 약 1GB와 여유). */
+    static final long MODEL_SPACE = 1_200_000_000L;
+
+    /**
+     * 디스크가 차서 실패했는지. 자바의 쓰기 오류와 Ollama가 돌려준 오류 문장을 함께 본다.
+     * 맥과 리눅스는 "No space left on device", 윈도우는 "There is not enough space on the disk".
+     */
+    static boolean diskFull(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = t.getMessage() == null ? "" : t.getMessage().toLowerCase(java.util.Locale.ROOT);
+            if (m.contains("no space left") || m.contains("not enough space") || m.contains("disk full") || m.contains("enospc")
+                    || m.contains("disk quota exceeded") || m.contains("디스크 공간이 부족")) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** @param need 끝까지 하는 데 더 있어야 하는 공간 */
+    private void noSpace(long free, long need) {
+        errorCode = "LOCAL_MODEL_NO_SPACE";
+        error = "디스크 공간이 모자라 멈췄습니다. 지금 " + gb(free) + "GB가 남아 있고, 끝까지 하려면 " + gb(Math.max(need, free + 100_000_000L))
+                + "GB쯤 비어 있어야 합니다. 휴지통, 다운로드 폴더, 쓰지 않는 프로그램이나 큰 파일을 정리한 뒤 다시 눌러 주세요. 받은 데까지는 남아 있어 그다음부터 잇습니다";
+    }
+
+    /** 이 폴더가 있는 디스크의 남은 공간. 모르면 0. */
+    static long free(Path dir) {
+        try {
+            Path p = dir;
+            while (p != null && !java.nio.file.Files.exists(p)) {
+                p = p.getParent();
+            }
+            return p == null ? 0 : java.nio.file.Files.getFileStore(p).getUsableSpace();
+        } catch (IOException e) {
+            return 0;
         }
     }
 
@@ -275,6 +328,12 @@ public class LocalModel {
             }
             finish(atStart);
         } catch (IOException | RuntimeException e) {
+            if (diskFull(e)) {
+                Progress p = progress;
+                long left = p != null && p.total() > p.completed() ? p.total() - p.completed() : 0;
+                noSpace(free(runtime != null ? runtime.home() : Path.of(System.getProperty("user.home"), ".ollama")), left + MODEL_SPACE / 2);
+                return;
+            }
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
             error = "모델을 받지 못했습니다: " + (m.length() > 200 ? m.substring(0, 200) : m);
         } catch (InterruptedException e) {
