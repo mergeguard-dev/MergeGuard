@@ -84,6 +84,23 @@ class AiClientSchemaTest {
     }
 
     @Test
+    void 어느_단계도_저장하지_않는_값을_쓰는_머리글만_뺀다() {
+        JsonNode bad = JSON.readTree("{\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"/x\"}],"
+                + "\"headers\":{\"Authorization\":\"Bearer {saved.token}\",\"X-Tenant\":\"t1\"}}");
+        JsonNode fixed = AutoSetup.repair(bad);
+        assertFalse(fixed.path("headers").has("Authorization"), fixed.toString());
+        assertEquals("t1", fixed.path("headers").path("X-Tenant").asString(), "저장 값을 쓰지 않는 머리글은 그대로 둔다");
+        assertTrue(bad.path("headers").has("Authorization"), "받은 답은 바꾸지 않는다");
+
+        JsonNode only = AutoSetup.repair(JSON.readTree("{\"steps\":[],\"headers\":{\"Authorization\":\"Bearer {saved.token}\"}}"));
+        assertFalse(only.has("headers"), "남는 머리글이 없으면 headers를 뺀다");
+
+        JsonNode login = JSON.readTree("{\"steps\":[{\"name\":\"login\",\"method\":\"POST\",\"path\":\"/login\",\"save\":{\"token\":\"token\"}}],"
+                + "\"headers\":{\"Authorization\":\"Bearer {saved.token}\"}}");
+        assertEquals(login, AutoSetup.repair(login), "로그인 단계가 저장하는 값이면 그대로 둔다");
+    }
+
+    @Test
     void 프롬프트에_든_보기_답은_묶는_모양을_지킨다() {
         // 모양이 보기와 어긋나면 모델은 보기를 따라 쓸 수 없다
         List<Error> errors = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)

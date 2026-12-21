@@ -280,6 +280,40 @@ public class AutoSetup {
         return trialView(projectId);
     }
 
+    private static final java.util.regex.Pattern SAVED_NAME = java.util.regex.Pattern.compile("\\{saved\\.([A-Za-z][A-Za-z0-9_]*)");
+
+    /**
+     * 작은 모델이 되풀이하는 실수 가운데 뜻이 분명한 것을 사람 대신 고친다. 형식 검사와 연결 시험은 고친 뒤의 것으로 그대로 한다.
+     * 지금은 하나: 어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 headers. 로그인이 필요 없는 앱에도 붙여 넣고,
+     * 돌려보내도 같은 headers를 다시 쓴다(무료 모델 측정, 2026-12-22). 그 머리글만 뺀다.
+     */
+    static JsonNode repair(JsonNode adapter) {
+        if (!adapter.isObject() || !adapter.path("headers").isObject()) {
+            return adapter;
+        }
+        java.util.Set<String> saved = new java.util.HashSet<>();
+        for (JsonNode step : adapter.path("steps")) {
+            if (step.path("save").isObject()) {
+                saved.addAll(step.path("save").propertyNames());
+            }
+        }
+        ObjectNode copy = (ObjectNode) adapter.deepCopy();
+        ObjectNode headers = (ObjectNode) copy.get("headers");
+        for (String name : List.copyOf(headers.propertyNames())) {
+            java.util.regex.Matcher m = SAVED_NAME.matcher(headers.path(name).asString(""));
+            while (m.find()) {
+                if (!saved.contains(m.group(1))) {
+                    headers.remove(name);
+                    break;
+                }
+            }
+        }
+        if (headers.isEmpty()) {
+            copy.remove("headers");
+        }
+        return copy;
+    }
+
     private void work(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, String a, String b, String requirement) {
         try {
             log(s, "저장소의 소스와 두 브랜치의 변경을 읽는 중");
@@ -302,7 +336,7 @@ public class AutoSetup {
                     s.put("aiCalls", call);
                 }
                 answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
-                JsonNode adapter = answer.path("adapter");
+                JsonNode adapter = repair(answer.path("adapter"));
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
                 try {
                     custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note);
