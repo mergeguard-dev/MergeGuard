@@ -9,7 +9,7 @@
 - AI가 제안한 기능·코드와 실제로 반영한 변경 내역 — `AiClient.anthropic`을 JDK `HttpClient`로 `/v1/messages`를 직접 부르게 바꿨다(`x-api-key`, `anthropic-version: 2023-06-01`). 지키게 한 동작: 대체 응답을 받는 모델에는 `anthropic-beta: server-side-fallback-2026-07-01`과 `fallbacks: "default"`를 보내고 400이면 그 설정 없이 한 번 더, 거절(`stop_reason: refusal`) 안내, 401·429·그 밖의 상태 안내, 오류 글에서 키 지우기, 한도(429)·서버 오류(5xx)·끊긴 연결은 두 번까지 다시 보내기(SDK 기본값과 같음). `server/build.gradle.kts`에서 `com.anthropic:anthropic-java`를 뺐다. 새 테스트 `AiClientAnthropicTest` 7건(가짜 서버).
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
 - 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
-- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — (빌드 뒤에 채운다)
+- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — 맥에서 `./gradlew test -PlibsDir=libs-next` 종료 0, 136건 통과(건너뜀 1, 진짜 모델 검사), 새 `AiClientAnthropicTest` 7건 포함. `bootJar` 결과 server jar가 88,470,890바이트(main)에서 21,844,286바이트로 줄었다. jar 안에 kotlin, okhttp, okio, anthropic 파일이 남지 않은 것을 확인했다. `java packaging/ThirdPartyNotices.java`가 종료 0으로 표시 없는 jar 없이 끝났다. 확인하지 못한 것: 진짜 Anthropic API 호출(유료라 하지 않았다), 윈도우에서의 설치 묶음 전체 빌드(CI 한도).
 - 평가 스냅샷에 미치는 영향 — backend, runner, inputgen 변경 없음. 판정과 실행 동작 변경 없음. 평가에서 AI를 부른 경로와는 다른 코드다(서버의 연결 기능).
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
 
@@ -17,8 +17,8 @@
 
 ### 2026-12-22 (배포 13: 설치 묶음에서 Anthropic SDK 제거) / Claude Code(Fable 5.2, 점검 쪽 제안을 조율 담당이 전달)
 
-- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/build.gradle.kts`, `server/src/test/java/mergeguard/server/AiClientAnthropicTest.java`(새 파일), `ConnectTest.java`.
-- 한 것 — Anthropic 키로 연결했을 때의 호출을 SDK 없이 직접 한다. 설치 묶음이 작아진다(크기는 빌드 뒤에 채운다).
+- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/build.gradle.kts`, `packaging/ThirdPartyNotices.java`(SDK가 끌어오던 라이브러리 12개를 확인한 표에서 지움), `server/src/test/java/mergeguard/server/AiClientAnthropicTest.java`(새 파일), `ConnectTest.java`.
+- 한 것 — Anthropic 키로 연결했을 때의 호출을 SDK 없이 직접 한다. server jar가 88MB에서 22MB로 줄어 설치 묶음도 그만큼 작아진다.
 - 남은 것 — 진짜 Anthropic API로는 부르지 않았다(유료 호출 금지). 가짜 서버로만 확인했다.
 
 ## DECISIONS.md에 추가
