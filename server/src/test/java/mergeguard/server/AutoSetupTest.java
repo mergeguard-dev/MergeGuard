@@ -1,0 +1,335 @@
+package mergeguard.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import com.sun.net.httpserver.HttpServer;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 앱 안의 자동 준비. AI는 이 테스트가 띄운 가짜 서버이고, 연결 시험도 가짜다. 실제 서비스나 유료 API, 실제 빌드는 쓰지 않는다.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class AutoSetupTest {
+    static final Path TMP;
+    static final Path UPSTREAM;
+    static final HttpServer AI;
+    static final String OUT;
+    static final String KEY = "sk-test-not-a-real-key-9876543210";
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    /** AI가 차례로 돌려줄 답(본문 글). 비면 마지막 답을 되풀이한다. */
+    static final ConcurrentLinkedQueue<String> ANSWERS = new ConcurrentLinkedQueue<>();
+    static volatile String lastAnswer = "{}";
+    static final List<String> ASKED = new CopyOnWriteArrayList<>();
+    /** 연결 시험이 차례로 돌려줄 결과. 비면 통과. */
+    static final ConcurrentLinkedQueue<AutoSetup.Trial.Result> TRIALS = new ConcurrentLinkedQueue<>();
+    static final List<String> TRIED = new CopyOnWriteArrayList<>();
+
+    static {
+        try {
+            TMP = Files.createTempDirectory("mg-setup-test");
+            UPSTREAM = TMP.resolve("upstream");
+            Path api = Files.createDirectories(UPSTREAM.resolve("src/main/java/api"));
+            Files.createDirectories(UPSTREAM.resolve("src/main/resources"));
+            TestRepos.git(UPSTREAM, "init", "-q", "-b", "main");
+            Files.writeString(UPSTREAM.resolve("gradlew"), "#!/bin/sh\n");
+            Files.writeString(UPSTREAM.resolve("build.gradle"), "plugins { id 'java' }\n");
+            Files.writeString(api.resolve("Order.java"), "package api;\nclass Order {\n    String id;\n    int price;\n    int payable;\n}\n");
+            Files.writeString(api.resolve("Unrelated.java"), "package api;\nclass Unrelated {\n    int nothingToSeeHere;\n}\n");
+            Files.writeString(api.resolve("OrderController.java"), """
+                    package api;
+                    @RestController
+                    @RequestMapping("/api/orders")
+                    class OrderController {
+                        @PostMapping
+                        Order create(@RequestBody Order o) { return o; }
+                        @GetMapping
+                        List<Order> list() { return null; }
+                    }
+                    """);
+            Files.writeString(UPSTREAM.resolve("src/main/resources/application.yml"),
+                    "spring:\n  datasource:\n    url: jdbc:h2:mem:shop\n    password: hunter2-do-not-send\napp:\n  api-key: abc123-do-not-send\n");
+            TestRepos.git(UPSTREAM, "add", ".");
+            TestRepos.git(UPSTREAM, "commit", "-q", "-m", "base");
+            for (String[] f : new String[][] { { "feature/coupon", "Coupon", "coupon" }, { "feature/point", "Point", "point" } }) {
+                TestRepos.git(UPSTREAM, "switch", "-q", "-c", f[0], "main");
+                Files.writeString(api.resolve(f[1] + "Controller.java"), "package api;\n@RestController\nclass " + f[1] + "Controller {\n    @PostMapping(\"/api/orders/{id}/"
+                        + f[2] + "\")\n    Order use(@PathVariable String id, @RequestBody Amount a) { return null; }\n}\n");
+                TestRepos.git(UPSTREAM, "add", ".");
+                TestRepos.git(UPSTREAM, "commit", "-q", "-m", f[1]);
+            }
+            TestRepos.git(UPSTREAM, "switch", "-q", "main");
+
+            AI = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            AI.createContext("/", x -> {
+                String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                ASKED.add(body);
+                String next = ANSWERS.poll();
+                if (next != null) {
+                    lastAnswer = next;
+                }
+                ObjectNode reply = JSON.createObjectNode();
+                reply.putArray("choices").addObject().putObject("message").put("content", lastAnswer);
+                byte[] out = JSON.writeValueAsBytes(reply);
+                x.getResponseHeaders().add("Content-Type", "application/json");
+                x.sendResponseHeaders(200, out.length);
+                x.getResponseBody().write(out);
+                x.close();
+            });
+            AI.start();
+            OUT = "http://127.0.0.1:" + AI.getAddress().getPort();
+        } catch (Exception e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("mergeguard.data-dir", () -> TMP.resolve("data").toString());
+        r.add("mergeguard.projects-dir", () -> TMP.resolve("projects").toString());
+    }
+
+    @TestConfiguration
+    static class Fake {
+        @Bean
+        @Primary
+        FakeRunner fakeRunner() {
+            return new FakeRunner();
+        }
+
+        @Bean
+        @Primary
+        AutoSetup.Trial fakeTrial() {
+            return (p, branch) -> {
+                TRIED.add(branch);
+                AutoSetup.Trial.Result r = TRIALS.poll();
+                return r != null ? r : new AutoSetup.Trial.Result(true, "결과: 연결이 동작합니다.");
+            };
+        }
+    }
+
+    @Autowired
+    Environment env;
+    @Autowired
+    RepoImporter importer;
+    @Autowired
+    AiSettings settings;
+    final HttpClient http = HttpClient.newHttpClient();
+    static int seq;
+
+    static final String ADAPTER = """
+            {"schemaVersion": 1,
+             "features": [{"name": "COUPON", "whenFile": "src/main/java/api/CouponController.java"},
+                          {"name": "POINT", "whenFile": "src/main/java/api/PointController.java"}],
+             "steps": [{"name": "order", "method": "POST", "path": "/api/orders", "forEach": "$orders",
+                        "body": {"id": "$item.id", "price": "$item.price"}},
+                       {"name": "coupon", "method": "POST", "path": "/api/orders/{item.id}/coupon", "forEach": "$orders",
+                        "body": {"amount": "$item.coupon"}, "feature": "COUPON"},
+                       {"name": "point", "method": "POST", "path": "/api/orders/{item.id}/point", "forEach": "$orders",
+                        "body": {"amount": "$item.points"}, "feature": "POINT"}],
+             "observe": [{"name": "orders", "path": "/api/orders"}],
+             "inputSchema": {"type": "object", "required": ["orders"], "additionalProperties": false, "properties": {
+               "orders": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "object",
+                 "required": ["id", "price", "coupon", "points"], "additionalProperties": false, "properties": {
+                   "id": {"type": "string", "pattern": "^O[0-9]{1,3}$"},
+                   "price": {"type": "integer", "minimum": 0, "maximum": 1000000},
+                   "coupon": {"type": "integer", "minimum": 0, "maximum": 1000000},
+                   "points": {"type": "integer", "minimum": 0, "maximum": 1000000}}}}}},
+             "exampleInput": {"caseId": "example", "domain": "custom",
+               "values": {"orders": [{"id": "O1", "price": 10000, "coupon": 3000, "points": 2000}]}}}""";
+    static final String RULE = """
+            {"requirement": "결제 금액은 0원보다 작아질 수 없다", "basis": "쿠폰과 포인트가 같은 주문의 결제 금액을 줄인다",
+             "rule": {"id": "PAYABLE_NOT_NEGATIVE", "title": "결제 금액은 음수가 될 수 없다", "type": "each",
+                      "table": "orders", "subject": ["id"], "field": "payable", "op": ">=", "right": 0}}""";
+    static final String BAD_RULE = """
+            {"requirement": "없는 표를 보는 규칙", "rule": {"id": "NO_SUCH_TABLE", "title": "없는 표", "type": "unique",
+                      "table": "payments", "by": ["id"]}}""";
+
+    @BeforeEach
+    void clean() {
+        ANSWERS.clear();
+        ASKED.clear();
+        TRIALS.clear();
+        TRIED.clear();
+        settings.clear();
+        importer.remote = url -> UPSTREAM.toString();
+    }
+
+    String base() {
+        return "http://127.0.0.1:" + env.getProperty("local.server.port");
+    }
+
+    JsonNode call(String method, String path, String body, boolean fromScreen, int expect) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path));
+        if (body != null) {
+            b.header("Content-Type", "application/json");
+        }
+        if (fromScreen) {
+            b.header("Origin", base());
+        }
+        b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(expect, r.statusCode(), r.body());
+        return r.body().isBlank() ? JSON.createObjectNode() : JSON.readTree(r.body());
+    }
+
+    String imported() throws Exception {
+        String name = "Shop-" + (++seq);
+        JsonNode out = call("POST", "/api/projects/import", "{\"url\":\"https://github.com/acme/" + name + "\"}", true, 200);
+        assertEquals("skeleton", out.path("adapter").asString(), out.toString());
+        return out.path("id").asString();
+    }
+
+    void connect() {
+        settings.save("compatible", OUT + "/v1", "test-model", KEY);
+    }
+
+    JsonNode waitEnd(String id) throws Exception {
+        JsonNode s = null;
+        for (int i = 0; i < 400; i++) {
+            s = call("GET", "/api/projects/" + id + "/setup", null, false, 200);
+            if (!"running".equals(s.path("status").asString())) {
+                return s;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("끝나지 않음: " + s);
+    }
+
+    static String answer(String adapter, String... rules) {
+        return "{\"adapter\": " + adapter + ", \"note\": \"쿠폰과 포인트를 같은 주문에 쓰는 상황을 골랐습니다\", \"rules\": [" + String.join(",", rules) + "]}";
+    }
+
+    @Test
+    void 연결한_AI로_초안을_쓰고_시험하고_실패하면_고치게_한_뒤_사람의_승인을_기다린다() throws Exception {
+        String id = imported();
+        assertEquals("idle", call("GET", "/api/projects/" + id + "/setup", null, false, 200).path("status").asString());
+        String ask = "{\"a\":\"feature/coupon\",\"b\":\"feature/point\"}";
+
+        // AI를 연결하지 않았으면 시작하지 않는다. 화면이 아닌 곳에서 온 요청도 받지 않는다.
+        assertEquals("AI_NOT_CONNECTED", call("POST", "/api/projects/" + id + "/setup", ask, true, 409).path("error").asString());
+        connect();
+        call("POST", "/api/projects/" + id + "/setup", ask, false, 403);
+        call("POST", "/api/projects/" + id + "/setup", "{\"a\":\"feature/coupon\",\"b\":\"feature/coupon\"}", true, 400);
+        assertTrue(ASKED.isEmpty(), "거절한 요청으로는 AI를 부르지 않는다");
+
+        // 첫 답은 형식이 틀리고(예시 입력 없음), 둘째 답은 한 브랜치의 연결 시험에서 실패하고, 셋째 답이 통과한다.
+        ANSWERS.add(answer(ADAPTER.replace("\"exampleInput\"", "\"x\""), RULE));
+        ANSWERS.add(answer(ADAPTER, RULE));
+        ANSWERS.add("설명을 조금 붙입니다.\n```json\n" + answer(ADAPTER, RULE, BAD_RULE) + "\n```");
+        TRIALS.add(new AutoSetup.Trial.Result(true, "결과: 연결이 동작합니다."));
+        TRIALS.add(new AutoSetup.Trial.Result(false, "요청   point POST /api/orders/O1/point → 404\n결과: 실패. 요청이 실패했습니다"));
+
+        JsonNode started = call("POST", "/api/projects/" + id + "/setup", ask, true, 200);
+        assertEquals("running", started.path("status").asString(), started.toString());
+        JsonNode s = waitEnd(id);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertTrue(s.path("trialPassed").asBoolean(), s.toString());
+        assertEquals(3, s.path("aiCalls").asInt());
+        assertEquals(List.of("feature/coupon", "feature/point", "feature/coupon", "feature/point"), TRIED);
+        assertEquals(2, s.path("trials").size(), "마지막 시험 결과만 남긴다");
+        assertFalse(s.toString().contains(KEY));
+
+        // AI에게 보낸 것: 두 브랜치가 더한 파일, 컨트롤러와 그것이 부르는 클래스. 이어지지 않는 파일과 설정의 비밀 값은 보내지 않는다.
+        assertEquals(3, ASKED.size());
+        String first = ASKED.get(0);
+        assertTrue(first.contains("CouponController") && first.contains("PointController") && first.contains("OrderController"), first);
+        assertTrue(first.contains("int payable"), "컨트롤러가 부르는 Order를 함께 보낸다");
+        assertTrue(first.contains("new in A") && first.contains("src/main/java/api/CouponController.java"));
+        assertFalse(first.contains("nothingToSeeHere"), "이어지지 않는 파일은 보내지 않는다");
+        assertTrue(first.contains("jdbc:h2:mem:shop"), "설정은 보내되");
+        assertFalse(first.contains("hunter2-do-not-send") || first.contains("abc123-do-not-send"), "비밀 값은 가린다");
+        assertTrue(ASKED.get(1).contains("format check rejected") && ASKED.get(1).contains("exampleInput"), ASKED.get(1));
+        assertTrue(ASKED.get(2).contains("connection trial failed") && ASKED.get(2).contains("/api/orders/O1/point"), ASKED.get(2));
+
+        // 초안은 AI 초안으로 남고, 사람이 승인하기 전에는 점검에 쓰이지 않는다.
+        JsonNode detail = call("GET", "/api/projects/" + id, null, false, 200);
+        assertEquals("ai-draft", detail.path("adapterState").path("source").asString(), detail.toString());
+        assertEquals("compatible", detail.path("adapterState").path("draftedBy").path("tool").asString());
+        assertEquals("test-model", detail.path("adapterState").path("draftedBy").path("model").asString());
+        boolean adapterOk = true;
+        for (JsonNode c : detail.path("checks")) {
+            if (c.path("name").asString().equals("adapter")) {
+                adapterOk = c.path("ok").asBoolean();
+            }
+        }
+        assertFalse(adapterOk, "승인 전에는 준비가 끝난 것으로 보지 않는다");
+
+        // 규칙은 후보로만 들어간다. 연결 파일과 맞지 않는 규칙은 이유와 함께 거절된다.
+        JsonNode rules = call("GET", "/api/projects/" + id + "/rules", null, false, 200).path("rules");
+        assertEquals(1, rules.size(), rules.toString());
+        assertEquals("pending", rules.get(0).path("decision").path("status").asString());
+        assertTrue(rules.get(0).path("draftedBy").path("inferred").asBoolean(), "AI가 코드를 읽고 낸 후보라고 표시한다");
+        assertEquals("pending", s.path("rules").get(0).path("status").asString());
+        assertEquals("refused", s.path("rules").get(1).path("status").asString(), s.toString());
+
+        // 사람이 승인한 뒤에는 다시 맡겨도 덮어쓰지 않는다.
+        call("POST", "/api/projects/" + id + "/adapter/decision", "{\"decision\":\"adopted\"}", true, 200);
+        assertEquals("ADAPTER_EXISTS", call("POST", "/api/projects/" + id + "/setup", ask, true, 409).path("error").asString());
+    }
+
+    @Test
+    void 사용자가_적은_요구사항은_그대로_첫_규칙이_되고_AI가_끝내_못_쓰면_실패로_남는다() throws Exception {
+        String id = imported();
+        connect();
+        ANSWERS.add(answer(ADAPTER, RULE));
+        String ask = "{\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"requirement\":\"쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다\"}";
+        call("POST", "/api/projects/" + id + "/setup", ask, true, 200);
+        JsonNode s = waitEnd(id);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertEquals(1, s.path("aiCalls").asInt());
+        assertTrue(ASKED.get(0).contains("쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다"));
+        JsonNode rule = call("GET", "/api/projects/" + id + "/rules", null, false, 200).path("rules").get(0);
+        assertEquals("쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다", rule.path("requirement").asString());
+        assertFalse(rule.path("draftedBy").path("inferred").asBoolean(false), "사람이 말한 요구사항은 AI의 추측으로 표시하지 않는다");
+
+        // 연결 시험이 끝까지 실패하면 초안은 남기되 통과하지 못했다고 알린다.
+        String other = imported();
+        ANSWERS.add(answer(ADAPTER));
+        for (int i = 0; i < 2 * AutoSetup.MAX_CALLS; i++) {
+            TRIALS.add(new AutoSetup.Trial.Result(false, "결과: 실패. 앱이 켜지지 못했습니다"));
+        }
+        ASKED.clear();
+        call("POST", "/api/projects/" + other + "/setup", ask, true, 200);
+        s = waitEnd(other);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertFalse(s.path("trialPassed").asBoolean(), s.toString());
+        assertEquals(AutoSetup.MAX_CALLS, ASKED.size(), "정한 횟수까지만 AI를 부른다");
+
+        // 형식에 맞는 초안을 끝내 못 받으면 실패로 남고 뼈대는 그대로다.
+        String third = imported();
+        ANSWERS.add("{\"adapter\": {\"schemaVersion\": 1}}");
+        call("POST", "/api/projects/" + third + "/setup", ask, true, 200);
+        s = waitEnd(third);
+        assertEquals("failed", s.path("status").asString(), s.toString());
+        assertEquals("AI_FAILED", s.path("error").path("code").asString());
+        assertEquals("skeleton", call("GET", "/api/projects/" + third, null, false, 200).path("adapterState").path("source").asString());
+    }
+}

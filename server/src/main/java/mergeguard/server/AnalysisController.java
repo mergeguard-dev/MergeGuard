@@ -34,9 +34,11 @@ class AnalysisController {
     private final RepoImporter importer;
     private final SameOrigin origin;
     private final AiAssist assist;
+    private final AutoSetup setup;
 
     AnalysisController(AnalysisService analyses, RunService runs, ProjectRegistry projects, CustomProjects custom,
-            RepoImporter importer, SameOrigin origin, AiAssist assist) {
+            RepoImporter importer, SameOrigin origin, AiAssist assist, AutoSetup setup) {
+        this.setup = setup;
         this.importer = importer;
         this.origin = origin;
         this.assist = assist;
@@ -117,6 +119,24 @@ class AnalysisController {
         ProjectRegistry.Project p = find(id);
         custom.decideAdapter(p, body == null ? null : String.valueOf(body.get("decision")));
         return detail(p);
+    }
+
+    /** 자동 준비의 진행 상태. 한 적이 없으면 {status: "idle"}. */
+    @GetMapping("/projects/{id}/setup")
+    JsonNode setupState(@PathVariable String id) {
+        find(id);
+        return setup.view(id);
+    }
+
+    /**
+     * 연결한 AI로 연결 파일 초안과 규칙 후보를 만들고 두 브랜치를 실제로 띄워 시험한다. 소스가 연결한 서비스로 나가고
+     * 저장소의 빌드가 이 PC에서 돌기 때문에 화면에서 누른 것만 받는다. 승인은 하지 않는다.
+     */
+    @PostMapping(path = "/projects/{id}/setup", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    JsonNode setupStart(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        origin.screenOnly(req);
+        find(id);
+        return setup.start(id, body == null ? null : body.get("a"), body == null ? null : body.get("b"), body == null ? null : body.get("requirement"));
     }
 
     @PostMapping("/projects/{id}/refresh")
