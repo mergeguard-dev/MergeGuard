@@ -168,23 +168,11 @@ public class CustomProjects {
                     ? "사람이 쓰거나 고친 연결 파일이 있어 덮어쓰지 않습니다. 바꾸려면 사람이 그 파일을 지우거나 옮겨야 합니다: " + p.dir().resolve("adapter.json")
                     : "사람이 승인한 연결 파일이 있습니다. 새 초안을 받으려면 프로젝트 화면에서 승인을 취소해야 합니다");
         }
-        if (adapter == null || !adapter.isObject()) {
-            throw ApiException.badRequest("INVALID_ADAPTER", "adapter는 연결 파일 내용(객체)입니다");
-        }
         if (note != null && note.length() > 2000) {
             throw ApiException.badRequest("INVALID_ADAPTER", "note는 2000자 이하");
         }
-        String text = PRETTY.writeValueAsString(adapter) + "\n";
+        String text = validated(adapter, "연결 파일 초안이 형식에 맞지 않습니다");
         ParseResult<Adapter> a = Adapter.parse(text);
-        List<String> errors = new ArrayList<>(a.errors());
-        if (a.ok() && a.value().exampleInput() == null) {
-            errors.add("exampleInput: 모든 요청이 한 번은 나가는 예시 입력이 필요합니다");
-        } else if (a.ok()) {
-            check(a.value(), a.value().exampleInput()).errors().forEach(e -> errors.add("exampleInput " + e));
-        }
-        if (!errors.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADAPTER", "연결 파일 초안이 형식에 맞지 않습니다", errors);
-        }
         try {
             Path file = p.dir().resolve("adapter.json");
             replace(file, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -206,6 +194,63 @@ public class CustomProjects {
         out.put("steps", a.value().steps().size());
         out.put("next", "사람의 승인이 필요합니다. 승인 전에도 연결 시험(mergeguard try " + p.id() + " <브랜치>)은 할 수 있습니다. 승인은 프로젝트 화면에서 사람이 합니다");
         return out;
+    }
+
+    /** 연결 파일 내용을 검사해 저장할 글로 바꾼다. 형식, 예시 입력이 맞지 않으면 틀린 곳을 하나씩 담아 거절한다. */
+    private String validated(JsonNode adapter, String message) {
+        if (adapter == null || !adapter.isObject()) {
+            throw ApiException.badRequest("INVALID_ADAPTER", "adapter는 연결 파일 내용(객체)입니다");
+        }
+        String text = PRETTY.writeValueAsString(adapter) + "\n";
+        ParseResult<Adapter> a = Adapter.parse(text);
+        List<String> errors = new ArrayList<>(a.errors());
+        if (a.ok() && a.value().exampleInput() == null) {
+            errors.add("exampleInput: 모든 요청이 한 번은 나가는 예시 입력이 필요합니다");
+        } else if (a.ok()) {
+            check(a.value(), a.value().exampleInput()).errors().forEach(e -> errors.add("exampleInput " + e));
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADAPTER", message, errors);
+        }
+        return text;
+    }
+
+    /** 지금 연결 파일의 글. 파일이 없으면 null. 형식이 틀린 파일도 고칠 수 있게 글 그대로 돌려준다 */
+    public String adapterText(ProjectRegistry.Project p) {
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
+        }
+        Path file = p.dir().resolve("adapter.json");
+        try {
+            return Files.isRegularFile(file) ? Files.readString(file) : null;
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "연결 파일을 읽지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 사람이 화면에서 쓴 연결 파일을 저장한다. 파일을 직접 고친 것과 같아서 사람의 것(human)이 되고, 따로 승인하지 않아도 점검에 쓴다.
+     * AI 초안이나 승인한 파일 위에 써도 된다. 형식이 틀리면 저장하지 않는다.
+     */
+    public synchronized void saveAdapter(ProjectRegistry.Project p, JsonNode adapter) {
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
+        }
+        String text = validated(adapter, "연결 파일이 형식에 맞지 않아 저장하지 않았습니다");
+        if (emptySkeleton(adapter)) {
+            // 이대로 두면 뼈대로 보여 점검에 쓰지 않는다. 저장하기 전에 알린다.
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADAPTER", "연결 파일이 아직 내용 없는 뼈대와 같아 저장하지 않았습니다",
+                    List.of("steps[].body 또는 inputSchema.properties: 요청 본문이나 입력 형식을 하나 이상 채우세요"));
+        }
+        try {
+            Path file = p.dir().resolve("adapter.json");
+            replace(file, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            ObjectNode meta = (ObjectNode) meta(p);
+            meta.remove(List.of("skeletonSha", "adapterApproved", "adapterDraft"));
+            replace(p.dir().resolve("project.json"), PRETTY.writeValueAsBytes(meta));
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "연결 파일을 저장하지 못했습니다: " + e.getMessage());
+        }
     }
 
     /** 사람이 AI 초안을 승인하거나 거절한다. 승인을 취소(pending)하면 다시 초안 상태가 된다. */
@@ -426,7 +471,15 @@ public class CustomProjects {
      */
     static boolean emptySkeleton(Path adapterFile) {
         try {
-            JsonNode a = JSON.readTree(adapterFile.toFile());
+            return emptySkeleton(JSON.readTree(adapterFile.toFile()));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** 요청 본문도 입력 형식도 없는, 자동 뼈대와 다를 바 없는 내용인가 */
+    static boolean emptySkeleton(JsonNode a) {
+        try {
             JsonNode props = a.path("inputSchema").path("properties");
             if (props.isObject() && !props.isEmpty()) {
                 return false;

@@ -202,6 +202,43 @@ class ImportTest {
     }
 
     @Test
+    void AI가_없어도_화면에서_연결_파일을_써서_바로_점검에_쓸_수_있다() throws Exception {
+        importer.remote = url -> UPSTREAM.toString();
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        assertEquals(200, post("/api/projects/import", "{\"url\":\"https://github.com/acme/hand-made\"}", self).statusCode());
+        ProjectRegistry.Project p = registry.find("hand-made").orElseThrow();
+
+        // 편집기는 지금 뼈대의 글을 받아 채워 둔다.
+        JsonNode now = JSON.readTree(get("/api/projects/hand-made/adapter").body());
+        assertEquals("skeleton", now.path("adapterState").path("source").asString());
+        assertTrue(now.path("text").asString().contains("\"observe\""), now.toString());
+
+        // 다른 사이트는 저장할 수 없다.
+        assertEquals(403, post("/api/projects/hand-made/adapter", "{\"adapter\":" + ADAPTER + "}", "https://evil.example").statusCode());
+        // 형식이 틀리면 저장하지 않고 틀린 곳을 하나씩 돌려준다.
+        HttpResponse<String> bad = post("/api/projects/hand-made/adapter", "{\"adapter\":{\"schemaVersion\":1}}", self);
+        assertEquals(400, bad.statusCode(), bad.body());
+        JsonNode err = JSON.readTree(bad.body());
+        assertEquals("INVALID_ADAPTER", err.path("error").asString());
+        assertTrue(err.path("details").size() > 0, bad.body());
+        // 뼈대를 그대로 저장하면 점검에 쓸 수 없으니 받지 않는다.
+        HttpResponse<String> empty = post("/api/projects/hand-made/adapter", "{\"adapter\":" + now.path("text").asString().replace("\"steps\" : [ ]",
+                "\"steps\" : [ {\"name\":\"list\",\"method\":\"GET\",\"path\":\"/api/orders\"} ]") + "}", self);
+        assertEquals(400, empty.statusCode(), empty.body());
+        assertTrue(empty.body().contains("뼈대"), empty.body());
+        assertEquals("skeleton", custom.adapterState(p).get("source"));
+
+        // AI 초안이 있어도 사람이 화면에서 고쳐 쓸 수 있다. 맞으면 사람의 것으로 저장되고 승인 없이 점검에 쓴다.
+        assertTrue(mcp("propose_adapter", "{\"projectId\":\"hand-made\",\"adapter\":" + ADAPTER + "}").contains("pending"));
+        assertEquals("ai-draft", custom.adapterState(p).get("source"));
+        HttpResponse<String> ok = post("/api/projects/hand-made/adapter", "{\"adapter\":" + ADAPTER.replace("1000", "500") + "}", self);
+        assertEquals(200, ok.statusCode(), ok.body());
+        assertEquals("human", JSON.readTree(ok.body()).path("adapterState").path("source").asString());
+        assertEquals(null, custom.adapterBlock(p));
+        assertTrue(JSON.readTree(get("/api/projects/hand-made/adapter").body()).path("text").asString().contains("500"));
+    }
+
+    @Test
     void GitHub_주소가_아니면_받지_않는다() {
         importer.remote = url -> {
             throw new AssertionError("받으러 가면 안 된다: " + url);

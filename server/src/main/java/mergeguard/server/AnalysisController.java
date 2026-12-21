@@ -121,6 +121,25 @@ class AnalysisController {
         return detail(p);
     }
 
+    /** 지금 연결 파일의 글과 출처. 화면의 편집기가 채워 둘 내용이다. */
+    @GetMapping("/projects/{id}/adapter")
+    Map<String, Object> adapter(@PathVariable String id) {
+        ProjectRegistry.Project p = find(id);
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("text", custom.adapterText(p));
+        m.put("adapterState", custom.adapterState(p));
+        return m;
+    }
+
+    /** 사람이 화면에서 쓴 연결 파일을 저장한다. 파일을 직접 고친 것과 같다. 키나 소스를 다루지 않지만 다른 사이트가 바꾸지 못하게 막는다. */
+    @PostMapping(path = "/projects/{id}/adapter", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> saveAdapter(@PathVariable String id, @RequestBody JsonNode body, jakarta.servlet.http.HttpServletRequest req) {
+        origin.check(req);
+        ProjectRegistry.Project p = find(id);
+        custom.saveAdapter(p, body == null ? null : body.get("adapter"));
+        return detail(p);
+    }
+
     /** 자동 준비의 진행 상태. 한 적이 없으면 {status: "idle"}. */
     @GetMapping("/projects/{id}/setup")
     JsonNode setupState(@PathVariable String id) {
