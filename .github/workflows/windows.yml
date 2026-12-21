@@ -153,6 +153,23 @@ jobs:
           if not "%ERRORLEVEL%"=="64" exit /b 1
           exit /b 0
 
+      - name: 설치 폴더에 라이선스와 제3자 고지가 있는지 확인
+        shell: pwsh
+        run: |
+          $app = "$env:MERGEGUARD_PREFIX\0.0.0-win"
+          foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES') {
+            if (-not (Test-Path "$app\$f") -or (Get-Item "$app\$f").Length -eq 0) { throw "$f 가 설치 폴더에 없습니다" }
+          }
+          $notices = Get-Content "$app\THIRD_PARTY_NOTICES" -Raw -Encoding UTF8
+          # 실행기 폴더에 실제로 들어 있는 라이브러리가 모두 고지에 적혀 있어야 한다.
+          foreach ($jar in (Get-ChildItem "$app\runner\lib" -Filter *.jar | Where-Object { $_.Name -notlike 'mergeguard*' })) {
+            if (-not $notices.Contains("$($jar.Name) |")) { throw "고지에 빠진 라이브러리: $($jar.Name)" }
+          }
+          if ($notices -notmatch '(?m)^spring-boot-.*\| Apache License 2\.0') { throw '고지에 Spring Boot가 없습니다' }
+          if ($notices -notmatch '(?m)^react .*\| MIT') { throw '고지에 React가 없습니다' }
+          if ($notices.Contains('표시 없음')) { throw '라이선스 표시를 찾지 못한 것이 고지에 있습니다' }
+          Write-Host "고지 파일 확인: 통과 ($((Get-Item "$app\THIRD_PARTY_NOTICES").Length) 바이트)"
+
       - name: 예제 저장소 만들기
         shell: bash
         run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
