@@ -5,9 +5,9 @@
 ## 필요한 것
 
 - macOS, Linux 또는 Windows 10 이상 (Windows는 아래 "Windows에서" 참고)
-- Java 21 이상
-- Docker (점검할 때 각 버전을 격리해 실행한다)
 - git
+- Java 21 이상. 없으면 설치 스크립트가 받아 둔다(아래 "Java").
+- Docker. 점검할 때 각 버전을 컨테이너에 격리해 실행한다. 없어도 시작은 된다(아래 "Docker가 없을 때").
 
 Node는 필요 없다. 화면은 묶음에 빌드되어 들어 있다.
 
@@ -33,7 +33,25 @@ bash install.sh
 mergeguard start
 ```
 
-브라우저에서 http://127.0.0.1:8080 을 열고 GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다.
+서버가 켜지면 브라우저가 http://127.0.0.1:8080 으로 열린다. GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다. 브라우저를 열지 않으려면 `mergeguard start --no-open`으로 켠다(터미널에서 직접 켰을 때만 연다. 스크립트나 다른 프로그램이 켰으면 열지 않는다).
+
+## Java
+
+이 PC에 Java 21 이상이 있으면 그것을 쓴다. 없거나 판이 낮으면 설치 스크립트가 Eclipse Temurin JDK 21(약 200MB)을 설치 폴더 안(`~/.local/share/mergeguard/jdk-21`, Windows는 `%LOCALAPPDATA%\MergeGuard\jdk-21`)에 받아 두고 MergeGuard만 쓴다. 관리자 권한을 쓰지 않고, 이 PC의 다른 Java나 `JAVA_HOME`, PATH는 건드리지 않는다.
+
+- 받는 곳은 Adoptium의 공개 주소(`api.adoptium.net`이 알려 주는 `github.com/adoptium`의 파일)이고, 함께 받은 sha256과 대조해 다르면 쓰지 않는다.
+- 받지 않으려면 `install.sh --no-java`(Windows는 `install.ps1 -NoJava`)로 설치하고 Java 21을 직접 설치한다.
+- 받아 둔 JDK는 점검하는 저장소를 빌드할 때도 쓰인다. 저장소가 다른 판의 Java를 요구하면 그 판을 직접 설치해 PATH에 두어야 한다.
+- 지울 때는 설치 폴더를 지우면 함께 지워진다.
+
+## Docker가 없을 때
+
+Docker가 꺼져 있거나 없으면 `mergeguard start`는 멈추지 않고 각 버전을 이 PC의 프로세스로 띄우는 방식(`--mergeguard.isolation=process`)으로 켠다. 터미널과 화면 맨 위에 "약한 격리로 실행 중"이라고 알린다.
+
+- 약해지는 것: 점검하는 앱이 바깥 네트워크와 이 PC의 파일에 닿을 수 있다. 믿을 수 있는 저장소에만 쓴다.
+- 못 쓰는 것: 연결 파일의 `services`(DB 컨테이너 등).
+- 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작한다. Docker 설치는 관리자 권한과 재시작이 필요할 수 있어 MergeGuard가 대신 하지 않는다.
+- `--mergeguard.isolation=docker`를 직접 적었는데 Docker가 꺼져 있으면 대신 켜지 않고 멈춘다.
 
 - 등록한 프로젝트와 실행 기록은 `~/.mergeguard`에 둔다. `MERGEGUARD_HOME`으로 바꿀 수 있다.
 - `mergeguard version`은 설치한 판과 두 폴더를 보여 준다.
@@ -41,7 +59,7 @@ mergeguard start
 
 ## Windows에서
 
-PowerShell에서 한다. Java 21 이상과 Git이 필요하다(예: `winget install EclipseAdoptium.Temurin.21.JDK`, `winget install Git.Git`).
+PowerShell에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
@@ -54,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
 
-**Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없으면 `mergeguard start --mergeguard.isolation=process`로 시작한다. 이때는 각 버전을 이 PC의 프로세스로 띄우므로 격리가 약하고(앱이 바깥 네트워크에 나갈 수 있다), 연결 파일의 `services`(DB 컨테이너 등)는 쓸 수 없다.
+**Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 켠다(위 "Docker가 없을 때").
 
 **확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). Windows에서 Docker 격리로 점검하는 것, Windows 11 데스크톱에서 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
 
