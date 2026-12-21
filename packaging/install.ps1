@@ -3,11 +3,14 @@
 #   install.ps1 -Version 0.9.0         그 판을 받아 설치
 #   install.ps1 -From 묶음.tar.gz       이미 받은 묶음으로 설치 (옆에 .sha256 이 있으면 대조한다)
 #   install.ps1 -NoPath                사용자 PATH를 바꾸지 않는다
+#   install.ps1 -NoJava                Java 21이 없어도 받지 않는다
+# Java 21 이상이 없으면 Eclipse Temurin JDK 21(약 200MB)을 설치 폴더 안에 받아 MergeGuard만 쓰게 한다. 이 PC의 다른 Java는 건드리지 않는다.
 # 바꿀 수 있는 것: MERGEGUARD_PREFIX(설치 폴더), MERGEGUARD_BIN(명령을 둘 폴더), MERGEGUARD_REPO(owner/name)
 # 지우려면 %LOCALAPPDATA%\MergeGuard 폴더를 지운다. 등록한 프로젝트와 기록은 %USERPROFILE%\.mergeguard 에 있다.
-param([string]$From = '', [string]$Version = '', [switch]$NoPath)
+param([string]$From = '', [string]$Version = '', [switch]$NoPath, [switch]$NoJava)
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 $Repo = if ($env:MERGEGUARD_REPO) { $env:MERGEGUARD_REPO } else { 'mergeguard-dev/MergeGuard' }
 $Prefix = if ($env:MERGEGUARD_PREFIX) { $env:MERGEGUARD_PREFIX } else { Join-Path $env:LOCALAPPDATA 'MergeGuard' }
 $Bin = if ($env:MERGEGUARD_BIN) { $env:MERGEGUARD_BIN } else { Join-Path $Prefix 'bin' }
@@ -81,10 +84,80 @@ try {
             Write-Host "사용자 PATH에 $Bin 을 더했습니다. 새 터미널부터 mergeguard 명령을 쓸 수 있습니다"
         }
     }
-    if (-not (Get-Command java -ErrorAction SilentlyContinue)) { Write-Host 'Java 21 이상이 필요합니다 (예: winget install EclipseAdoptium.Temurin.21.JDK)' }
+
+    # Java 21 이상이 있는지 본다. 없으면 Temurin JDK 21을 설치 폴더에 받는다(관리자 권한 없이, sha256 대조).
+    function Get-JavaMajor([string]$Exe) {
+        $ErrorActionPreference = 'Continue'
+        $props = (& $Exe -XshowSettings:properties -version 2>&1 | Out-String)
+        if ($props -match 'java\.specification\.version = (\d+)') { return [int]$Matches[1] }
+        return 0
+    }
+    $marker = Join-Path $Prefix 'java-home'
+    $haveJava = [bool](Get-Command java -ErrorAction SilentlyContinue) -and ((Get-JavaMajor 'java') -ge 21)
+    if (-not $haveJava -and (Test-Path -LiteralPath $marker)) {
+        $exe = Join-Path (Get-Content -LiteralPath $marker -Raw).Trim() 'bin\java.exe'
+        $haveJava = (Test-Path -LiteralPath $exe) -and ((Get-JavaMajor $exe) -ge 21)
+    }
+    if (-not $haveJava) {
+        if ($NoJava) {
+            Write-Host 'Java 21 이상이 필요합니다 (예: winget install EclipseAdoptium.Temurin.21.JDK)'
+        } else {
+            try {
+                $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x64' }
+                # 받을 JDK는 판과 sha256을 여기 고정한다. 파일은 GitHub의 adoptium 릴리스에서 받고 해시는 이 스크립트가 들고 있으므로,
+                # 받는 곳의 파일이 바뀌면 설치하지 않는다. 판을 올릴 때는 이 표와 install.sh의 표를 함께 고친다.
+                $pins = @{
+                    'x64'     = @('jdk-21.0.13.1+2', 'OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip', 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2')
+                    'aarch64' = @('jdk-21.0.12.1+1', 'OpenJDK21U-jdk_aarch64_windows_hotspot_21.0.12.1_1.zip', 'ccf2e51f527d542a70ba5794a600d3aac04b4e967950e227834c7566cb1bec7b')
+                }
+                $rel, $name, $sum = $pins[$arch]
+                $link = "https://github.com/adoptium/temurin21-binaries/releases/download/$($rel.Replace('+', '%2B'))/$name"
+                $zip = Join-Path $Tmp 'jdk.zip'
+                $ProgressPreference = 'SilentlyContinue'
+                # MERGEGUARD_JDK_ARCHIVE: 이미 받아 둔 파일이 있으면 그것을 쓰고, 없으면 받은 파일을 그 자리에 남긴다(CI가 다시 받지 않게).
+                $kept = $env:MERGEGUARD_JDK_ARCHIVE
+                $usedKept = $false
+                if ($kept -and (Test-Path -LiteralPath $kept) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $kept).Hash.ToLower() -eq $sum)) {
+                    $usedKept = $true
+                    Write-Host "Java 21이 없어 받아 둔 Eclipse Temurin JDK($rel)를 씁니다. 이 PC의 다른 Java는 건드리지 않습니다..."
+                    Copy-Item -LiteralPath $kept -Destination $zip
+                } else {
+                    Write-Host "Java 21이 없어 Eclipse Temurin JDK($rel)를 받습니다(약 200MB). 이 PC의 다른 Java는 건드리지 않습니다..."
+                    Invoke-WebRequest -UseBasicParsing -Uri $link -OutFile $zip
+                }
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower() -ne $sum) { throw '받은 JDK가 고정해 둔 것과 다릅니다(sha256 불일치)' }
+                if ($kept -and -not $usedKept) {
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
+                    Copy-Item -LiteralPath $zip -Destination $kept -Force
+                }
+                $jdkDir = Join-Path $Prefix 'jdk-21'
+                # 새 JDK를 옆에 다 풀고 실행까지 해 본 다음에 옛 폴더와 바꾼다. 도중에 실패해도 쓰던 Java는 남는다.
+                $newDir = "$jdkDir.new"
+                if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force }
+                New-Item -ItemType Directory -Force -Path $newDir | Out-Null
+                try {
+                    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $newDir
+                    if ($LASTEXITCODE -ne 0) { throw 'JDK를 풀지 못했습니다' }
+                    $fresh = Get-ChildItem -LiteralPath $newDir -Recurse -Filter 'java.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+                    if (-not $fresh -or (Get-JavaMajor $fresh.FullName) -lt 21) { throw '받은 JDK를 실행하지 못했습니다' }
+                } catch {
+                    Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
+                    throw
+                }
+                if (Test-Path -LiteralPath $jdkDir) { Remove-Item -LiteralPath $jdkDir -Recurse -Force }
+                Move-Item -LiteralPath $newDir -Destination $jdkDir
+                $javaExe = Get-ChildItem -LiteralPath $jdkDir -Recurse -Filter 'java.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+                if (-not $javaExe) { throw '받은 JDK를 찾지 못했습니다' }
+                [System.IO.File]::WriteAllText($marker, $javaExe.Directory.Parent.FullName, (New-Object System.Text.UTF8Encoding($false)))
+                Write-Host "Java를 받아 두었습니다: $($javaExe.Directory.Parent.FullName)"
+            } catch {
+                Write-Host "Java를 받지 못했습니다($($_.Exception.Message)). Java 21 이상을 직접 설치해 주세요 (예: winget install EclipseAdoptium.Temurin.21.JDK)"
+            }
+        }
+    }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host 'Git이 필요합니다 (예: winget install Git.Git)' }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host '점검에는 Docker Desktop이 필요합니다. 없으면 mergeguard start --mergeguard.isolation=process 로 시작할 수 있습니다(격리가 약해집니다)' }
-    Write-Host '시작: mergeguard start   그다음 http://127.0.0.1:8080'
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker Desktop이 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요' }
+    Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

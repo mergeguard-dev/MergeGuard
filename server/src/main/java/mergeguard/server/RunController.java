@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -33,8 +34,12 @@ class RunController {
     private final RunService runs;
     private final ProjectRegistry projects;
     private final AnalysisService analyses;
+    private final WeakIsolation weak;
+    private final SameOrigin origin;
 
-    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses) {
+    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses, WeakIsolation weak, SameOrigin origin) {
+        this.weak = weak;
+        this.origin = origin;
         this.runs = runs;
         this.projects = projects;
         this.analyses = analyses;
@@ -50,7 +55,35 @@ class RunController {
         m.put("version", Install.version(app));
         m.put("cli", Install.cli(app).toString());
         m.put("plugin", Install.plugin(app).toString());
+        // 각 버전을 어떻게 띄우는지. process면 화면이 격리가 약하다고 알리고, unconfirmed면 약한 격리로 점검해도 되는지 묻는다.
+        m.put("isolation", weak.state());
+        // 확인을 물어 정한 것인지. 그렇다면 화면에서 확인을 취소할 수 있다
+        m.put("isolationAsked", weak.asks());
         return m;
+    }
+
+    record WeakIsolationRequest(Boolean confirm) {
+    }
+
+    /**
+     * Docker 없이 약한 격리로 점검해도 된다는 확인을 적거나 취소한다. 사람이 화면에서 누른 것만 받는다.
+     * 스크립트나 AI 도구가 대신 확인하지 못하도록 Origin이 없는 요청은 거절한다.
+     */
+    @PostMapping("/system/weak-isolation")
+    Map<String, Object> weakIsolation(@RequestBody(required = false) WeakIsolationRequest body, HttpServletRequest req) {
+        origin.screenOnly(req);
+        if (body == null || body.confirm() == null) {
+            throw ApiException.badRequest("INVALID_REQUEST", "confirm(true 또는 false)이 필요합니다");
+        }
+        if (!weak.asks()) {
+            throw ApiException.badRequest("INVALID_REQUEST", "이 서버는 격리 방식을 시작할 때 정했습니다. 바꾸려면 MergeGuard를 다시 시작하세요");
+        }
+        if (body.confirm()) {
+            weak.confirm("screen");
+        } else {
+            weak.withdraw();
+        }
+        return system();
     }
 
     @GetMapping("/projects")

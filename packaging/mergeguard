@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MergeGuard 설치본의 터미널 명령. 소스 폴더에서 쓰는 server/bin/mergeguard와 같은 명령을 받는다.
-#   mergeguard start [--server.port=8081]             서버와 화면을 켠다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard start [--server.port=8081] [--no-open]  서버와 화면을 켜고 브라우저로 연다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
 #   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
@@ -25,16 +25,43 @@ DATA="${MERGEGUARD_HOME:-$HOME/.mergeguard}"
 
 usage() { sed -n '3,13p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
 
-need_java() {
-  if ! command -v java >/dev/null; then
-    echo "Java 21 이상이 필요합니다. 설치한 뒤 다시 실행하세요 (예: brew install openjdk@21)" >&2; exit 1
-  fi
+java_major() {
   local v
-  v="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p')"
+  v="$("$1" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p')"
   case "$v" in ''|1.*) v=0 ;; esac
-  if [ "${v%%.*}" -lt 21 ]; then
-    echo "Java 21 이상이 필요합니다. 지금은 $(java -version 2>&1 | head -1)" >&2; exit 1
+  echo "${v%%.*}"
+}
+
+# 이 PC의 Java가 21 이상이면 그것을 쓴다. 없거나 낮으면 설치 스크립트가 받아 둔 JDK를 쓴다.
+need_java() {
+  if command -v java >/dev/null && [ "$(java_major java)" -ge 21 ]; then return 0; fi
+  local home=""
+  [ -f "$MERGEGUARD_APP/../java-home" ] && home="$(cat "$MERGEGUARD_APP/../java-home")"
+  if [ -n "$home" ] && [ -x "$home/bin/java" ] && [ "$(java_major "$home/bin/java")" -ge 21 ]; then
+    export JAVA_HOME="$home" PATH="$home/bin:$PATH"
+    return 0
   fi
+  if command -v java >/dev/null; then
+    echo "Java 21 이상이 필요합니다. 지금은 $(java -version 2>&1 | head -1)" >&2
+  else
+    echo "Java 21 이상이 필요합니다." >&2
+  fi
+  echo "설치 스크립트(install.sh)를 다시 실행하면 이 PC의 다른 Java를 건드리지 않고 받아 둡니다. 직접 설치해도 됩니다 (예: brew install openjdk@21)" >&2
+  exit 1
+}
+
+# 서버가 켜지면 브라우저로 연다. 터미널에서 직접 켰을 때만.
+open_when_ready() {
+  local url="$1" opener=""
+  [ -z "${MERGEGUARD_NO_OPEN:-}" ] && [ -t 1 ] && command -v curl >/dev/null || return 0
+  case "$(uname -s)" in Darwin) opener=open ;; *) opener=xdg-open ;; esac
+  command -v "$opener" >/dev/null || return 0
+  (
+    for _ in $(seq 1 90); do
+      if curl -fs -o /dev/null --max-time 2 "$url/api/system" 2>/dev/null; then "$opener" "$url" >/dev/null 2>&1 || true; exit 0; fi
+      sleep 1
+    done
+  ) &
 }
 
 case "${1:-}" in
@@ -47,18 +74,63 @@ case "${1:-}" in
     need_java
     PORT=8080
     for arg in "$@"; do case "$arg" in --server.port=*) PORT="${arg#--server.port=}" ;; esac; done
+    # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.
+    case "$PORT" in ''|*[!0-9]*) echo "포트는 1에서 65535 사이의 숫자여야 합니다: $PORT" >&2; exit 64 ;; esac
+    if [ "${#PORT}" -gt 5 ] || [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then echo "포트는 1에서 65535 사이의 숫자여야 합니다: $PORT" >&2; exit 64; fi
     if command -v lsof >/dev/null && lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
       echo "$PORT 포트를 이미 쓰고 있습니다. MergeGuard가 이미 켜져 있는지 http://127.0.0.1:$PORT 에서 확인하세요" >&2
       echo "다른 포트로 켜려면: mergeguard start --server.port=8081" >&2
       exit 1
     fi
-    if ! docker info >/dev/null 2>&1; then
-      echo "Docker가 꺼져 있습니다. 켜거나 'mergeguard start --mergeguard.isolation=process'로 시작하세요(격리가 약해집니다)" >&2
-      [[ "$*" == *isolation=process* ]] || exit 1
+    ARGS=()
+    for arg in "$@"; do
+      case "$arg" in
+        --no-open) MERGEGUARD_NO_OPEN=1 ;;
+        # confirm(확인을 묻는 방식)은 아래에서 터미널로 켰을 때만 이 스크립트가 고른다.
+        --mergeguard.isolation=confirm) echo "--mergeguard.isolation 에는 docker 또는 process 를 적으세요" >&2; exit 64 ;;
+        *) ARGS+=("$arg") ;;
+      esac
+    done
+    # 윈도우 컨테이너만 되는 Docker(OSType이 windows)는 리눅스 이미지를 못 띄우므로 없는 것으로 본다.
+    if ! docker info >/dev/null 2>&1 || [ "$(docker info --format '{{.OSType}}' 2>/dev/null)" = windows ]; then
+      WEAK="약한 격리에서는 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돕니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB 같은 함께 띄울 서비스는 쓸 수 없습니다. 믿을 수 있는 저장소에만 쓰세요."
+      CONSENT="$DATA/data/weak-isolation.json"
+      case " ${ARGS[*]:-} " in
+        *" --mergeguard.isolation=process "*)
+          echo "Docker 없이 약한 격리로 켭니다(--mergeguard.isolation=process). $WEAK" >&2 ;;
+        *" --mergeguard.isolation="*)
+          echo "Docker가 꺼져 있습니다. 켠 뒤 다시 실행하세요" >&2; exit 1 ;;
+        *)
+          if [ -t 0 ] && [ -t 2 ]; then
+            # 터미널에서 직접 켰을 때만 묻는다. 답은 작업 폴더에 적어 두고 다음부터는 묻지 않는다. 화면에서도 확인하거나 취소할 수 있다.
+            if [ -f "$CONSENT" ]; then
+              echo "Docker가 꺼져 있습니다. 전에 확인한 대로 약한 격리로 켭니다. $WEAK" >&2
+              echo "확인을 취소하려면 화면 위 알림의 \"확인 취소\"를 누르거나 이 파일을 지우세요: $CONSENT" >&2
+            else
+              echo "Docker가 꺼져 있습니다. $WEAK" >&2
+              printf '약한 격리로 점검할까요? 답은 이 PC에 기억합니다. 진행하려면 yes 입력: ' >&2
+              read -r ANSWER || ANSWER=''
+              case "$ANSWER" in
+                yes|YES|Yes)
+                  mkdir -p "$DATA/data"
+                  printf '{"confirmedAt":"%s","via":"terminal"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CONSENT" ;;
+                *)
+                  echo "약한 격리를 확인하지 않았습니다. MergeGuard는 켜지만 점검은 막아 둡니다. Docker를 켜고 다시 시작하거나 화면 위의 알림에서 확인하면 점검할 수 있습니다." >&2 ;;
+              esac
+            fi
+            ARGS+=("--mergeguard.isolation=confirm")
+          else
+            # 터미널이 아닌 곳(스크립트, CI, 서비스)에서는 묻지 못하므로 약한 격리로 바꾸지 않는다. 전에 한 확인도 쓰지 않는다.
+            echo "Docker가 꺼져 있습니다. 터미널에서 직접 켠 것이 아니어서 약한 격리로 바꾸지 않았습니다. 점검하려면 Docker를 켜세요." >&2
+            echo "Docker 없이 점검하려면 옵션을 명시하세요: mergeguard start --mergeguard.isolation=process" >&2
+            echo "$WEAK" >&2
+          fi ;;
+      esac
     fi
     mkdir -p "$DATA" && cd "$DATA"
-    echo "켜지면 브라우저에서 http://127.0.0.1:$PORT 를 엽니다. 끄려면 Ctrl+C" >&2
-    exec java -jar "$JAR" --spring.profiles.active=dist "$@" ;;
+    echo "http://127.0.0.1:$PORT 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C" >&2
+    open_when_ready "http://127.0.0.1:$PORT"
+    exec java -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
   init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     need_java
     mkdir -p "$DATA" && cd "$DATA"
