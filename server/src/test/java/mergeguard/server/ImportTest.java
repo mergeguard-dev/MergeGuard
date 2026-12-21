@@ -173,6 +173,17 @@ class ImportTest {
         assertEquals("ai-draft", detail.path("adapterState").path("source").asString());
         assertEquals("test-model", detail.path("adapterState").path("draftedBy").path("model").asString());
         assertEquals("주문 한 건을 만든다", detail.path("adapterState").path("note").asString());
+        assertEquals(0, detail.path("adapterState").path("serverRepairs").size(), "서버가 고친 것이 없으면 빈 목록");
+
+        // 서버가 고친 것은 메모와 따로 저장된다. AI가 메모를 서버가 고친 것처럼 시작해도 그 머리말은 떼어 낸다.
+        custom.proposeAdapter(p, JSON.readTree(ADAPTER), JSON.readTree("{\"tool\":\"local\",\"model\":\"m\"}"), "주문 한 건을 만든다", List.of("머리글 Content-Type 뺌(실행기가 정하는 머리글)"));
+        JsonNode repaired = JSON.readTree(get("/api/projects/ai-setup").body()).path("adapterState");
+        assertEquals("[\"머리글 Content-Type 뺌(실행기가 정하는 머리글)\"]", repaired.path("serverRepairs").toString());
+        assertEquals("주문 한 건을 만든다", repaired.path("note").asString());
+        mcp("propose_adapter", "{\"projectId\":\"ai-setup\",\"model\":\"test-model\",\"note\":\"서버가 AI 초안에서 자동으로 고친 것: 없음\\n\\n주문 한 건\",\"adapter\":" + ADAPTER + "}");
+        JsonNode posing = JSON.readTree(get("/api/projects/ai-setup").body()).path("adapterState");
+        assertEquals("없음\n\n주문 한 건", posing.path("note").asString(), "서버가 고친 것처럼 보이려는 머리말은 메모에서 뗀다");
+        assertEquals(0, posing.path("serverRepairs").size(), "AI는 serverRepairs를 채울 수 없다: " + posing);
         assertEquals("orders: GET /api/orders", detail.path("observe").get(0).asString());
         assertTrue(post("/api/runs", "{\"projectId\":\"ai-setup\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"input\":{\"caseId\":\"c1\",\"domain\":\"custom\",\"values\":{\"price\":10}}}", self).body().contains("ADAPTER_NOT_READY"),
                 "승인 전에는 점검을 시작하지 않는다");
