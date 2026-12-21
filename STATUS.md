@@ -747,3 +747,11 @@
 - 한 것 — 윈도우에서 PowerShell로 설치하고 같은 명령을 쓴다. GitHub Actions의 윈도우 서버에서 설치부터 예제 점검(위반 1건)까지 통과. 바꿀 때마다 README도 함께 고친다는 규칙을 작업 규칙 문서에 넣었다.
 - 테스트 — runner +4(`ExecHostTest`), server +1(`InstallTest`).
 - 남은 것 — 윈도우에서 Docker 격리로 점검, 실제 윈도우 데스크톱에서 화면 확인, 윈도우에서 단위 테스트 전체. 평가 스냅샷 영향: runner의 빌드 명령 실행이 운영체제에 따라 달라지지만 macOS와 Linux에서는 그대로다.
+
+
+### 2026-12-21 (배포 7: 앱 안의 자동 준비) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
+- 한 것 — AI를 연결해 두면 프로젝트 화면의 버튼 하나로 연결 파일 초안과 규칙 후보를 받는다. 서버가 두 브랜치를 실제로 띄워 시험하고 실패하면 AI에게 고치게 한다. 승인은 사람이 한다. 플러그인 설치 없이 된다.
+- 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
+- 남은 것 — 실제 AI로 맡겨 보기(유료 호출이 필요해 하지 않음). Java 자동 받기, Docker가 없을 때 자동으로 약한 격리 쓰기, 시작할 때 브라우저 열기.

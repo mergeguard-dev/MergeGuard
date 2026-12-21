@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import type { ProjectDetail, ProjectRule, RuleSet } from '../api/types'
-import { CommandLine, DecisionLine } from '../components/Ai'
+import { useEffect, useState } from 'react'
+import type { ProjectDetail, ProjectRule, RuleSet, SetupState } from '../api/types'
+import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
 import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
@@ -20,6 +20,11 @@ export function ProjectScreen({ id }: { id: string }) {
   const onRules = (s: RuleSet) => {
     setChanged(s)
     void api.getProject(id).then((x) => x && setFresh(x), () => {})
+  }
+  // 자동 준비가 끝나면 연결 파일 초안과 규칙 후보가 생긴다. 둘 다 다시 읽는다
+  const onSetupDone = () => {
+    void api.getProject(id).then((x) => x && setFresh(x), () => {})
+    void api.getRules(id).then((x) => x && setChanged(x), () => {})
   }
   if (list.state === 'loading') return <Loading what="프로젝트를 불러오는 중" />
   if (list.state === 'error')
@@ -58,7 +63,7 @@ export function ProjectScreen({ id }: { id: string }) {
           병합 전 점검
         </a>
       </div>
-      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} onChange={setFresh} />}
+      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} branches={p.branches} onChange={setFresh} onSetupDone={onSetupDone} />}
       {d?.checks && d.checks.length > 0 && (
         <section className="block">
           <h2>등록 상태</h2>
@@ -99,9 +104,25 @@ export function ProjectScreen({ id }: { id: string }) {
 
 /**
  * 점검까지 남은 일을 순서대로: 연결 파일, 규칙, 점검. AI가 쓴 것은 AI 초안으로 표시하고 사람이 승인해야 다음으로 넘어간다.
- * AI 작업은 사용자의 Claude Code가 한다. 화면은 붙여 넣을 명령을 보여 주고, 초안이 오면 검토하게 한다.
+ * AI 작업은 연결한 AI에게 이 화면에서 맡기거나(자동 준비) 사용자의 Claude Code가 한다. 초안이 오면 검토하게 한다.
  */
-function Prepare({ id, d, rules, available, onChange }: { id: string; d: ProjectDetail; rules: RuleSet | null; available: boolean; onChange: (d: ProjectDetail) => void }) {
+function Prepare({
+  id,
+  d,
+  rules,
+  available,
+  branches,
+  onChange,
+  onSetupDone,
+}: {
+  id: string
+  d: ProjectDetail
+  rules: RuleSet | null
+  available: boolean
+  branches: string[]
+  onChange: (d: ProjectDetail) => void
+  onSetupDone: () => void
+}) {
   const api = useApi()
   const [err, setErr] = useState<Error | null>(null)
   const st = d.adapterState!
@@ -131,9 +152,11 @@ function Prepare({ id, d, rules, available, onChange }: { id: string; d: Project
             {src === 'ai-rejected' && <Badge tone="warn">초안을 거절함</Badge>}
           </div>
           <p className="dim">네 버전에 똑같이 보낼 요청과, 결과로 읽을 주소를 적은 파일입니다.</p>
+          {/* 초안이 생겨 상태가 바뀌어도 같은 자리에 두어 진행과 결과가 이어지게 한다 */}
+          {(needsDraft || src === 'ai-draft') && <AutoSetup id={id} branches={branches} onDone={onSetupDone} again={src === 'ai-draft'} />}
           {needsDraft && (
             <div className="prep-body">
-              <p>Claude Code에 맡기면 저장소의 소스와 두 브랜치를 읽어 초안을 쓰고 한 브랜치를 실제로 띄워 시험합니다. 초안은 여기에 올라오고, 승인해야 점검에 쓰입니다.</p>
+              <p>Claude Code를 쓴다면 거기에 맡겨도 됩니다. 저장소의 소스와 두 브랜치를 읽어 초안을 쓰고 한 브랜치를 실제로 띄워 시험합니다. 초안은 여기에 올라오고, 승인해야 점검에 쓰입니다.</p>
               {d.repoDir && <CommandLine text={`cd ${d.repoDir} && claude`} />}
               <CommandLine text={`/mergeguard:setup ${id}`} />
               {d.adapterFile && (
@@ -317,10 +340,164 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
 }
 
 /** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
+const TRUNK = ['main', 'master', 'develop', 'dev', 'trunk']
+
+/**
+ * 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 서버가 소스를 읽어 AI에 보내고, 두 브랜치를 실제로 띄워 시험하고,
+ * 실패하면 AI에게 고치게 한다. 승인은 하지 않는다. again이면 이미 초안이 있는 상태라 결과를 먼저 보여 주고 다시 맡기기는 접어 둔다.
+ */
+function AutoSetup({ id, branches, onDone, again }: { id: string; branches: string[]; onDone: () => void; again?: boolean }) {
+  const api = useApi()
+  const supported = !!api.getSetup && !!api.startSetup && !!api.getAi
+  const [ai] = useAsync(() => (api.getAi ? api.getAi() : Promise.resolve(null)), [api])
+  const [s, setS] = useState<SetupState | null>(null)
+  const work = branches.filter((x) => !TRUNK.includes(x))
+  const [a, setA] = useState(work[0] ?? '')
+  const [b, setB] = useState(work[1] ?? '')
+  const [requirement, setRequirement] = useState('')
+  const [error, setError] = useState<Error | null>(null)
+  useEffect(() => {
+    if (!api.getSetup) return
+    let on = true
+    void api.getSetup(id).then((x) => on && x && setS(x), () => {})
+    return () => {
+      on = false
+    }
+  }, [api, id])
+  const running = s?.status === 'running'
+  useEffect(() => {
+    if (!running || !api.getSetup) return
+    const t = window.setInterval(() => {
+      void api.getSetup!(id).then((x) => {
+        if (!x) return
+        setS(x)
+        if (x.status !== 'running') onDone()
+      }, () => {})
+    }, 2000)
+    return () => window.clearInterval(t)
+    // onDone은 부모가 매번 새로 만든다. 진행 중일 때만 주기를 건다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, api, id])
+  if (!supported || ai.state !== 'ready' || !ai.data) return null
+  const start = async () => {
+    setError(null)
+    try {
+      const x = await api.startSetup!(id, a, b, requirement.trim() || undefined)
+      setS(x)
+      if (x.status !== 'running') onDone()
+    } catch (e) {
+      setError(e as Error)
+    }
+  }
+  const engine = ai.data.connected ? `${serviceName(ai.data.provider ?? '')}${ai.data.model ? `, ${ai.data.model}` : ''}` : null
+  const last = s?.log?.[s.log.length - 1]?.text
+  const form = (
+    <div className="setup-form">
+      <div className="setup-pick">
+        <label>
+          <span>브랜치 A</span>
+          <select value={a} onChange={(e) => setA(e.target.value)} aria-label="자동 준비 브랜치 A">
+            <option value="">고르기</option>
+            {branches.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>브랜치 B</span>
+          <select value={b} onChange={(e) => setB(e.target.value)} aria-label="자동 준비 브랜치 B">
+            <option value="">고르기</option>
+            {branches.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="setup-req">
+        <span>
+          지켜야 할 것 <small>적지 않아도 됩니다</small>
+        </span>
+        <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다" />
+      </label>
+      <div className="settings-row">
+        <ActionButton className="btn btn-primary" busyLabel="시작하는 중…" run={start} disabled={!a || !b || a === b}>
+          {again ? 'AI에게 다시 맡기기' : 'AI에게 준비 맡기기'}
+        </ActionButton>
+        {a && b && a === b && <span className="field-error">서로 다른 브랜치를 골라 주세요</span>}
+      </div>
+      <p className="field-help">
+        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 설정의 비밀 값은 가립니다)를 연결한 AI({engine})에 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
+      </p>
+      {error && <ErrorBox error={error} title="시작하지 못했습니다" />}
+    </div>
+  )
+  return (
+    <div className="setup">
+      {!again && <strong>앱에서 바로 준비하기</strong>}
+      {!ai.data.connected && (
+        <p>
+          AI를 연결해 두면 이 화면에서 버튼 하나로 연결 파일 초안과 규칙 후보를 받을 수 있습니다. <a href={href('/settings')}>AI 연결하기</a>
+        </p>
+      )}
+      {running && (
+        <p role="status">
+          <span className="spinner" aria-hidden /> {last ?? '준비하는 중'}
+          <span className="dim"> {s?.a} 와 {s?.b}</span>
+        </p>
+      )}
+      {!running && s && s.status !== 'idle' && <SetupResult s={s} />}
+      {ai.data.connected && !running && (again ? <Fold title="AI에게 다시 맡기기" hint="지금 초안을 새 초안으로 바꿉니다">{form}</Fold> : form)}
+    </div>
+  )
+}
+
+/** 마지막 자동 준비가 어떻게 끝났는지: 연결 시험 결과와 규칙 후보 */
+function SetupResult({ s }: { s: SetupState }) {
+  if (s.status === 'failed')
+    return (
+      <p className="field-error" role="alert">
+        자동 준비를 끝내지 못했습니다. {s.error?.message}
+      </p>
+    )
+  const refused = s.rules?.filter((r) => r.status === 'refused') ?? []
+  const drafted = s.rules?.filter((r) => r.status === 'pending') ?? []
+  return (
+    <div className="setup-result">
+      <p>
+        <Badge tone={s.trialPassed ? 'ok' : 'warn'}>{s.trialPassed ? '연결 시험 통과' : '연결 시험 실패'}</Badge>{' '}
+        {s.trialPassed
+          ? `${s.a} 와 ${s.b} 를 실제로 띄워 예시 입력을 보냈고 요청과 관측이 모두 동작했습니다.`
+          : '초안은 썼지만 실제로 띄워 보니 동작하지 않았습니다. 아래 출력을 보고 다시 맡기거나 연결 파일을 직접 고쳐 주세요.'}
+        {s.filesSent != null && (
+          <span className="ai-basis">
+            AI에 보낸 소스 파일 {s.filesSent}개{s.filesNotSent ? `, 보내지 않은 파일 ${s.filesNotSent}개` : ''}, AI 호출 {s.aiCalls ?? 0}번
+          </span>
+        )}
+      </p>
+      {s.trials?.map((t) => (
+        <Fold key={t.branch} title={`${t.branch} 시험 출력`} hint={t.ok ? '통과' : '실패'} open={!t.ok}>
+          <pre className="setup-out">{t.output}</pre>
+        </Fold>
+      ))}
+      {drafted.length > 0 && <p>규칙 후보 {drafted.length}개를 초안으로 넣었습니다. 2단계에서 읽고 승인해 주세요.</p>}
+      {refused.map((r, i) => (
+        <p key={i} className="dim">
+          규칙 후보 {r.id ?? ''} 은(는) 연결 파일과 맞지 않아 넣지 않았습니다: {r.reason}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function draftSource(by: { tool: string; model?: string | null }): string {
   if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
   if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
-  return by.model ? `${by.tool} (${by.model})` : by.tool
+  const tool = serviceName(by.tool)
+  return by.model ? `${tool} (${by.model})` : tool
 }
 
 function RuleRow({ projectId, r, onChange }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void }) {

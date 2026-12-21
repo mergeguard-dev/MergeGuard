@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.7)
+# MergeGuard 실행 서버 API (v1.8)
+
+v1.8 (2026-12-21): 앱 안의 자동 준비. 맨 아래 "자동 준비 (v1.8)" 참고.
 
 v1.7 (2026-12-21): AI 연결과 GitHub 로그인. 맨 아래 "AI 연결과 GitHub 로그인 (v1.7)" 참고.
 
@@ -444,3 +446,26 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 | `DELETE /api/github` | 기다리던 로그인을 취소하고 이 PC의 토큰을 지운다 |
 
 토큰은 데이터 폴더의 `github.json`(권한 rw-------)에만 두고, `POST /api/projects/import`와 `refresh`에서 저장소를 받을 때만 쓴다. 만료되는 토큰은 쓸 때 새로 받는다.
+
+## 자동 준비 (v1.8)
+
+연결한 AI로 연결 파일 초안과 규칙 후보를 만들고 두 브랜치를 실제로 띄워 시험한다. Claude Code의 `/mergeguard:setup`이 하던 일을 서버가 한다. 승인은 하지 않는다.
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/projects/{id}/setup` | 마지막 자동 준비의 상태. 한 적이 없으면 `{"status": "idle"}`. 서버를 다시 켜면 지워진다 |
+| `POST /api/projects/{id}/setup` | 본문 `{"a": "<브랜치>", "b": "<브랜치>", "requirement": "<선택, 500자 이하>"}`. 바로 `running` 상태를 돌려주고 뒤에서 일한다. 화면에서 보낸 요청만 받는다(Origin 필수) |
+
+상태의 필드: `status`(`idle`, `running`, `done`, `failed`), `a`, `b`, `engine{tool, model}`, `log[{at, text}]`, `aiCalls`, `filesSent`, `charsSent`, `filesNotSent`, `trials[{branch, ok, output}]`(마지막 초안으로 한 연결 시험), `trialPassed`, `rules[{id, readable, status: "pending" | "refused", reason}]`, `error{code, message}`.
+
+순서
+
+1. 저장소를 읽는다(실행하지 않음). AI에 보내는 것은 두 브랜치가 바꾼 소스, 컨트롤러와 거기서 이름을 부르는 클래스, `application*` 설정(비밀로 보이는 값은 `***`), 빌드 파일이다. 합쳐 15만 자, 파일 하나 2만 4천 자까지.
+2. AI의 답에서 연결 파일을 꺼내 형식 검사를 한다(`PUT`으로 초안을 넣을 때와 같은 검사). 틀리면 이유를 AI에게 돌려준다.
+3. 형식이 맞으면 초안(`ai-draft`)으로 저장하고, 두 브랜치를 각각 빌드해 띄워 예시 입력을 보낸다(`mergeguard try`와 같다. 격리는 서버 설정 `mergeguard.isolation`을 따라 점검과 같은 방식으로 한다). 실패하면 출력을 AI에게 돌려준다.
+4. AI 호출은 모두 합쳐 네 번까지다. 시험을 끝내 통과하지 못해도 형식이 맞는 초안은 남기고 `trialPassed: false`로 알린다. 형식이 맞는 초안을 한 번도 받지 못하면 `failed`(`AI_FAILED`)이고 있던 파일은 그대로다.
+5. 규칙 후보를 세 개까지 초안으로 넣는다. `requirement`를 주면 그 문장이 첫 규칙의 요구사항이 되고, 나머지는 `draftedBy.inferred: true`(AI가 코드를 읽고 낸 후보)로 표시한다. 연결 파일과 맞지 않는 후보는 넣지 않고 이유를 `rules[].reason`에 적는다.
+
+오류: `409 AI_NOT_CONNECTED`, `409 SETUP_RUNNING`(이 프로젝트의 자동 준비가 진행 중), `409 ADAPTER_EXISTS`(사람이 쓰거나 승인한 연결 파일이 있음), `409 ADAPTER_FIXED`(연결 파일을 쓰지 않는 프로젝트), `400 INVALID_REQUEST`(브랜치가 없거나 같음), `403`(화면이 아닌 곳에서 온 요청).
+
+연결 파일 승인(`POST /api/projects/{id}/adapter/decision`)과 규칙 승인은 지금까지와 같이 사람이 한다. 자동 준비는 이 둘을 부르지 않는다.
