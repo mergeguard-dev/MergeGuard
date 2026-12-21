@@ -666,6 +666,7 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 .banner ul { margin: 0; padding-left: 18px; width: 100%; }
 .banner-ok { background: var(--ok-soft); }
 .banner-warn { background: var(--warn-soft); }
+.isolation-note { margin-bottom: var(--s4); }
 .banner-items { display: inline-flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
 
 @media (max-width: 900px) {

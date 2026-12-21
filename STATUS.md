@@ -793,3 +793,10 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, 화면 점검.
 - 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면("연결"의 무료 모델 바꾸기 확인 포함)을 점검한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 8: Java와 Docker 없이 시작, 약한 격리는 처음 한 번 확인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/install.sh`, `install.ps1`, `mergeguard`, `mergeguard.ps1`, `INSTALL.md`. runner `Main.java`, 테스트 `IsolationOptionTest`(새 파일). server `WeakIsolation.java`(새 파일), `RunService.java`, `RunController.java`, `Cli.java`, 테스트 `WeakIsolationTest`(새 파일), `WebAndSystemTest`. web `App.tsx`, `api/client.ts`, `api/http.ts`, 테스트 `realuse.test.tsx`. `.github/workflows/release.yml`, `windows.yml`. `README.md`.
+- 한 것 — Java 21이 없으면 설치가 판과 sha256을 고정한 Temurin JDK를 설치 폴더에 받아 둔다. 켜지면 브라우저를 연다. Docker가 꺼져 있으면 약한 격리로 점검해도 되는지 처음 한 번 묻고(터미널 또는 화면) 답을 이 PC에 기억한다. 확인 전에는 점검을 접수하지 않아 점검하는 앱이 뜨지 않는다. 터미널이 아닌 실행에서는 `--mergeguard.isolation=process`를 적었을 때만 약한 격리로 켠다. 경고("믿을 수 있는 저장소에만 쓰세요")는 터미널, 화면, README, 설치 문서에 있다.
+- 테스트 — server +5(`WeakIsolationTest`), runner +1(`IsolationOptionTest`), web +2(88건). 시작 스크립트 경로는 `release.yml`과 `windows.yml`이 설치본으로 확인한다.
+- 남은 것 — 사람이 해야 하는 것: Docker 설치(관리자 권한과 재시작이 필요할 수 있어 대신 하지 않는다), Git 설치, 약한 격리 확인. 확인하지 못한 것: 윈도우 터미널에서 묻고 답하는 경로, 실제 브라우저에서 확인 알림의 모양. 평가 스냅샷 영향: backend와 inputgen 변경 없음. runner는 `--isolation`에 모르는 값을 주면 실행하지 않고 멈춘다(`docker`와 `process`에서는 전과 같다). 서버는 격리 설정이 `confirm`이고 확인이 없을 때만 점검을 거절한다. 이어서 할 것: 자동 준비(PR 27)의 연결 시험이 서버 설정 값을 실행기에 그대로 넘기므로, 두 PR이 만나는 곳에서 `WeakIsolation.forRun()`을 쓰게 고쳐야 한다(고치기 전에는 확인을 묻는 방식에서 자동 준비의 연결 시험이 실행되지 않고 멈춘다).

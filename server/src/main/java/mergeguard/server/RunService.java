@@ -48,9 +48,11 @@ public class RunService {
     private final MergeGuardProperties props;
     private final AnalysisStore analyses;
     private final CustomProjects custom;
+    private final WeakIsolation weak;
 
     RunService(ProjectRegistry projects, InputValidator validator, RunStore store, RunnerLauncher launcher,
-            ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom) {
+            ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom, WeakIsolation weak) {
+        this.weak = weak;
         this.projects = projects;
         this.validator = validator;
         this.store = store;
@@ -64,6 +66,8 @@ public class RunService {
     // ---------------------------------------------------------------- 접수
 
     public RunJob submit(CreateRun req) {
+        // 약한 격리를 확인받기 전에는 무엇도 접수하지 않는다. 접수하지 않으면 점검하는 앱도 뜨지 않는다
+        String isolation = weak.forRun();
         if (req == null || blank(req.projectId()) || req.a() == null || req.b() == null) {
             throw ApiException.badRequest("INVALID_REQUEST", "projectId, a, b가 필요합니다");
         }
@@ -130,7 +134,7 @@ public class RunService {
         if (parent != null) {
             args.addAll(List.of("--parent", parent.runId()));
         }
-        args.addAll(List.of("--isolation", props.isolation(), "--runs", store.runnerRuns(job.runId()).toString()));
+        args.addAll(List.of("--isolation", isolation, "--runs", store.runnerRuns(job.runId()).toString()));
         if (rules != null) {
             // 접수한 순간의 연결 파일과 승인된 규칙을 고정한다. 기다리는 동안 바뀌어도 이 실행에는 영향이 없다.
             try {
@@ -152,8 +156,17 @@ public class RunService {
      * (run.json, input.json)을 새 실행 폴더로 복사해 그곳에서 replay를 돌린다.
      */
     public RunJob replay(String parentRunId) {
+        // 다시 실행도 점검하는 앱을 띄운다. 약한 격리를 확인받기 전이면 여기서 거절한다
+        String now = weak.forRun();
         RunJob parent = store.find(parentRunId).orElseThrow(() -> ApiException.runNotFound(parentRunId));
         Optional<JsonNode> rec = store.record(parent);
+        // 실행기는 원래 실행의 기록에 적힌 격리 방식으로 다시 띄운다. 그 방식이 약한 격리(process)면
+        // 지금도 약한 격리가 허용돼 있을 때만 한다. 확인을 취소했거나 Docker로 켠 서버에서는 하지 않는다.
+        if (rec.isPresent() && "process".equals(rec.get().path("environment").path("isolation").asString(""))
+                && !"process".equals(now)) {
+            throw new ApiException(HttpStatus.CONFLICT, WeakIsolation.CODE,
+                    "이 실행은 Docker 없이 약한 격리로 돌았습니다. 지금은 약한 격리로 점검하도록 확인돼 있지 않아 같은 방식으로 다시 실행하지 않습니다. 두 브랜치를 새로 점검하세요");
+        }
         if (parent.status() != RunStatus.DONE || rec.isEmpty() || !rec.get().path("versions").has("A")
                 || !rec.get().path("versions").has("B")) {
             throw new ApiException(HttpStatus.CONFLICT, "NOT_REPLAYABLE",

@@ -5,9 +5,9 @@
 ## 필요한 것
 
 - macOS, Linux 또는 Windows 10 이상 (Windows는 아래 "Windows에서" 참고)
-- Java 21 이상
-- Docker (점검할 때 각 버전을 격리해 실행한다)
 - git
+- Java 21 이상. 없으면 설치 스크립트가 받아 둔다(아래 "Java").
+- Docker. 점검할 때 각 버전을 컨테이너에 격리해 실행한다. 없어도 시작은 된다(아래 "Docker가 없을 때").
 
 Node는 필요 없다. 화면은 묶음에 빌드되어 들어 있다.
 
@@ -33,7 +33,31 @@ bash install.sh
 mergeguard start
 ```
 
-브라우저에서 http://127.0.0.1:8080 을 열고 GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다.
+서버가 켜지면 브라우저가 http://127.0.0.1:8080 으로 열린다. GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다. 브라우저를 열지 않으려면 `mergeguard start --no-open`으로 켠다(터미널에서 직접 켰을 때만 연다. 스크립트나 다른 프로그램이 켰으면 열지 않는다).
+
+## Java
+
+이 PC에 Java 21 이상이 있으면 그것을 쓴다. 없거나 판이 낮으면 설치 스크립트가 Eclipse Temurin JDK 21(약 200MB)을 설치 폴더 안(`~/.local/share/mergeguard/jdk-21`, Windows는 `%LOCALAPPDATA%\MergeGuard\jdk-21`)에 받아 두고 MergeGuard만 쓴다. 관리자 권한을 쓰지 않고, 이 PC의 다른 Java나 `JAVA_HOME`, PATH는 건드리지 않는다.
+
+- 받을 판과 그 파일의 sha256은 설치 스크립트 안에 고정해 두었다(2026-12-21 기준 `jdk-21.0.13.1+2`, Windows ARM64만 `jdk-21.0.12.1+1`). 파일은 `github.com/adoptium/temurin21-binaries`의 릴리스에서 받고, 받은 파일의 sha256이 고정해 둔 값과 다르면 설치하지 않는다. 고정해 둔 값은 Adoptium API(`api.adoptium.net`)와 GitHub 릴리스의 `.sha256.txt` 두 곳에서 같은 값인지 확인하고 적었다. 판을 올릴 때는 `install.sh`와 `install.ps1`의 표를 함께 고친다.
+- 새 JDK는 옆 폴더(`jdk-21.new`)에 다 풀고 실행까지 해 본 다음에 쓰던 폴더와 바꾼다. 받기나 풀기가 도중에 실패해도 쓰던 Java는 남는다.
+- `MERGEGUARD_JDK_ARCHIVE`에 파일 경로를 적으면, 그 자리에 이미 받아 둔 파일이 있고 sha256이 맞을 때 다시 받지 않고 그것을 쓴다. 없으면 받은 파일을 그 자리에 남긴다(CI가 매번 받지 않게 하는 용도).
+- 받지 않으려면 `install.sh --no-java`(Windows는 `install.ps1 -NoJava`)로 설치하고 Java 21을 직접 설치한다.
+- 받아 둔 JDK는 점검하는 저장소를 빌드할 때도 쓰인다. 저장소가 다른 판의 Java를 요구하면 그 판을 직접 설치해 PATH에 두어야 한다.
+- 지울 때는 설치 폴더를 지우면 함께 지워진다.
+
+## Docker가 없을 때
+
+Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 각 버전을 컨테이너 대신 이 PC의 프로세스로 띄우는 "약한 격리"로만 할 수 있고, 그렇게 해도 되는지 **처음 한 번 확인을 받는다.**
+
+- 약해지는 것: 점검하는 앱이 바깥 네트워크와 이 PC의 파일에 그대로 닿고, CPU와 메모리 같은 자원 사용에도 제한이 없다. **믿을 수 있는 저장소에만 쓴다.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검한다.
+- 못 쓰는 것: 연결 파일의 `services`(DB 컨테이너 등).
+- 터미널에서 `mergeguard start`를 켜면 위 경고와 함께 약한 격리로 점검할지 묻는다. `yes`라고 답하면 약한 격리로 켜고 답을 작업 폴더(`~/.mergeguard/data/weak-isolation.json`)에 적어 둔다. 다음부터는 묻지 않고 경고만 다시 보여 준다.
+- 다른 답을 하면 MergeGuard는 켜지지만 점검은 막혀 있다. 화면 맨 위 알림의 "약한 격리로 점검하기"를 누르면 그때부터 점검할 수 있다. 화면에서 한 확인도 같은 파일에 기억한다. 약한 격리로 켜져 있는 동안에는 화면 맨 위에 "약한 격리로 실행 중"이라는 알림과 같은 경고가 계속 보이고, "확인 취소"로 되돌릴 수 있다.
+- 확인하기 전에는 점검 요청을 접수하지 않는다(`WEAK_ISOLATION_NOT_CONFIRMED`). 그래서 점검하는 앱이 한 번도 뜨지 않는다. 확인은 사람이 터미널에 답하거나 화면에서 누른 것만 받는다. 스크립트나 AI 도구가 API로 대신 확인하는 요청은 거절한다. `mergeguard try`(연결 시험)도 같은 확인을 거친다. 약한 격리로 돌았던 실행의 "다시 실행"도 지금 확인이 있을 때만 한다(확인을 취소했거나 Docker로 켠 서버에서는 거절한다).
+- 터미널이 아닌 곳(스크립트, CI, 서비스로 등록한 실행)에서는 물을 수 없으므로 약한 격리로 바꾸지 않는다. 전에 한 확인이 남아 있어도 쓰지 않는다. 이런 곳에서 Docker 없이 점검하려면 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적는다. 이 옵션은 확인을 건너뛰므로, 무엇을 점검하는지 아는 곳에서만 쓴다.
+- 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작한다. Docker 설치는 관리자 권한과 재시작이 필요할 수 있어 MergeGuard가 대신 하지 않는다.
+- `--mergeguard.isolation=docker`를 직접 적었는데 Docker가 꺼져 있으면 대신 켜지 않고 멈춘다.
 
 - 등록한 프로젝트와 실행 기록은 `~/.mergeguard`에 둔다. `MERGEGUARD_HOME`으로 바꿀 수 있다.
 - `mergeguard version`은 설치한 판과 두 폴더를 보여 준다.
@@ -41,7 +65,7 @@ mergeguard start
 
 ## Windows에서
 
-PowerShell에서 한다. Java 21 이상과 Git이 필요하다(예: `winget install EclipseAdoptium.Temurin.21.JDK`, `winget install Git.Git`).
+PowerShell에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
@@ -54,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
 
-**Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없으면 `mergeguard start --mergeguard.isolation=process`로 시작한다. 이때는 각 버전을 이 PC의 프로세스로 띄우므로 격리가 약하고(앱이 바깥 네트워크에 나갈 수 있다), 연결 파일의 `services`(DB 컨테이너 등)는 쓸 수 없다.
+**Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 점검해도 되는지 처음 한 번 묻는다(위 "Docker가 없을 때").
 
 **확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). Windows에서 Docker 격리로 점검하는 것, Windows 11 데스크톱에서 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
 

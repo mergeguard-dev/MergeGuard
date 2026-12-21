@@ -349,6 +349,8 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 {"api": "1.3", "cli": "/…/MergeGuard/server/bin/mergeguard", "plugin": "/…/MergeGuard/plugin"}
 ```
 
+`isolation`(`docker` 또는 `process`)도 함께 준다. `process`이면 각 버전을 컨테이너가 아니라 이 PC의 프로세스로 띄우고 있다는 뜻이고, 화면이 모든 화면 위에 격리가 약하다는 안내를 보여 준다. 설치본의 `mergeguard start`는 Docker가 꺼져 있으면 멈추지 않고 `process`로 켠다.
+
 ## 프로젝트 점검 항목 `features`
 
 연결 파일이 기능을 소스 파일로 구분할 때(`features[].whenFile`) 나온다. 적힌 파일이 저장소의 어느 로컬 브랜치 기록에도 없으면 `ok: false`와 함께 해당 기능과 경로를 알려 준다.
