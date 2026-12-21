@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ProjectDetail, ProjectRule, RuleSet, SetupState } from '../api/types'
+import type { ProjectDetail, ProjectRule, RuleSet, SetupState, TrialState } from '../api/types'
 import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
 import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
@@ -169,6 +169,7 @@ function Prepare({
             </div>
           )}
           <AdapterEditor id={id} open={needsDraft} onSaved={onChange} />
+          {!needsDraft && <TrialBox id={id} branches={branches} />}
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
               <p className="ai-note">
@@ -236,6 +237,72 @@ function Prepare({
         </li>
       </ol>
     </section>
+  )
+}
+
+/** 지금 연결 파일로 한 브랜치를 빌드해 띄우고 예시 입력을 보내 본다. AI를 부르지 않는다 */
+function TrialBox({ id, branches }: { id: string; branches: string[] }) {
+  const api = useApi()
+  const work = branches.filter((x) => !TRUNK.includes(x))
+  const [branch, setBranch] = useState(work[0] ?? branches[0] ?? '')
+  const [t, setT] = useState<TrialState | null>(null)
+  const [error, setError] = useState<Error | null>(null)
+  useEffect(() => {
+    if (!api.getTrial) return
+    let on = true
+    void api.getTrial(id).then((x) => on && x && setT(x), () => {})
+    return () => {
+      on = false
+    }
+  }, [api, id])
+  const running = t?.status === 'running'
+  useEffect(() => {
+    if (!running || !api.getTrial) return
+    const timer = window.setInterval(() => {
+      void api.getTrial!(id).then((x) => x && setT(x), () => {})
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [running, api, id])
+  if (!api.getTrial || !api.startTrial) return null
+  const start = async () => {
+    setError(null)
+    try {
+      setT(await api.startTrial!(id, branch))
+    } catch (e) {
+      setError(e as Error)
+    }
+  }
+  return (
+    <div className="prep-body trial-box">
+      <p>
+        <strong>연결 시험</strong> 한 브랜치를 이 PC에서 빌드해 띄우고 예시 입력을 보내 봅니다. AI는 부르지 않습니다. 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 믿을 수 있는 저장소에서만 누르세요. 처음에는 의존성을 받느라 몇 분 걸립니다.
+      </p>
+      <div className="proposal-actions">
+        <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="연결 시험 브랜치" disabled={running}>
+          {branches.map((x) => (
+            <option key={x} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+        <ActionButton run={start} busyLabel="시작하는 중…" className="btn" disabled={running || !branch}>
+          이 브랜치로 연결 시험
+        </ActionButton>
+        {running && <Badge tone="busy">{t?.branch}에서 시험하는 중</Badge>}
+        {t?.status === 'passed' && <Badge tone="ok">{t.branch}에서 연결 시험 통과</Badge>}
+        {t?.status === 'failed' && <Badge tone="warn">{t.branch}에서 연결 시험 실패</Badge>}
+      </div>
+      {t?.status === 'failed' && <p className="dim">아래 출력에서 어느 요청이 몇 번 응답을 받았는지 보고 연결 파일을 고친 뒤 다시 시험합니다.</p>}
+      {(t?.status === 'passed' || t?.status === 'failed') && t.output && (
+        <details className="fold" open={t.status === 'failed'}>
+          <summary>
+            <span className="fold-title">실행기 출력</span>
+          </summary>
+          <pre className="setup-out">{t.output}</pre>
+        </details>
+      )}
+      {error && <ErrorBox error={error} title="연결 시험을 시작하지 못했습니다" />}
+    </div>
   )
 }
 

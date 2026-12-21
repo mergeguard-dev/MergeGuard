@@ -140,6 +140,21 @@ class AnalysisController {
         return detail(p);
     }
 
+    /** 화면에서 누른 연결 시험의 상태. 한 적이 없으면 {status: "idle"}. */
+    @GetMapping("/projects/{id}/trial")
+    JsonNode trialState(@PathVariable String id) {
+        find(id);
+        return setup.trialView(id);
+    }
+
+    /** 지금 연결 파일로 한 브랜치를 띄워 시험한다. AI를 부르지 않지만 저장소의 빌드가 이 PC에서 돌기 때문에 화면에서 누른 것만 받는다. */
+    @PostMapping(path = "/projects/{id}/trial", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    JsonNode trialStart(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        origin.screenOnly(req);
+        find(id);
+        return setup.startTrial(id, body == null ? null : body.get("branch"));
+    }
+
     /** 자동 준비의 진행 상태. 한 적이 없으면 {status: "idle"}. */
     @GetMapping("/projects/{id}/setup")
     JsonNode setupState(@PathVariable String id) {

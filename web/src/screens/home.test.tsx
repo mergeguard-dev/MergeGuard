@@ -154,6 +154,34 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(calls.at(-1)).toBe('save:order-service:{"schemaVersion":1,"steps":[{"name":"create","method":"POST","path":"/api/orders","body":{"price":"$price"}}]}')
   })
 
+  it('AI 없이 화면에서 한 브랜치로 연결 시험을 하고 실패하면 출력을 보여 준다', async () => {
+    go('#/projects/order-service')
+    const calls: string[] = []
+    const human = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], adapterState: { source: 'human' as const }, checks: [{ name: 'adapter', ok: true, message: '연결 파일 정상' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    let reads = 0
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => human,
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      getAdapter: async () => ({ text: '{}', adapterState: { source: 'human' } }),
+      saveAdapter: async () => human,
+      getTrial: async () => (reads++ === 0 ? { status: 'idle' } : { status: 'failed', branch: 'feature/point', output: 'create: 500 Internal Server Error' }),
+      startTrial: async (id, branch) => {
+        calls.push(`trial:${id}:${branch}`)
+        return { status: 'running', branch }
+      },
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(await within(prep).findByText(/AI는 부르지 않습니다/)).toBeInTheDocument()
+    await userEvent.selectOptions(within(prep).getByLabelText('연결 시험 브랜치'), 'feature/point')
+    await userEvent.click(within(prep).getByRole('button', { name: '이 브랜치로 연결 시험' }))
+    expect(await within(prep).findByText('feature/point에서 시험하는 중')).toBeInTheDocument()
+    expect(calls).toContain('trial:order-service:feature/point')
+    expect(await within(prep).findByText('feature/point에서 연결 시험 실패', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(within(prep).getByText('create: 500 Internal Server Error')).toBeInTheDocument()
+  })
+
   it('AI를 연결했으면 화면에서 바로 준비를 맡기고, 끝나면 초안을 사람이 승인하게 한다', async () => {
     go('#/projects/order-service')
     const calls: string[] = []

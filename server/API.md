@@ -1,6 +1,6 @@
 # MergeGuard 실행 서버 API (v1.9)
 
-v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
+v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기와 연결 시험. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
 v1.8 (2026-12-21): 앱 안의 자동 준비. 맨 아래 "자동 준비 (v1.8)" 참고.
 
@@ -484,3 +484,6 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
   - 형식이 틀리면 저장하지 않고 400 `INVALID_ADAPTER`, `details`에 틀린 곳을 하나씩 준다(MCP `propose_adapter`와 같은 검사: 형식, `exampleInput`이 입력 형식에 맞는지).
   - 요청 본문도 입력 형식도 없이 자동 뼈대와 다를 바 없으면 400 `INVALID_ADAPTER`로 저장하지 않는다(그대로 두면 뼈대로 보여 점검에 쓰지 않기 때문이다).
   - `Origin` 검사는 저장소 받기와 같다(다른 사이트에서 온 요청은 403).
+- `POST /api/projects/{id}/trial` 본문 `{"branch": "<브랜치>"}`: 지금 연결 파일로 그 브랜치를 이 PC에서 빌드해 띄우고 예시 입력을 보내 본다(터미널의 `mergeguard try`와 같다). AI를 부르지 않는다. 바로 `{"status": "running", "branch", "startedAt"}`를 돌려주고, 화면은 아래 GET을 다시 읽는다. 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 자동 준비처럼 화면에서 누른 것만 받는다(그 밖은 403).
+  - 오류: 400 `UNKNOWN_BRANCH`, 400 `INVALID_ADAPTER`(형식 오류, `details`에 항목), 409 `ADAPTER_NOT_READY`(뼈대 그대로), 409 `SETUP_RUNNING`(이 프로젝트의 자동 준비나 연결 시험이 진행 중), 409 `ADAPTER_FIXED`, 409 `WEAK_ISOLATION_NOT_CONFIRMED`.
+- `GET /api/projects/{id}/trial` → `{"status": "idle" | "running" | "passed" | "failed", "branch", "startedAt", "finishedAt", "output"}`. `output`은 실행기가 쓴 글의 끝 6000자(요청별 응답, 관측한 행, 실패 이유와 로그 끝부분). 서버를 다시 켜면 `idle`로 돌아간다.

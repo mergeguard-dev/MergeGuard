@@ -227,6 +227,44 @@ class AutoSetupTest {
         return "{\"adapter\": " + adapter + ", \"note\": \"쿠폰과 포인트를 같은 주문에 쓰는 상황을 골랐습니다\", \"rules\": [" + String.join(",", rules) + "]}";
     }
 
+    JsonNode waitTrial(String id) throws Exception {
+        JsonNode s = null;
+        for (int i = 0; i < 400; i++) {
+            s = call("GET", "/api/projects/" + id + "/trial", null, false, 200);
+            if (!"running".equals(s.path("status").asString())) {
+                return s;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("끝나지 않음: " + s);
+    }
+
+    @Test
+    void AI_없이도_화면에서_쓴_연결_파일로_한_브랜치를_시험한다() throws Exception {
+        String id = imported();
+        assertEquals("idle", call("GET", "/api/projects/" + id + "/trial", null, false, 200).path("status").asString());
+        // 뼈대 그대로면 시험하지 않는다
+        assertEquals("ADAPTER_NOT_READY", call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"feature/coupon\"}", true, 409).path("error").asString());
+        call("POST", "/api/projects/" + id + "/adapter", "{\"adapter\":" + ADAPTER + "}", true, 200);
+        // 화면이 아닌 곳에서는 시험을 띄울 수 없고, 없는 브랜치는 받지 않는다
+        call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"feature/coupon\"}", false, 403);
+        assertEquals("UNKNOWN_BRANCH", call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"nope\"}", true, 400).path("error").asString());
+        assertTrue(TRIED.isEmpty(), TRIED.toString());
+
+        TRIALS.add(new AutoSetup.Trial.Result(false, "create: 500 Internal Server Error"));
+        call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"feature/coupon\"}", true, 200);
+        JsonNode failed = waitTrial(id);
+        assertEquals("failed", failed.path("status").asString(), failed.toString());
+        assertTrue(failed.path("output").asString().contains("500"), failed.toString());
+        assertEquals("feature/coupon", failed.path("branch").asString());
+
+        call("POST", "/api/projects/" + id + "/trial", "{\"branch\":\"feature/point\"}", true, 200);
+        assertEquals("passed", waitTrial(id).path("status").asString());
+        assertEquals(List.of("feature/coupon", "feature/point"), List.copyOf(TRIED));
+        // AI는 한 번도 부르지 않았다
+        assertTrue(ASKED.isEmpty());
+    }
+
     @Test
     void 안내문에_넣은_예시는_형식_검사를_통과한다() throws Exception {
         JsonNode example = JSON.readTree(AutoSetup.EXAMPLE);
