@@ -1,0 +1,243 @@
+# 2026-12-19 03:58:08 KST backend ./gradlew --no-daemon cleanTest test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :cleanTest
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+BookingCaseParserTest > 연장 후 종료가 정확히 24:00(1440)이면 허용 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 기존 예약 시작≥끝 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 신규 예약 시작≥끝 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 연장 후 24시 초과 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 최초 두 구간이 겹침 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 연장 0분 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 연장 121분 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 순서 중복 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 허용하지 않은 필드 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 구간 안의 허용하지 않은 필드 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 필수 필드 누락 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 방 ID PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 시각이 정수가 아님 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 시각 범위 밖 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 공지 도메인 PASSED
+
+BookingCaseParserTest > 잘못된 입력은 사유와 함께 거부 > JSON 문법 오류 PASSED
+
+BookingCaseParserTest > 공개 연습 입력 두 개는 유효하다 PASSED
+
+BookingCheckerTest > [무시] 두 요청을 모두 거절해 겹침이 없어 보여도, 허용 가능한 연장의 거절과 예약 미반영을 잡는다 PASSED
+
+BookingCheckerTest > [경계] 연장 종료 10:10에 신규 예약 시작 → 두 요청 모두 승인하면 통과 PASSED
+
+BookingCheckerTest > [응답·DB 불일치] 연장 승인 응답인데 DB에는 연장 전 구간이 남아 있으면 상태 위반 PASSED
+
+BookingCheckerTest > [순서 반대] 접수가 먼저면 10:00 예약을 유지하고 연장을 거절해야 한다 PASSED
+
+BookingCheckerTest > [경계] 맞닿는 신규 예약을 겹친다고 거절하면 응답·상태 위반 PASSED
+
+BookingCheckerTest > 기능이 꺼진 버전에서 요청을 처리하면 건너뜀 위반 (A가 BOOK을 승인) PASSED
+
+BookingCheckerTest > [결함] 병합본이 연장 전 종료를 참조해 10:00 예약도 승인 → 겹침·응답·상태 위반을 모두 남긴다 PASSED
+
+BookingCheckerTest > 버전별 기대: BASE 둘 다 건너뜀, A 연장만, B 접수만(맞닿으므로 승인), MERGED 연장 승인·후속 접수 거절 PASSED
+
+BookingCheckerTest > 다른 방의 예약은 겹쳐도 겹침 위반이 아니다 (상태 위반으로만 남는다) PASSED
+
+BookingJudgeTest > BASE·A·B 정상, MERGED에서만 10분 겹침 → 겹침·응답·상태 위반 모두 MERGE_ONLY PASSED
+
+BookingJudgeTest > A가 이미 접수 요청을 처리(건너뛰지 않음)했고 MERGED도 같으면 그 응답 위반은 BRANCH_FAILURE PASSED
+
+BookingJudgeTest > 경계 입력에서 같은 결함 구조여도 겹치지 않으므로 PASS PASSED
+
+BookingJudgeTest > 요청 응답이 ERROR면 기능 미지원으로 보지 않고 INCONCLUSIVE(SERVER_ERROR) PASSED
+
+BookingJudgeTest > 예시와 다른 숫자: 신규 예약이 기존 예약보다 앞이면 연장과 무관하게 둘 다 승인 PASSED
+
+BookingJudgeTest > 관측 형식 오류(응답 누락, 모르는 예약 ID, 같은 ID 두 건, 잘못된 구간)는 OBSERVATION_INVALID PASSED
+
+BookingJudgeTest > 입력 오류는 INVALID_INPUT PASSED
+
+BookingJudgeTest > FIXED가 연장 승인·후속 거절이면 MERGED의 위반이 모두 해결로 표시 PASSED
+
+BookingJudgeTest > 빌드 실패·관측 누락은 PASS가 아니라 INCONCLUSIVE PASSED
+
+BookingJudgeTest > 예시와 다른 숫자: R07, 01:00~02:00을 30분 연장, 02:10 시작 신규 → 20분 겹침 PASSED
+
+IntervalTest > 09:00~10:10과 10:00~11:00은 10분 겹친다 PASSED
+
+IntervalTest > 한쪽이 다른 쪽을 포함해도 겹친다 PASSED
+
+IntervalTest > 끝 미포함: 09:00~10:10과 10:10~11:00은 맞닿을 뿐 겹치지 않는다 PASSED
+
+IntervalTest > 표시는 HH:MM~HH:MM PASSED
+
+AdapterAuthTest > 요청을_깨뜨리거나_줄을_바꾸는_헤더는_받지_않는다() PASSED
+
+AdapterAuthTest > 반복_항목마다_서버가_만든_값을_따로_저장하고_뒤에서_골라_쓴다() PASSED
+
+AdapterAuthTest > 열쇠를_붙여_저장한_값과_그냥_저장한_값을_섞어_쓰면_알려_준다() PASSED
+
+AdapterAuthTest > 저장한_적_없는_값을_쓰면_어디에_save를_적을지_알려_준다() PASSED
+
+AdapterAuthTest > 앱_환경변수와_함께_띄울_서비스를_적는다() PASSED
+
+AdapterAuthTest > JVM을_바꾸는_환경변수와_이상한_서비스_이름은_거절한다() PASSED
+
+AdapterAuthTest > 로그인_응답의_값을_저장해_공통_헤더에_쓴다() PASSED
+
+AdapterAuthTest > 입력_이름으로_saved는_쓸_수_없다() PASSED
+
+AdapterAuthTest > 저장한_값은_뒤_단계의_경로와_본문에서도_쓰고_입력값으로_풀지_않는다() PASSED
+
+AdapterTest > 예전_모양은_그대로_읽는다() PASSED
+
+AdapterTest > 기능을_알_방법이_없는데_단계가_기능을_가리키면_무엇을_적을지_알려_준다() PASSED
+
+AdapterTest > 관측_응답_안쪽의_배열_위치를_적을_수_있다() PASSED
+
+AdapterTest > 두_방식을_함께_쓰거나_저장소_밖_파일을_가리키면_거절한다() PASSED
+
+AdapterTest > 기능은_그_버전의_소스에_파일이_있을_때만_켜진다(Path) PASSED
+
+AdapterTest > 연결_코드_주소가_없어도_파일로_기능을_정하면_유효하다() PASSED
+
+AdapterTest > 선택_필드의_형식을_검사한다() PASSED
+
+CustomJudgeTest > 사람이_읽을_수_있는_문장으로_바꾼다() PASSED
+
+CustomJudgeTest > 승인된_규칙이_하나도_없으면_PASS가_아니다() PASSED
+
+CustomJudgeTest > 단계를_실제_요청으로_펼친다() PASSED
+
+CustomJudgeTest > unique는_같은_키가_두_번_나오면_키마다_위반_하나() PASSED
+
+CustomJudgeTest > each는_행마다_값을_비교하고_경계값은_통과한다() PASSED
+
+CustomJudgeTest > each의_오른쪽은_같은_행의_필드나_입력값일_수_있다() PASSED
+
+CustomJudgeTest > group은_묶음별_건수나_합계를_비교한다() PASSED
+
+CustomJudgeTest > 연결_파일은_외부_주소와_상위_경로와_이상한_프로필을_거절한다() PASSED
+
+CustomJudgeTest > perInput은_기록에_아예_없는_대상도_찾는다() PASSED
+
+CustomJudgeTest > 병합본에서만_생긴_위반은_MERGE_ONLY이고_수정본에서_해결_여부를_남긴다() PASSED
+
+CustomJudgeTest > 잘못된_규칙은_이유와_함께_거절한다() PASSED
+
+CustomJudgeTest > noOverlap은_맞닿는_구간을_허용하고_같은_묶음만_비교한다() PASSED
+
+CustomJudgeTest > 규칙은_연결_파일에_있는_표만_볼_수_있다() PASSED
+
+CustomJudgeTest > 규칙이_보는_필드가_없으면_통과가_아니라_판정_보류다() PASSED
+
+CustomJudgeTest > 병합본에서도_실행되지_않은_단계가_있으면_보류한다() PASSED
+
+CustomJudgeTest > 관측을_하나라도_못_얻으면_INCONCLUSIVE() PASSED
+
+CustomJudgeTest > whenFeature가_병합본에서_꺼져_있으면_규칙을_검사하지_못했다고_남긴다() PASSED
+
+NoticeCaseParserTest > 버전별 기대 수신자: BASE 공집합, A=D, B=K, MERGED·FIXED=D∪K PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 같은 그룹 안 중복 ID PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 명단에 없는 학과 구독자 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 명단에 없는 키워드 구독자 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 허용하지 않은 필드 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 필수 필드 누락 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 예약 도메인 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 학생 ID 형식 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 공지 ID 형식 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 caseId 형식 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 빈 명단 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 배열 대신 문자열 PASSED
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > JSON 문법 오류 PASSED
+
+NoticeCaseParserTest > 명단이 100명을 넘으면 거부 PASSED
+
+NoticeCaseParserTest > 공개 연습 입력 두 개는 유효하다 PASSED
+
+NoticeCheckerTest > [4a] 겹치지 않는 구독 그룹의 정상 병합: 50명 한 번씩, S51 미수신이면 통과 PASSED
+
+NoticeCheckerTest > [3] 총건수 42건이 맞아도 S01 2회·S02 0회면 중복 1명(초과 1건)과 누락 1명으로 실패 PASSED
+
+NoticeCheckerTest > 한 명이 3회 받으면 중복 수신자 1명, 초과 2건 PASSED
+
+NoticeCheckerTest > [4b] 비대상 S43이 받으면 비대상 수신 위반 (중복·누락과 별도) PASSED
+
+NoticeCheckerTest > [2] 수정한 병합본: 대상 42명이 정확히 한 번씩 받으면 통과 PASSED
+
+NoticeCheckerTest > [1] 겹치는 구독 + 중복 제거 없는 병합: 50건 발송, 42명 수신, S23~S30 8명이 2회씩, 초과 8건 PASSED
+
+NoticeCheckerTest > A에서 학과 대상자가 아무도 받지 못하면 30명 모두 누락 PASSED
+
+NoticeCheckerTest > 버전별 대상: BASE는 공집합, A는 학과, B는 키워드만 받아야 한다 PASSED
+
+NoticeJudgeTest > [3] MERGED가 총 42건이지만 S01 2회·S02 0회 → 중복과 누락을 각각 MERGE_ONLY로 판정 PASSED
+
+NoticeJudgeTest > [2] 같은 입력으로 FIXED를 재실행해 42명이 한 번씩 받으면 MERGED의 8건이 모두 해결로 표시 PASSED
+
+NoticeJudgeTest > [6a] MERGED 빌드 실패는 PASS가 아니라 INCONCLUSIVE(원인 BUILD_FAILED) PASSED
+
+NoticeJudgeTest > [6c] 발송 기록이 다른 공지 ID를 가리키면 관측 오류로 INCONCLUSIVE PASSED
+
+NoticeJudgeTest > 같은 비대상 수신이 BASE부터 있으면 PRE_EXISTING PASSED
+
+NoticeJudgeTest > [4a] 겹치지 않는 구독 그룹: 같은 결함 구조여도 MERGED가 정상이므로 PASS PASSED
+
+NoticeJudgeTest > [6d] 여러 버전이 실패하면 원인을 모두 남긴다 (TIMEOUT, ENVIRONMENT_ERROR) PASSED
+
+NoticeJudgeTest > 입력 오류는 관측값과 무관하게 INVALID_INPUT PASSED
+
+NoticeJudgeTest > [1] BASE·A·B 정상, MERGED에서만 S23~S30이 2회 수신 → 8건 모두 MERGE_ONLY PASSED
+
+NoticeJudgeTest > B에서만 위반하고 MERGED에서 사라진 경우도 BRANCH_FAILURE로 남기되 presentInMerged=false PASSED
+
+NoticeJudgeTest > [4b] MERGED가 비대상 S43에게 발송 → NOTICE_NON_TARGET/S43 MERGE_ONLY PASSED
+
+NoticeJudgeTest > [5] A에서 이미 S05가 2회 받았고 MERGED에서도 같다 → MERGE_ONLY가 아니라 BRANCH_FAILURE PASSED
+
+NoticeJudgeTest > [6b] B 관측이 아예 없으면 INCONCLUSIVE(원인 B:MISSING_OBSERVATION) PASSED
+
+SmallInputTest > 공지 ID는 입력값을 따른다: N07 입력에 N01 기록이 오면 관측 오류 PASSED
+
+SmallInputTest > 두 그룹이 완전히 같으면 모든 대상자가 중복 (3자리 ID 포함) PASSED
+
+SmallInputTest > 키워드 그룹이 비어 있으면 B는 아무도 받지 않아야 하고, 병합도 PASS PASSED
+
+SmallInputTest > 5명, D={S01,S02,S03}, K={S03,S04}: 중복은 S03 1명, 4건이 아닌 5건 발송 PASSED
+
+BUILD SUCCESSFUL in 13s
+4 actionable tasks: 2 executed, 2 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+# exit=0
