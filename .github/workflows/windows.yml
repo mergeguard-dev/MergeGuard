@@ -64,16 +64,17 @@ jobs:
           name: bundle
           path: bundle
 
+      # 러너에 Java 21이 이미 있어도 받는 길을 확인하려고, 이 단계에서만 PATH에서 Java 폴더를 뺀다.
+      # 윈도우 PowerShell 5.1은 BOM 없는 스크립트의 한글을 깨뜨리므로 이 단계 안의 글은 영문으로만 쓴다.
       - name: 설치 (윈도우에 기본으로 있는 PowerShell 5.1)
         shell: powershell
         run: |
-          # 러너에 Java 21이 이미 있어도 받는 길을 확인하려고, 이 단계에서만 PATH에서 Java 폴더를 뺀다.
           $env:Path = (($env:Path -split ';') | Where-Object { $_ -and (-not (Test-Path (Join-Path $_ 'java.exe'))) }) -join ';'
           $env:JAVA_HOME = ''
           powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $marker = "$env:MERGEGUARD_PREFIX\java-home"
-          if (-not (Test-Path $marker)) { throw '설치가 JDK를 받아 두지 않았습니다' }
+          if (-not (Test-Path $marker)) { throw 'the installer did not fetch a JDK' }
           & (Join-Path (Get-Content $marker -Raw).Trim() 'bin\java.exe') -version
           "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
