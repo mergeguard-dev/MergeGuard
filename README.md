@@ -146,7 +146,7 @@ You can use MergeGuard with no AI at all. The options:
 | Option | What it is |
 |---|---|
 | No AI | "Generate test situations" reads only the diff and the input format. It cannot explain causes or suggest fixes |
-| Claude Code | A plugin with `/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`. No separate paid API calls |
+| Claude Code | A plugin with `/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`. No separate paid API calls. Install it as shown below |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
 | Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "ask the connected AI" on the check screen proposes test situations |
 
@@ -158,7 +158,18 @@ The Connect screen lists, from the top:
 
 Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
 
-Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service and press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs.
+Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service and press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.md](docs/PRIVACY.md) (Korean).
+
+### Claude Code plugin
+
+Start MergeGuard first (`mergeguard start`), then type in Claude Code:
+
+```text
+/plugin marketplace add mergeguard-dev/MergeGuard
+/plugin install mergeguard@mergeguard
+```
+
+`/mcp` should show `mergeguard` as connected. If the server runs on another address, set `MERGEGUARD_URL` before starting Claude Code. While this repository is private, your machine's git must be able to clone it. More in [plugin/mergeguard/README.md](plugin/mergeguard/README.md) (Korean).
 
 ### The free local model
 
