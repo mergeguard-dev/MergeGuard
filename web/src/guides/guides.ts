@@ -19,7 +19,21 @@ export interface Guide {
   action?: GuideAction
 }
 
-export const GUIDES = (raw as { errors: Guide[] }).errors
+/** 안내 글의 {port}를 이 화면이 열린 포트로, {otherPort}를 그 다음 포트로 바꾼다. 서버의 Guides.fill과 같은 규칙이다.
+ * 주소에 포트가 없는 곳(정적 사본 등)에서는 기본 포트 8080을 쓴다 */
+export function fillPort(text: string, port: string = typeof window === 'undefined' ? '' : window.location.port): string {
+  const p = /^\d+$/.test(port) ? port : '8080'
+  return text.split('{port}').join(p).split('{otherPort}').join(String(Number(p) + 1))
+}
+
+function filled(g: Guide): Guide {
+  const byOs = g.stepsByOs
+    ? Object.fromEntries(Object.entries(g.stepsByOs).map(([os, steps]) => [os, (steps ?? []).map((s) => fillPort(s))])) as Guide['stepsByOs']
+    : undefined
+  return { ...g, cause: fillPort(g.cause), steps: g.steps.map((s) => fillPort(s)), ...(byOs ? { stepsByOs: byOs } : {}) }
+}
+
+export const GUIDES = (raw as { errors: Guide[] }).errors.map(filled)
 const BY_CODE = new Map(GUIDES.map((g) => [g.code, g]))
 
 export const KIND_TITLE: Record<Guide['kind'], string> = {

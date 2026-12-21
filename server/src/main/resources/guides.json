@@ -572,7 +572,7 @@
    "kind": "api",
    "cause": "이 PC를 가리키는 주소가 아닌 이름으로 접속했습니다. 바깥 사이트가 이 PC의 서버인 척하는 것을 막으려고 거절합니다.",
    "steps": [
-    "브라우저에서 http://127.0.0.1:8080 또는 http://localhost:8080 으로 엽니다."
+    "브라우저에서 http://127.0.0.1:{port} 또는 http://localhost:{port} 으로 엽니다."
    ]
   },
   {
@@ -949,20 +949,20 @@
   {
    "code": "START_PORT_IN_USE",
    "kind": "start",
-   "cause": "8080 포트를 다른 프로그램이 쓰고 있어 켜지 못했습니다. MergeGuard가 이미 켜져 있는 경우가 많습니다.",
+   "cause": "{port} 포트를 다른 프로그램이 쓰고 있어 켜지 못했습니다. MergeGuard가 이미 켜져 있는 경우가 많습니다.",
    "steps": [
-    "브라우저에서 http://127.0.0.1:8080 을 열어 MergeGuard가 이미 켜져 있는지 봅니다.",
-    "다른 프로그램이면 mergeguard start --server.port=8081 로 다른 포트에 켭니다."
+    "브라우저에서 http://127.0.0.1:{port} 을 열어 MergeGuard가 이미 켜져 있는지 봅니다.",
+    "다른 프로그램이면 mergeguard start --server.port={otherPort} 로 다른 포트에 켭니다."
    ],
    "stepsByOs": {
     "mac": [
-     "누가 쓰는지 보려면 lsof -nP -iTCP:8080 -sTCP:LISTEN"
+     "누가 쓰는지 보려면 lsof -nP -iTCP:{port} -sTCP:LISTEN"
     ],
     "linux": [
-     "누가 쓰는지 보려면 lsof -nP -iTCP:8080 -sTCP:LISTEN"
+     "누가 쓰는지 보려면 lsof -nP -iTCP:{port} -sTCP:LISTEN"
     ],
     "windows": [
-     "누가 쓰는지 보려면 netstat -ano | findstr :8080"
+     "누가 쓰는지 보려면 netstat -ano | findstr :{port}"
     ]
    }
   },
@@ -1059,7 +1059,7 @@
    "cause": "저장된 기록만 보여 주는 화면입니다. 새 점검과 재실행은 이 PC에서 MergeGuard 서버를 켠 화면에서만 됩니다.",
    "steps": [
     "이 PC에 MergeGuard를 설치하고 터미널에서 mergeguard start 로 켭니다.",
-    "브라우저에서 http://127.0.0.1:8080 을 열어 거기서 점검합니다."
+    "브라우저에서 http://127.0.0.1:{port} 을 열어 거기서 점검합니다. 다른 포트로 켰다면 그 포트로 엽니다."
    ]
   },
   {
