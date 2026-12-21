@@ -167,7 +167,11 @@ switch -Regex ($cmd) {
                     [Console]::Error.WriteLine("확인을 취소하려면 화면 위 알림의 `"확인 취소`"를 누르거나 이 파일을 지우세요: $consent")
                 } else {
                     [Console]::Error.WriteLine("Docker가 꺼져 있거나 리눅스 컨테이너를 쓸 수 없습니다. $weak")
-                    $answer = Read-Host '약한 격리로 점검할까요? 답은 이 PC에 기억합니다. 진행하려면 yes 입력'
+                    [Console]::Error.WriteLine('  yes 입력: Docker 없이 점검합니다. 이 PC에 기억해 다음부터 묻지 않습니다(화면 위 알림에서 취소 가능).')
+                    [Console]::Error.WriteLine('  그냥 Enter: 켜기만 하고 점검은 막아 둡니다. 화면 위 알림에서 나중에 확인할 수 있습니다.')
+                    [Console]::Error.WriteLine('  컨테이너로 격리하려면 Ctrl+C로 끄고 Docker Desktop을 켠 뒤 다시 시작하세요 (설치: winget install Docker.DockerDesktop).')
+                    $answer = Read-Host '약한 격리로 점검할까요? (yes / Enter)'
+                    # 점검하는 앱을 격리 없이 이 PC에서 돌리게 하는 유일한 동의라, 정확히 yes만 받는다(대소문자는 가리지 않음).
                     if ("$answer".Trim() -ieq 'yes') {
                         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $consent) | Out-Null
                         $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')

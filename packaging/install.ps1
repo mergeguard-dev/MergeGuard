@@ -4,10 +4,12 @@
 #   install.ps1 -From 묶음.tar.gz       이미 받은 묶음으로 설치 (옆에 .sha256 이 있으면 대조한다)
 #   install.ps1 -NoPath                사용자 PATH를 바꾸지 않는다
 #   install.ps1 -NoJava                Java 21이 없어도 받지 않는다
+#   install.ps1 -NoStart               다 설치한 뒤 "지금 켤까요?"를 묻지 않는다
+# 사람이 터미널에서 직접 돌릴 때만 묻는다(Git이 없으면 지금 설치할지, 다 끝나면 지금 켤지). 스크립트나 CI에서는 묻지 않고 안내만 한다.
 # Java 21 이상이 없으면 Eclipse Temurin JDK 21(약 200MB)을 설치 폴더 안에 받아 MergeGuard만 쓰게 한다. 이 PC의 다른 Java는 건드리지 않는다.
 # 바꿀 수 있는 것: MERGEGUARD_PREFIX(설치 폴더), MERGEGUARD_BIN(명령을 둘 폴더), MERGEGUARD_REPO(owner/name)
 # 지우려면 %LOCALAPPDATA%\MergeGuard 폴더를 지운다. 등록한 프로젝트와 기록은 %USERPROFILE%\.mergeguard 에 있다.
-param([string]$From = '', [string]$Version = '', [switch]$NoPath, [switch]$NoJava)
+param([string]$From = '', [string]$Version = '', [switch]$NoPath, [switch]$NoJava, [switch]$NoStart)
 # PowerShell 7 창에서 이 스크립트를 powershell(5.1)로 부르면 모듈 경로가 7의 것으로 넘어와 Get-FileHash 같은 기본 명령을 못 찾는다.
 # 5.1에서는 모듈 경로를 5.1의 기본값으로 되돌린다.
 if ($PSVersionTable.PSVersion.Major -lt 6) {
@@ -18,6 +20,15 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
     ) -join ';'
 }
 $ErrorActionPreference = 'Stop'
+# 사람이 터미널에서 직접 돌리는지. 아니면(입력을 돌려 받음, CI) 묻지 않는다.
+$Interactive = (-not [Console]::IsInputRedirected) -and [Environment]::UserInteractive -and (-not $env:CI)
+# Enter의 뜻을 물음마다 정한다. 무언가를 설치하는 물음은 Enter가 "아니요"다.
+function Ask-Yes([string]$Question, [bool]$EnterMeansYes = $true) {
+    if (-not $Interactive) { return $false }
+    $a = "$(Read-Host ($Question + $(if ($EnterMeansYes) { ' [Y/n]' } else { ' [y/N]' })))".Trim()
+    if ($a -eq '') { return $EnterMeansYes }
+    return ($a -match '^(?i:y|yes|예|네)$')
+}
 # 윈도우의 tar.exe는 인자로 받은 경로를 시스템 코드 페이지로 바꿔 읽어, 그 코드 페이지에 없는 글자(영문 윈도우의 한글 등)가 든 경로는 열지 못한다.
 # 그래서 압축 파일을 풀 폴더 안에 짧은 영문 이름으로 복사하고, 그 폴더로 들어가 상대 경로로만 부른다.
 function Expand-Tar([string]$Archive, [string]$Into, [string]$Flags) {
@@ -208,21 +219,42 @@ try {
         return $null
     }
     $gitDir = Find-GitDir
+    if ($null -eq $gitDir -and (Get-Command winget -ErrorAction SilentlyContinue) -and (Ask-Yes 'Git이 없습니다. MergeGuard는 저장소를 읽을 때 Git을 씁니다. 지금 winget으로 Git을 설치할까요? 설치하려면 y' $false)) {
+        # winget이 약관과 관리자 권한을 직접 묻는다. 끝나면 이 창의 PATH는 옛것이어도 설치 위치에서 다시 찾는다.
+        $ErrorActionPreference = 'Continue'
+        & winget install --id Git.Git -e --source winget
+        $ErrorActionPreference = 'Stop'
+        $gitDir = Find-GitDir
+    }
     if ($null -eq $gitDir) {
         Write-Host 'Git을 찾지 못했습니다. MergeGuard는 설치했지만 Git이 없으면 켜지지 않습니다.'
-        Write-Host '  Git 설치: winget install Git.Git'
-        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이 mergeguard start 를 실행하면 됩니다.'
+        Write-Host '  Git 설치: winget install Git.Git   (또는 https://git-scm.com/download/win)'
+        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이, 이 창에서 바로 mergeguard start 를 실행하면 됩니다(새 창을 열 필요 없음).'
     } elseif ($gitDir) {
         Write-Host "Git을 찾았습니다: $gitDir (이 창의 PATH에는 아직 없지만 mergeguard가 직접 찾아 씁니다)"
     }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker Desktop이 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요' }
-    if ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\')) {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Write-Host 'Docker Desktop이 없습니다. 없어도 켜집니다. 처음 켤 때 "약한 격리로 점검할까요?"를 한 번 묻습니다.'
+        Write-Host '  yes: Docker 없이 점검합니다. 점검하는 앱이 이 PC의 프로세스로 돌아 네트워크, 파일, 자원에 제한이 없으니 믿을 수 있는 저장소에만 쓰세요.'
+        Write-Host '  Enter: 켜기만 하고 점검은 막아 둡니다. 나중에 화면 위 알림에서 확인할 수 있습니다.'
+        Write-Host '  컨테이너로 격리하려면: winget install Docker.DockerDesktop 로 설치하고 Docker Desktop을 켠 뒤 MergeGuard를 다시 시작하세요.'
+    }
+    $startNow = (-not $NoStart) -and ($null -ne $gitDir) -and (Ask-Yes '지금 MergeGuard를 켤까요? (브라우저가 열립니다. 끌 때는 이 창에서 Ctrl+C)')
+    if ($startNow) {
+        # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모를 수 있다. 만든 명령 파일을 직접 부른다.
+        Write-Host '다음부터는 새 터미널을 열고 mergeguard start 로 켭니다.'
+    } elseif ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\')) {
         Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
     } else {
         # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모른다.
         Write-Host '시작: 새 터미널을 열고 mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
         Write-Host "  이 창에서 바로 켜려면: `"$Bin\mergeguard.cmd`" start"
+        Write-Host '  (방금 설치해서 이 창은 아직 mergeguard 명령을 모릅니다. "인식되지 않습니다"가 나오면 새 창을 여세요.)'
     }
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+if ($startNow) {
+    & (Join-Path $Bin 'mergeguard.cmd') start
+    exit $LASTEXITCODE
 }

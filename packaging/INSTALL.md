@@ -61,8 +61,8 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 - 약해지는 것: 점검하는 앱이 바깥 네트워크와 이 PC의 파일에 그대로 닿고, CPU와 메모리 같은 자원 사용에도 제한이 없다. **믿을 수 있는 저장소에만 쓴다.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검한다.
 - 못 쓰는 것: 연결 파일의 `services`(DB 컨테이너 등).
-- 터미널에서 `mergeguard start`를 켜면 위 경고와 함께 약한 격리로 점검할지 묻는다. `yes`라고 답하면 약한 격리로 켜고 답을 작업 폴더(`~/.mergeguard/data/weak-isolation.json`)에 적어 둔다. 다음부터는 묻지 않고 경고만 다시 보여 준다.
-- 다른 답을 하면 MergeGuard는 켜지지만 점검은 막혀 있다. 화면 맨 위 알림의 "약한 격리로 점검하기"를 누르면 그때부터 점검할 수 있다. 화면에서 한 확인도 같은 파일에 기억한다. 약한 격리로 켜져 있는 동안에는 화면 맨 위에 "약한 격리로 실행 중"이라는 알림과 같은 경고가 계속 보이고, "확인 취소"로 되돌릴 수 있다.
+- 터미널에서 `mergeguard start`를 켜면 위 경고와 함께 약한 격리로 점검할지 묻는다. 물음 아래에 답마다 무슨 일이 생기는지 적혀 있다. `yes`(대소문자는 가리지 않음, `y`는 받지 않음)라고 답하면 약한 격리로 켜고 답을 작업 폴더(`~/.mergeguard/data/weak-isolation.json`)에 적어 둔다. 다음부터는 묻지 않고 경고만 다시 보여 준다.
+- 그냥 Enter를 누르거나 다른 답을 하면 MergeGuard는 켜지지만 점검은 막혀 있다. 화면 맨 위 알림의 "약한 격리로 점검하기"를 누르면 그때부터 점검할 수 있다. 화면에서 한 확인도 같은 파일에 기억한다. 약한 격리로 켜져 있는 동안에는 화면 맨 위에 "약한 격리로 실행 중"이라는 알림과 같은 경고가 계속 보이고, "확인 취소"로 되돌릴 수 있다.
 - 확인하기 전에는 점검 요청을 접수하지 않는다(`WEAK_ISOLATION_NOT_CONFIRMED`). 그래서 점검하는 앱이 한 번도 뜨지 않는다. 확인은 사람이 터미널에 답하거나 화면에서 누른 것만 받는다. 스크립트나 AI 도구가 API로 대신 확인하는 요청은 거절한다. `mergeguard try`(연결 시험)도 같은 확인을 거친다. 약한 격리로 돌았던 실행의 "다시 실행"도 지금 확인이 있을 때만 한다(확인을 취소했거나 Docker로 켠 서버에서는 거절한다).
 - 터미널이 아닌 곳(스크립트, CI, 서비스로 등록한 실행)에서는 물을 수 없으므로 약한 격리로 바꾸지 않는다. 전에 한 확인이 남아 있어도 쓰지 않는다. 이런 곳에서 Docker 없이 점검하려면 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적는다. 이 옵션은 확인을 건너뛰므로, 무엇을 점검하는지 아는 곳에서만 쓴다.
 - 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작한다. Docker 설치는 관리자 권한과 재시작이 필요할 수 있어 MergeGuard가 대신 하지 않는다.
@@ -76,7 +76,7 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 PowerShell이나 명령 프롬프트(cmd)에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
 
-Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. Git이 없으면 설치 스크립트는 MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
+Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
@@ -84,6 +84,7 @@ Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 �
 powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.gz
 ```
 
+- 터미널에서 직접 돌렸으면 다 설치한 뒤 "지금 MergeGuard를 켤까요?"를 묻는다. Enter를 누르면 그 창에서 바로 켜진다(PATH가 아직 옛것이어도 된다). 묻지 않으려면 `-NoStart`를 붙인다.
 - 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 켜려면 설치 스크립트가 마지막에 보여 주는 전체 경로(`"%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd" start`)로 부른다. PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
 - 자료는 `%USERPROFILE%\.mergeguard`에 둔다. 명령은 macOS, Linux와 같다(`mergeguard start`, `register`, `try`, `check` 등).
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
