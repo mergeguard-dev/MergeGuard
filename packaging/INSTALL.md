@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 
 **Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 점검해도 되는지 처음 한 번 묻는다(위 "Docker가 없을 때").
 
-**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). Windows에서 Docker 격리로 점검하는 것, Windows 11 데스크톱에서 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
+**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). 실제 Windows 10 PC(명령 프롬프트, OneDrive 바탕 화면의 한글 경로 폴더)에서 v0.10.0을 `-From`으로 설치하고 Java를 받아 두는 것까지 사람이 확인했다(2026-12-22). 그때 Git을 방금 설치한 같은 창에서는 Git을 찾지 못했고, 그 다음 판부터는 찾는다. Windows에서 Docker 격리로 점검하는 것, Windows PC에서 서버를 켜고 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
 
 ## 새 판으로 바꾸기, 지우기
 
