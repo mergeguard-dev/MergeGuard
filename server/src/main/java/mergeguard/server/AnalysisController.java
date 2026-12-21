@@ -35,10 +35,12 @@ class AnalysisController {
     private final SameOrigin origin;
     private final AiAssist assist;
     private final AutoSetup setup;
+    private final ApprovalToken approval;
 
     AnalysisController(AnalysisService analyses, RunService runs, ProjectRegistry projects, CustomProjects custom,
-            RepoImporter importer, SameOrigin origin, AiAssist assist, AutoSetup setup) {
+            RepoImporter importer, SameOrigin origin, AiAssist assist, AutoSetup setup, ApprovalToken approval) {
         this.setup = setup;
+        this.approval = approval;
         this.importer = importer;
         this.origin = origin;
         this.assist = assist;
@@ -73,8 +75,10 @@ class AnalysisController {
         return analyses.get(id);
     }
 
+    /** 사람이 AI 제안을 채택하거나 기각한다. 화면이나 사람이 연 터미널에서만 받는다({@link ApprovalToken}). */
     @PostMapping("/analyses/{id}/proposals/{pid}/decision")
-    JsonNode decide(@PathVariable String id, @PathVariable String pid, @RequestBody Decision.Body body) {
+    JsonNode decide(@PathVariable String id, @PathVariable String pid, @RequestBody Decision.Body body, jakarta.servlet.http.HttpServletRequest req) {
+        approval.require(req, origin);
         return analyses.decide(id, pid, body.checked());
     }
 
@@ -115,7 +119,7 @@ class AnalysisController {
     /** 사람이 AI가 쓴 연결 파일 초안을 승인하거나 거절한다. */
     @PostMapping(path = "/projects/{id}/adapter/decision", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> decideAdapter(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
-        origin.check(req);
+        approval.require(req, origin);
         ProjectRegistry.Project p = find(id);
         custom.decideAdapter(p, body == null ? null : String.valueOf(body.get("decision")));
         return detail(p);
@@ -203,8 +207,10 @@ class AnalysisController {
         return custom.rules(p);
     }
 
+    /** 사람이 규칙 초안을 승인하거나 거절한다. 화면이나 사람이 연 터미널에서만 받는다({@link ApprovalToken}). */
     @PostMapping("/projects/{id}/rules/{ruleId}/decision")
-    JsonNode decideRule(@PathVariable String id, @PathVariable String ruleId, @RequestBody Decision.Body body) {
+    JsonNode decideRule(@PathVariable String id, @PathVariable String ruleId, @RequestBody Decision.Body body, jakarta.servlet.http.HttpServletRequest req) {
+        approval.require(req, origin);
         ProjectRegistry.Project p = find(id);
         custom.decide(p, ruleId, body.checked());
         return custom.rules(p);
