@@ -1,0 +1,30 @@
+node v22.23.3 npm 10.9.9
+
+added 103 packages, and audited 104 packages in 2s
+
+23 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> mergeguard-web@0.1.0 pretest
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 43건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+   Start at  15:54:35
+   Duration  1.55s (environment 62%, tests 16%, setup 11%, transform 8%, import 2%)
+

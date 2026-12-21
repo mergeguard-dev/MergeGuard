@@ -1,0 +1,54 @@
+v22.23.3
+
+added 103 packages, and audited 104 packages in 4s
+
+23 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> mergeguard-web@0.1.0 pretest
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 43건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  6 passed (6)
+      Tests  41 passed (41)
+   Start at  17:02:01
+   Duration  3.26s (environment 56%, tests 18%, transform 12%, setup 11%, import 2%)
+
+
+> mergeguard-web@0.1.0 prebuild
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 43건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 45 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.73 kB │ gzip:   0.48 kB
+dist/assets/index-Ce_129Lp.css   29.89 kB │ gzip:   6.78 kB
+dist/assets/index-Hzzdy5qy.js   340.03 kB │ gzip: 103.48 kB
+
+✓ built in 617ms
+exit=0

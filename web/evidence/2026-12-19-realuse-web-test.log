@@ -1,0 +1,17 @@
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  9 passed (9)
+      Tests  64 passed (64)
+   Start at  01:25:09
+   Duration  3.44s (environment 51%, tests 33%, setup 9%, transform 4%, import 3%)
+
+Environment  jsdom was created 9 times · 9.82s total, 51% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

@@ -1,0 +1,19 @@
+# 2026-12-19 03:01:12 KST web npm test (node 22; npm ci는 다시 하지 않음)
+Now using node v22.23.3 (npm v10.9.9)
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  9 passed (9)
+      Tests  64 passed (64)
+   Start at  03:01:14
+   Duration  2.64s (environment 49%, tests 34%, setup 11%, import 3%, transform 3%)
+
+    Isolate  9 workers spawned · ~966ms startup each (spawn + environment, per file)
+             at least ~276ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit=0

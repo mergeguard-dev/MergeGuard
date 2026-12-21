@@ -1,0 +1,40 @@
+before: files=985 hash=4751dba16f623de8685af36ac27bcc51a8e418696e75d2de04f25457a4e353f6
+Now using node v22.23.3 (npm v10.9.9)
+
+added 103 packages, and audited 104 packages in 2s
+
+23 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+after ci: files=985 hash=4751dba16f623de8685af36ac27bcc51a8e418696e75d2de04f25457a4e353f6
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  8 passed (8)
+      Tests  60 passed (60)
+   Start at  20:06:37
+   Duration  2.52s (environment 42%, tests 29%, transform 14%, setup 11%, import 3%)
+
+after test: files=985 hash=4751dba16f623de8685af36ac27bcc51a8e418696e75d2de04f25457a4e353f6
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.52 kB
+dist/assets/index-BzYn8e0V.css   40.15 kB │ gzip:   8.91 kB
+dist/assets/index-eMsV_3-B.js   351.40 kB │ gzip: 107.30 kB
+
+✓ built in 764ms
+after build: files=985 hash=4751dba16f623de8685af36ac27bcc51a8e418696e75d2de04f25457a4e353f6
+exit=0

@@ -1,0 +1,157 @@
+
+  VITE v8.4.4  ready in 404 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+4:02:01 PM [vite] (client) [Unhandled error] TypeError: Cannot read properties of null (reading 'length')
+ > RunHeader src/screens/RunCompare.tsx:130:45
+    128 |              입력 다운로드
+    129 |            </a>
+    130 |            {!run.refs.fixed && run.violations.length > 0 && (
+        |                                               ^
+    131 |              <a className="btn" href={href(`/new?from=${run.runId}&recheck=1`)}>
+    132 |                수정본 재검증
+ > Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:19
+ > renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:21
+ > updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10569:18
+ > beginWork node_modules/react-dom/cjs/react-dom-client.development.js:12205:17
+ > runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1045:29
+ > performUnitOfWork node_modules/react-dom/cjs/react-dom-client.development.js:19176:21
+ > workLoopSync node_modules/react-dom/cjs/react-dom-client.development.js:19004:40
+ > renderRootSync node_modules/react-dom/cjs/react-dom-client.development.js:18985:10
+ > performWorkOnRoot node_modules/react-dom/cjs/react-dom-client.development.js:18094:34
+
+4:02:01 PM [vite] (client) [console.warn] An error occurred in the <RunHeader> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+4:03:27 PM [vite] (client) [Unhandled error] TypeError: Cannot read properties of null (reading 'length')
+ > RunHeader src/screens/RunCompare.tsx:130:45
+    128 |              입력 다운로드
+    129 |            </a>
+    130 |            {!run.refs.fixed && run.violations.length > 0 && (
+        |                                               ^
+    131 |              <a className="btn" href={href(`/new?from=${run.runId}&recheck=1`)}>
+    132 |                수정본 재검증
+ > Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:19
+ > renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:21
+ > updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10569:18
+ > beginWork node_modules/react-dom/cjs/react-dom-client.development.js:12205:17
+ > runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1045:29
+ > performUnitOfWork node_modules/react-dom/cjs/react-dom-client.development.js:19176:21
+ > workLoopSync node_modules/react-dom/cjs/react-dom-client.development.js:19004:40
+ > renderRootSync node_modules/react-dom/cjs/react-dom-client.development.js:18985:10
+ > performWorkOnRoot node_modules/react-dom/cjs/react-dom-client.development.js:18094:34
+
+4:03:27 PM [vite] (client) [console.warn] An error occurred in the <RunHeader> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+4:09:59 PM [vite] changed tsconfig file detected: /Users/USER/Development/MergeGuard/web/tsconfig.json - Clearing cache and forcing full-reload to ensure TypeScript is compiled with updated config values.
+4:09:59 PM [vite] (client) page reload index.html
+4:09:59 PM [vite] vite.config.ts changed, restarting server...
+4:09:59 PM [vite] (client) hmr update /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunSetup.tsx, /src/screens/RunCompare.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx
+4:09:59 PM [vite] (client) hmr update /src/index.css
+4:09:59 PM [vite] (client) page reload src/main.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunSetup.tsx, /src/screens/RunCompare.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx, /src/App.tsx, /src/screens/RunSetup.tsx, /src/screens/RunList.tsx
+4:09:59 PM [vite] (client) hmr update /src/components/ui.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunSetup.tsx, /src/screens/RunCompare.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx, /src/App.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunSetup.tsx, /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunCompare.tsx, /src/screens/RunDetail.tsx, /src/App.tsx, /src/screens/RunSetup.tsx, /src/screens/RunList.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunDetail.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunList.tsx
+4:09:59 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:09:59 PM [vite] server restarted.
+
+  VITE v8.4.4  ready in 115 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+4:36:18 PM [vite] (client) hmr update /src/components/ui.tsx
+4:36:18 PM [vite] (client) hmr update /src/components/Timeline.tsx
+4:36:19 PM [vite] (client) hmr invalidate /src/components/ui.tsx Could not Fast Refresh (export "ActionButton" added)
+4:36:19 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx
+4:36:19 PM [vite] (client) hmr invalidate /src/components/Timeline.tsx Could not Fast Refresh ("axisOf" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:36:19 PM [vite] (client) hmr update /src/screens/RunSetup.tsx, /src/screens/booking.tsx
+4:37:13 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:37:13 PM [vite] (client) hmr update /src/screens/booking.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx
+4:38:48 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx
+4:38:49 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:38:49 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunDetail.tsx, /src/screens/RunCompare.tsx
+4:40:08 PM [vite] (client) hmr update /src/screens/RunList.tsx
+4:40:08 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:40:08 PM [vite] (client) hmr update /src/App.tsx
+4:40:08 PM [vite] (client) hmr update /src/screens/RunDetail.tsx
+4:40:08 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:41:54 PM [vite] (client) hmr update /src/index.css
+4:41:54 PM [vite] (client) page reload index.html
+4:46:00 PM [vite] (client) hmr update /src/screens/RunCompare.tsx, /src/screens/booking.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx
+4:46:00 PM [vite] (client) hmr update /src/screens/RunDetail.tsx
+4:46:00 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:46:00 PM [vite] (client) hmr update /src/screens/booking.tsx
+4:46:00 PM [vite] (client) hmr update /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx, /src/components/Timeline.tsx, /src/components/Ai.tsx
+4:46:00 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:46:00 PM [vite] (client) hmr update /src/index.css
+4:46:00 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:46:00 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunDetail.tsx, /src/screens/RunCompare.tsx
+4:46:01 PM [vite] (client) [Unhandled error] ReferenceError: Can't find variable: isBookingInput
+ > situationOf src/screens/RunSetup.tsx:292:21
+    290 |      return both ? `두 구독이 겹치는 학생 ${both}명` : '두 구독이 겹치는 학생 없음'
+    291 |    }
+    292 |    if (isBookingInput(input)) return describeBookingInput(input).relation
+        |                       ^
+    293 |    return '직접 만든 입력'
+    294 |  }
+ > ExampleChoice src/screens/RunSetup.tsx:281:51
+ > react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:29
+ > renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:40
+ > updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10570:8
+ > runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1048:21
+ > performUnitOfWork node_modules/react-dom/cjs/react-dom-client.development.js:19177:12
+ > workLoopSync node_modules/react-dom/cjs/react-dom-client.development.js:19004:58
+ > renderRootSync node_modules/react-dom/cjs/react-dom-client.development.js:18985:23
+ > performWorkOnRoot node_modules/react-dom/cjs/react-dom-client.development.js:18095:18
+ > performWorkOnRootViaSchedulerTask node_modules/react-dom/cjs/react-dom-client.development.js:20666:8
+ > performWorkUntilDeadline node_modules/scheduler/cjs/scheduler.development.js:46:22
+
+4:46:01 PM [vite] (client) [console.warn] An error occurred in the <ExampleChoice> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+4:46:07 PM [vite] (client) hmr update /src/screens/RunDetail.tsx, /src/screens/RunSetup.tsx, /src/screens/booking.tsx, /src/screens/RunCompare.tsx, /src/components/Timeline.tsx, /src/components/Ai.tsx
+4:46:07 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:46:07 PM [vite] (client) hmr update /src/screens/booking.tsx
+4:46:07 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:46:07 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunDetail.tsx, /src/screens/RunCompare.tsx
+4:46:07 PM [vite] (client) hmr invalidate /src/components/Timeline.tsx Could not Fast Refresh ("axisOf" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:46:07 PM [vite] (client) hmr update /src/screens/RunSetup.tsx, /src/screens/booking.tsx
+4:46:07 PM [vite] (client) hmr invalidate /src/components/Ai.tsx Could not Fast Refresh ("engineName" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:46:07 PM [vite] (client) hmr update /src/screens/ProjectScreen.tsx, /src/components/AiSection.tsx, /src/screens/AnalysisScreen.tsx
+4:46:07 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:46:07 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunDetail.tsx, /src/screens/RunCompare.tsx
+4:48:38 PM [vite] (client) hmr update /src/screens/RunCompare.tsx
+4:48:38 PM [vite] (client) hmr update /src/screens/RunCompare.tsx, /src/screens/booking.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx
+4:48:38 PM [vite] (client) hmr update /src/index.css
+4:48:38 PM [vite] (client) hmr update /src/components/AiSection.tsx
+4:50:20 PM [vite] (client) hmr update /src/index.css
+4:50:43 PM [vite] (client) hmr update /src/screens/RunSetup.tsx
+4:50:43 PM [vite] (client) hmr update /src/screens/RunCompare.tsx, /src/screens/booking.tsx, /src/components/MergeRail.tsx, /src/components/Recipients.tsx, /src/screens/RunList.tsx, /src/screens/RunDetail.tsx
+4:50:43 PM [vite] (client) hmr invalidate /src/screens/booking.tsx Could not Fast Refresh ("bookingFixRows" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+4:50:43 PM [vite] (client) hmr update /src/App.tsx, /src/screens/RunDetail.tsx, /src/screens/RunCompare.tsx

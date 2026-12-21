@@ -1,0 +1,9 @@
+
+> mergeguard-web@0.1.0 dev
+> vite --port 5174 --strictPort
+
+
+  VITE v8.4.4  ready in 331 ms
+
+  ➜  Local:   http://localhost:5174/
+  ➜  Network: use --host to expose

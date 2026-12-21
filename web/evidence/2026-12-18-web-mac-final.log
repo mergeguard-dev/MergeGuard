@@ -1,0 +1,55 @@
+# 2026-12-18 17:57:47 KST web: npm ci && npm test && npm run build
+Now using node v22.23.3 (npm v10.9.9)
+
+added 103 packages, and audited 104 packages in 2s
+
+23 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> mergeguard-web@0.1.0 pretest
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 58건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/USER/Development/MergeGuard/web
+
+
+ Test Files  8 passed (8)
+      Tests  58 passed (58)
+   Start at  17:57:54
+   Duration  3.06s (environment 45%, tests 25%, setup 16%, transform 11%, import 3%)
+
+
+> mergeguard-web@0.1.0 prebuild
+> npm run fixtures
+
+
+> mergeguard-web@0.1.0 fixtures
+> node scripts/sync-fixtures.mjs ../runs
+
+실행 기록 58건, 예시 4건 → /Users/USER/Development/MergeGuard/web/public/fixtures
+
+> mergeguard-web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.52 kB
+dist/assets/index-BzYn8e0V.css   40.15 kB │ gzip:   8.91 kB
+dist/assets/index-BdAAI2Gh.js   351.05 kB │ gzip: 107.20 kB
+
+✓ built in 707ms
+EXIT=0

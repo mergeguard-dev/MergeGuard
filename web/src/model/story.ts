@@ -1,0 +1,179 @@
+import type { Analysis, Finding, RunDetail, RunSummary, VersionName } from '../api/types'
+import { actualValue } from './custom'
+import { reasonLabel, ruleLabel, type Tone } from './labels'
+import { groupFindings } from './notice'
+import { columnsOf } from './run'
+
+/** 결과 화면 맨 위의 판정 문장과 다음 할 일. 판정은 실행기 결과를 그대로 쓰고, 여기서는 문장으로만 옮긴다. */
+export interface Story {
+  tone: Tone
+  /** 한 마디 결론 */
+  word: string
+  headline: string
+  detail: string
+}
+
+export interface NextStep {
+  title: string
+  why: string
+  action?: { label: string; path: string }
+  /** 같은 화면의 "Claude가 한 일"로 보낸다 */
+  toAi?: boolean
+}
+
+export type Side = 'A' | 'B'
+
+/** 기능 코드(DEPARTMENT, EXTEND …)가 어느 브랜치에서 왔는지 실행 기록으로 찾는다. 양쪽에 다 있거나 없으면 null */
+export function sideOf(run: RunDetail, feature: string): Side | null {
+  const has = (v: 'A' | 'B') => {
+    const e = run.record?.executions?.[v]
+    return (e?.features ?? e?.expectedFeatures ?? []).includes(feature)
+  }
+  const a = has('A')
+  const b = has('B')
+  return a === b ? null : a ? 'A' : 'B'
+}
+
+const uniq = (xs: string[]) => [...new Set(xs)]
+
+/** 같은 규칙 위반 묶음을 사람이 겪는 일로 풀어 쓴다 */
+export function symptom(rule: string, list: Finding[]): string {
+  const n = list.length
+  if (rule === 'NOTICE_DUPLICATE') {
+    const times = uniq(list.map((f) => f.actual))
+    const m = times.length === 1 ? /^(\d+)회$/.exec(times[0]) : null
+    return `학생 ${n}명이 같은 알림을 ${m ? `${m[1]}번` : '여러 번'} 받습니다`
+  }
+  if (rule === 'NOTICE_MISSING') return `학생 ${n}명이 알림을 받지 못합니다`
+  if (rule === 'NOTICE_NON_TARGET') return `대상이 아닌 학생 ${n}명이 알림을 받습니다`
+  if (rule === 'BOOKING_OVERLAP') {
+    const m = /(\d+)분 겹침/.exec(list[0].actual)
+    return m ? `같은 실습실 예약이 ${m[1]}분 겹칩니다` : '같은 실습실 예약이 겹칩니다'
+  }
+  if (rule === 'BOOKING_RESPONSE')
+    return list.every((f) => f.expected === 'REJECTED' && f.actual === 'ACCEPTED') ? '거절해야 할 예약 요청을 받아들입니다' : '예약 요청의 응답이 기대와 다릅니다'
+  if (rule === 'BOOKING_STATE') return '최종 예약 상태가 기대와 다릅니다'
+  const v = actualValue(list[0])
+  if (v) return `${list[0].subjectId}${n > 1 ? ` 외 ${n - 1}건` : ''}의 ${v.field} 값이 규칙을 벗어납니다 (실제 ${v.value}${list[0].expected ? `, 기대 ${list[0].expected}` : ''})`
+  return `${ruleLabel(rule)} 위반이 ${n}건 생깁니다`
+}
+
+/** 수정본에서 무엇이 사라졌는지. 해결된 실행의 제목에 원래 문제를 현재형으로 쓰지 않기 위해 따로 둔다. */
+export function resolvedHeadline(rule: string): string {
+  const what: Record<string, string> = {
+    NOTICE_DUPLICATE: '중복 알림이',
+    NOTICE_MISSING: '알림 누락이',
+    NOTICE_NON_TARGET: '대상 밖 알림이',
+    BOOKING_OVERLAP: '예약 겹침이',
+  }
+  return `고친 브랜치에서는 ${what[rule] ?? '규칙 위반이'} 사라졌습니다`
+}
+
+function origin(f: Finding[]): string {
+  if (f.every((x) => x.classification === 'MERGE_ONLY')) return '합치면 '
+  if (f.every((x) => x.classification === 'PRE_EXISTING')) return '합치기 전부터 '
+  if (f.every((x) => x.classification === 'BRANCH_FAILURE')) return '합치기 전 브랜치에서 이미 '
+  return ''
+}
+
+/** Git 병합과 팀 테스트만 봤을 때의 상황. 기록에 있는 것만 말한다. */
+export function surface(run: RunDetail): string {
+  const clean = run.record?.merge?.clean
+  const tests = columnsOf(run).map((v) => run.record?.executions?.[v]?.teamTests?.status)
+  const allPassed = tests.length > 0 && tests.every((t) => t === 'PASSED')
+  if (clean && allPassed) return 'Git은 충돌 없이 합쳤고 팀 테스트도 모두 통과했습니다.'
+  if (clean) return 'Git은 충돌 없이 합쳤습니다.'
+  return ''
+}
+
+export type FixState = 'none' | 'resolved' | 'remaining' | 'unknown'
+
+/** 수정본 상태. 실행 안 했으면 none, 실행은 했지만 관측이 없으면 unknown */
+export function fixState(run: RunDetail): FixState {
+  const exec = run.record?.executions?.FIXED
+  if (!exec) return 'none'
+  if (exec.status !== 'OK') return 'unknown'
+  const left = run.violations.some((f) => f.resolvedInFixed === false)
+  const added = (run.record?.verdict?.fixedOnlyViolations ?? []).length > 0
+  return !left && !added && run.record?.checks?.FIXED?.passed ? 'resolved' : 'remaining'
+}
+
+export function storyOf(run: RunDetail): Story {
+  if (run.status === 'queued') return { tone: 'busy', word: '점검 대기', headline: '앞선 점검이 끝나기를 기다리고 있습니다', detail: '차례가 되면 자동으로 시작합니다.' }
+  if (run.status === 'running')
+    return { tone: 'busy', word: '점검 중', headline: '두 브랜치를 실제로 합쳐서 돌려 보고 있습니다', detail: '각 버전을 새 컨테이너에서 빌드하고 실행합니다. 보통 1분 안팎 걸립니다.' }
+  if (run.status === 'failed') return { tone: 'bad', word: '점검 실패', headline: '점검을 끝내지 못했습니다', detail: '판정이 없으므로 합쳐도 되는지 아직 알 수 없습니다.' }
+  if (run.outcome === 'TEXT_CONFLICT')
+    return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 병합본이 없어 실행하지 않았습니다.` }
+  if (run.outcome === 'PASS')
+    return { tone: 'ok', word: '문제 없음', headline: '이 상황에서는 합쳐도 규칙이 지켜집니다', detail: `${surface(run)} 모든 버전이 기대대로 동작했습니다. 다른 입력까지 안전하다는 뜻은 아닙니다.`.trim() }
+  if (run.outcome === 'VIOLATION' && run.violations.length > 0) {
+    const groups = groupFindings(run.violations)
+    const headline = origin(run.violations) + symptom(groups[0].rule, groups[0].list)
+    const mergeOnly = run.violations.every((f) => f.classification === 'MERGE_ONLY')
+    const fix = fixState(run)
+    const why = mergeOnly ? `${surface(run)} 문제는 두 기능이 함께 켜진 병합본에서만 나타납니다.` : surface(run)
+    if (fix === 'resolved') return { tone: 'ok', word: '수정본에서 해결됨', headline: resolvedHeadline(groups[0].rule), detail: `고치기 전 결과는 "${headline}"였습니다. 같은 상황을 수정본에서 다시 돌리자 위반 ${run.violations.length}건이 모두 사라졌고 새 위반도 없습니다.` }
+    if (fix === 'remaining') return { tone: 'bad', word: '수정본에도 문제가 있음', headline, detail: `${why} 수정본에서도 규칙이 지켜지지 않았습니다.`.trim() }
+    return { tone: 'bad', word: mergeOnly ? '지금 합치면 안 됩니다' : '규칙 위반', headline, detail: why.trim() }
+  }
+  if (run.outcome === 'INVALID_INPUT') return { tone: 'warn', word: '입력 오류', headline: '입력이 규격에 맞지 않아 실행하지 않았습니다', detail: run.reasons.map(reasonLabel).join(', ') }
+  return {
+    tone: 'warn',
+    word: '판단 보류',
+    headline: '네 버전을 비교할 수 없어 판단을 미뤘습니다',
+    detail: `${run.reasons.map(reasonLabel).join(', ') || '관측값이 부족합니다'}. 문제가 없다는 뜻이 아닙니다.`,
+  }
+}
+
+export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | null = null): NextStep | null {
+  const again = `/new?from=${run.runId}`
+  if (run.status === 'queued' || run.status === 'running') return null
+  if (run.status === 'failed') return { title: '설정을 확인하고 다시 점검하세요', why: '같은 브랜치와 입력을 채워 둡니다.', action: { label: '다시 점검', path: again } }
+  if (run.outcome === 'TEXT_CONFLICT') return { title: 'Git 충돌부터 해결하세요', why: '충돌을 푼 브랜치를 커밋한 뒤 다시 점검할 수 있습니다.', action: { label: '다시 점검', path: again } }
+  if (run.outcome === 'PASS') return { title: '다른 상황도 시험해 보세요', why: '경계에 걸친 입력에서 결과가 달라질 수 있습니다.', action: { label: '다른 입력으로 점검', path: again } }
+  if (run.outcome === 'VIOLATION') {
+    const fix = fixState(run)
+    if (fix === 'resolved') return { title: '수정본을 합칠 후보로 검토하세요', why: '이 입력에서는 해결됐습니다. 다른 입력도 확인하면 더 확실합니다.', action: { label: '다른 입력으로 점검', path: again } }
+    if (fix === 'remaining' || fix === 'unknown') return { title: '수정본을 다시 고쳐야 합니다', why: '어디서 깨지는지 기록을 확인하세요.', action: { label: '수정본 기록 보기', path: `/runs/${run.runId}/detail?v=FIXED` } }
+    const recheck = related.find((r) => r.kind === 'fixed-recheck' && r.parentRunId === run.runId)
+    if (recheck) return { title: '수정본을 점검한 기록이 있습니다', why: recheck.refs.fixed ?? '', action: { label: '재검증 결과 보기', path: `/runs/${recheck.runId}` } }
+    const fixProposal = ai?.proposals.find((p) => p.type === 'fix' && p.fix?.runId === run.runId && p.check.status === 'valid' && p.decision.status !== 'rejected' && !p.supersededBy)
+    if (fixProposal)
+      return fixProposal.decision.status === 'pending'
+        ? { title: 'Claude가 낸 수정안을 검토하세요', why: '채택하면 같은 입력으로 바로 다시 점검할 수 있습니다.', toAi: true }
+        : { title: '채택한 수정안으로 다시 점검하세요', why: '같은 입력을 그대로 써서 문제가 사라졌는지 확인합니다.', toAi: true }
+    return { title: '고친 브랜치로 다시 점검하세요', why: '같은 입력을 그대로 써서 문제가 사라졌는지 확인합니다.', action: { label: '수정본 재검증', path: `/new?from=${run.runId}&recheck=1` } }
+  }
+  const failed = columnsOf(run).find((v) => run.record?.executions?.[v] && run.record.executions[v]?.status !== 'OK')
+  return {
+    title: failed ? `${failed} 버전이 왜 멈췄는지 확인하세요` : '실행 기록을 확인하세요',
+    why: '원인을 고친 뒤 다시 점검하면 판단할 수 있습니다.',
+    action: { label: failed ? '로그 보기' : '기록 보기', path: `/runs/${run.runId}/detail${failed ? `?v=${failed}` : ''}` },
+  }
+}
+
+/** 버전별 규칙 판정: 관측이 없으면 null */
+export function versionOk(run: RunDetail, v: VersionName): boolean | null {
+  const c = run.record?.checks?.[v]
+  if (!c || run.record?.executions?.[v]?.status !== 'OK') return null
+  return c.passed === true
+}
+
+export function versionViolations(run: RunDetail, v: VersionName): number {
+  if (v !== 'FIXED') return run.violations.filter((f) => f.violatedIn.includes(v)).length
+  return run.violations.filter((f) => f.resolvedInFixed === false).length + (run.record?.verdict?.fixedOnlyViolations ?? []).length
+}
+
+/** 목록용 한 마디 결론. 요약에는 위반 내용이 없어 건수까지만 말한다. */
+export function listVerdict(r: RunSummary, fix?: FixState): { tone: Tone; word: string } {
+  if (r.status === 'queued') return { tone: 'busy', word: '대기 중' }
+  if (r.status === 'running') return { tone: 'busy', word: '점검 중' }
+  if (r.status === 'failed') return { tone: 'bad', word: '점검 실패' }
+  if (fix === 'resolved') return { tone: 'ok', word: '수정본에서 해결됨' }
+  if (r.outcome === 'PASS') return { tone: 'ok', word: '문제 없음' }
+  if (r.outcome === 'VIOLATION') return { tone: 'bad', word: `규칙 위반 ${r.violationCount ?? ''}건`.replace(' 건', '') }
+  if (r.outcome === 'TEXT_CONFLICT') return { tone: 'warn', word: 'Git 충돌' }
+  if (r.outcome === 'INVALID_INPUT') return { tone: 'warn', word: '입력 오류' }
+  return { tone: 'warn', word: '판단 보류' }
+}
