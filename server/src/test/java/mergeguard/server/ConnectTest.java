@@ -174,8 +174,56 @@ class ConnectTest {
         assertEquals("other", m.json.path("model").asString(), m.body);
         assertTrue(m.json.path("keySet").asBoolean());
 
+        // 주소를 바꾸면서 키를 비우면 저장된 키를 새 주소로 보내지 않는다.
+        Res moved = send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/elsewhere/v1\",\"model\":\"other\"}");
+        assertEquals(200, moved.status, moved.body);
+        assertFalse(moved.json.path("keySet").asBoolean(), "주소가 바뀌면 키를 다시 받아야 한다");
+        assertFalse(Files.readString(file).contains(KEY));
+        send("POST", "/api/ai/test", "");
+        Seen other = SEEN.get(SEEN.size() - 1);
+        assertEquals("/elsewhere/v1/chat/completions", other.path());
+        assertTrue(other.auth() == null || !other.auth().contains(KEY), "저장돼 있던 키가 새 주소로 나가면 안 된다");
+        // 서비스를 바꿀 때도 마찬가지다.
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"m\",\"apiKey\":\"" + KEY + "\"}");
+        Res local = send("PUT", "/api/ai", "{\"provider\":\"local\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"m\"}");
+        assertEquals(200, local.status, local.body);
+        assertFalse(local.json.path("keySet").asBoolean());
+        // "이 PC의 모델"은 이 PC 안의 주소만 받는다.
+        assertError(send("PUT", "/api/ai", "{\"provider\":\"local\",\"baseUrl\":\"https://example.com/v1\",\"model\":\"m\"}"), 400, "INVALID_REQUEST");
+
         assertFalse(send("DELETE", "/api/ai", null).json.path("connected").asBoolean());
         assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void 바깥_이름으로_연_요청과_화면이_아닌_곳의_연결_요청은_받지_않는다() throws Exception {
+        // Host가 이 PC의 이름이 아니면 읽기도 받지 않는다(DNS 리바인딩).
+        assertTrue(raw("GET /api/ai HTTP/1.1\r\nHost: evil.example:" + port() + "\r\nConnection: close\r\n\r\n").startsWith("HTTP/1.1 403"));
+        assertTrue(raw("GET /api/ai HTTP/1.1\r\nHost: localhost:" + port() + "\r\nConnection: close\r\n\r\n").startsWith("HTTP/1.1 200"));
+        // Origin 없이(스크립트, 다른 프로그램) 키와 토큰을 다루는 요청은 거절한다.
+        for (String[] c : new String[][] { { "PUT", "/api/ai" }, { "DELETE", "/api/ai" }, { "POST", "/api/ai/test" }, { "POST", "/api/ai/openrouter/login" },
+                { "POST", "/api/github/login" }, { "DELETE", "/api/github" } }) {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + c[1])).header("Content-Type", "application/json");
+            b.method(c[0], HttpRequest.BodyPublishers.ofString("{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"m\"}"));
+            HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(403, r.statusCode(), c[0] + " " + c[1] + " " + r.body());
+        }
+        HttpResponse<String> a = http.send(HttpRequest.newBuilder(URI.create(base() + "/api/analyses")).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"projectId\":\"x\",\"a\":\"a\",\"b\":\"b\",\"engine\":\"connected\"}")).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, a.statusCode(), a.body());
+        assertFalse(send("GET", "/api/ai", null).json.path("connected").asBoolean());
+    }
+
+    int port() {
+        return Integer.parseInt(env.getProperty("local.server.port"));
+    }
+
+    String raw(String request) throws Exception {
+        try (java.net.Socket so = new java.net.Socket("127.0.0.1", port())) {
+            so.getOutputStream().write(request.getBytes(StandardCharsets.UTF_8));
+            so.getOutputStream().flush();
+            return new String(so.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @Test
@@ -391,6 +439,9 @@ class ConnectTest {
 
     Res send(String method, String path, String body) throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path)).header("Content-Type", "application/json");
+        if (!"GET".equals(method)) {
+            b.header("Origin", base()); // 화면이 보낸 요청처럼
+        }
         b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         JsonNode json = null;

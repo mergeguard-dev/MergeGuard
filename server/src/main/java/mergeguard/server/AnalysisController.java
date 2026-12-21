@@ -47,7 +47,11 @@ class AnalysisController {
     }
 
     @PostMapping("/analyses")
-    ResponseEntity<JsonNode> create(@RequestBody Request r) {
+    ResponseEntity<JsonNode> create(@RequestBody Request r, jakarta.servlet.http.HttpServletRequest req) {
+        if ("connected".equals(r.engine())) {
+            // 저장된 키로 바깥 서비스를 부르고 변경 내용을 보내는 일이라 화면에서 누른 것만 받는다.
+            origin.screenOnly(req);
+        }
         if (r.engine() != null && !List.of("builtin", "connected").contains(r.engine())) {
             throw ApiException.badRequest("INVALID_REQUEST", "engine은 builtin 또는 connected");
         }

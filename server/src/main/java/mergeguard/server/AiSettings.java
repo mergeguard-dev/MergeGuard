@@ -108,7 +108,14 @@ public class AiSettings {
         if (m == null || m.length() > 100 || m.chars().anyMatch(ch -> ch <= ' ' || Character.isISOControl(ch))) {
             throw ApiException.badRequest("INVALID_REQUEST", "모델 이름을 적어 주세요(100자 이하, 빈칸 없이)");
         }
-        String key = blank(apiKey) ? get().filter(c -> c.provider().equals(p.id())).map(Config::apiKey).orElse(null) : apiKey.strip();
+        if (p.id().equals("local") && !isLocal(url)) {
+            throw ApiException.badRequest("INVALID_REQUEST", "\"이 PC의 모델\"은 localhost나 127.0.0.1 주소만 받습니다. 다른 주소는 \"OpenAI 호환 주소\"로 연결해 주세요");
+        }
+        // 저장된 키는 같은 서비스의 같은 주소로만 다시 쓴다. 주소가 바뀌면 키가 새 주소로 나가지 않게 다시 입력받는다.
+        String sameUrl = url;
+        String key = blank(apiKey)
+                ? get().filter(c -> c.provider().equals(p.id()) && java.util.Objects.equals(c.baseUrl(), sameUrl)).map(Config::apiKey).orElse(null)
+                : apiKey.strip();
         if (key != null && (key.length() > 500 || key.chars().anyMatch(ch -> ch <= ' ' || ch > 126))) {
             throw ApiException.badRequest("INVALID_REQUEST", "키 형식이 맞지 않습니다(빈칸이나 줄바꿈이 섞였는지 확인해 주세요)");
         }
@@ -144,6 +151,11 @@ public class AiSettings {
         } catch (IllegalArgumentException e) {
             throw ApiException.badRequest("INVALID_REQUEST", "주소는 https://로 시작해야 합니다(이 PC 안의 주소만 http://localhost 가능)");
         }
+    }
+
+    private static boolean isLocal(String url) {
+        String h = URI.create(url).getHost();
+        return h != null && (h.equals("localhost") || h.equals("127.0.0.1") || h.equals("[::1]") || h.equals("::1"));
     }
 
     private static boolean blank(String s) {

@@ -71,14 +71,14 @@ class ConnectController {
 
     @PutMapping("/ai")
     Map<String, Object> connect(@RequestBody AiBody body, HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         ai.save(body.provider(), body.baseUrl(), body.model(), body.apiKey());
         return ai.view();
     }
 
     @DeleteMapping("/ai")
     Map<String, Object> disconnect(HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         ai.clear();
         return ai.view();
     }
@@ -86,7 +86,7 @@ class ConnectController {
     /** 연결한 AI에 짧은 글 하나를 보내 본다. 사용자의 키로 실제 요청이 한 번 나간다. */
     @PostMapping("/ai/test")
     Map<String, Object> test(HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         AiSettings.Config c = ai.require();
         client.complete(c, "Reply with the single word: ok", "ping");
         return Map.of("ok", true, "provider", c.provider(), "model", c.model());
@@ -99,7 +99,7 @@ class ConnectController {
      */
     @PostMapping("/ai/openrouter/login")
     Map<String, Object> openRouterLogin(HttpServletRequest req) throws Exception {
-        origin.check(req);
+        origin.screenOnly(req);
         SecureRandom random = new SecureRandom();
         byte[] v = new byte[48];
         byte[] s = new byte[24];
@@ -151,13 +151,13 @@ class ConnectController {
 
     @PostMapping("/github/login")
     Map<String, Object> githubLogin(HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         return github.start();
     }
 
     @DeleteMapping("/github")
     Map<String, Object> githubLogout(HttpServletRequest req) {
-        origin.check(req);
+        origin.screenOnly(req);
         github.logout();
         return github.view();
     }
