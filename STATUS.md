@@ -785,3 +785,9 @@
 - 하지 않은 것 — 태그·Release·공개 전환, 8080을 새 판으로 바꾸기, 화면 점검.
 - 다음 한 가지 — 맥 작업 폴더가 비면 8080을 최신 main으로 교체하고 화면("연결"의 무료 모델 바꾸기 확인 포함)을 점검한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 11: AI의 답이 늦을 때의 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `server/src/test/java/mergeguard/server/AiClientTimeoutTest.java`(새 파일).
+- 한 것 — 연결은 됐는데 답이 5분 안에 오지 않은 경우를 연결 실패와 다른 말로 알린다. 이 PC의 모델이면 할 수 있는 일을 덧붙인다.
+- 남은 것 — Anthropic 공식 SDK 경로의 시간 초과 문구는 그대로다.
