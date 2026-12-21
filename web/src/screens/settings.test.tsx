@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import App from '../App'
+import type { AiStatus, GithubStatus } from '../api/types'
+import { fakeApi } from '../test/fakeApi'
+
+const providers = [
+  { id: 'openrouter', title: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/auto', keyRequired: true, keyPage: 'https://openrouter.ai/keys' },
+  { id: 'anthropic', title: 'Anthropic (Claude)', baseUrl: null, defaultModel: 'claude-opus-5-5', keyRequired: true, keyPage: null },
+  { id: 'compatible', title: 'OpenAI 호환 주소', baseUrl: null, defaultModel: null, keyRequired: false, keyPage: null },
+]
+
+it('연결 화면에서 키를 넣어 AI를 연결하고, 넣은 키는 화면에 남지 않는다', async () => {
+  const calls: unknown[] = []
+  let ai: AiStatus = { connected: false, providers }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ai,
+        connectAi: async (req) => {
+          calls.push(req)
+          ai = { connected: true, provider: req.provider, title: 'Anthropic (Claude)', model: req.model ?? 'claude-opus-5-5', baseUrl: null, keySet: true, providers }
+          return ai
+        },
+        testAi: async () => ({ ok: true, provider: 'anthropic', model: 'claude-opus-5-5' }),
+        disconnectAi: async () => (ai = { connected: false, providers }),
+        getGithub: async () => ({ connected: false }),
+      })}
+    />,
+  )
+  expect(await screen.findByText('AI 없이 쓰는 중')).toBeTruthy()
+  expect(screen.getByText('로그인 안 함')).toBeTruthy()
+  // 처음 고른 서비스(OpenRouter)에는 로그인 버튼이 있다.
+  expect(screen.getByRole('button', { name: '로그인해서 연결' })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('서비스'), { target: { value: 'anthropic' } })
+  expect(screen.queryByRole('button', { name: '로그인해서 연결' })).toBeNull()
+  expect(screen.queryByLabelText('주소')).toBeNull()
+  const key = screen.getByLabelText(/^키/) as HTMLInputElement
+  expect(key.type).toBe('password')
+  fireEvent.change(key, { target: { value: 'sk-test-123' } })
+  fireEvent.click(screen.getByRole('button', { name: '연결' }))
+  expect(await screen.findByText('연결됨: Anthropic (Claude) (claude-opus-5-5)')).toBeTruthy()
+  expect(calls).toEqual([{ provider: 'anthropic', model: undefined, baseUrl: undefined, apiKey: 'sk-test-123' }])
+  expect((screen.getByLabelText(/^키/) as HTMLInputElement).value).toBe('')
+  expect(document.body.textContent).not.toContain('sk-test-123')
+
+  fireEvent.click(screen.getByRole('button', { name: '연결 시험' }))
+  expect(await screen.findByText('claude-opus-5-5에서 답이 왔습니다.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'AI 없이 쓰기' }))
+  expect(await screen.findByText('AI 없이 쓰는 중')).toBeTruthy()
+})
+
+it('GitHub 로그인은 넣을 코드를 보여 주고, 허락되면 로그인한 이름을 보여 준다', async () => {
+  let gh: GithubStatus = { connected: false }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers }),
+        getGithub: async () => gh,
+        githubLogin: async () => (gh = { connected: false, pending: { userCode: 'WDJB-MJHT', verificationUri: 'https://github.com/login/device', expiresAt: '2099-01-01T00:00:00Z' } }),
+        githubLogout: async () => (gh = { connected: false }),
+      })}
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'GitHub 로그인' }))
+  expect(await screen.findByText('WDJB-MJHT')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'github.com/login/device' }).getAttribute('href')).toBe('https://github.com/login/device')
+  // 사용자가 GitHub에서 허락했다. 화면은 상태를 다시 읽어 바뀐다.
+  gh = { connected: true, login: 'octo' }
+  await waitFor(() => expect(screen.getByText('로그인됨: octo')).toBeTruthy(), { timeout: 4000 })
+  expect(screen.queryByText('WDJB-MJHT')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '로그아웃' }))
+  expect(await screen.findByText('로그인 안 함')).toBeTruthy()
+})
+
+it('OpenRouter 로그인에서 돌아오면 결과를 알려 준다', async () => {
+  window.location.hash = '#/settings?ai=failed'
+  render(<App api={fakeApi({}, [], { getAi: async () => ({ connected: false, providers }), getGithub: async () => ({ connected: false }) })} />)
+  expect(await screen.findByText(/OpenRouter 로그인을 끝내지 못했습니다/)).toBeTruthy()
+})

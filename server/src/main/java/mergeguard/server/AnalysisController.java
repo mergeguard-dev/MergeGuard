@@ -20,7 +20,10 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping("/api")
 class AnalysisController {
-    /** @param engine "builtin"이면 AI 없이 서버가 시험 입력을 만든다. 빼면 Claude Code가 이어받을 요청만 만든다 */
+    /**
+     * @param engine "builtin"이면 AI 없이 서버가 시험 입력을 만든다. "connected"면 설정에서 연결한 AI에게 맡긴다.
+     *               빼면 Claude Code가 이어받을 요청만 만든다
+     */
     record Request(String projectId, String a, String b, String engine, Integer k, Long seed) {
     }
 
@@ -29,12 +32,14 @@ class AnalysisController {
     private final ProjectRegistry projects;
     private final CustomProjects custom;
     private final RepoImporter importer;
-    private final java.util.Set<String> allowedOrigins;
+    private final SameOrigin origin;
+    private final AiAssist assist;
 
     AnalysisController(AnalysisService analyses, RunService runs, ProjectRegistry projects, CustomProjects custom,
-            RepoImporter importer, MergeGuardProperties props) {
+            RepoImporter importer, SameOrigin origin, AiAssist assist) {
         this.importer = importer;
-        this.allowedOrigins = java.util.Set.copyOf(props.corsOrigins());
+        this.origin = origin;
+        this.assist = assist;
         this.analyses = analyses;
         this.runs = runs;
         this.projects = projects;
@@ -42,8 +47,16 @@ class AnalysisController {
     }
 
     @PostMapping("/analyses")
-    ResponseEntity<JsonNode> create(@RequestBody Request r) {
+    ResponseEntity<JsonNode> create(@RequestBody Request r, jakarta.servlet.http.HttpServletRequest req) {
+        if ("connected".equals(r.engine())) {
+            // 저장된 키로 바깥 서비스를 부르고 변경 내용을 보내는 일이라 화면에서 누른 것만 받는다.
+            origin.screenOnly(req);
+        }
+        if (r.engine() != null && !List.of("builtin", "connected").contains(r.engine())) {
+            throw ApiException.badRequest("INVALID_REQUEST", "engine은 builtin 또는 connected");
+        }
         JsonNode a = "builtin".equals(r.engine()) ? analyses.generate(r.projectId(), r.a(), r.b(), r.k(), r.seed())
+                : "connected".equals(r.engine()) ? assist.start(r.projectId(), r.a(), r.b(), r.k())
                 : analyses.request(r.projectId(), r.a(), r.b(), "web");
         return ResponseEntity.accepted().location(URI.create("/api/analyses/" + a.get("id").asString())).body(a);
     }
@@ -93,14 +106,14 @@ class AnalysisController {
      */
     @PostMapping(path = "/projects/import", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> importRepo(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
-        sameOrigin(req);
+        origin.check(req);
         return importer.importRepo(body == null ? null : body.get("url"));
     }
 
     /** 사람이 AI가 쓴 연결 파일 초안을 승인하거나 거절한다. */
     @PostMapping(path = "/projects/{id}/adapter/decision", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> decideAdapter(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
-        sameOrigin(req);
+        origin.check(req);
         ProjectRegistry.Project p = find(id);
         custom.decideAdapter(p, body == null ? null : String.valueOf(body.get("decision")));
         return detail(p);
@@ -108,19 +121,8 @@ class AnalysisController {
 
     @PostMapping("/projects/{id}/refresh")
     Map<String, Object> refresh(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
-        sameOrigin(req);
+        origin.check(req);
         return importer.refresh(find(id));
-    }
-
-    private void sameOrigin(jakarta.servlet.http.HttpServletRequest req) {
-        String origin = req.getHeader("Origin");
-        if (origin == null) {
-            return; // 터미널이나 스크립트
-        }
-        String self = req.getScheme() + "://" + req.getHeader("Host");
-        if (!origin.equals(self) && !allowedOrigins.contains(origin)) {
-            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "FORBIDDEN_ORIGIN", "이 서버의 화면에서 보낸 요청만 받습니다");
-        }
     }
 
     @GetMapping("/projects/{id}/rules")

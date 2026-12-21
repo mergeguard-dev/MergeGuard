@@ -31,3 +31,13 @@
   TARGETED P2 VIOLATION R20261221-043404-f4e7 | stock을(를) orders[0].qty와(과) 같게 맞췄습니다(6).
   TARGETED P3 VIOLATION R20261221-043455-ca1b | stock을(를) orders[0].qty보다 1 크게 맞췄습니다(7).
   TARGETED P4 INCONCLUSIVE R20261221-043547-8f0f | orders[0].qty을(를) stock보다 1 크게 맞췄습니다(11).
+
+## 덧붙임 (2026-12-21 14시대, 임시 서버 8096, 실행은 Claude가 시작)
+## booking-lab feature/extend feature/book RANDOM seed 20261221 (앞의 ERR 5줄을 다시 돌린 것)
+  RANDOM random-01 VIOLATION R20261221-050607-5958 (365, 1033) + 95 (1089, 1187)
+  RANDOM random-02 PASS R20261221-050753-22ca (835, 1334) + 38 (311, 480)
+  RANDOM random-03 PASS R20261221-051016-b23e (1360, 1367) + 47 (985, 1108)
+  RANDOM random-04 PASS R20261221-051201-b325 (1293, 1316) + 3 (180, 908)
+  RANDOM random-05 PASS R20261221-051256-989f (335, 1128) + 58 (32, 213)
+## shop-lab feature/coupon feature/point TARGETED, "한 묶음 안의 값끼리도 맞추기" 뒤 판 (임시 서버 8095, 13시대)
+  5개 중 4개 실행: VIOLATION 1 (price 3000, coupon 3000, points 2000), PASS 3. 다섯째는 디스크 여유 부족으로 멈춰 돌리지 못했다. 실행 ID는 그때 임시 폴더와 함께 지워져 남아 있지 않다.

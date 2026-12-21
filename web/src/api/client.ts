@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult } from './types'
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus } from './types'
 
 /** 화면이 쓰는 API. 실서버(http)와 고정 기록(fixtures) 두 구현이 있다. */
 export interface MergeGuardApi {
@@ -22,8 +22,8 @@ export interface MergeGuardApi {
   /** null이면 이 서버가 AI 작업을 지원하지 않는다 */
   listAnalyses(): Promise<Analysis[] | null>
   getAnalysis(id: string): Promise<Analysis>
-  /** engine이 builtin이면 AI 없이 서버가 시험 입력을 만들어 끝난 분석을 돌려준다. */
-  createAnalysis(req: { projectId: string; a: string; b: string; engine?: 'builtin'; k?: number }): Promise<Analysis>
+  /** engine이 builtin이면 AI 없이 서버가 시험 입력을 만들어 끝난 분석을 돌려준다. connected면 연결한 AI에게 맡긴다(진행 중인 분석을 돌려준다). */
+  createAnalysis(req: { projectId: string; a: string; b: string; engine?: 'builtin' | 'connected'; k?: number }): Promise<Analysis>
   decideProposal(id: string, proposalId: string, decision: 'adopted' | 'rejected', note?: string): Promise<Analysis>
   runProposal(id: string, proposalId: string): Promise<RunDetail>
   /** 이 실행과 연결된 분석. 연결이 없으면 null */
@@ -38,6 +38,16 @@ export interface MergeGuardApi {
   /** AI가 쓴 연결 파일 초안을 사람이 승인, 거절하거나 승인을 취소한다 (API v1.5) */
   decideAdapter?(id: string, decision: 'adopted' | 'rejected' | 'pending'): Promise<ProjectDetail>
   refreshProject?(id: string): Promise<{ id: string; branches: string[] }>
+  // API v1.7. 선택 로그인 두 가지. 없으면 이 서버는 지원하지 않는다.
+  getAi?(): Promise<AiStatus | null>
+  connectAi?(req: { provider: string; baseUrl?: string; model?: string; apiKey?: string }): Promise<AiStatus>
+  disconnectAi?(): Promise<AiStatus>
+  testAi?(): Promise<{ ok: boolean; provider: string; model: string }>
+  /** OpenRouter 로그인 페이지 주소를 받는다. 그 주소로 옮겨 가면 로그인 뒤 이 화면으로 돌아온다 */
+  openRouterLogin?(): Promise<{ url: string }>
+  getGithub?(): Promise<GithubStatus | null>
+  githubLogin?(): Promise<GithubStatus>
+  githubLogout?(): Promise<GithubStatus>
 }
 
 export class ApiError extends Error {

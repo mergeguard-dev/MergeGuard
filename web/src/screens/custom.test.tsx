@@ -100,3 +100,18 @@ it('AI 없이 만든 시험 상황은 Claude가 한 일처럼 적지 않는다',
   expect(screen.getByText(/MergeGuard 내장 생성기 \(targeted-v1\), AI 아님/)).toBeInTheDocument()
   expect(screen.queryByText(/Claude가 제안한/)).not.toBeInTheDocument()
 })
+
+it('연결한 AI가 만든 시험 상황은 어느 서비스가 만들었는지 적는다', async () => {
+  const connected = {
+    ...analysis,
+    engine: { tool: 'openrouter', model: 'openrouter/auto' },
+    ai: { summary: '쿠폰과 포인트를 한 주문에 함께 쓰는 상황을 만들었습니다.', changes: [], interactions: [] },
+    proposals: analysis.proposals.filter((p) => p.type === 'input').map((p) => ({ ...p, runIds: [] })),
+  }
+  window.location.hash = `#/analyses/${analysis.id}`
+  render(<App api={fakeApi({}, [], { getAnalysis: async () => connected as never })} />)
+  expect(await screen.findByRole('heading', { name: 'AI가 제안한 시험 상황' })).toBeInTheDocument()
+  expect(screen.getByText(/연결한 AI가 시험할 상황 \d+개를 제안했습니다/)).toBeInTheDocument()
+  expect(screen.getByText(/분석한 도구: OpenRouter \(openrouter\/auto\)/)).toBeInTheDocument()
+  expect(screen.queryByText(/Claude가 제안한/)).not.toBeInTheDocument()
+})
