@@ -70,6 +70,8 @@ function AiPanel({ back }: { back: string | null }) {
       setNote('저장했습니다. "연결 시험"으로 실제로 답이 오는지 확인할 수 있습니다.')
     })
   const sameProvider = status.connected && status.provider === provider
+  // 저장된 키는 같은 서비스의 같은 주소에서만 다시 쓴다. 주소를 바꾸면 키를 다시 넣어야 한다.
+  const keyKept = sameProvider && !!status.keySet && (!baseUrl.trim() || baseUrl.trim().replace(/\/$/, '') === (status.baseUrl ?? ''))
   const editableUrl = !!p && (p.baseUrl == null || p.id === 'local') && p.id !== 'anthropic'
   return (
     <section className="panel" aria-labelledby="h-ai">
@@ -122,7 +124,7 @@ function AiPanel({ back }: { back: string | null }) {
               <span className="field-help">OpenRouter 페이지에서 로그인하고 허락하면 이 화면으로 돌아옵니다. 계정 하나로 여러 회사의 모델을 고를 수 있습니다. 아래에 키를 직접 넣어도 됩니다.</span>
             </div>
           )}
-          {provider === 'local' && <span className="field-help">Ollama처럼 이 PC에서 도는 모델 서버의 주소입니다. 아무것도 밖으로 나가지 않습니다. 모델 서버는 따로 설치해 켜 두어야 합니다.</span>}
+          {provider === 'local' && <span className="field-help">Ollama처럼 이 PC에서 도는 모델 서버에 연결합니다. localhost나 127.0.0.1 주소만 받으므로 변경 내용이 이 PC 밖으로 나가지 않습니다. 모델 서버는 따로 설치해 켜 두어야 합니다.</span>}
         </div>
       </div>
       {editableUrl && (
@@ -132,7 +134,7 @@ function AiPanel({ back }: { back: string | null }) {
           </label>
           <div className="field-body">
             <input id="ai-url" className="text" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder={p?.baseUrl ?? 'https://…/v1'} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-            <span className="field-help">OpenAI와 같은 형식(/chat/completions)을 받는 주소입니다. https만 되고, 이 PC 안의 주소는 http도 됩니다.</span>
+            <span className="field-help">OpenAI와 같은 형식(/chat/completions)을 받는 주소입니다. https만 되고, 이 PC 안의 주소는 http도 됩니다. 주소를 바꾸면 키를 다시 넣어야 합니다.</span>
           </div>
         </div>
       )}
@@ -150,7 +152,7 @@ function AiPanel({ back }: { back: string | null }) {
           키 {p && !p.keyRequired && <small>없어도 됨</small>}
         </label>
         <div className="field-body">
-          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={sameProvider && status.keySet ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={keyKept ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
           <span className="field-help">
             이 PC의 파일에만 저장되고 화면에 다시 보여 주지 않습니다.{' '}
             {p?.keyPage && (
@@ -235,7 +237,8 @@ function GithubPanel() {
       </div>
       <p className="settings-lead">
         비공개 저장소를 주소만으로 가져오고 새로 고치려면 로그인합니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다. MergeGuard 계정은
-        없습니다.
+        없습니다. GitHub는 이런 앱에 비공개 저장소를 읽기만 하는 권한을 따로 두지 않아, 허락 화면에는 저장소 전체 권한(repo)으로 나옵니다. MergeGuard는 이 토큰을
+        저장소를 받아 오는 데에만 쓰고 저장소에 아무것도 쓰지 않습니다.
       </p>
       {error && <ErrorBox error={error} title="하지 못했습니다" />}
       {status.error && !status.pending && (
