@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "steps": [
+    { "name": "vets", "method": "GET", "path": "/vets" }
+  ],
+  "observe": [
+    { "name": "vets", "path": "/vets", "rowsAt": "vetList" }
+  ],
+  "inputSchema": {
+    "type": "object",
+    "properties": { "note": { "type": "string" } }
+  },
+  "exampleInput": { "caseId": "petclinic-e2e", "domain": "custom", "values": { "note": "e2e" } }
+}
