@@ -1,0 +1,28 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "BOOK" ],
+  "calls" : [ {
+    "request" : "BOOK",
+    "outcome" : "ACCEPTED",
+    "httpStatus" : 201,
+    "body" : "{\"id\":\"NEW\",\"room\":\"R01\",\"start\":600,\"end\":660}"
+  }, {
+    "request" : "EXTEND",
+    "outcome" : "SKIPPED",
+    "httpStatus" : 0,
+    "body" : ""
+  } ],
+  "bookings" : [ {
+    "id" : "EXISTING",
+    "room" : "R01",
+    "start" : 540,
+    "end" : 600
+  }, {
+    "id" : "NEW",
+    "room" : "R01",
+    "start" : 600,
+    "end" : 660
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/bookings -> 201", "EXTEND 건너뜀 (꺼진 기능)", "GET /api/lab/bookings -> 200" ]
+}

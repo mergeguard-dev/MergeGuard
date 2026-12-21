@@ -1,0 +1,18 @@
+{
+  "caseId": "booking-boundary",
+  "domain": "booking",
+  "room": "R01",
+  "existing": {
+    "start": 540,
+    "end": 600
+  },
+  "extendMinutes": 10,
+  "newBooking": {
+    "start": 610,
+    "end": 660
+  },
+  "order": [
+    "EXTEND",
+    "BOOK"
+  ]
+}

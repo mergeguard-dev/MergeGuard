@@ -1,0 +1,14 @@
+2026-12-18T06:31:27.693Z  INFO 7 --- [           main] lab.booking.BookingLabApplication        : Starting BookingLabApplication v0.1.0 using Java 21.0.13.1 with PID 7 (/app/app.jar started by root in /)
+2026-12-18T06:31:27.695Z  INFO 7 --- [           main] lab.booking.BookingLabApplication        : No active profile set, falling back to 1 default profile: "default"
+2026-12-18T06:31:28.460Z  INFO 7 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-18T06:31:28.470Z  INFO 7 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-18T06:31:28.470Z  INFO 7 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-18T06:31:28.493Z  INFO 7 --- [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 756 ms
+2026-12-18T06:31:28.556Z  INFO 7 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-18T06:31:28.660Z  INFO 7 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection conn0: url=jdbc:h2:mem:booking user=SA
+2026-12-18T06:31:28.662Z  INFO 7 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-18T06:31:28.964Z  INFO 7 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-12-18T06:31:28.975Z  INFO 7 --- [           main] lab.booking.BookingLabApplication        : Started BookingLabApplication in 1.764 seconds (process running for 2.236)
+2026-12-18T06:31:29.105Z  INFO 7 --- [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-18T06:31:29.105Z  INFO 7 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-18T06:31:29.106Z  INFO 7 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
