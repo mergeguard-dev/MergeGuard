@@ -1,0 +1,56 @@
+# 통합 34차: PR 48·49 뒤 정리, PR 46·51·52·53·54·56·57 맥 로컬 확인 (2026-12-22, INTEG-29)
+
+## STATUS.md에 추가
+
+### 2026-12-22 통합 34차 (INTEG-29) / Claude Code, 조율 담당 전달 / 기준: main `9a4010f`(PR 48 병합)
+
+CI 미실행(Actions 사용량), 맥 로컬 확인. 01:03 KST쯤부터 GitHub Actions 작업이 사용량 한도로 시작되지 못한다. 실패한 작업을 다시 돌리거나 한도·결제를 바꾸지 않았다.
+
+- PR 49(`fix(packaging)`, 맥과 리눅스에서 Git이 없으면 켜지 않고 이유를 말한다) — 병합 커밋 `4ff6953`(head `e5cbd67`).
+- PR 48(`feat(repo)`, Action이 릴리스 묶음으로 설치하고 PR에 요약을 남긴다) — 병합 커밋 `9a4010f`. Actions가 멈춘 뒤 병합해서 GitHub에서 한 번도 돌지 않은 것이 둘 있다. (1) `pull_request_target`에서 멈추는 새 단계(`ba36df7`), (2) 쓰는 action을 커밋 ID로 고정한 것. 실제 워크플로에서 돌았을 때 막거나 통과하는지는 확인하지 못했다. 또 `actions/setup-java` v4를 고정한 커밋의 제목이 폐기 예고였다. 다음 판으로 옮길지는 정하지 않았다.
+- 디스크 정리 — 여유가 1.9GB에서 4.1GB로 늘었다. 지운 것: 지난 테스트가 남긴 임시 MergeGuard 테스트 폴더 212개(267MB), `~/.gradle`의 Gradle 8.13과 9.2.0 wrapper·캐시, 옛 daemon 로그. 목록은 이 맥의 임시 폴더에만 있다(저장소에 넣지 않음).
+- PR 46(`feat(web)`, 연결 화면을 무료 모델 버튼 하나로 시작, head `35a471e`) — 맥 로컬 확인.
+  - `server`: `./gradlew cleanTest test`. 첫 실행은 01:20 KST에 Gradle 데몬과 테스트 JVM이 바깥에서 종료 신호를 받아 끊겼다(데몬 로그 "Shutdown in progress", 끊기기 전까지 139건 통과, 실패 0). 원인은 같은 맥의 다른 작업 스레드가 빌드 뒤 Gradle 데몬을 끈 것이었다(조율 담당 전달, 그 스레드는 이제 끄지 않는다). `./gradlew cleanTest test --no-daemon`으로 다시 돌려 통과했다: 22개 클래스 140건, 실패 0, 건너뜀 1.
+  - `web`: `npm ci` 뒤 `npm run fixtures && npm test`(Node 22.23.3). 13개 파일 107건 통과.
+  - 재시작할 때 실행기(Ollama)를 다시 켜는 것을 끄는 방법은 둘이다. (1) 화면의 "연결 해제"(`DELETE /api/ai`)로 저장된 AI 설정을 지우면 다음에 켤 때 다시 켜지 않는다. `LocalModel.resume()`은 설정이 `local`이고 관리하는 Ollama 주소를 가리킬 때만 켠다. (2) `mergeguard.local-runtime=off`(시작 옵션 `--mergeguard.local-runtime=off` 또는 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`)로 설치본의 실행기 관리를 통째로 끈다. 둘 다 README, INSTALL, API 문서에 적혀 있지 않다. 연결 해제는 지금 도는 Ollama를 바로 멈추지 않고 서버가 꺼질 때 멈춘다.
+  - 병합: 하지 않았다(병합 대기). 아래 "사람이 확인할 판단"을 본다.
+- PR 51(`docs(docs)`, 영어 README, 데모 GIF, 공개 데모 기록 고르기, head `815ad42`) — 맥 로컬 확인과 diff 검토.
+  - GIF: 960×600, 84장, 2.4MB. 브라우저의 `ImageDecoder`로 장마다 풀어 화면이 크게 바뀌는 장을 모두 보았다(나머지는 커서, 회전 표시, 스크롤 겹침만 다르다). 개인 경로, 계정 이름, 이메일, 호스트 이름, 토큰, 다른 프로젝트 이름은 보이지 않았다. 첫 장은 앞선 녹화에서 남은 "판단 보류" 실행을 보여 준다. `tools/demo/README.md`의 "작업 폴더가 새것이어야 '아직 점검한 적이 없습니다'에서 시작한다"와 다르다.
+  - README: 한국어 `README.ko.md`는 main의 README에 언어 링크 한 줄만 더한 것이다. 영어 README의 내용(설치 조건, Action 입력과 `pull_request_target` 거절, 예제 두 개, AI 연결, 범위)이 한국어 README, `action.yml`과 맞았다. 실제 GitHub 로그인, 유료 AI 호출, 윈도우 실기기를 확인한 것처럼 쓴 곳은 없다. 평가 숫자는 두 README 어디에도 없다.
+  - Pages: 트리거는 `push`(main)·`pull_request`·`workflow_dispatch`이고 `pull_request_target`은 없다. 빌드 권한은 `contents: read`, 배포만 `pages: write`·`id-token: write`이며 `PAGES_DEPLOY` 변수가 `true`일 때만 돈다. `VITE_API_MODE=fixtures`로 고른 기록만 쓴다.
+  - `web`(Node 22.23.3): `node scripts/sync-fixtures.mjs ../runs --only demo-runs.txt`는 9건. `VITE_API_MODE=fixtures npm run build` 통과, 결과물 884KB, 워크플로와 같은 개인 경로 검사 통과. 목록에 없는 ID를 주면 1, `--only` 뒤가 비면 64로 끝난다. `npm run fixtures && npm test`는 13개 파일 105건 통과.
+  - 병합: 하지 않았다(병합 대기).
+  - PR 46과 PR 51은 둘 다 `README.md`의 "연결"과 무료 모델 문단을 고친다. PR 51이 먼저 들어가면 그 문단은 `README.ko.md`로 옮겨지므로, PR 46은 그쪽과 영어 README의 "Your own AI" 줄을 함께 고쳐야 한다. 반대 순서면 PR 51이 PR 46의 문단을 `README.ko.md`로 옮기고 영어로도 옮겨야 한다.
+- PR 51 새 head `3880aee` — GIF를 새 작업 폴더에서 다시 찍었다. 960×600, 107장, 29.6초, 2.8MB(PR 글과 같다). 화면이 크게 바뀌는 장을 모두 보았고 개인 경로, 계정 이름, 이메일, 호스트 이름, 토큰은 보이지 않았다. 첫 장은 "아직 점검한 적이 없습니다", 끝은 판정 화면 맨 위다. `815ad42` 뒤로 바뀐 것은 GIF, `tools/demo/`, 기록, main을 합친 것뿐이고 web은 그대로라 위의 web 결과가 그대로 맞다.
+- PR 52(`chore(server)`, Anthropic SDK를 빼고 직접 부른다, head `3e32633`) — 맥 로컬 확인과 diff 검토.
+  - 부르는 방식: JDK `HttpClient`로 `https://api.anthropic.com/v1/messages`에 `x-api-key`, `anthropic-version: 2023-06-01` 헤더를 붙여 보낸다. 주소는 고정이고 바꾸는 것은 테스트용 설정 `mergeguard.anthropic-base-url`뿐이라 사용자의 다른 서비스 주소로 Anthropic 키가 가지 않는다. 키 저장(`AiSettings`)은 바뀌지 않았다. 오류 글은 `scrub`을 거치고 연결 실패 글에는 호스트 이름만 싣는다. 401은 다시 보내지 않고, 429와 5xx와 끊긴 연결은 두 번까지 다시 보낸다. 답을 기다리다 시간이 넘은 요청은 다시 보내지 않는다.
+  - 테스트: 지운 테스트는 없다. `AiClientAnthropicTest` 7건을 더했고(가짜 서버로 헤더, 대체 응답 설정과 400 뒤 재전송, 거절, 401, 재시도, 오류 글의 키 지우기) `ConnectTest` 1건은 SDK 대신 `x-api-key`를 확인하게 고쳤다. 140건과 136건의 차이는 PR 46이 더한 테스트 때문이다(PR 52는 main 기준).
+  - `server`: `./gradlew cleanTest test --no-daemon` 통과, 21개 클래스 136건, 실패 0, 건너뜀 1.
+  - `./gradlew bootJar --no-daemon`으로 만든 `mergeguard-server.jar`는 21.8MB(21,844,286바이트). `java packaging/ThirdPartyNotices.java <그 jar> <빈 폴더>`는 종료 코드 0, 라이브러리 38개, "표시 없음" 0건, Kotlin·OkHttp·Okio·OpenTelemetry·anthropic 없음. 실행기 `runner/lib`는 넣지 않았다(이 PR이 바꾸지 않음). release의 bundle 검사는 jar 크기나 파일 개수를 고정값으로 보지 않는다. 묶음 전체 만들기(`build-dist.sh`)와 release 검사는 돌리지 않았다.
+  - 실제 Anthropic 호출 미확인(유료라 시험하지 않음).
+- PR 53(`fix(web)`, 최근 점검 그림의 라벨 접힘, head `c9a8c5b`) — `web/src/index.css` 14줄과 기록뿐이다. 고친 규칙이 쓰는 `container: graph`와 `has-fixed`, `graph-compact` 클래스가 실제로 있다. `npm run fixtures && npm test` 13개 파일 105건 통과. 화면을 눈으로 확인하지는 않았다. README에 닿는 변경은 없다.
+- PR 54(`docs(packaging)`, 실제 윈도우 PC 설치 확인, head `078f84e`) — CI 미실행(Actions 사용량), 문서 diff 검토. `packaging/INSTALL.md` 한 문장과 기록뿐이다. 개인 경로, 계정 이름, 호스트 이름, 이메일은 없다. 근거는 main의 기록(STATUS의 AUDIT-06 항목, AI_LOG)에 이미 적힌 "윈도우 10 PC, 명령 프롬프트, OneDrive 바탕 화면의 한글 경로, 설치와 Java 받기 성공"이다. 김수빈이 붙여 준 터미널 출력 원문은 이 세션에 오지 않아 직접 보지 못했다. README의 윈도우 문장과 어긋나지 않는다.
+- PR 56(`feat(server)`, 연결을 끊으면 직접 켠 실행기도 끈다, head `52f3723`, 기준 `feature/web-ai-connect`) — 끄는 것은 `OllamaRuntime`이 `ProcessBuilder`로 직접 시작해 들고 있는 `Process`와 그 자식뿐이다. 이름으로 프로세스를 찾아 끄는 코드는 없다. 문서(README, INSTALL, API)의 두 방법(연결 해제, `local-runtime=off`)이 코드와 맞는다. 받거나 켜는 중에 연결을 끊으면 실행기는 그대로 두고, 받기가 끝난 뒤에도 서버가 꺼질 때까지 켜져 있다. `server`: `./gradlew cleanTest test --no-daemon` 통과, 22개 클래스 141건, 실패 0, 건너뜀 1. API.md 한 줄에 마침표가 빠졌다("묻지 않는다) 설치본에서").
+- PR 57(`feat(server)`, 실행기를 받다가 끊기면 받은 데부터 잇는다, head `4f72e8f`, 기준 PR 56의 브랜치) — 이어 받을 때 받은 부분을 믿지 않는다. 다 받은 뒤 파일 전체의 sha256을 고정값과 대조하고, 다르면 지우고 멈춘다. 부분 파일은 `data/ollama/download-<판>.part`로 이름이 고정이라 설치 폴더 밖으로 나가지 않고, 풀기가 끝나면 지운다. 서버가 `Range`를 받지 않으면(200) 처음부터 다시 받는다. 4xx는 다시 시도하지 않고, 그 밖의 끊김은 한 번 누를 때 네 번까지 잇는다. 리다이렉트는 `Redirect.NORMAL`이라 출처가 바뀌어도 따라가지만, 전체 sha256 대조가 섞인 파일을 막는다. 디스크가 차서 쓰기가 실패하면 부분 파일은 다음에 잇도록 남는다(지우지 않는다). 받기 전 공간 확인(`LOCAL_MODEL_NO_SPACE`)은 PR 46의 것이 그대로다. `server`: `./gradlew cleanTest test --no-daemon` 통과, 22개 클래스 144건, 실패 0, 건너뜀 1(새 테스트 3건: 끊기면 잇기, 다음 누름에 잇기, Range를 받지 않으면 처음부터).
+- 다른 스레드 보고(직접 확인한 값 아님): main `9a4010f`에서 맥 로컬로 backend 114, runner 40, inputgen 44, server 130 통과.
+- 병합 순서 제안 — 51 → 46(46의 `README.md` 변경은 `README.ko.md`로 옮긴다) → 56 → 57 → 52 → 53 → 54 → 이 기록. 하나를 합칠 때마다 다음 PR의 기준 브랜치를 main으로 바꾼다. 56과 57의 README 변경도 `README.ko.md`로 옮겨야 한다.
+- 로그는 이 맥의 임시 폴더에만 있다(저장소에 넣지 않음).
+- 사람이 확인할 판단 — PR 46·51·52·53·54·56·57의 병합. 이 세션은 김수빈의 밤사이 지시 원문을 직접 받지 못하고 조율 담당의 전달만 받아서 병합하지 않았다. PR 46을 병합해도 된다는 것은 조율 담당의 판단이다(김수빈의 12-21 방향 "AI가 전혀 없는 사용자도 모든 기능", 사용자가 눌러야 받고 sha256을 고정한 Ollama). Actions 사용량 한도(유료 결정)와 조직에 예제 저장소를 만들지는 아침에 묻는다.
+- 다음 작업 하나 — 김수빈이 병합을 정하면 위 순서로 합친다.
+
+## AI_LOG.md에 추가
+
+## 2026-12-22 INTEG-29 PR 48·49 뒤 정리, PR 46·51·52·53·54·56·57 맥 로컬 확인 김수빈(요청)
+
+- 해결하려던 문제와 기존 동작: Actions가 사용량 한도로 멈춘 뒤에도 올라온 PR을 확인해야 했다. 검사는 맥에서 직접 돌린다.
+- 도구 및 확인 가능한 모델·버전: Claude Code, `gh`, `git`, Gradle 9.9.4, Node 22.23.3, 브라우저의 `ImageDecoder`(GIF 장 보기).
+- 주요 프롬프트 원문 또는 정확한 요약: 조율 담당 전달 — PR 46은 맥 로컬 테스트 뒤 판단, PR 51은 GIF·문서·Pages 검토, 통합 34차 기록, mg-sync 갱신. 김수빈 "지금 돌고 있는 작업들도 중간에 변경하자"(12-22 01:16 KST쯤, 조율 담당에 따르면 모델을 바꾸자는 뜻이고 할 일은 그대로).
+- AI가 제안한 구조·코드·테스트·문서: 이 기록뿐이다. 코드는 바꾸지 않았다.
+- 검토 결과: STATUS.md 통합 34차에 적었다. 일곱 PR 모두 막는 점은 없었다.
+- 채택·수정·기각·검토 대기: PR 46·51·52·53·54·56·57 병합은 검토 대기(김수빈).
+- 사람이 실제로 확인한 내용과 수정한 내용: 없음. 김수빈은 자는 중이었다.
+- 발생한 오류와 해결 과정: PR 46의 server 테스트 첫 실행이 다른 스레드가 데몬을 끄는 바람에 끊겼고 `--no-daemon`으로 다시 돌려 통과했다.
+- 변경 전후에 실행한 테스트와 실제 결과: PR 46 server 140건(건너뜀 1), web 107건. PR 51 web 105건, fixtures 빌드와 개인 경로 검사 통과. PR 52 server 136건, jar 21.8MB, 고지 생성 통과. PR 53 web 105건. PR 56 server 141건. PR 57 server 144건. 모두 맥 로컬이고 CI는 돌지 않았다.
+- 증거 파일 또는 커밋 ID: PR 46 `35a471e`, PR 51 `3880aee`(테스트는 `815ad42`), PR 52 `3e32633`, PR 53 `c9a8c5b`, PR 54 `078f84e`, PR 56 `52f3723`, PR 57 `4f72e8f`, main `9a4010f`.
+- 다음 작업: 일곱 PR의 병합 판단을 받는다.
+- 검토 담당자 및 검토 일자: 김수빈(검토 대기)
