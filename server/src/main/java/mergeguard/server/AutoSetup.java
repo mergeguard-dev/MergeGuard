@@ -408,13 +408,11 @@ public class AutoSetup {
                 JsonNode adapter = repair(answer.path("adapter"), fixed);
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
                 if (!fixed.isEmpty()) {
-                    // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과 초안의 메모(승인 화면에 나온다)에 함께 적는다
-                    String said = "AI 초안에서 자동으로 고친 것: " + String.join(" / ", fixed);
-                    log(s, clip(said, 600));
-                    note = note == null || note.isBlank() ? said : said + "\n\n" + note;
+                    // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과, 초안의 serverRepairs(승인 화면에 따로 나온다)에 적는다
+                    log(s, clip("AI 초안에서 자동으로 고친 것: " + String.join(" / ", fixed), 600));
                 }
                 try {
-                    custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note);
+                    custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note, fixed);
                 } catch (ApiException e) {
                     if (!"INVALID_ADAPTER".equals(e.code())) {
                         throw e;

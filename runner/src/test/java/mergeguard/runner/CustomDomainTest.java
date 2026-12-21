@@ -237,4 +237,69 @@ class CustomDomainTest {
         Path jar = Files.writeString(target.resolve("shop-1.0.jar"), "x");
         assertEquals(jar, d.artifact(src));
     }
+
+    // ---- 여러 모듈 저장소
+
+    private static Path bootJar(Path p) throws IOException {
+        Files.createDirectories(p.getParent());
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(Files.newOutputStream(p))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("BOOT-INF/classes/"));
+            z.closeEntry();
+        }
+        return p;
+    }
+
+    @Test
+    void 여러_모듈_저장소는_모듈_폴더의_실행_jar_하나를_찾는다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        Files.createDirectories(src.resolve("build"));
+        Path jar = Files.writeString(Files.createDirectories(src.resolve("app/build/libs")).resolve("app-1.0.jar"), "x");
+        Files.writeString(src.resolve("app/build/libs/app-1.0-plain.jar"), "x");
+        assertEquals(jar, d.artifact(src));
+    }
+
+    @Test
+    void 모듈마다_jar가_있으면_Spring_Boot로_묶인_하나만_고른다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        Files.writeString(Files.createDirectories(src.resolve("common/target")).resolve("common-1.0.jar"), "x");
+        Path boot = bootJar(src.resolve("services/api/target/api-1.0.jar"));
+        assertEquals(boot, d.artifact(src));
+        bootJar(src.resolve("services/admin/target/admin-1.0.jar"));
+        assertNull(d.artifact(src), "실행 jar가 둘이면 고르지 않는다");
+        String why = Smoke.noJar(src);
+        assertTrue(why.contains("services/admin/target/admin-1.0.jar") && why.contains("services/api/target/api-1.0.jar") && why.contains("\"artifact\""), why);
+    }
+
+    @Test
+    void 맨_위에_jar가_있으면_모듈_폴더는_보지_않는다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        Path top = Files.writeString(Files.createDirectories(src.resolve("target")).resolve("shop-1.0.jar"), "x");
+        bootJar(src.resolve("app/target/app-1.0.jar"));
+        assertEquals(top, d.artifact(src));
+    }
+
+    @Test
+    void 빌드_로그에서_다음_할_일을_알아본다() {
+        assertTrue(BuildHints.build("[ERROR] Failed to execute goal ...: Fatal error compiling: error: release version 25 not supported").get(0).contains("Java 판"));
+        assertTrue(BuildHints.build("> Could not resolve org.springframework.boot:spring-boot-starter-web:4.0.0.").get(0).contains("의존성"));
+        assertTrue(BuildHints.build("[ERROR] COMPILATION ERROR :\n[ERROR] /src/Foo.java:[3,1] cannot find symbol").get(0).contains("컴파일"));
+        assertTrue(BuildHints.build("sh: mvn: command not found").get(0).contains("Maven"));
+        assertTrue(BuildHints.build("BUILD SUCCESSFUL").isEmpty());
+    }
+
+    @Test
+    void 앱_로그에서_DB가_없어_못_켜진_것을_알아본다() {
+        String log = """
+                ***************************
+                APPLICATION FAILED TO START
+                ***************************
+                Description:
+                Failed to configure a DataSource: 'url' attribute is not specified and no embedded datasource could be configured.
+                """;
+        List<String> hints = BuildHints.app(log);
+        assertEquals(1, hints.size(), hints.toString());
+        assertTrue(hints.get(0).contains("services"), hints.get(0));
+        assertTrue(BuildHints.app("APPLICATION FAILED TO START\nParameter 0 required a bean of type 'x.Mailer'").get(0).contains("profile"));
+        assertTrue(BuildHints.app("Started App in 2.1 seconds").isEmpty());
+    }
 }

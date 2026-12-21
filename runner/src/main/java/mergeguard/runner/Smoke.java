@@ -46,12 +46,12 @@ final class Smoke {
             Path src = work.resolve("src");
             Exec.Result cloned = GitWorkspace.cloneAt(req.repo(), commit.get(), src);
             if (!cloned.ok()) {
-                return fail(out, "복제 실패", cloned.output(), null);
+                return fail(out, "복제 실패", List.of(), cloned.output(), null);
             }
             domain.source(Version.A, src);
             List<String> build = domain.buildCommand(src);
             if (build == null) {
-                return fail(out, "빌드 도구를 찾지 못했습니다. 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 합니다", null, null);
+                return fail(out, "빌드 도구를 찾지 못했습니다. 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 합니다", List.of(), null, null);
             }
             Path evidence = Files.createDirectories(work.resolve("evidence"));
             long t0 = System.nanoTime();
@@ -60,12 +60,16 @@ final class Smoke {
             out.printf("  빌드   %s  %.1f초  %s%n", String.join(" ", build), (System.nanoTime() - t0) / 1e9,
                     built.timedOut() ? "시간 초과" : jar == null ? "실패" : "정상");
             if (built.timedOut()) {
-                return fail(out, "빌드가 " + domain.buildLimit().toSeconds() + "초 안에 끝나지 않았습니다. 연결 파일의 buildSeconds를 늘리거나 "
-                        + "runTests를 false로 두세요", built.output(), null);
+                return fail(out, "빌드가 " + domain.buildLimit().toSeconds() + "초 안에 끝나지 않았습니다. 처음에는 의존성을 받느라 오래 걸리니 한 번 더 시험하고, "
+                        + "그래도 넘으면 연결 파일의 buildSeconds를 늘리거나 runTests를 false로 두세요", List.of(), built.output(), null);
+            }
+            if (jar == null && !built.ok()) {
+                List<String> hints = BuildHints.build(built.output());
+                return fail(out, "빌드가 실패했습니다(종료 코드 " + built.exit() + ")"
+                        + (hints.isEmpty() ? ". 아래 빌드 로그 끝부분의 첫 오류를 보세요" : ""), hints, built.output(), null);
             }
             if (jar == null) {
-                return fail(out, "실행할 jar를 하나로 정하지 못했습니다(build/libs 또는 target). 여러 개면 연결 파일의 artifact에 경로를 적으세요",
-                        built.output(), null);
+                return fail(out, noJar(src), List.of(), built.output(), null);
             }
 
             Isolation isolation;
@@ -73,7 +77,7 @@ final class Smoke {
                 isolation = "docker".equals(req.isolation()) ? Isolation.Docker.prepare(req.image(), work)
                         : new Isolation.LocalProcess();
             } catch (IOException e) {
-                return fail(out, "실행 환경을 준비하지 못했습니다: " + e.getMessage(), null, null);
+                return fail(out, "실행 환경을 준비하지 못했습니다: " + e.getMessage(), List.of(), null, null);
             }
             ProbeCall call = domain.probeCall(FourVersionRunner.READY_SECONDS, Version.A);
             long t1 = System.nanoTime();
@@ -81,7 +85,7 @@ final class Smoke {
             out.printf("  실행   %s  %.1f초%n", isolation.name(), (System.nanoTime() - t1) / 1e9);
             String appLog = Files.isRegularFile(evidence.resolve("app.log")) ? Files.readString(evidence.resolve("app.log")) : null;
             if (o.timedOut() || o.probe() == null) {
-                return fail(out, o.timedOut() ? "실행 제한 시간을 넘겼습니다" : o.environmentError(), null, appLog);
+                return fail(out, o.timedOut() ? "실행 제한 시간을 넘겼습니다" : o.environmentError(), BuildHints.app(appLog), null, appLog);
             }
             HttpProbe.Result r = (HttpProbe.Result) o.probe();
             out.println("  기능   " + (r.features() == null ? "(알 수 없음)" : r.features().isEmpty() ? "(없음)" : String.join(", ", r.features())));
@@ -90,7 +94,7 @@ final class Smoke {
             }
             if (!"OK".equals(r.status())) {
                 return fail(out, "NOT_READY".equals(r.status()) ? r.detail() + ". 앱이 켜지지 못했거나 준비 확인 주소가 틀렸습니다" : r.detail(),
-                        null, appLog);
+                        BuildHints.app(appLog), null, appLog);
             }
             r.responses().forEach((step, status) -> {
                 if ("SKIPPED".equals(status)) {
@@ -113,8 +117,29 @@ final class Smoke {
         }
     }
 
-    private static int fail(PrintStream out, String why, String buildLog, String appLog) {
+    /** 빌드는 끝났는데 실행할 jar를 하나로 못 정했을 때. 찾은 후보를 적어 artifact에 바로 옮겨 적을 수 있게 한다. */
+    static String noJar(Path src) throws IOException {
+        List<Path> found = new java.util.ArrayList<>();
+        for (String dir : List.of("build/libs", "target")) {
+            Path libs = src.resolve(dir);
+            if (Files.isDirectory(libs)) {
+                try (Stream<Path> s = Files.list(libs)) {
+                    s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().forEach(found::add);
+                }
+            }
+        }
+        found.addAll(CustomDomain.candidates(src));
+        if (found.isEmpty()) {
+            return "빌드는 끝났지만 실행할 jar가 없습니다(build/libs, target, 모듈 폴더). Spring Boot 플러그인이 jar를 만드는지(bootJar, spring-boot-maven-plugin) 확인하세요";
+        }
+        return "빌드는 끝났지만 실행할 jar를 하나로 정하지 못했습니다. 찾은 jar: "
+                + String.join(", ", found.stream().limit(6).map(p -> src.relativize(p).toString().replace('\\', '/')).toList())
+                + ". 연결 파일의 artifact에 실행할 것 하나를 적으세요(예: \"artifact\": \"" + src.relativize(found.get(0)).toString().replace('\\', '/') + "\")";
+    }
+
+    private static int fail(PrintStream out, String why, List<String> hints, String buildLog, String appLog) {
         out.println("결과: 실패. " + why);
+        hints.forEach(h -> out.println("  할 일: " + h));
         tail(out, "빌드 로그 끝부분", buildLog);
         tail(out, "앱 로그 끝부분", appLog);
         return 3;
