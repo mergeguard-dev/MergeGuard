@@ -1,0 +1,23 @@
+Merge made by the 'ort' strategy.
+ src/main/java/lab/notice/KeywordChannel.java     | 25 ++++++++++++++++++++++++
+ src/test/java/lab/notice/KeywordChannelTest.java | 25 ++++++++++++++++++++++++
+ 2 files changed, 50 insertions(+)
+ create mode 100644 src/main/java/lab/notice/KeywordChannel.java
+ create mode 100644 src/test/java/lab/notice/KeywordChannelTest.java
+
+* f631ee1  (demo/keyword-broken) 키워드 알림 (컴파일 오류 포함)
+| * a94e074  (demo/keyword-strip) 학생 ID 앞뒤 공백 제거
+| | * bbc4c38  (demo/department-audit) 발송 줄에 감사 로그 표시
+| | | * 9e9f50d  (fix/dedupe-recipients) 수신자를 모아 학생마다 한 번만 발송
+| | | *   f76ada4  Merge branch 'feature/keyword'
+| | | |\  
+| | |_|/  
+| |/| |   
+| * | | 726f671  (feature/keyword) 키워드 구독자에게 공지 알림 (KeywordChannel)
+|/ / /  
+| | * dc5ac1b  Merge branch 'feature/department'
+| |/| 
+|/|/  
+| * b478457  (feature/department) 학과 구독자에게 공지 알림 (DepartmentChannel)
+|/  
+* 7e53e90  (HEAD -> main) 공지 발행 공통 구조, 모의 발송기, 관측 API

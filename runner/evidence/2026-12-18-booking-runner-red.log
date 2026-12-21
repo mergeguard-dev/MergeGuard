@@ -1,0 +1,127 @@
+
+Welcome to Gradle 9.9.4!
+
+Here are the highlights of this release:
+ - Performance improvements for Kotlin DSL compilation
+ - Test filtering for non-method JUnit Platform tests
+ - Wrapper settings preserved on upgrade
+ - Predefined groups in the Problems API
+
+For more details see https://docs.gradle.org/9.9.4/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :backend:compileJava
+> Task :backend:processResources NO-SOURCE
+> Task :backend:classes
+> Task :backend:jar
+> Task :compileJava
+> Task :classes
+> Task :compileTestJava
+> Task :testClasses
+
+> Task :test
+
+BookingDomainTest > 관측_실패한_버전이_있으면_판정을_보류한다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.관측_실패한_버전이_있으면_판정을_보류한다(BookingDomainTest.java:130)
+
+BookingDomainTest > 알_수_없는_예약_ID가_DB에_있으면_판정을_보류한다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.알_수_없는_예약_ID가_DB에_있으면_판정을_보류한다(BookingDomainTest.java:117)
+
+BookingDomainTest > 입력의_domain으로_도메인을_고른다() PASSED
+
+BookingDomainTest > 연장_전_종료_시각으로_접수한_병합본은_MERGE_ONLY이고_API와_DB_차이를_남긴다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.연장_전_종료_시각으로_접수한_병합본은_MERGE_ONLY이고_API와_DB_차이를_남긴다(BookingDomainTest.java:62)
+
+BookingDomainTest > 잘못된_입력은_INVALID_INPUT이다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.잘못된_입력은_INVALID_INPUT이다(BookingDomainTest.java:140)
+
+BookingDomainTest > 버전별_기대_기능() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.expectedFeatures(BookingDomain.java:38)
+        at mergeguard.runner.BookingDomainTest.버전별_기대_기능(BookingDomainTest.java:52)
+
+BookingDomainTest > API가_수락했어도_DB에_없으면_상태_위반이다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.API가_수락했어도_DB에_없으면_상태_위반이다(BookingDomainTest.java:94)
+
+BookingDomainTest > 같은_관측은_같은_해시_다른_관측은_다른_해시다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.BookingDomain.parse(BookingDomain.java:28)
+        at mergeguard.runner.BookingDomainTest.같은_관측은_같은_해시_다른_관측은_다른_해시다(BookingDomainTest.java:147)
+
+GitWorkspaceTest > 공통_조상이_없으면_빈_목록을_돌려준다() PASSED
+
+GitWorkspaceTest > 같은_A와_B를_다시_병합하면_같은_MERGED_커밋_ID가_나온다() PASSED
+
+GitWorkspaceTest > 없는_브랜치_이름은_해석하지_않는다() PASSED
+
+GitWorkspaceTest > 서로_다른_파일을_바꾼_두_브랜치는_임시_복제본에서_자동_병합되고_원본은_그대로다() PASSED
+
+GitWorkspaceTest > 같은_줄을_다르게_고치면_충돌_파일을_보고하고_병합_커밋을_만들지_않는다() PASSED
+
+BookingProbeTest > 서버_오류도_ERROR로_남긴다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.서버_오류도_ERROR로_남긴다(BookingProbeTest.java:140)
+
+BookingProbeTest > 초기화가_실패하면_관측_실패다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.초기화가_실패하면_관측_실패다(BookingProbeTest.java:149)
+
+BookingProbeTest > 꺼진_기능은_보내지_않고_SKIPPED로_남긴다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.꺼진_기능은_보내지_않고_SKIPPED로_남긴다(BookingProbeTest.java:115)
+
+BookingProbeTest > 켜졌다고_보고한_기능의_API가_없으면_건너뜀이_아니라_ERROR다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.켜졌다고_보고한_기능의_API가_없으면_건너뜀이_아니라_ERROR다(BookingProbeTest.java:128)
+
+BookingProbeTest > 초기화와_요청_본문에_입력값을_그대로_싣는다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.초기화와_요청_본문에_입력값을_그대로_싣는다(BookingProbeTest.java:88)
+
+BookingProbeTest > 켜진_기능은_입력_순서대로_보내고_200은_수락_409는_거절로_기록한다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.켜진_기능은_입력_순서대로_보내고_200은_수락_409는_거절로_기록한다(BookingProbeTest.java:73)
+
+BookingProbeTest > 순서를_바꾸면_요청도_바뀐_순서로_보낸다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.순서를_바꾸면_요청도_바뀐_순서로_보낸다(BookingProbeTest.java:105)
+
+BookingProbeTest > 앱이_뜨지_않으면_NOT_READY다() FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.runner.probe.BookingProbe.run(BookingProbe.java:38)
+        at mergeguard.runner.probe.BookingProbeTest.앱이_뜨지_않으면_NOT_READY다(BookingProbeTest.java:159)
+
+21 tests completed, 15 failed
+
+> Task :test FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///home/user/w/MergeGuard/runner/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 15s
+5 actionable tasks: 5 executed

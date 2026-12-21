@@ -1,0 +1,30 @@
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :backend:compileJava UP-TO-DATE
+> Task :backend:processResources NO-SOURCE
+> Task :backend:classes UP-TO-DATE
+> Task :backend:jar
+> Task :compileJava
+> Task :classes
+> Task :jar
+> Task :compileTestJava
+> Task :testClasses
+
+> Task :test
+
+GitWorkspaceTest > 공통_조상이_없으면_빈_목록을_돌려준다() PASSED
+
+GitWorkspaceTest > 같은_A와_B를_다시_병합하면_같은_MERGED_커밋_ID가_나온다() PASSED
+
+GitWorkspaceTest > 없는_브랜치_이름은_해석하지_않는다() PASSED
+
+GitWorkspaceTest > 서로_다른_파일을_바꾼_두_브랜치는_임시_복제본에서_자동_병합되고_원본은_그대로다() PASSED
+
+GitWorkspaceTest > 같은_줄을_다르게_고치면_충돌_파일을_보고하고_병합_커밋을_만들지_않는다() PASSED
+
+> Task :startScripts
+> Task :installDist
+
+BUILD SUCCESSFUL in 32s
+8 actionable tasks: 7 executed, 1 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
