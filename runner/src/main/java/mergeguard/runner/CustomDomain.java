@@ -1,0 +1,270 @@
+package mergeguard.runner;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+import mergeguard.custom.Adapter;
+import mergeguard.custom.CustomCase;
+import mergeguard.custom.CustomJudge;
+import mergeguard.custom.CustomObservation;
+import mergeguard.custom.Rule;
+import mergeguard.runner.probe.HttpProbe;
+import mergeguard.runner.probe.ProbeCall;
+import mergeguard.runner.probe.ProbeResult;
+import mergeguard.verdict.ObservationStatus;
+import mergeguard.verdict.ParseResult;
+import mergeguard.verdict.Version;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 직접 등록한 프로젝트. 요청은 연결 파일(adapter.json), 규칙은 사람이 승인한 규칙 파일(rules.json)에서 온다. */
+final class CustomDomain extends Domain {
+    private final String adapterJson;
+    private final String rulesJson;
+    private ParseResult<CustomCase> parsed;
+    private Adapter adapter;
+    private List<Rule> rules = List.of();
+    private List<Adapter.Call> calls = List.of();
+    private JsonNode resetBody;
+    private final Map<Version, CustomObservation> observations = new EnumMap<>(Version.class);
+    /** 소스 파일로 정한 버전별 기능. 앱에 묻는 연결(featuresPath)에서는 비어 있다. */
+    private final Map<Version, List<String>> detected = new EnumMap<>(Version.class);
+
+    CustomDomain(String inputJson, String adapterJson, String rulesJson) {
+        super(inputJson);
+        this.adapterJson = adapterJson;
+        this.rulesJson = rulesJson;
+    }
+
+    @Override
+    String name() {
+        return "custom";
+    }
+
+    @Override
+    String ruleVersion() {
+        return "custom@" + (rulesJson == null ? "none"
+                : FourVersionRunner.sha256(rulesJson.getBytes(StandardCharsets.UTF_8)).substring(0, 12));
+    }
+
+    @Override
+    boolean parse() {
+        parsed = CustomCase.parse(inputJson);
+        if (!parsed.ok()) {
+            return false;
+        }
+        if (adapterJson == null || rulesJson == null) {
+            return invalid(List.of("custom 실행에는 --adapter와 --rules가 필요하다"));
+        }
+        ParseResult<Adapter> a = Adapter.parse(adapterJson);
+        if (!a.ok()) {
+            return invalid(a.errors());
+        }
+        adapter = a.value();
+        ParseResult<List<Rule>> r;
+        try {
+            r = Rule.parseAll(JsonMapper.builder().build().readTree(rulesJson));
+        } catch (JacksonException e) {
+            return invalid(List.of("rules.json 문법 오류: " + e.getOriginalMessage()));
+        }
+        if (!r.ok()) {
+            return invalid(r.errors());
+        }
+        rules = r.value();
+        List<String> mismatch = rules.stream().flatMap(x -> x.against(adapter).stream()).toList();
+        if (!mismatch.isEmpty()) {
+            return invalid(mismatch);
+        }
+        ParseResult<List<Adapter.Call>> c = adapter.calls(parsed.value().values());
+        ParseResult<JsonNode> body = adapter.resetBody(parsed.value().values());
+        if (!c.ok() || !body.ok()) {
+            return invalid(c.ok() ? body.errors() : c.errors());
+        }
+        calls = c.value();
+        resetBody = body.value();
+        return true;
+    }
+
+    private boolean invalid(List<String> errors) {
+        parsed = new ParseResult<>(null, errors);
+        return false;
+    }
+
+    @Override
+    String caseId() {
+        return parsed != null && parsed.ok() ? parsed.value().caseId() : null;
+    }
+
+    /** 병합본과 수정본은 두 브랜치에서 관측한 기능의 합집합이어야 한다. 나머지 버전은 정해 둔 목록이 없다. */
+    @Override
+    List<String> expectedFeatures(Version v) {
+        if (v != Version.MERGED && v != Version.FIXED) {
+            return null;
+        }
+        TreeSet<String> all = new TreeSet<>();
+        for (Version x : List.of(Version.A, Version.B)) {
+            CustomObservation o = observations.get(x);
+            if (o != null) {
+                all.addAll(o.features());
+            }
+        }
+        return List.copyOf(all);
+    }
+
+    @Override
+    String featureProblem(Version v, List<String> actual) {
+        if (actual == null) {
+            return "기능 목록 없음";
+        }
+        if (v == Version.A || v == Version.B) {
+            CustomObservation base = observations.get(Version.BASE);
+            return base == null || actual.containsAll(base.features()) ? null
+                    : "BASE에 있던 기능 " + base.features() + " 중 일부가 없음, 켜진 기능 " + actual;
+        }
+        if (v == Version.BASE) {
+            return null;
+        }
+        if (failed(Version.A) || failed(Version.B)) {
+            return null; // 앞 버전의 관측 실패로 이미 판정 보류다. 이 버전에 잘못된 이유를 붙이지 않는다.
+        }
+        return super.featureProblem(v, actual);
+    }
+
+    private boolean failed(Version v) {
+        CustomObservation o = observations.get(v);
+        return o == null || o.status() != ObservationStatus.OK;
+    }
+
+    @Override
+    Path artifact(Path src) throws IOException {
+        if (adapter.artifact() != null) {
+            Path p = src.resolve(adapter.artifact());
+            return Files.isRegularFile(p) ? p : null;
+        }
+        // Gradle은 build/libs, Maven은 target. 실행 jar가 아닌 것(plain, sources, javadoc)은 뺀다.
+        for (String dir : List.of("build/libs", "target")) {
+            Path libs = src.resolve(dir);
+            if (!Files.isDirectory(libs)) {
+                continue;
+            }
+            try (Stream<Path> s = Files.list(libs)) {
+                List<Path> jars = s.filter(p -> {
+                    String n = p.getFileName().toString();
+                    return n.endsWith(".jar") && !n.endsWith("-plain.jar") && !n.endsWith("-sources.jar")
+                            && !n.endsWith("-javadoc.jar") && !n.endsWith("-tests.jar");
+                }).toList();
+                return jars.size() == 1 ? jars.get(0) : null;
+            }
+        }
+        return null;
+    }
+
+    /** 팀 테스트가 실패해도 jar는 만든다(Gradle의 --continue와 같은 뜻). 실패는 surefire 보고서로 남는다. */
+    static final List<String> MAVEN_ARGS = List.of("-q", "-B", "-Dmaven.test.failure.ignore=true", "package");
+
+    /** Gradle Wrapper가 있으면 그것, 없으면 Maven(mvnw, 그다음 PC의 mvn). 둘 다 없으면 null. */
+    @Override
+    List<String> buildCommand(Path src) {
+        boolean tests = adapter.runTests();
+        if (Files.isRegularFile(src.resolve("gradlew"))) {
+            List<String> cmd = new ArrayList<>(FourVersionRunner.BUILD_COMMAND);
+            if (!tests) {
+                cmd.remove("test");
+            }
+            return List.copyOf(cmd);
+        }
+        if (!Files.isRegularFile(src.resolve("pom.xml"))) {
+            return null;
+        }
+        List<String> cmd = new ArrayList<>(Files.isRegularFile(src.resolve("mvnw")) ? List.of("sh", "mvnw") : List.of("mvn"));
+        cmd.addAll(MAVEN_ARGS);
+        if (!tests) {
+            cmd.add("-DskipTests");
+        }
+        return List.copyOf(cmd);
+    }
+
+    @Override
+    int buildParallelism() {
+        return adapter.buildParallel() > 0 ? adapter.buildParallel() : 2;
+    }
+
+    @Override
+    java.time.Duration buildLimit() {
+        return adapter.buildSeconds() > 0 ? java.time.Duration.ofSeconds(adapter.buildSeconds()) : super.buildLimit();
+    }
+
+    @Override
+    void source(Version v, Path src) {
+        if (adapter.fileFeatures()) {
+            detected.put(v, adapter.detectFeatures(src));
+        }
+    }
+
+    @Override
+    ProbeCall probeCall(int readySeconds) {
+        return probeCall(readySeconds, null);
+    }
+
+    @Override
+    ProbeCall probeCall(int readySeconds, Version v) {
+        List<String> features = adapter.fileFeatures() ? detected.getOrDefault(v, List.of()) : null;
+        HttpProbe.Input in = new HttpProbe.Input(readySeconds, adapter.featuresPath(), adapter.resetPath(), resetBody,
+                calls, adapter.observe(), features, adapter.readyProbePath(), adapter.headers());
+        return new ProbeCall(HttpProbe.class.getName(), in, HttpProbe.Result.class, url -> HttpProbe.run(url, in),
+                adapter.profile() == null ? List.of() : List.of("--spring.profiles.active=" + adapter.profile()),
+                adapter.env(), adapter.services());
+    }
+
+    @Override
+    Observed accept(Version v, ProbeResult result) {
+        HttpProbe.Result p = (HttpProbe.Result) result;
+        observations.put(v, new CustomObservation(ObservationStatus.OK, List.copyOf(p.features()), p.responses(), p.tables()));
+        List<String> lines = new ArrayList<>();
+        p.responses().forEach((k, r) -> lines.add("response\t" + k + "\t" + r));
+        Map<String, Integer> rows = new LinkedHashMap<>();
+        p.tables().forEach((t, list) -> {
+            rows.put(t, list.size());
+            list.forEach(row -> lines.add("row\t" + t + "\t" + row));
+        });
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("responses", p.responses());
+        summary.put("rowCounts", rows);
+        return new Observed(sha256Lines(lines), summary);
+    }
+
+    @Override
+    void fail(Version v, ObservationStatus status) {
+        observations.put(v, CustomObservation.failed(status));
+    }
+
+    @Override
+    Judged judge() {
+        CustomJudge.Judgement j = CustomJudge.judge(parsed, rules, observations);
+        Map<String, Object> checks = new LinkedHashMap<>();
+        j.violations().forEach((v, list) -> {
+            CustomObservation o = observations.get(v);
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("passed", list.isEmpty());
+            c.put("features", o.features());
+            c.put("responses", o.responses());
+            Map<String, Integer> tables = new LinkedHashMap<>();
+            o.tables().forEach((t, rows) -> tables.put(t, rows.size()));
+            c.put("tables", tables);
+            c.put("violations", list.stream()
+                    .map(x -> x.rule() + " " + x.subjectId() + ": 기대 " + x.expected() + ", 실제 " + x.actual()).toList());
+            checks.put(v.name(), c);
+        });
+        return new Judged(j.verdict(), checks);
+    }
+}
