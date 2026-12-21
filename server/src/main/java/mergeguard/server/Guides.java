@@ -51,21 +51,50 @@ public final class Guides {
         return n.contains("win") ? "windows" : n.contains("mac") ? "mac" : "linux";
     }
 
-    /** 코드의 원인과 할 일을 줄로. 안내가 없는 코드는 빈 목록 */
+    /** 따로 정하지 않았을 때 서버가 쓰는 포트 */
+    static final String DEFAULT_PORT = "8080";
+
+    /** 코드의 원인과 할 일을 줄로. 안내가 없는 코드는 빈 목록. 글 속의 포트는 기본 포트로 채운다 */
     public static List<String> lines(String code, String os) {
+        return lines(code, os, DEFAULT_PORT);
+    }
+
+    /** 안내 글의 {port}를 실제 포트로, {otherPort}를 그 다음 포트로 바꾼다. 화면(web/src/guides/guides.ts)도 같은 규칙을 쓴다 */
+    static String fill(String text, String port) {
+        String next;
+        try {
+            next = String.valueOf(Integer.parseInt(port) + 1);
+        } catch (NumberFormatException e) {
+            port = DEFAULT_PORT;
+            next = "8081";
+        }
+        return text.replace("{port}", port).replace("{otherPort}", next);
+    }
+
+    /** 주소(예: http://127.0.0.1:8081)의 포트. 적혀 있지 않거나 읽지 못하면 기본 포트 */
+    static String portOf(String url) {
+        if (url == null) {
+            return DEFAULT_PORT;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^[a-z]+://[^/]*:(\\d+)").matcher(url);
+        return m.find() ? m.group(1) : DEFAULT_PORT;
+    }
+
+    /** 코드의 원인과 할 일을 줄로. 글 속의 포트는 port로 채운다 */
+    public static List<String> lines(String code, String os, String port) {
         JsonNode g = find(code);
         if (g == null) {
             return List.of();
         }
         List<String> out = new java.util.ArrayList<>();
-        out.add("왜 생겼나: " + g.path("cause").asString());
+        out.add("왜 생겼나: " + fill(g.path("cause").asString(), port));
         out.add("이렇게 하세요:");
         int i = 1;
         for (JsonNode s : g.path("steps")) {
-            out.add("  " + i++ + ". " + s.asString());
+            out.add("  " + i++ + ". " + fill(s.asString(), port));
         }
         for (JsonNode s : g.path("stepsByOs").path(os)) {
-            out.add("  " + i++ + ". " + s.asString());
+            out.add("  " + i++ + ". " + fill(s.asString(), port));
         }
         String href = g.path("action").path("href").asString("");
         if (!href.isEmpty()) {
@@ -76,7 +105,7 @@ public final class Guides {
 
     /** 터미널 명령이 오류 문장 아래에 붙이는 안내. 화면의 같은 안내 주소도 알려 준다 */
     static void print(PrintStream out, String code, String server) {
-        List<String> lines = lines(code, os());
+        List<String> lines = lines(code, os(), portOf(server));
         if (lines.isEmpty()) {
             return;
         }

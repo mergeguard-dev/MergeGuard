@@ -37,6 +37,8 @@ class GuidesTest {
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "UTC", "S256",
             // 직접 켜는 모델 실행기에 넘기는 환경 변수 이름
             "OLLAMA_HOST",
+            // 켜려던 포트를 읽는 Spring의 환경 변수 이름
+            "SERVER_PORT",
             // 네 버전과 판정 결과, 실행 상태 (오류가 아니라 결과다)
             "BASE", "MERGED", "FIXED", "PASS", "PASSED", "VIOLATION", "INCONCLUSIVE", "MERGE_ONLY", "FAILED", "NOT_RUN", "SKIPPED", "VALID",
             // 재실행 비교에 쓰는 표식
@@ -204,6 +206,24 @@ class GuidesTest {
         assertEquals(1, reg, out);
         assertTrue(out.contains("왜 생겼나: 터미널에서 저장소를 등록하지 못했습니다"), out);
         assertTrue(out.contains("http://127.0.0.1:1/#/help/errors/REGISTER"), out);
+    }
+
+    @Test
+    void 안내의_포트는_켜려던_포트로_채운다() {
+        List<String> busy = Guides.lines("START_PORT_IN_USE", "mac", "8090");
+        assertTrue(busy.get(0).contains("8090 포트를"), busy.toString());
+        assertTrue(busy.stream().anyMatch(l -> l.contains("http://127.0.0.1:8090")), busy.toString());
+        assertTrue(busy.stream().anyMatch(l -> l.contains("--server.port=8091")), busy.toString());
+        assertTrue(busy.stream().anyMatch(l -> l.contains("-iTCP:8090")), busy.toString());
+        assertFalse(String.join("\n", busy).contains("{"), busy.toString());
+        // 포트를 정하지 않으면 기본 포트
+        assertTrue(Guides.lines("START_PORT_IN_USE", "windows").stream().anyMatch(l -> l.contains("findstr :8080")));
+        assertEquals("8081", Guides.portOf("http://127.0.0.1:8081"));
+        assertEquals("8080", Guides.portOf("http://localhost"));
+        assertEquals("9000", ServerApplication.requestedPort(new String[] {"--server.port=9000"}, "7000"));
+        assertEquals("7000", ServerApplication.requestedPort(new String[] {}, "7000"));
+        assertEquals("8080", ServerApplication.requestedPort(new String[] {}, null));
+        assertEquals("8080", ServerApplication.requestedPort(new String[] {"--server.port=${PORT}"}, null));
     }
 
     @Test

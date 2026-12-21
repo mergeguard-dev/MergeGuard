@@ -6,7 +6,7 @@ import { beforeEach, expect, it } from 'vitest'
 import App from '../App'
 import { ApiError } from '../api/client'
 import type { Analysis, ProjectDetail, RuleSet } from '../api/types'
-import { AI_DOWN, GUIDES, detectOs, findGuide, hasGuide } from '../guides/guides'
+import { AI_DOWN, GUIDES, detectOs, fillPort, findGuide, hasGuide } from '../guides/guides'
 import { mockAnalysis } from '../test/analysis'
 import { fakeApi } from '../test/fakeApi'
 
@@ -241,4 +241,14 @@ it('연결한 AI의 분석이 나중에 실패해도 같은 브랜치로 AI 없�
   await userEvent.click(screen.getByRole('button', { name: 'AI 없이 이어 가기' }))
   expect(await screen.findByText('AI 없이 만들었습니다.')).toBeInTheDocument()
   expect(calls).toEqual([`builtin:${failed.refs.a}:${failed.refs.b}`])
+})
+
+it('안내 글의 포트는 화면이 열린 포트로 채우고, 포트가 없는 주소에서는 8080을 쓴다', () => {
+  expect(fillPort('http://127.0.0.1:{port}, --server.port={otherPort}', '8090')).toBe('http://127.0.0.1:8090, --server.port=8091')
+  expect(fillPort('lsof -iTCP:{port}', '')).toBe('lsof -iTCP:8080')
+  // 화면에 나가는 안내에는 채우지 않은 자리가 남지 않는다
+  for (const g of GUIDES) {
+    const text = [g.cause, ...g.steps, ...Object.values(g.stepsByOs ?? {}).flat()].join('\n')
+    expect(text, g.code).not.toMatch(/\{(port|otherPort)\}/)
+  }
 })
