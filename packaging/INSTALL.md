@@ -33,7 +33,16 @@ bash install.sh
 mergeguard start
 ```
 
-서버가 켜지면 브라우저가 http://127.0.0.1:8080 으로 열린다. GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다. 브라우저를 열지 않으려면 `mergeguard start --no-open`으로 켠다(터미널에서 직접 켰을 때만 연다. 스크립트나 다른 프로그램이 켰으면 열지 않는다).
+서버가 켜지면 브라우저가 http://127.0.0.1:8080 으로 열린다. GitHub 저장소 주소를 넣어 불러온다. 이어지는 순서는 `docs/QUICKSTART.md`에 있다(거기 적힌 `server/bin/mergeguard`는 설치본에서 `mergeguard`다). 브라우저를 열지 않으려면 `mergeguard start --no-open`으로 켠다(터미널에서 직접 켰을 때만 연다. 스크립트나 다른 프로그램이 켰으면 열지 않는다).
+
+## 예제
+
+처음 켤 때 공지 알림과 실습실 예약 예제 저장소를 작업 폴더의 `data/examples`(기본 `~/.mergeguard/data/examples`)에 풀어 두고 "예제로 써 보기"에 등록한다. 내 저장소를 연결하기 전에 첫 화면의 "예제로 써 보기"에서 두 브랜치를 골라 바로 점검해 볼 수 있다.
+
+- 예제는 묶음 안에 들어 있어 받을 때 네트워크를 쓰지 않는다. git만 있으면 된다.
+- 같은 이름(`notice-lab`, `booking-lab`)의 프로젝트나 폴더가 이미 있으면 건드리지 않는다.
+- 지우려면 `data/examples`의 그 폴더와 `projects`의 같은 이름 폴더를 함께 지운다. 둘 다 없으면 다음에 켤 때 다시 풀린다.
+- 쇼핑과 재고 예제는 설치본에 없다. 소스 폴더의 `lab/` 스크립트로 만든다.
 
 ## Java
 

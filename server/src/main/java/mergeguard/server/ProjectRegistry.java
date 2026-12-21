@@ -78,7 +78,12 @@ public final class ProjectRegistry {
             if (!ID.matcher(id).matches() || !id.equals(dir.getFileName().toString()) || !DOMAINS.contains(domain)) {
                 return null;
             }
-            return new Project(id, domain, n.path("title").asString(id), Path.of(n.path("repo").asString()), dir, null,
+            // 처음 골라 둘 브랜치 쌍(선택). 설치본의 예제가 적는다.
+            List<String> pair = null;
+            if (n.path("pair").isArray() && n.path("pair").size() == 2 && n.path("pair").get(0).isString() && n.path("pair").get(1).isString()) {
+                pair = List.of(n.path("pair").get(0).asString(), n.path("pair").get(1).asString());
+            }
+            return new Project(id, domain, n.path("title").asString(id), Path.of(n.path("repo").asString()), dir, pair,
                     n.path("origin").isString() ? n.path("origin").asString() : null, n.path("example").asBoolean(false));
         } catch (RuntimeException e) {
             return null;
