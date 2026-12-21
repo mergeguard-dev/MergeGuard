@@ -1,0 +1,240 @@
+package mergeguard.runner;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.sun.net.httpserver.HttpServer;
+
+import mergeguard.runner.probe.HttpProbe;
+import mergeguard.runner.probe.ProbeCall;
+import mergeguard.runner.probe.ProbeResult;
+import mergeguard.verdict.Outcome;
+import mergeguard.verdict.Version;
+
+/** 직접 등록한 프로젝트의 연결부. 앱은 가짜 HTTP 서버, 관측값은 손으로 쓴 값이다. */
+class CustomDomainTest {
+    static final String ADAPTER = """
+            {"schemaVersion":1,"profile":"mergeguard","featuresPath":"/mg/features","resetPath":"/mg/reset",
+             "steps":[{"name":"order","method":"POST","path":"/orders","body":{"id":"$id"}},
+                      {"name":"coupon","feature":"COUPON","method":"POST","path":"/orders/{id}/coupon","accept":[409]}],
+             "observe":[{"name":"orders","path":"/mg/orders"}],"inputSchema":{"type":"object"}}""";
+    static final String RULES = """
+            [{"id":"PAY","title":"t","type":"each","table":"orders","subject":["id"],"field":"pay","op":">=","right":0}]""";
+    static final String INPUT = "{\"caseId\":\"c-1\",\"domain\":\"custom\",\"values\":{\"id\":\"O1\"}}";
+
+    private HttpServer server;
+    private final List<String> received = new ArrayList<>();
+
+    @AfterEach
+    void stop() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private Domain domain() {
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), ADAPTER, RULES);
+        assertInstanceOf(CustomDomain.class, d);
+        assertTrue(d.parse());
+        return d;
+    }
+
+    private ProbeResult probe(Domain d, String features, int couponStatus, String rows) throws IOException {
+        Map<String, Object[]> routes = new HashMap<>(Map.of(
+                "GET /mg/features", new Object[] {200, "{\"features\":" + features + "}"},
+                "POST /mg/reset", new Object[] {204, ""},
+                "POST /orders", new Object[] {201, ""},
+                "POST /orders/O1/coupon", new Object[] {couponStatus, ""},
+                "GET /mg/orders", new Object[] {200, rows}));
+        stop();
+        received.clear();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            String key = ex.getRequestMethod() + " " + ex.getRequestURI().getPath();
+            received.add(key);
+            Object[] r = routes.getOrDefault(key, new Object[] {404, ""});
+            byte[] b = ((String) r[1]).getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders((int) r[0], b.length == 0 ? -1 : b.length);
+            if (b.length > 0) {
+                ex.getResponseBody().write(b);
+            }
+            ex.close();
+        });
+        server.start();
+        ProbeCall call = d.probeCall(2);
+        assertEquals(List.of("--spring.profiles.active=mergeguard"), call.appArgs());
+        assertEquals(HttpProbe.class.getName(), call.mainClass());
+        return call.inProcess().apply("http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    @Test
+    void 꺼진_기능의_단계는_보내지_않고_SKIPPED로_남긴다() throws IOException {
+        Domain d = domain();
+        HttpProbe.Result r = (HttpProbe.Result) probe(d, "[]", 200, "[{\"id\":\"O1\",\"pay\":100}]");
+        assertEquals("OK", r.status(), r.detail());
+        assertEquals("SKIPPED", r.responses().get("coupon"));
+        assertEquals("201", r.responses().get("order"));
+        assertFalse(received.contains("POST /orders/O1/coupon"));
+    }
+
+    @Test
+    void 약속한_4xx만_거절로_받고_404와_500은_관측_실패다() throws IOException {
+        Domain d = domain();
+        assertEquals("409", ((HttpProbe.Result) probe(d, "[\"COUPON\"]", 409, "[]")).responses().get("coupon"));
+        assertEquals("PROBE_FAILED", probe(d, "[\"COUPON\"]", 404, "[]").status());
+        assertEquals("PROBE_FAILED", probe(d, "[\"COUPON\"]", 500, "[]").status());
+        assertEquals("PROBE_FAILED", probe(d, "[\"COUPON\"]", 200, "{\"not\":\"array\"}").status());
+    }
+
+    @Test
+    void 기능은_병합본이_두_브랜치의_합집합이어야_한다() throws IOException {
+        Domain d = domain();
+        for (Object[] x : new Object[][] {{Version.BASE, "[]"}, {Version.A, "[\"COUPON\"]"}, {Version.B, "[\"POINT\"]"}}) {
+            ProbeResult r = probe(d, (String) x[1], 200, "[{\"id\":\"O1\",\"pay\":1}]");
+            assertNull(d.featureProblem((Version) x[0], r.features()));
+            d.accept((Version) x[0], r);
+        }
+        assertNull(d.featureProblem(Version.MERGED, List.of("POINT", "COUPON")));
+        assertTrue(d.featureProblem(Version.MERGED, List.of("COUPON")).contains("POINT"));
+        ProbeResult m = probe(d, "[\"COUPON\",\"POINT\"]", 200, "[{\"id\":\"O1\",\"pay\":-5}]");
+        d.accept(Version.MERGED, m);
+        Domain.Judged j = d.judge();
+        assertEquals(Outcome.VIOLATION, j.verdict().outcome());
+        assertEquals("PAY/O1", j.verdict().findings().get(0).key().toString());
+        assertTrue(d.ruleVersion().matches("custom@[0-9a-f]{12}"), d.ruleVersion());
+    }
+
+    @Test
+    void 연결_파일이나_규칙이_없으면_입력_오류다() {
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), null, null);
+        assertFalse(d.parse());
+        assertEquals(Outcome.INVALID_INPUT, d.judge().verdict().outcome());
+    }
+
+    @Test
+    void 산출물은_plain을_뺀_실행_jar_하나를_찾고_여럿이면_고르지_않는다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        Path libs = Files.createDirectories(src.resolve("build/libs"));
+        assertNull(d.artifact(src));
+        Files.writeString(libs.resolve("shop-0.0.1-plain.jar"), "x");
+        Path jar = Files.writeString(libs.resolve("shop-0.0.1.jar"), "x");
+        assertEquals(jar, d.artifact(src));
+        Files.writeString(libs.resolve("other.jar"), "x");
+        assertNull(d.artifact(src));
+    }
+
+    // ---- 저장소에 연결 코드를 더하지 않는 방식 (features를 파일로, 초기화 없음)
+
+    static final String PLAIN_ADAPTER = """
+            {"schemaVersion":1,
+             "features":[{"name":"COUPON","whenFile":"src/main/java/shop/Coupon.java"}],
+             "steps":[{"name":"order","method":"POST","path":"/orders","body":{"id":"$id"}},
+                      {"name":"coupon","feature":"COUPON","method":"POST","path":"/orders/{id}/coupon","accept":[409]}],
+             "observe":[{"name":"orders","path":"/page","rowsAt":"content"}],
+             "inputSchema":{"type":"object"}}""";
+
+    private ProbeResult plainProbe(Domain d, Version v, String page) throws IOException {
+        stop();
+        received.clear();
+        Map<String, Object[]> routes = Map.of(
+                "POST /orders", new Object[] {201, ""},
+                "POST /orders/O1/coupon", new Object[] {200, ""},
+                "GET /page", new Object[] {200, page});
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            String key = ex.getRequestMethod() + " " + ex.getRequestURI().getPath();
+            received.add(key);
+            Object[] r = routes.getOrDefault(key, new Object[] {404, ""});
+            byte[] b = ((String) r[1]).getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders((int) r[0], b.length == 0 ? -1 : b.length);
+            if (b.length > 0) {
+                ex.getResponseBody().write(b);
+            }
+            ex.close();
+        });
+        server.start();
+        ProbeCall call = d.probeCall(2, v);
+        assertEquals(List.of(), call.appArgs(), "profile을 적지 않으면 앱 인자를 더하지 않는다");
+        return call.inProcess().apply("http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    @Test
+    void 연결_코드가_없으면_소스_파일로_기능을_정하고_초기화_요청을_보내지_않는다(@TempDir Path tmp) throws IOException {
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), PLAIN_ADAPTER, RULES);
+        assertTrue(d.parse());
+        Path base = Files.createDirectories(tmp.resolve("base"));
+        Path a = Files.createDirectories(tmp.resolve("a/src/main/java/shop"));
+        Files.writeString(a.resolve("Coupon.java"), "class Coupon {}");
+        d.source(Version.BASE, base);
+        d.source(Version.A, tmp.resolve("a"));
+
+        HttpProbe.Result r = (HttpProbe.Result) plainProbe(d, Version.BASE, "{\"content\":[{\"id\":\"O1\",\"pay\":1}],\"total\":1}");
+        assertEquals("OK", r.status(), r.detail());
+        assertEquals(List.of(), r.features());
+        assertEquals("SKIPPED", r.responses().get("coupon"));
+        assertEquals(1, r.tables().get("orders").size(), "rowsAt으로 응답 안쪽 배열을 읽는다");
+        assertEquals(List.of("GET /page", "POST /orders", "GET /page"), received, "준비 확인, 요청, 관측만 보낸다");
+
+        HttpProbe.Result ra = (HttpProbe.Result) plainProbe(d, Version.A, "{\"content\":[]}");
+        assertEquals(List.of("COUPON"), ra.features());
+        assertEquals("200", ra.responses().get("coupon"));
+        assertTrue(received.contains("POST /orders/O1/coupon"));
+    }
+
+    @Test
+    void 객체_응답인데_rowsAt이_없으면_어떤_필드가_있는지_알려_준다(@TempDir Path tmp) throws IOException {
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), PLAIN_ADAPTER.replace(",\"rowsAt\":\"content\"", ""), RULES);
+        assertTrue(d.parse());
+        d.source(Version.BASE, tmp);
+        ProbeResult r = plainProbe(d, Version.BASE, "{\"content\":[],\"total\":0}");
+        assertEquals("PROBE_FAILED", r.status());
+        assertTrue(r.detail().contains("rowsAt") && r.detail().contains("content"), r.detail());
+    }
+
+    @Test
+    void 빌드_명령은_Gradle_Wrapper가_먼저고_없으면_Maven이다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        assertNull(d.buildCommand(src), "빌드 도구가 없으면 고르지 않는다");
+        Files.writeString(src.resolve("pom.xml"), "<project/>");
+        assertEquals(List.of("mvn", "-q", "-B", "-Dmaven.test.failure.ignore=true", "package"), d.buildCommand(src));
+        Files.writeString(src.resolve("mvnw"), "#!/bin/sh");
+        assertEquals(List.of("sh", "mvnw", "-q", "-B", "-Dmaven.test.failure.ignore=true", "package"), d.buildCommand(src));
+        Files.writeString(src.resolve("gradlew"), "#!/bin/sh");
+        assertEquals(FourVersionRunner.BUILD_COMMAND, d.buildCommand(src), "기존 Gradle 프로젝트의 명령은 바뀌지 않는다");
+
+        Domain quick = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8),
+                ADAPTER.replaceFirst("\\{", "{\"runTests\":false,\"buildSeconds\":900,"), RULES);
+        assertTrue(quick.parse());
+        assertFalse(quick.buildCommand(src).contains("test"));
+        assertEquals(900, quick.buildLimit().toSeconds());
+        Files.delete(src.resolve("gradlew"));
+        assertTrue(quick.buildCommand(src).contains("-DskipTests"));
+    }
+
+    @Test
+    void Maven_산출물은_target에서_실행_jar_하나를_찾는다(@TempDir Path src) throws IOException {
+        Domain d = domain();
+        Path target = Files.createDirectories(src.resolve("target"));
+        Files.writeString(target.resolve("shop-1.0-sources.jar"), "x");
+        Files.writeString(target.resolve("shop-1.0.jar.original"), "x");
+        Path jar = Files.writeString(target.resolve("shop-1.0.jar"), "x");
+        assertEquals(jar, d.artifact(src));
+    }
+}
