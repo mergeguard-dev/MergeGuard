@@ -1,0 +1,18 @@
+{
+  "status" : "PROBE_FAILED",
+  "detail" : "DB 예약 조회 응답 404",
+  "features" : [ ],
+  "calls" : [ {
+    "request" : "EXTEND",
+    "outcome" : "SKIPPED",
+    "httpStatus" : 0,
+    "body" : ""
+  }, {
+    "request" : "BOOK",
+    "outcome" : "SKIPPED",
+    "httpStatus" : 0,
+    "body" : ""
+  } ],
+  "bookings" : [ ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "EXTEND 건너뜀 (꺼진 기능)", "BOOK 건너뜀 (꺼진 기능)", "GET /api/lab/bookings -> 404" ]
+}

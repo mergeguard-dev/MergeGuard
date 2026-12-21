@@ -1,0 +1,20 @@
+import { createRequire } from 'module';
+const require = createRequire('/home/user/repro3/MergeGuard/web/');
+const { chromium } = require('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox','--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+p.on('console', m => { if (m.type()==='error') console.log('CONSOLE-ERROR', m.text()); });
+const state = async (tag) => console.log(tag, 'proj', await p.locator('#f-project').inputValue(), 'A', await p.locator('#f-a').inputValue(), 'B', await p.locator('#f-b').inputValue(), 'checked', await p.locator('input[name=situation]').evaluateAll(els => els.map(e => e.checked + ':' + (e.closest('label')?.innerText||'').split('\n')[1])), 'btnDisabled', await p.locator('button', { hasText: '점검 시작' }).isDisabled(), '|', (await p.locator('button', { hasText: '점검 시작' }).locator('xpath=..').innerText()).replace(/\n/g,' ').slice(0,120));
+await p.goto('http://localhost:5173/#/new', { waitUntil: 'networkidle' }); await p.waitForTimeout(4000);
+await state('1 untouched');
+await p.locator('#f-project').selectOption('booking-lab'); await p.waitForTimeout(4000);
+await state('2 switch to booking');
+await p.locator('#f-project').selectOption('notice-lab'); await p.waitForTimeout(4000);
+await state('3 back to notice');
+await p.locator('#f-project').selectOption('notice-lab'); await p.waitForTimeout(4000);
+await state('4 reselect notice');
+await p.screenshot({ path: '/home/user/repro-logs/r3/shots/form-after-switch.png', fullPage: true });
+// from home: click 점검 시작 on booking project row
+await p.goto('http://localhost:5173/', { waitUntil: 'networkidle' }); await p.waitForTimeout(2000);
+console.log('home links', await p.locator('a', { hasText: '점검 시작' }).evaluateAll(els => els.map(e => e.getAttribute('href'))));
+await b.close();

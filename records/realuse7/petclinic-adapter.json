@@ -1,0 +1,6 @@
+{"schemaVersion": 1,
+ "steps": [{"name": "수의사 목록", "method": "GET", "path": "/vets"}],
+ "observe": [{"name": "vets", "path": "/vets", "rowsAt": "vetList"}],
+ "buildSeconds": 900,
+ "inputSchema": {"type": "object"},
+ "exampleInput": {"caseId": "smoke", "domain": "custom", "values": {}}}

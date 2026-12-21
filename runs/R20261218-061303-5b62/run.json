@@ -1,0 +1,146 @@
+{
+  "runId" : "R20261218-061303-5b62",
+  "parentRunId" : null,
+  "kind" : "run",
+  "startedAt" : "2026-12-18T06:13:03.308970Z",
+  "domain" : "notice",
+  "source" : "examples/notice-overlap.json",
+  "inputFile" : "input.json",
+  "inputSha256" : "f7305d3b46808ae2851ae9e42d9b85b53a19718824807c2c8ace12291960e7ce",
+  "caseId" : "notice-overlap",
+  "project" : {
+    "repo" : "/Users/USER/Documents/Claude/MergeGuard-lab/notice-lab",
+    "refA" : "feature/department",
+    "refB" : "feature/keyword",
+    "refFixed" : null
+  },
+  "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+  "versions" : {
+    "A" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+    "B" : "726f671a3286733719fdaef44350a2816376340b",
+    "BASE" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+    "MERGED" : "0337292405af0d6c109a5030ffcdb21eed70aa0e"
+  },
+  "merge" : {
+    "clean" : true,
+    "conflictFiles" : [ ],
+    "gitOutput" : "Merge made by the 'ort' strategy.\n src/main/java/lab/notice/KeywordChannel.java     | 25 ++++++++++++++++++++++++\n src/test/java/lab/notice/KeywordChannelTest.java | 25 ++++++++++++++++++++++++\n 2 files changed, 50 insertions(+)\n create mode 100644 src/main/java/lab/notice/KeywordChannel.java\n create mode 100644 src/test/java/lab/notice/KeywordChannelTest.java"
+  },
+  "environment" : {
+    "isolation" : "docker",
+    "id" : "eclipse-temurin@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b",
+    "timezone" : "UTC",
+    "seed" : null,
+    "seedNote" : "실험 앱에 난수 사용 없음",
+    "buildCommand" : "sh gradlew --no-daemon --quiet --console=plain bootJar test --continue",
+    "limits" : {
+      "runSeconds" : 120,
+      "readySeconds" : 60,
+      "buildSeconds" : 300
+    }
+  },
+  "executions" : {
+    "BASE" : {
+      "expectedFeatures" : [ ],
+      "buildMs" : 35142,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 1,
+        "failed" : 0
+      },
+      "runMs" : 3926,
+      "observationFile" : "BASE/observation.json",
+      "features" : [ ],
+      "status" : "OK",
+      "deliveryCount" : 0,
+      "observationSha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "A" : {
+      "status" : "ENVIRONMENT_ERROR",
+      "detail" : "복제 실패: "
+    },
+    "B" : {
+      "expectedFeatures" : [ "KEYWORD" ],
+      "buildMs" : 14485,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 2,
+        "failed" : 0
+      },
+      "runMs" : 3352,
+      "observationFile" : "B/observation.json",
+      "features" : [ "KEYWORD" ],
+      "status" : "OK",
+      "deliveryCount" : 20,
+      "observationSha256" : "da07f2534bc34eb95320778fb6b789e46c0540fc6f7746bda5809309ae6ebe39"
+    },
+    "MERGED" : {
+      "expectedFeatures" : [ "DEPARTMENT", "KEYWORD" ],
+      "buildMs" : 15613,
+      "teamTests" : {
+        "status" : "PASSED",
+        "tests" : 3,
+        "failed" : 0
+      },
+      "runMs" : 3083,
+      "observationFile" : "MERGED/observation.json",
+      "features" : [ "DEPARTMENT", "KEYWORD" ],
+      "status" : "OK",
+      "deliveryCount" : 50,
+      "observationSha256" : "4ad9081045fa304a5e920be0c8d51466314c910c672266aa2c521bd56d7e9df6"
+    }
+  },
+  "checks" : {
+    "BASE" : {
+      "passed" : true,
+      "totalDeliveries" : 0,
+      "distinctRecipients" : 0,
+      "duplicateRecipients" : { },
+      "excessDeliveries" : 0,
+      "missing" : [ ],
+      "nonTarget" : { }
+    },
+    "B" : {
+      "passed" : true,
+      "totalDeliveries" : 20,
+      "distinctRecipients" : 20,
+      "duplicateRecipients" : { },
+      "excessDeliveries" : 0,
+      "missing" : [ ],
+      "nonTarget" : { }
+    },
+    "MERGED" : {
+      "passed" : false,
+      "totalDeliveries" : 50,
+      "distinctRecipients" : 42,
+      "duplicateRecipients" : {
+        "S23" : 2,
+        "S24" : 2,
+        "S25" : 2,
+        "S26" : 2,
+        "S27" : 2,
+        "S28" : 2,
+        "S29" : 2,
+        "S30" : 2
+      },
+      "excessDeliveries" : 8,
+      "missing" : [ ],
+      "nonTarget" : { }
+    }
+  },
+  "verdict" : {
+    "outcome" : "INCONCLUSIVE",
+    "reasons" : [ "A:ENVIRONMENT_ERROR" ],
+    "findings" : [ ],
+    "fixedOnlyViolations" : [ ]
+  },
+  "verdictSha256" : "ab3db83f2e2085b30b5ff1e5e8f3045537b202e2317bf187bba3ffd8cc9822c5",
+  "observationSha256" : {
+    "B" : "da07f2534bc34eb95320778fb6b789e46c0540fc6f7746bda5809309ae6ebe39",
+    "BASE" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "MERGED" : "4ad9081045fa304a5e920be0c8d51466314c910c672266aa2c521bd56d7e9df6"
+  },
+  "durationMs" : 185380,
+  "sourceRepoUnchanged" : true,
+  "workspaceRemoved" : true
+}

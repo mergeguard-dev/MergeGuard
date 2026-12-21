@@ -1,0 +1,21 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.1)
+
+2026-12-18T06:30:12.488Z  INFO 7 --- [           main] lab.notice.NoticeLabApplication          : Starting NoticeLabApplication v0.1.0 using Java 21.0.13.1 with PID 7 (/app/app.jar started by root in /)
+2026-12-18T06:30:12.493Z  INFO 7 --- [           main] lab.notice.NoticeLabApplication          : No active profile set, falling back to 1 default profile: "default"
+2026-12-18T06:30:13.070Z  INFO 7 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-18T06:30:13.080Z  INFO 7 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-18T06:30:13.080Z  INFO 7 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-18T06:30:13.096Z  INFO 7 --- [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 534 ms
+2026-12-18T06:30:13.334Z  INFO 7 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-12-18T06:30:13.345Z  INFO 7 --- [           main] lab.notice.NoticeLabApplication          : Started NoticeLabApplication in 1.28 seconds (process running for 1.964)
+2026-12-18T06:30:13.376Z  INFO 7 --- [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-18T06:30:13.376Z  INFO 7 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-18T06:30:13.377Z  INFO 7 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms

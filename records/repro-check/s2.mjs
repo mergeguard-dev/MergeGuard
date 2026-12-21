@@ -1,0 +1,14 @@
+import { createRequire } from 'module';
+const require = createRequire('/home/user/repro/MergeGuard/web/');
+const { chromium } = require('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox','--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+p.on('console', m => { if (m.type()==='error') console.log('CONSOLE', m.text()); });
+await p.goto('http://localhost:5173/', { waitUntil: 'networkidle' });
+await p.locator('a', { hasText: '병합 전 점검' }).first().click();
+await p.waitForTimeout(3000);
+console.log('URL', p.url());
+await p.screenshot({ path: '/home/user/repro-logs/shots/02-new-b.png', fullPage: true });
+console.log((await p.locator('main, body').first().innerText()).slice(0, 3000));
+console.log('CTRL', JSON.stringify(await p.locator('button, select, input, textarea, [role=radio], [role=combobox]').evaluateAll(els => els.map(e => ({t:e.tagName, ty:e.type, n:e.name||e.id, l:(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().slice(0,50), ck:e.checked, dis:e.disabled}))), null, 0));
+await b.close();

@@ -1,0 +1,87 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "KEYWORD" ],
+  "deliveries" : [ {
+    "noticeId" : "N01",
+    "studentId" : "S23",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S24",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S25",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S26",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S27",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S28",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S29",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S30",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S31",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S32",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S33",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S34",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S35",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S36",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S37",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S38",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S39",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S40",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S41",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N01",
+    "studentId" : "S42",
+    "channel" : "KEYWORD"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x30 -> 2xx", "POST /api/subscriptions KEYWORD x20 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

@@ -1,0 +1,8 @@
+{
+  "caseId": "notice-small",
+  "domain": "notice",
+  "noticeId": "N07",
+  "students": ["S101", "S102", "S103", "S104", "S105", "S106"],
+  "department": ["S101", "S102", "S103"],
+  "keyword": ["S103", "S104"]
+}

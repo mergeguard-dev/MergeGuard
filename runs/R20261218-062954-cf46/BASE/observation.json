@@ -1,0 +1,23 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ ],
+  "calls" : [ {
+    "request" : "EXTEND",
+    "outcome" : "SKIPPED",
+    "httpStatus" : 0,
+    "body" : ""
+  }, {
+    "request" : "BOOK",
+    "outcome" : "SKIPPED",
+    "httpStatus" : 0,
+    "body" : ""
+  } ],
+  "bookings" : [ {
+    "id" : "EXISTING",
+    "room" : "R01",
+    "start" : 540,
+    "end" : 600
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "EXTEND 건너뜀 (꺼진 기능)", "BOOK 건너뜀 (꺼진 기능)", "GET /api/lab/bookings -> 200" ]
+}

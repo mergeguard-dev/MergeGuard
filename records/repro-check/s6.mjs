@@ -1,0 +1,31 @@
+import { createRequire } from 'module';
+const require = createRequire('/home/user/repro/MergeGuard/web/');
+const { chromium } = require('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox','--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+p.on('response', r => { if (r.status() >= 400 && !/\/ai$/.test(r.url())) console.log('HTTP', r.status(), r.request().method(), r.url()); });
+const strip = t => t.replace(/\nS\d+(?=\n)/g,'');
+const done = async () => { let t=''; for (let i=0;i<80;i++){ await p.waitForTimeout(5000); t = await p.locator('body').innerText(); if (/같은 조건 재실행/.test(t)) break; } return t; };
+await p.goto('http://localhost:5173/#/new?from=R20261218-105439-c0d8&recheck=1', { waitUntil: 'networkidle' });
+await p.waitForTimeout(3000);
+let t0 = Date.now();
+await p.locator('button', { hasText: '고친 브랜치까지 점검' }).click();
+let txt = await done();
+console.log('FIXED elapsed', ((Date.now()-t0)/1000).toFixed(0)+'s', p.url());
+await p.screenshot({ path: '/home/user/repro-logs/shots/07-fixed-result.png', fullPage: true });
+console.log(strip(txt).slice(0, 1800));
+// replay of original
+await p.goto('http://localhost:5173/#/runs/R20261218-105439-c0d8', { waitUntil: 'networkidle' });
+await p.waitForTimeout(2000);
+t0 = Date.now();
+await p.locator('a,button', { hasText: '같은 조건 재실행' }).first().click();
+await p.waitForTimeout(5000);
+console.log('after replay click', p.url());
+if (!/runs\/R/.test(p.url()) || /105439-c0d8/.test(p.url())) { console.log(strip(await p.locator('body').innerText()).slice(0,800)); const btn = p.locator('button', { hasText: /점검 시작|재실행/ }).last(); if (await btn.count()) await btn.click(); }
+txt = await done();
+console.log('REPLAY elapsed', ((Date.now()-t0)/1000).toFixed(0)+'s', p.url());
+await p.screenshot({ path: '/home/user/repro-logs/shots/08-replay-result.png', fullPage: true });
+console.log(strip(txt).slice(0, 1200));
+await p.goto('http://localhost:5173/', { waitUntil: 'networkidle' }); await p.waitForTimeout(2000);
+await p.screenshot({ path: '/home/user/repro-logs/shots/09-home-after.png', fullPage: true });
+await b.close();

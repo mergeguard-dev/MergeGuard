@@ -1,0 +1,531 @@
+# 현재 상태
+
+기준일 2026-12-18 KST. 같은 날 받은 OT 반영 인수인계본의 문서를 적용했고, 그 전에 진행한 실제 작업 기록은 아래에 보존했다.
+
+- 수행계획서 제출은 12월 23일 16시까지다. 1월 11일은 팀 내부 완료 목표다.
+- 최종 자료 마감은 2027년 1월 13일(수)이다. 팀장 김수빈이 2026-12-18에 확인했다(근거 docs/04-delivery.md). 시각은 OT 자료의 13시를 따르며 따로 확인받지 않았다.
+- 제출 수신처 확인은 대기 중이다. 담당자의 안내를 받으면 docs/04-delivery.md와 여기에 근거를 남긴다.
+
+- 작업 폴더 — 김수빈 맥의 `~/Development/MergeGuard`가 기준이다(2026-12-18부터). `~/Documents/Claude/MergeGuard`는 iCloud 동기화 폴더라 빌드 중 파일 읽기가 멈춰서 옮겼다. 예전 폴더는 지우지 않았고 더 갱신하지 않는다.
+- 현재 단계 — M1 판정 모듈, M2 네 버전 실행기와 실행 서버, M3 화면(재설계본)과 AI 작업 흐름이 맥에서 함께 동작한다. M4 독립 평가 20건 x 3방식 실행과 채점이 끝났다(모두 검토 대기).
+- 현재 보유 — backend/ 판정 모듈(공지·예약, 테스트 80건), lab/ 실험용 Spring Boot 저장소 생성 스크립트, runner/ 네 버전 실행기(공지·예약, 테스트 21건), runs/ 실행 기록, server/ 실행 서버(Spring Boot 4.2.1, 테스트 34건, POST /api/runs 등), web/ 결과 비교 화면(React, 테스트 20건, 저장 기록 보기 모드), inputgen/ 입력 생성·세 방식 비교 준비(테스트 37건, 시험 실행 3건).
+- 실행된 제품 검증 — 공지 알림은 실제 네 버전 Git 실행과 Docker 격리 실행 결과가 있다(클라우드 환경과 김수빈 맥에서 같은 결과). 예약도 실제 네 버전 실행 결과가 있다(클라우드 환경과 김수빈 맥에서 같은 결과). 실행 서버는 맥에서 실제 요청으로 접수·재실행·수정본 재검증을 확인했다.
+- 다음 한 가지 — 활용보고서 공식 양식이 오면 채택 결과와 새 실행 기록을 포함해 최종 제출 묶음을 다시 만든다(계정 경로와 서버 로그의 계정명은 사본에서만 치환). 제출은 김수빈.
+- 보류된 선택 — 제출 수신처와 마감 시각(담당자 확인), 평가 시간 제한 확정(K는 수행계획서 기준 사례당 5개), Spring Boot 4 도입 시 backend의 JUnit 6 전환 여부, 예약 규칙 검토(김수빈, records/DECISIONS.md).
+
+| 단계 | 상태 | 남길 근거 |
+|---|---|---|
+| M1 알림·예약 규칙 | 판정 모듈·테스트 완료, 사람 검토 대기. 독립 평가 자료는 개발과 분리된 별도 작업이 제품 폴더 밖에서 준비 중(개발 쪽은 열지 않음) | 정상·충돌·환경 실패 테스트 결과 |
+| M2 네 버전 실행 | 공지·예약 도메인 명령줄 실행기와 실행 서버 동작(검토 대기) | 네 버전 식별값, 격리·재실행 기록 |
+| M3 AI 입력과 웹 화면 | 비교 화면과 입력 생성 초안 완료(검토 대기). 화면과 서버의 실제 연결 확인 전 | 요청·입력·검토 근거, 수정 전후 화면 |
+| M4 독립 평가 | 미착수 | 평가 조건과 20건 × 3방식 기록 |
+| M5 제출 | 미착수 | 재현 검증, 지정 양식 활용보고서, 6~10장 발표 PPT |
+
+## 이후 세션별 추가 기록
+
+아래 항목을 복사해 날짜별로 추가하고 위의 현재 상태도 갱신한다.
+
+- 일시·담당·기준 버전
+- 실제로 변경한 파일과 이유
+- 실행 명령·결과·증거 위치
+- 남은 문제와 미실행 검증
+- 사람이 확인할 판단
+- 다음 세션의 첫 작업 하나
+
+### 2026-12-18 / Claude Code(Opus 5.5, 김수빈 요청) / 기준 버전: 최초 인수인계본, Git 저장소 아님
+
+- 변경 파일 — backend/ 신규(빌드 설정, src/main 16개, src/test 5개, evidence/ 로그 2개). STATUS.md, records/AI_LOG.md, records/DECISIONS.md 갱신. 기존 docs·examples는 변경하지 않았다.
+- 환경 점검 — OpenJDK 21.0.13, Git 2.43.0, Docker 29.9.3, Python 3.13 있음. 시스템 Gradle은 없어 9.9.4 배포판을 받아 Wrapper를 만들었다. Docker는 버전만 확인했고 사용하지 않았다.
+- 실행 명령과 결과 (backend/에서)
+  - 구현 전 `./gradlew test` — 40건 중 40건 실패, 전부 UnsupportedOperationException(TODO). 컴파일은 통과. 증거 backend/evidence/2026-12-18-red.log
+  - 구현 후 `./gradlew clean test` — 40건 통과, 0건 실패. 증거 backend/evidence/2026-12-18-green.log
+  - 테스트 민감도 확인(임시 사본, 원본 미변경) — 초과 건수를 수신자 수로 세게 바꾸면 3회 수신 테스트 1건 실패, BASE 분류를 끄면 PRE_EXISTING 테스트 1건 실패.
+  - `python3 tools/check_pack.py` — 예시 4개 OK.
+- 남은 문제와 미실행 검증 — 관측값은 사람이 만든 테스트 데이터다. 실제 네 버전 실행, TEXT_CONFLICT 산출, 실행 ID·재실행 기록은 없다. 이 작업은 Claude 클라우드 환경의 사본에서 실행했으며 팀원 PC에서 아직 재현하지 않았다.
+- 사람이 확인할 판단 — records/DECISIONS.md의 2026-12-18 항목 4개(검토 대기).
+- 다음 세션 첫 작업 — 실습실 예약 판정 테스트 작성.
+
+### 2026-12-18 (2차) / Claude Code(Fable 5.2, 김수빈 요청) / 기준 버전: 같은 날 1차 작업 결과, Git 저장소 아님
+
+- 변경 파일 — backend/src/main/java/mergeguard/booking/ 신규 14개, backend/src/test/java/mergeguard/booking/ 신규 5개. ParseResult를 notice에서 verdict 패키지로 옮김(두 도메인 공용). backend/evidence/에 예약 로그 2개. docs/01-plan.md에 일정 조정 절 추가. STATUS.md, records/AI_LOG.md, records/DECISIONS.md 갱신.
+- 맥 반영 — /Users/USER/Documents/Claude/MergeGuard에 전체 폴더를 복사했다.
+- 실행 명령과 결과 (backend/에서, Claude 클라우드 환경)
+  - 예약 구현 전 `./gradlew test` — 80건 중 36건 실패, 전부 UnsupportedOperationException(TODO). 알림 40건과 IntervalTest 4건은 통과. 증거 backend/evidence/2026-12-18-booking-red.log
+  - 구현 후 `./gradlew clean test` — 80건 통과, 0건 실패. 증거 backend/evidence/2026-12-18-booking-green.log
+  - 테스트 민감도 확인(임시 사본) — 겹침 비교를 `<=`로 바꾸면 18건 실패, DB 상태 비교를 끄면 8건 실패.
+- 맥 실행 확인 — 김수빈 맥(OpenJDK 21.0.8 Homebrew, Git 2.45.1, Docker 28.3.2)에서 `./gradlew clean test` 80건 통과, 실패 0, BUILD SUCCESSFUL(2분 35초). 증거 backend/evidence/2026-12-18-mac.log (맥 폴더에만 있음). 이전 복사본 notice/ParseResult.java는 backend/_moved-2026-12-18/로 옮겨 두었다(빌드 제외, 삭제해도 됨).
+- 남은 문제와 미실행 검증 — 관측값은 여전히 수작업 데이터다. 예약 규칙은 김수빈 검토 전이다.
+- 사람이 확인할 판단 — records/DECISIONS.md의 2026-12-18 예약 항목 2개와 일정 조정 항목.
+- 다음 세션 첫 작업 — 네 버전 실행기의 실제 관측값을 NoticeJudge에 연결.
+
+### 2026-12-18 (3차) / Claude Code(Fable 5.2, 김수빈 요청) / 기준 버전: 같은 날 2차 작업 결과 + OT 반영 인수인계본
+
+- 변경 파일 — OT 반영본으로 교체: CLAUDE.md, README.md, START.md, docs/03-evaluation.md, docs/04-delivery.md, prompts/sessions.md. 새로 추가: .gitignore(반영본에 `!backend/evidence/*.log` 예외 한 줄을 더해 테스트 근거 로그가 Git에서 빠지지 않게 했다). 병합: docs/01-plan.md(반영본 일정표 + 12월 18일 일정 조정 절, M2 기한 표기를 12.28로 맞춤), STATUS.md(반영본의 제출 일정 안내 + 기존 기록), records/AI_LOG.md(새 양식으로 오늘 기록 보완). 변경 없음: docs/02-contract.md, examples/, prompts/generate.md, records/runs.csv, tools/check_pack.py, backend/ 코드.
+- 실행 명령·결과 — 문서 변경만. 코드 변경이 없어 테스트는 다시 실행하지 않았다(직전 결과: 맥 80건 통과).
+- 남은 문제 — README.md는 반영본 그대로라 "서비스 구현은 아직 없다"는 문장이 남아 있다. 실제 진행 상태는 이 파일이 기준이다. 실행 화면 캡처는 아직 없다(records/AI_LOG.md에 필요한 화면과 재현 순서를 적었다).
+- 사람이 확인할 판단 — 제출 수신처와 마감 시각을 담당자에게 확인(마감일 1월 13일은 팀장이 확인함). .gitignore 예외 한 줄은 유지한다(김수빈이 2026-12-18에 이런 세부 선택은 Claude 판단에 맡긴다고 함).
+- 다음 세션 첫 작업 — 네 버전 실행기 결과물을 이 폴더에 합치고 실행 화면을 캡처한다.
+
+### 2026-12-18 / Claude Code(김수빈 요청) / M2 실행기, 기준: OT 반영본 + backend 80건 통과본
+
+- 변경 파일 — 신규 `lab/`, `runner/`, `runs/`, `records/additions/2026-12-18-m2-runner.md`. 기존 파일 변경 없음.
+- 실행 명령·결과·증거 위치 — 위 AI_LOG 항목 M2-RUNNER-01의 표. Docker 8가지 경우와 프로세스 격리 1건.
+- 남은 문제와 미실행 검증 — 맥에서 재현 안 함. 예약 도메인 미연결. `POST /api/runs` 서버 없음(명령줄만). 가상 시각·내장 DB 없음. 화면 캡처 없음.
+- 사람이 확인할 판단 — 위 DECISIONS 5개 항목.
+- 다음 세션 첫 작업 — 맥에서 `lab/build-notice-lab.sh`와 `runner/verify-m2.sh`를 돌려 같은 커밋 ID와 같은 판정이 나오는지 확인한다. (같은 날 완료, 아래 통합 기록)
+
+### 2026-12-18 (통합 1차) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: OT 반영본 + backend 80건 + M2 실행기
+
+- 변경 파일 — M2 결과물(lab/, runner/, runs/, records/additions/)을 합쳤다. records/additions의 내용을 AI_LOG.md, DECISIONS.md, 이 파일에 병합했다. .gitignore에 `!runner/evidence/*.log`, `!runs/**/*.log` 예외를 더했다. 작업 폴더를 `~/Development/MergeGuard`로 복사했다(빌드 폴더 제외 291개 파일이 원본과 같음을 확인).
+- 실행 명령·결과·증거 위치 (김수빈 맥, OpenJDK 21.0.8, Docker 28.3.2)
+  - `lab/build-notice-lab.sh ../MergeGuard-lab/notice-lab` — 커밋 ID 4개가 클라우드와 같다(main 7e53e90, feature/department b478457, feature/keyword 726f671, fix/dedupe-recipients 9e9f50d). runner/evidence/2026-12-18-lab-build-mac-2.log
+  - `(cd runner && ./gradlew test installDist)` — 5건 통과. runner/evidence/2026-12-18-runner-unit-mac-2.log
+  - `runner/verify-m2.sh ../MergeGuard-lab/notice-lab docker` — 여덟 경우 모두 클라우드 결과와 같다(6분 40초). 1 VIOLATION(MERGE_ONLY 8건 S23~S30, MERGED 50건), 2 재실행 일치, 3 FIXED 42건으로 8건 해결, 4 PASS, 5 MERGE_ONLY 1건(S103), 6 TEXT_CONFLICT, 7 INCONCLUSIVE(B·MERGED BUILD_FAILED), 8 INCONCLUSIVE(FEATURE_MISMATCH). 임시 병합 커밋 0337292 일치. runner/evidence/2026-12-18-m2-docker-mac-2.log
+  - `(cd backend && ./gradlew clean test)` — 80건 통과. backend/evidence/2026-12-18-mac-2.log
+- 실패한 첫 시도 — 예전 폴더에서 verify-m2가 디스크 공간 부족(남은 공간 약 540MB)으로 중단됐다. 1번 경우가 A 버전 복제 실패로 INCONCLUSIVE였고 나머지는 돌지 못했다. 기록은 runner/evidence/2026-12-18-m2-docker-mac.log와 runs/R20261218-061303-5b62, R20261218-061649-68d0(미완성)에 그대로 두었다. 캐시 약 3.1GB(Docker 빌드 캐시, 멈춘 Cursor 업데이트 파일, Homebrew·npm 캐시)를 지우고 iCloud 밖으로 옮긴 뒤 같은 코드가 통과했다.
+- 남은 문제와 미실행 검증 — 화면 캡처 없음. 맥 디스크 여유가 약 7GB라 다시 부족해질 수 있다. Git 저장소로 만들지 않았다(커밋 없음).
+- 사람이 확인할 판단 — 예전 폴더(`~/Documents/Claude/MergeGuard`)를 지울지 여부.
+- 다음 세션 첫 작업 — 예약 실행기 연결, 실행 서버, 비교 화면, 입력 생성 결과물이 나오는 대로 `~/Development/MergeGuard`에 합치고 전체 테스트를 돌린다.
+
+### 2026-12-18 (M3 화면) / Claude Code(Opus 5.5, 김수빈 요청) / 기준 버전: M2 실행기 결과(runs/ 9건) + server/API.md v1
+
+- 변경 파일 — web/ 신규(소스, 테스트 19건, scripts/sync-fixtures.mjs, README.md, evidence/ 로그 2개와 캡처 15장). records/additions/2026-12-18-m3-web.md. 기존 파일 변경 없음.
+- 실행 명령과 결과 (web/에서, 클라우드) — `npm install`, `npm test` 19건 통과, `npm run build` 성공. `npm run dev:fixtures`로 runs/ 기록 9건 전부 화면 확인.
+- 남은 문제와 미실행 검증 — 실제 실행 서버 연결, 맥 실행, 예약 도메인 화면, 김수빈 검토.
+- 사람이 확인할 판단 — DECISIONS.md 2026-12-18 웹 항목 4개.
+- 다음 세션 첫 작업 — 실행 서버가 뜨면 `npm run dev`로 새 실행 1건을 화면에서 접수해 대기 → 실행 중 → 결과 전환을 캡처.
+
+### 2026-12-18 / Claude Code(Opus 5.5, 김수빈 요청) / 예약 도메인 실행기 연결, 기준: M2 실행기 결과물(공지)
+
+- 변경 파일 — 신규 `lab/booking-lab-src/`, `lab/build-booking-lab.sh`, `lab/inputs/booking-overlap-reversed.json`, `runner/verify-booking.sh`, runner 신규 소스 6개·테스트 2개, `records/additions/2026-12-18-booking-runner.md`. 변경 `runner/` FourVersionRunner·Isolation·NoticeProbe·Report·Main·README. `backend/` 변경 없음.
+- 실행 명령·결과·증거 위치 — 위 AI_LOG 항목 M2-BOOKING-01의 표. 실행기 테스트 21건 통과, Docker 실제 실행 7가지 + 공지 회귀 3건.
+- 상태표 갱신 제안 — M2 행: "공지·예약 두 도메인 명령줄 실행기 동작(검토 대기). 서버 API는 server/ 담당". 현재 보유에 booking-lab 추가. "실행된 제품 검증"의 "예약은 수작업 관측값 단위 테스트만"을 "예약도 실제 네 버전 Git 실행과 Docker 격리 실행 결과 있음(클라우드)"으로.
+- 남은 문제와 미실행 검증 — 맥 재현 안 함. 예약의 프로세스 격리 실행 안 함. 예약 시나리오(방 1개, 요청 2개)는 김수빈 검토 전. 화면 캡처 없음.
+- 사람이 확인할 판단 — 위 DECISIONS 5개 항목.
+- 다음 세션 첫 작업 — 맥에서 `lab/build-booking-lab.sh ../MergeGuard-lab/booking-lab`과 `runner/verify-booking.sh ../MergeGuard-lab/booking-lab docker`를 돌려 같은 커밋 ID(main 3d9a76f, fix 9eed0ea)와 같은 판정이 나오는지 확인한다.
+
+### 2026-12-18 / Claude Code(Opus 5.5, 김수빈 요청, 역할: 실행 서버) / 기준: M2 실행기 완료본
+
+- 변경 파일 — 신규 `server/`(API.md, README.md, verify-server.sh, 빌드 설정, src/main 14개, src/test 6개, evidence 로그 3개), `records/additions/2026-12-18-m2-server.md`. 기존 파일 변경 없음.
+- 실행 명령·결과·증거 위치 — `cd server && ./gradlew clean test` 34건 통과. 실제 실행기·Docker로 실행→재실행→수정본 재검증→거절 확인(`server/evidence/2026-12-18-server-e2e-docker.log`).
+- 남은 문제와 미실행 검증 — 맥 재현 안 함. 예약 도메인은 실행기가 지원하면 application.yml에 프로젝트 한 줄만 추가. 웹 화면 연결 전.
+- 사람이 확인할 판단 — 위 DECISIONS 6개 항목.
+- 다음 세션 첫 작업 — 맥에서 runner installDist 후 `cd server && ./gradlew test bootRun`, 다른 터미널에서 `./verify-server.sh`.
+- 위 표 M2 행 갱신 제안: "공지 도메인 명령줄 실행기 + 실행 서버 API 동작(검토 대기). 예약 연결 미완"
+
+### 2026-12-18 / Claude Code(Opus 5.5, 김수빈 요청) / 입력 생성·평가 준비, 기준: M2 실행기본
+
+- 변경 파일 — 신규 `inputgen/`(코드·테스트·smoke·dryrun·evidence·README·EVALUATION-RUNBOOK), `records/additions/2026-12-18-inputgen.md`. 기존 파일 변경 없음.
+- 실행 명령·결과·증거 위치 — 위 AI_LOG M3-INPUTGEN-01. 테스트 36건 통과, 공개 사례 3건 × 3방식 시험 실행.
+- 남은 문제와 미실행 검증 — 루트 .gitignore가 *.log를 무시하므로 Git을 쓰면 `!inputgen/evidence/*.log` 예외가 필요하다. 맥 재현 안 함. 예약 일괄 실행은 실행기 예약 연결 뒤. 공개 정상 브랜치 쌍 없음. 방식 전체 시간 한도 없음(실행 한 번 한도만).
+- 사람이 확인할 판단 — DECISIONS 4개 항목. 특히 무작위 기준선이 공지에서 너무 쉽게 겹치는 점(평가 전 결정).
+- 다음 세션 첫 작업 — 맥에서 `cd inputgen && ./gradlew test installDist` 후 `dryrun/run-dryrun.sh ../../MergeGuard-lab/notice-lab docker`를 돌려 dry-01의 판정과 커밋 ID가 같은지 확인한다.
+
+### 2026-12-18 (통합 2차) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: 통합 1차 + 예약 실행기 연결 + 실행 서버 + 비교 화면(06:40 판)
+
+- 변경 파일 — 예약 실행기 연결(lab/booking-lab-src, runner 소스 변경), server/, web/ 을 합쳤다. records/additions 네 파일의 내용을 AI_LOG.md, DECISIONS.md, 이 파일에 병합했다. 맥에서 덮어쓴 기존 파일 9개의 사본은 `~/Development/MergeGuard-backup-20261218-before-integration-03`에 있다.
+- 실행 명령·결과·증거 위치 (김수빈 맥 `~/Development/MergeGuard`, 전체 약 14분)
+  - backend `./gradlew clean test` — 80건 통과. backend/evidence/2026-12-18-mac-3.log
+  - runner `./gradlew clean test installDist` — 21건 통과. runner/evidence/2026-12-18-runner-unit-mac-3.log
+  - `runner/verify-m2.sh ... docker` — 실행기 리팩터링 뒤에도 공지 여덟 경우가 이전 맥 결과와 같다(4분 46초). runner/evidence/2026-12-18-m2-docker-mac-3.log
+  - `lab/build-booking-lab.sh` — 커밋 main 3d9a76f, fix/book-checks-db 9eed0ea 일치. `runner/verify-booking.sh ... docker` — 일곱 경우 모두 클라우드와 같다(5분 18초): 1 MERGE_ONLY 3건(겹침 10분), 2 재실행 일치, 3 FIXED에서 3건 해결, 4·5·6 PASS, 7 INCONCLUSIVE. runner/evidence/2026-12-18-booking-docker-mac.log
+  - server `./gradlew clean test` — 34건 통과. `./gradlew bootRun` 후 `./verify-server.sh` — 실행 VIOLATION 8건, 재실행 비교 네 항목 true와 원본 기록 해시 동일, 수정본에서 모두 해결, 거절 4종, 없는 실행 404. server/evidence/2026-12-18-server-test-mac.log, -server-e2e-mac.log
+  - web `npm ci && npm test` — 19건 통과, `npm run build` 성공(Node 22.23.3). web/evidence/2026-12-18-web-test-mac.log, -web-build-mac.log
+- 클라우드와 다른 점(판정 영향 없음) — 맥에서는 빌드 성공 시 build.log가 0바이트다(클라우드의 내용은 JAVA_TOOL_OPTIONS 안내문). 입력 거절 상세 문구가 맥에서는 한국어로 나온다(오류 코드는 같음).
+- 남은 문제와 미실행 검증 — 맥의 기본 Node가 18.20.8이라 웹 실행 전 `nvm use 22`가 필요하다. 화면과 서버를 함께 띄운 확인은 아직 없다. 미완성 실행 runs/R20261218-061649-68d0은 run.json이 없어 화면 목록에서 빠진다. Git 저장소 아님(커밋 없음).
+- 사람이 확인할 판단 — records/DECISIONS.md의 검토 대기 항목 전체. 역할별 초안(화면, 예약 규칙, 평가 준비)의 검토(김수빈).
+- 다음 세션 첫 작업 — 입력 생성(inputgen/)과 화면 수정분(판정 없는 실행 표시, 테스트 20건)을 맥에 반영해 검증한다.
+
+### 2026-12-18 (통합 3차, 맥 시연) / Claude Code(Fable 5.2, 김수빈 요청 "한번 맥북에 프로그램 실행시켜봐") / 기준: 통합 2차 + 화면 새 판(실제 서버 연결, 예약 화면) + 입력 생성
+
+- 변경 파일 — MergeGuard-integration-05.zip(web/, inputgen/, records/, STATUS.md, .gitignore)을 맥 기준 폴더에 풀었다. 덮어쓰기 전 백업은 `~/Development/MergeGuard-backup-20261218-before-integration-05`. 통합 담당은 코드를 고치지 않았다. 기록에서 팀원 몫으로 남긴 검토 표기를 "검토 대기(김수빈)"으로 바꿨다.
+- 실행 명령·결과·증거 위치 (김수빈 맥 `~/Development/MergeGuard`)
+  - 1차 시연(화면 06:40 판 + 서버): 화면 "새 실행"에서 공지 겹침 접수, R20261218-070201-a891, VIOLATION, MERGE_ONLY 8건(S23~S30), BASE 0·A 30·B 20·MERGED 50건, 64.4초. 접수 직후 결과 화면이 하얗게 비는 오류가 있었다(아래 오류 항목). records/screens/2026-12-18-demo-*.png
+  - web `npm ci && npm test` — 27건 통과, `npm run build` 성공. web/evidence/2026-12-18-web-mac-2.log
+  - 2차 시연(화면 새 판 + 서버에 booking-lab 프로젝트를 실행 인자로 추가): 화면에서 세 건 접수. 공지 겹침 R20261218-071056-d4ac VIOLATION MERGE_ONLY 8건, MERGED 50건, 51.8초. 예약 겹침 R20261218-071153-f314 VIOLATION MERGE_ONLY 3건(10분 겹침), 56.2초. 예약 맞닿음 R20261218-071307-3456 PASS, 40.3초. 약 0.4초 간격 관찰에서 빈 화면과 브라우저 오류 0건, 새로고침 없이 실행 중에서 결과로 바뀌었다. 예약 화면과 #/pair 화면 정상. records/screens/2026-12-18-demo2-*.png(14장), server/evidence/2026-12-18-demo-server.log, web/evidence/2026-12-18-demo-web.log
+  - inputgen `./gradlew test installDist` — 37건 통과. inputgen/evidence/2026-12-18-inputgen-mac.log
+  - `inputgen/dryrun/run-dryrun.sh` (Docker, 12분 14초) — dry-01은 EXISTING NEGATIVE, RANDOM POSITIVE, AI POSITIVE, 병합 커밋 0337292. dry-02·dry-03은 전부 INCONCLUSIVE. check-csv 통과. 판정은 클라우드와 같고 시간만 다르다. 결과는 inputgen/dryrun/runs-dryrun-mac.csv, 로그 inputgen/evidence/2026-12-18-dryrun-mac.log
+- 클라우드와 다른 점 — 시험 실행 스크립트는 기존 runs-dryrun.csv(클라우드 결과 9줄)에 이어 쓰므로 그대로 다시 돌리면 사례가 중복돼 check-csv가 실패한다. 맥에서는 CSV 경로만 바꾼 임시 사본으로 돌렸고 원본 스크립트와 CSV는 그대로다.
+- 남은 문제와 미실행 검증 — 위 스크립트 수정. 화면에서 수정본(FIXED) 포함 실행과 재실행 비교는 맥 화면으로 확인하지 않았다(서버 검증 스크립트로만 확인). 맥 디스크 여유 8.5GB.
+- 사람이 확인할 판단 — records/DECISIONS.md의 검토 대기 항목 전체(김수빈).
+- 다음 세션 첫 작업 — 시험 실행 스크립트의 CSV 이어 쓰기 문제를 고치고 맥에서 다시 확인한다.
+- 추가(같은 날 16:29 KST) — 시험 실행 스크립트를 고쳤다(입력 생성 작업). 세 번째 인자로 결과 CSV 경로를 받고, 없으면 실행마다 `runs-dryrun-<시각>.csv`를 새로 만들며, 이미 있는 파일을 지정하면 종료 코드 64로 멈춘다. 클라우드 임시 폴더에서 거부와 새 파일 생성만 확인했고 전체 배치는 다시 돌리지 않았다. 맥 반영은 통합 묶음 6차.
+
+### 2026-12-18 (화면 재설계) / Claude Code(김수빈 요청)
+
+- 변경 파일 — `web/src/` 전반(새 파일 `components/BranchPicker.tsx`, `screens/visual.test.tsx` 등), `web/index.html`, `web/README.md`, `web/DESIGN.md`(새 파일). 서버와 실행기는 바꾸지 않았다.
+- 실행 결과 — `npm test` 60건 통과, `npm run build` 성공, oxlint 오류 0건. 화면에서 실행한 R20261218-074846-f526 해결 확인. 새 폼으로 시험 복사본에서 R20261218-083803-9710 실행.
+- 남은 문제 — 수정안 채택 뒤의 화면은 실제 서버에서 확인하지 않았다(채택은 김수빈 몫). 등록 프로젝트의 실행 결과는 시험 복사본에서만 확인했다. 화면 낭독기, Safari, axe 검사는 하지 않았다.
+- 사람이 확인할 판단 — 새 화면 디자인과 문구, shop-lab 규칙 `PAYABLE_NOT_NEGATIVE` 승인 여부, 세 분석의 제안(입력, 원인 설명, 수정안) 채택 여부(김수빈).
+
+### 2026-12-18 (AI 작업 흐름) / Claude Code(김수빈 요청)
+
+- 변경한 파일 — `plugin/`(새 폴더), `server/`, `runner/`, `backend/src/*/java/mergeguard/custom/`, `lab/shop-lab-src`, `lab/build-shop-lab.sh`, `docs/QUICKSTART.md`. `web/`은 바꾸지 않았다.
+- 실행 명령과 결과 — 각 모듈 `./gradlew clean test`: backend 97, runner 26, inputgen 37, server 51건 통과. 실제 Docker 실행은 AX-01의 표.
+- 실패와 미확인 — 별도 Claude Code 세션은 로그인이 없어 진행하지 못했다. 새 화면과 v1.2 서버의 연결은 서버를 다시 켠 뒤 확인해야 한다.
+- 다음 첫 작업 — 로그인한 Claude Code에서 `docs/QUICKSTART.md` 순서대로 shop-lab에 `/mergeguard:check feature/coupon feature/point`를 실행하고, 화면에서 수정안을 채택해 재검증까지 캡처한다.
+
+### 2026-12-18 (통합 4차, 전체 검증과 재실행) / Claude Code(Fable 5.2, 김수빈 요청 "다 되고 나면 다시 실행하고 알려줘") / 기준: 통합 3차 + 화면 재설계 + AI 작업 흐름
+
+- 변경 파일 — 통합 담당은 소스를 고치지 않았다. 화면 재설계와 AI 작업 흐름 작업이 맥 기준 폴더에 직접 합친 뒤의 상태를 검증했다. 두 작업의 records/additions 기록을 AI_LOG.md, DECISIONS.md, 이 파일에 합쳤다.
+- 실행 명령·결과·증거 위치 (김수빈 맥 `~/Development/MergeGuard`)
+  - 테스트 263건 통과: backend 97, runner 26, server 51, inputgen 37, web 52(처음 41건, 디자인 추가분 반영 뒤 최신 코드로 다시 실행), web 빌드 성공. 각 모듈 evidence/2026-12-18-<모듈>-mac-full.log, web은 web-mac-full-2.log
+  - Docker 회귀: 공지 여덟 경우와 예약 일곱 경우 모두 이전 맥 판정과 같다. 공지 7번의 빌드 실패 안내 문구만 바뀌었다. runner/evidence/2026-12-18-m2-docker-mac-full.log, -booking-docker-mac-full.log
+  - 서버를 `server/bin/mergeguard start`로 다시 띄웠다(8080). `/api/projects`, `/api/analyses`, MCP(도구 13개) 응답 확인. 화면(5173)에서 공지 겹침 R20261218-082003-bd94 VIOLATION MERGE_ONLY 8건, 예약 겹침 R20261218-082141-c8b2 VIOLATION MERGE_ONLY 3건. 빈 화면 없음. records/screens/2026-12-18-demo3-*.png, server/evidence/2026-12-18-demo3-server.log, web/evidence/2026-12-18-demo3-web.log
+  - 독립 평가용 고정 스냅샷: MergeGuard-eval-snapshot.zip(backend, runner, inputgen, lab, docs, prompts, records, examples, 387개 파일, 747,894바이트, SHA-256 be78fa5d8db21ea8f1966a05e980753b76886cd144f794d1ff9116247e507774, 2026-12-18 17:29:20 KST 생성). 평가 정답 폴더는 포함하지 않았고 열지 않았다.
+- 남은 문제와 미실행 검증 — `/mergeguard:check` 대화는 맥의 터미널용 Claude Code가 로그아웃 상태라 실행하지 않았다(로그인은 김수빈). 예약 프로젝트 기본 브랜치 조합이 Git 충돌로 끝나는 문제는 서버 쪽에서 고쳤으나(권장 쌍 제공, server 테스트 52건) 8080 서버 재시작 전이다. 잘못 접수한 Git 충돌 실행 1건(R20261218-082055-78bc)이 이력에 있다. 쇼핑몰 프로젝트는 규칙 1건이 승인 대기다. 맥 디스크 여유 5~7GB.
+- 사람이 확인할 판단 — records/DECISIONS.md의 검토 대기 항목 전체, 쇼핑몰 규칙 승인(김수빈).
+- 다음 세션 첫 작업 — 평가가 끝나면 서버를 새 빌드로 다시 띄우고, 평가 결과로 세 방식 비교표를 만든다.
+
+### 2026-12-18 (통합 5차, 최종 화면 검증) / Claude Code(Fable 5.2, 김수빈 요청 "너가 에이전트들 다 만들어서 목표까지 자동으로 다 진행해봐") / 기준: 통합 4차 + 화면 최종 수정 + 예약 권장 브랜치 쌍(서버)
+
+- 변경 파일 — 통합 담당은 소스를 고치지 않았다. 화면 재설계 기록의 갱신분과 AI 작업 흐름 기록의 AX-02, AX-03을 AI_LOG.md, DECISIONS.md, 이 파일에 합쳤다.
+- 실행 명령·결과·증거 위치 (김수빈 맥 `~/Development/MergeGuard`, 17:57 KST부터)
+  - `./gradlew cleanTest test` — backend 97건, runner 26건, server 52건, inputgen 37건 통과. web `npm ci && npm test && npm run build` — 58건 통과, 빌드 성공. 각 모듈 evidence/2026-12-18-<모듈>-mac-final.log
+  - backend, runner 소스는 평가 스냅샷(17:29 KST) 이후 바뀌지 않아 Docker 회귀는 다시 돌리지 않았다(통합 4차 결과 사용).
+  - 서버는 `server/bin/mergeguard start`(추가 인자 없음)로 재시작했다. `/api/projects`의 세 프로젝트에 권장 브랜치 쌍이 붙는다(예약은 feature/extend, feature/book). server/evidence/2026-12-18-demo4-server.log
+  - 화면에서 접수: 공지 R20261218-085851-cf5a VIOLATION MERGE_ONLY 8건(66.9초), 예약 R20261218-090022-ac14 VIOLATION MERGE_ONLY 3건(66.7초), 그 전 재시작 확인 때 예약 R20261218-083643-b2e1 VIOLATION MERGE_ONLY 3건. AI 분석 화면 세 건(A20261218-080446-ee03, A20261218-084609-03c5, A20261218-084643-1aa5)이 실제 서버 응답으로 열린다. 문서화된 `/ai` 404 외 콘솔 오류와 빈 화면 없음. records/screens/2026-12-18-final-*.png(10장)
+- 남은 문제와 미실행 검증 — 수정안 채택 뒤 화면(브랜치 생성, 재검증)은 사람 채택 전이라 실제 서버에서 확인하지 않았다. `/mergeguard:check` 슬래시 명령 경로는 맥의 터미널용 Claude Code 로그인 전이라 미확인. 쇼핑몰 프로젝트 규칙 1건 승인 대기. 맥 디스크 여유 5.6GB라 추가 Docker 실행 전 확인이 필요하다.
+- 사람이 확인할 판단 — AI 수정안 채택 여부, 쇼핑몰 규칙 승인, records/DECISIONS.md의 검토 대기 항목(김수빈).
+- 다음 세션 첫 작업 — 독립 평가 결과가 나오면 세 방식 비교표를 원본 로그와 대조해 docs와 STATUS에 반영한다.
+
+### 2026-12-18 (M4 독립 평가 20건) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: 고정 스냅샷 MergeGuard-eval-snapshot.zip(sha256 be78fa5d…)
+
+- 변경 파일 — 제품 코드 변경 없음. records/runs.csv에 60행 추가(final_label은 비움), records/eval-run/(평가조건.md, runs.csv 원본, MergeGuard-eval-run-evidence.zip), records/additions/2026-12-18-eval-run.md. 평가 정답 자료는 개발 폴더에 가져오지 않았다.
+- 실행 명령·결과·증거 위치 (Claude 클라우드 환경, 17:48~19:29 KST) — `mergeguard-inputs batch` 20회(Docker 격리, 사례당 입력 5개), `check-csv` 통과. 추가 입력 200개 모두 실행, 형식 오류·중복·실행 실패 0, 미판정 0. 채점은 정답표를 가진 별도 작업이 했다.
+  - 충돌 10건 발견: EXISTING 0, RANDOM 3, AI 10. 정상 10건 오탐: 세 방식 모두 0. 공지는 RANDOM 3/5, AI 5/5. 예약은 RANDOM 0/5, AI 5/5.
+  - 최초 재현 시간 중앙값: RANDOM 55,356ms(3건), AI 68,622ms(10건). 전체 표와 한계는 records/AI_LOG.md의 M4-EVAL-01.
+- 남은 문제와 미실행 검증 — 맥에서 재현하지 않았다. 사례와 정답도 Claude(격리된 별도 작업)가 만들었고 사람이 만든 사례에서의 결과는 확인하지 않았다. 브랜치 쌍 20건, 실험용 서비스 두 개에 한정된 결과다.
+- 사람이 확인할 판단 — 사례 20건과 판정 근거, 집계표(김수빈).
+- 다음 세션 첫 작업 — 이 수치로 활용보고서와 발표 자료를 만든다.
+
+### 2026-12-18 (M5 새 폴더 재현 확인) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: MergeGuard-repro-src.zip(sha256 9b2b0ea3e3acc8b5580046f35ffb3c085543b9a257705fa6e88bc65e5c7ad7a4, 1,692개 파일, 19:34 KST)
+
+- 변경 파일 — 제품 코드 변경 없음. records/additions/2026-12-18-repro-check.md 와 records/repro-check/(재현 로그와 화면)를 추가하고 AI_LOG.md에 M5-REPRO-01을 합쳤다.
+- 실행 명령·결과·증거 위치 (Claude 클라우드 환경의 Linux 새 폴더, submission/실행_안내서.md 순서대로) — 실험 저장소 커밋 ID 전부 일치(공지, 예약, 쇼핑몰). verify-m2 여덟 경우와 verify-booking 일곱 경우 기대값 일치. 화면 제출로 위반 8건, 수정본 해결, 재실행 일치. 테스트 backend 97, runner 26, server 52, inputgen 37, web 58 통과. records/repro-check/
+- 남은 문제(재현 확인이 보고, 미수정)
+  1. 점검 시작 화면의 기본 "시험할 상황"이 notice-disjoint(겹침 없음)라 안내서 7절대로 프로젝트와 브랜치만 고르고 시작하면 PASS가 나온다.
+  2. web의 npm test, build, dev:fixtures가 먼저 ../runs를 web/public/fixtures로 덮어써서, 안내서 5절 뒤에는 묶음의 표본 기록이 새 실행으로 바뀌고 보고서가 인용한 실행 ID가 기록 화면에서 사라진다.
+  3. 보고서 대조표가 근거로 든 runs/<ID>/run.json과 server/data/runs의 실행 기록이 묶음에 없다. 최종 제출 묶음에는 runs/와 server/data/runs/를 넣어야 한다(제출_전_점검표 41행).
+  4. AI 분석이 없는 실행마다 /api/runs/<ID>/ai 404가 콘솔에 찍힌다(사소).
+  5. shop-lab을 만든 뒤에도 켜져 있던 서버는 unavailable로 보여 준다(재시작 또는 등록 필요 여부 확인 필요).
+  6. notice-overlap 입력 해시가 실행기 f7305d3b4680, 서버 1be1f5ffd1d2로 다르다(의도된 정규화인지 확인 필요).
+- 사람이 확인할 판단 — 1번을 기본값 변경으로 풀지 안내서 수정으로 풀지는 Claude가 기본값 변경(겹치는 예시)을 권고로 진행한다. 최종 확인은 김수빈.
+- 다음 세션 첫 작업 — 위 결함을 담당 작업에 넘겨 고치고, 실행 기록을 포함한 새 묶음으로 해당 부분만 다시 재현 확인한다.
+
+### 2026-12-18 (통합 6차, 재현 결함 수정 검증) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: 통합 5차 + 재현 확인 결함 수정(web, server)
+
+- 변경 파일 — 통합 담당은 소스를 고치지 않았다. 화면 작업(기본 시험 상황을 겹치는 예시로, 테스트·빌드 때 표본을 다시 만들지 않음, 분석 없는 점검은 /ai 요청 안 함)과 서버 작업(AI 기록 없는 실행의 /ai 는 204, 입력 해시 차이 문서화, 쇼핑몰 등록 절차 안내)의 수정이 맥에 반영된 상태를 검증했다. 두 작업의 기록 갱신분을 AI_LOG.md 등에 합쳤다.
+- 실행 명령·결과·증거 위치 (김수빈 맥, 20:05 KST 무렵)
+  - `./gradlew cleanTest test` — backend 97, runner 26, server 55, inputgen 37 통과. web `npm ci && npm test && npm run build` — 60건 통과, 빌드 성공. 각 모듈 evidence/2026-12-18-<모듈>-mac-final2.log
+  - web/public/fixtures 는 npm ci, test, build 전후 985개로 같고 해시 요약도 같다(재현 결함 2번 해결 확인).
+  - backend, runner, inputgen 소스는 평가 스냅샷 이후 바뀌지 않았다.
+  - 새 빌드 서버(8081)와 화면(5174)에서 기본값 그대로 "점검 시작": 공지 R20261218-111057-4063 VIOLATION MERGE_ONLY 8건, 예약 R20261218-111205-e21b VIOLATION MERGE_ONLY 3건. 콘솔 오류 0건, /ai 는 204(재현 결함 1번, 4번 해결 확인). 세 프로젝트 모두 available. records/screens/2026-12-18-final2-*.png(8장), server/evidence/2026-12-18-demo5-server.log, web/evidence/2026-12-18-demo5-web.log
+- 남은 문제와 미실행 검증 — 예전 빌드의 서버(8080)와 화면(5173)이 아직 떠 있다. 원격 실행이 이 두 프로세스를 김수빈의 직접 요청 없이는 끄지 않아, 새 빌드는 임시로 8081과 5174에 띄웠다(새 jar 는 server/build/libs-final2/). 두 서버가 같은 server/data 를 쓰므로 동시에 실행을 시작하지 않는다. server/projects/shop-lab/project.json 에 맥 절대 경로가 있어 제출 묶음에서는 server/projects/ 를 뺀다. 맥 디스크 여유 6.3GB.
+- 사람이 확인할 판단 — 예전 서버와 화면 종료(김수빈), AI 수정안 채택, 쇼핑몰 규칙 승인, 검토 대기 항목.
+- 다음 세션 첫 작업 — 새 묶음(runs/, server/data/runs/ 포함)으로 재현 확인을 다시 받는다.
+
+### 2026-12-18 (M5 수정 묶음 재확인) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: MergeGuard-repro-src-2.zip(sha256 8be17df7139f75ecd42c0453713e25a16295f9ad3aff412a81c3d1f9d006ece4, 3,156개 파일, 20:19 KST)
+
+- 변경 파일 — 제품 코드 변경 없음. records/additions/2026-12-18-repro-check.md 갱신, AI_LOG.md에 M5-REPRO-02 추가, records/repro-check/recheck/ 추가.
+- 실행 명령·결과·증거 위치 (Claude 클라우드 환경의 세 번째 빈 폴더) — 기본값 그대로 공지 위반 8건(R20261218-112854-9d62), 예약 3건(R20261218-112950-71c4). npm ci, test, build 전후 web/public/fixtures 985개 해시 동일. /ai 204, 콘솔 오류 0. 서버를 켠 채 shop-lab 등록 후 재시작 없이 available. 안내서 7, 8, 9절 그대로 동작. 테스트 97, 26, 55, 37, 60(합계 275)으로 보고서 수치와 일치. 인용 실행 5건과 runs/ 기록 존재. runner, backend, lab은 내용이 같아 verify 스크립트는 다시 돌리지 않았다. records/repro-check/recheck/
+- 남은 문제와 미실행 검증 — `mergeguard register`가 성공해도 종료 코드가 2다(규칙 미승인 때문으로 보임, 0으로 바꾸거나 안내서에 한 줄 필요). 실행 기록 121개 파일에 /Users/USER 절대 경로가 남아 있다(증거 원본이라 그대로 둠, 김수빈 판단 사항).
+- 사람이 확인할 판단 — 절대 경로를 제출용 사본에서 치환할지(김수빈).
+- 다음 세션 첫 작업 — 시연 서버와 화면을 원래 주소로 옮긴다.
+
+### 2026-12-19 (규칙 승인과 수정안 채택) / Claude Code(Fable 5.2, 김수빈 요청) / 기준: 맥의 ~/Development/MergeGuard, 서버 PID 61712(8080), 화면 5173
+
+- 변경 파일 — 제품 소스와 문서 변경 없음. records/AI_LOG.md 에 ADOPT-01, records/DECISIONS.md 에 "대리 승인의 기록 방식" 추가, records/screens/2026-12-18-adopt-10 ~ 17 (20장).
+- 실행 명령·결과·증거 위치 — 김수빈의 허락으로 화면에서 쇼핑몰 규칙 PAYABLE_NOT_NEGATIVE 승인, 공지 P4 와 예약 P5 수정안 채택. 쇼핑몰 기본 예제 R20261218-152134-0f9a 문제 없음. 공지 재검증 R20261218-152315-b56f 위반 2건 해결, 예약 재검증 R20261218-152443-5870 위반 3건 해결. 쇼핑몰 AI 제안 입력 P1 R20261218-152608-baf5 위반 1건(payable -3000). 실험 저장소에 mergeguard/fix-ee03-p4(ac6c37c), mergeguard/fix-03c5-p5(dac8933) 두 브랜치만 늘었고 기존 브랜치는 그대로. 콘솔 오류와 서버 로그 오류 0.
+- 남은 문제와 미실행 검증 — 화면에 승인자 칸이 없어 결정 기록은 "웹에서"로만 남는다. 규칙 승인 직후 등록 상태의 규칙 줄이 새로 열기 전까지 갱신되지 않는다. 수정 브랜치를 다른 입력으로는 재검증하지 않았다. 디스크 여유 3.3GB.
+- 사람이 확인할 판단 — 승인한 규칙 문구와 채택한 수정안 두 건의 내용 검토(김수빈). 보고서에서 승인 주체를 어떻게 적을지.
+- 다음 세션 첫 작업 — 제출 묶음을 다시 묶을 때 이번 실행 4건과 새 화면 캡처를 포함하고, 서버 로그의 계정명 8곳을 사본에서 바꾼다.
+
+### 2026-12-19 (통합 7차, 맥 새 폴더 재현과 제출 묶음 초안) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고") / 기준: 통합 6차 + 시연 프로세스 교체(서버 PID 61712, 화면 PID 62506)
+
+- 변경 파일 — 제품 소스와 문서 변경 없음. records/repro-check/mac/(맥 재현 로그와 캡처) 추가. 맥의 ~/Documents/Claude/MergeGuard-submission-draft.zip 생성(제품 폴더 밖).
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-18 23:55~2026-12-19 00:17 KST)
+  - 시연 프로세스 교체(2026-12-18 22:27 KST): 예전 판(8080, 5173)과 임시 판(8081, 5174)을 끄고 새 빌드를 8080, 5173에 띄웠다. server 테스트 55건 통과, 기본값 점검 R20261218-132838-ecb7 MERGE_ONLY 8건. server/evidence/2026-12-18-demo6-server.log, records/screens/2026-12-18-final3-*.png
+  - 맥 새 폴더 재현(MergeGuard-repro-src-2.zip, submission/실행_안내서.md 순서): 실험 저장소 세 개의 커밋 ID가 안내서와 모두 일치. 테스트 backend 97, runner 26, server 55, inputgen 37, web 60 통과. 화면 기본값 점검 R20261218-150449-b465 위반 8건(63.9초). `verify-m2.sh` Docker 여덟 경우 기대와 일치(5분 25초). 임시 폴더와 임시 서버는 정리했다. records/repro-check/mac/
+  - 제출 묶음 초안: 3,228개 파일, 65,223,880바이트, sha256 958ddb71e632552b5303c8b6a4de9eeea084a7958ed11b5981d9fa7dfc57f4a9. 사본에서만 `/Users/<계정명>`을 `/Users/USER`로 치환(151개 파일, 246줄)하고 `제출본_안내.md`에 그 사실을 적었다. 규칙 승인과 수정안 채택(ADOPT-01) 전 시점의 묶음이다.
+- 남은 문제와 미실행 검증 — `verify-booking.sh`의 맥 새 폴더 재현은 디스크 여유(3.6GB) 때문에 돌리지 않았다(클라우드 새 폴더에서는 통과). 초안에 서버 시작 로그의 "started by <계정명>" 8곳이 남아 있다. 화면을 5173이 아닌 포트로 띄우면 점검 시작이 403으로 거절되며 서버에 `--mergeguard.cors-origins`를 줘야 하는데 안내서에 설명이 없다. 규칙 승인과 채택은 첫 시도에서 맥의 권한 설정이 대리 클릭을 막아 하지 않았고, 김수빈의 허락("너가 허용해 허락함") 뒤에 진행했다(위 "규칙 승인과 수정안 채택" 항목). 맥 디스크 여유 3.2GB.
+- 사람이 확인할 판단 — 승인한 규칙과 채택한 수정안의 내용, 보고서의 승인 주체 표기, 제출(김수빈).
+- 다음 세션 첫 작업 — 공식 양식 도착 후 최종 제출 묶음을 다시 만든다.
+
+### 2026-12-19 (통합 8차, 최종 수치 확정) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고") / 기준: 통합 7차 + 규칙 승인과 수정안 채택 + 화면 상태 줄 수정
+
+- 변경 파일 — 통합 담당은 소스를 고치지 않았다. 화면 작업이 규칙 승인 직후 상태 줄이 갱신되지 않던 결함을 고쳤다(web 테스트 61건).
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 00:36 KST, Docker 미사용) — `./gradlew cleanTest test`: backend 97, runner 26, server 55, inputgen 37 통과. web `npm ci && npm test && npm run build`: 61건 통과, 빌드 성공. 합계 276건, 실패 0. 각 모듈 evidence/2026-12-19-<모듈>-mac-final4.log. 쇼핑몰 프로젝트 화면의 등록 상태 줄이 "승인된 규칙 1개"로 보이고 콘솔 오류가 없다. backend, runner, inputgen 소스는 평가 스냅샷(2026-12-18 17:29 KST) 이후 바뀌지 않았다.
+- 남은 문제와 미실행 검증 — 이 최종 코드로는 Docker 회귀를 다시 돌리지 않았다(판정·실행 로직이 바뀌지 않아 통합 4차와 재현 확인 결과를 쓴다). `/mergeguard:check` 슬래시 명령 경로는 맥의 터미널용 Claude Code 로그인 전이라 미확인. 맥 디스크 여유 3.8GB.
+- 사람이 확인할 판단 — 승인한 규칙과 채택한 수정안의 내용, 검토 대기 항목 전체, 제출(김수빈).
+- 다음 세션 첫 작업 — 활용보고서 공식 양식이 오면 문서를 옮겨 적고 최종 제출 묶음을 다시 만든다.
+
+### 2026-12-19 (실사용 연결) / Claude Code(Fable 5.2, 김수빈 요청 "그러면 완전 실사용까지 가능하게 디벨롭하자") / 기준: 통합 8차
+
+- 변경 파일 — backend `custom/Adapter.java`(+`AdapterTest`), runner `HttpProbe`·`Domain`·`CustomDomain`·`FourVersionRunner`·`Main`·새 `Smoke`(+`CustomDomainTest`), server `Cli`·`CustomProjects`·`AppConfig`·`MergeGuardProperties`·`RunController`·`build.gradle.kts`·`bin/mergeguard`(+`RealUseCliTest`, `WebAndSystemTest`), web `Ai.tsx`·`ProjectScreen.tsx`·`api/client.ts`·`api/http.ts`·`index.css`(+`realuse.test.tsx`), 새 `lab/stockroom-src`·`lab/build-stockroom-lab.sh`, 문서 `docs/QUICKSTART.md`·`server/README.md`·`server/API.md`(v1.3)·플러그인 `setup` 안내와 README. 등록 `server/projects/stockroom/`.
+- 된 것 — 저장소에 MergeGuard 코드를 넣지 않고 연결(기능은 소스 파일로 구분), Maven 지원, `mergeguard try` 연결 시험, 저장소 폴더에서 `mergeguard register`, `mergeguard start` 하나로 화면까지(`http://127.0.0.1:8080`), 화면의 "프로젝트 추가" 3단계 안내. 시험 저장소 stockroom으로 등록부터 위반 발견(R20261218-161256-e1c7, 56.2초), 수정안 채택, 재검증 해결(R20261218-161447-f83f, 85.5초)까지 확인. 같은 서비스의 Maven 판도 같은 위반을 찾음(R20261218-162410-af7c, 29초).
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 01:20~01:37 KST)
+  - `./gradlew test`: backend 104, runner 30, server 64, inputgen 37 통과. web `npm test` 64 통과, `npm run build` 성공, lint는 기존 경고 4건만. 합계 299건(이전 276건), 실패 0. 각 모듈 `evidence/2026-12-19-realuse-*-test.log`(runner는 `./gradlew test installDist` 종료 코드 0, 건수는 build/test-results 집계).
+  - Docker 회귀: `runner/verify-m2.sh`(공지 8경우), `runner/verify-booking.sh`(예약 7경우)를 이 코드로 다시 돌렸다. 버전별 실행 상태, 팀 테스트, 관측 수, 판정, 종료 코드 줄을 2026-12-18 맥 기록(`2026-12-18-m2-docker-mac-full.log`, `2026-12-18-booking-docker-mac-full.log`)과 실행 ID만 가리고 비교해 차이 0줄. `runner/evidence/2026-12-19-realuse-verify-m2.log`, `…-verify-booking.log`. 실행 기록은 저장소의 `runs/`를 늘리지 않으려고 임시 폴더에 썼다(`runs/`는 59건 그대로).
+  - 화면: 새 판 서버를 8081에 띄워 홈, 프로젝트, 분석, 결과, 재검증 화면 확인. `records/screens/2026-12-19-realuse-*.png`.
+- 평가 스냅샷과의 관계 — backend와 runner가 스냅샷 이후 바뀌었다. 20건 평가는 다시 돌리지 않았고 스냅샷 기준 결과다. 공지·예약의 실행과 판정이 그대로인 근거는 위 회귀 비교와 기존 테스트 통과다. 상세는 records/AI_LOG.md REALUSE-01.
+- 시연 서버 — 8080(PID 61712)과 5173(PID 62506)은 통합 작업이 띄운 옛 판 그대로다. 옛 판은 새 형식의 stockroom 연결 파일을 읽지 못해 그 프로젝트만 연결 파일 오류로 보인다. 새 판은 8081(`MERGEGUARD_JAR=build/libs-next/mergeguard-server.jar bin/mergeguard start --server.port=8081`)에 떠 있다. 8080을 새 판으로 바꾸는 일은 김수빈의 확인을 기다린다.
+- 남은 문제와 미실행 검증
+  1. `/mergeguard:setup`, `/mergeguard:check` 슬래시 명령을 별도 Claude Code 세션에서 실행하지 못했다(같은 MCP 도구를 직접 불러 확인).
+  2. 실제 남의 프로젝트(외부 DB, 인증이 있는 앱)로는 써 보지 않았다. 시험은 Claude가 만든 합성 서비스 하나(Gradle 판, Maven 판)다. 인증이 필요한 API에 헤더를 보내는 기능은 없다.
+  3. `mergeguard start`가 화면을 처음 빌드하는 경로(`npm ci`)는 이 맥에서 node_modules가 이미 있어 빌드만 확인했다. Windows 미확인.
+  4. 기존 파일만 고친 브랜치는 `whenFile`로 기능 이름을 붙일 수 없다.
+  5. 네 버전 실행은 여전히 순차다(Gradle 56초, Maven 29초).
+  6. 제출 문서가 옛 수치를 담고 있다: `submission/실행_안내서.md`의 테스트 276건과 화면 주소 5173, 활용보고서의 테스트 건수와 "스냅샷 이후 backend·runner 변경 없음" 문장. 제출 묶음 초안 zip도 이 코드 이전 것이다.
+- 사람이 확인할 판단 — 이 범위를 발표와 보고서에 넣을지, stockroom의 규칙과 수정안(Claude가 시험으로 누름), 8080 교체.
+- 다음 세션 첫 작업 — 김수빈이 터미널 Claude Code에서 자기 저장소로 `/mergeguard:setup`을 한 번 돌려 본다.
+- 디스크 여유 — 3.7GB.
+
+### 2026-12-19 (실사용 연결 2: 로그인과 DB) / Claude Code(Fable 5.2, 김수빈 요청 범위, 조율 담당 전달) / 기준: 실사용 연결
+
+- 된 것 — 로그인이 필요한 API(공통 헤더, 로그인 응답의 토큰 이어 쓰기, 세션 쿠키)와 DB가 있어야 켜지는 앱(DB 컨테이너를 바깥과 끊긴 전용 네트워크에 함께 띄움, 앱 환경변수). 로그인과 Postgres가 모두 필요한 시험 서비스로 네 버전 실행(R20261218-164255-2a01, 51초, 같은 위반 발견).
+- 실행 명령·결과·증거 위치 — backend 111, runner 34, server 65 통과. 변경 뒤 공지·예약 대표 경우 각 1건이 전과 같은 판정. 상세는 records/AI_LOG.md REALUSE-02.
+- 하지 못한 것 — 디스크 여유가 1.66GB로 내려가 멈췄다(기준 2GB). 화면을 처음부터 설치해 빌드하는 경로 확인, 이 변경을 담은 서버 jar와 화면 재빌드(8081은 실사용 연결 1 시점 빌드), web·inputgen 테스트 재실행, 전체 15경우 Docker 회귀 재실행.
+- 테스트 합계 — backend 111, runner 34, server 65, inputgen 37(재실행 안 함), web 64(재실행 안 함). 합계 311.
+- 다음 세션 첫 작업 — 디스크를 비운 뒤 `server`에서 `./gradlew bootJar`와 web 빌드, 전체 테스트와 `runner/verify-m2.sh`, `verify-booking.sh`를 다시 돌린다.
+
+### 2026-12-19 (통합 9차, 실사용 판 검증과 시연 교체) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 2
+
+- 변경 파일 — 통합 담당은 소스와 submission/ 문서를 고치지 않았다. 증거 로그와 화면 캡처, 이 기록만 늘었다.
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 01:41~02:16 KST)
+  - 전 모듈 테스트(현재 소스, 01:55): backend 111, runner 34, server 65, inputgen 37, web 64 통과. 합계 311건, 실패 0. 각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse2-final.log`. 실사용 연결 2에서 다시 돌리지 못했던 web, inputgen도 이번에 다시 돌렸다.
+  - 독립 평가 스냅샷(2026-12-18 17:29 KST, MergeGuard-eval-snapshot.zip)과 현재 소스 비교: 판정 코드(backend의 notice, booking, verdict), 공지·예약 도메인(runner `NoticeDomain`, `BookingDomain`)과 프로브(`NoticeProbe`, `BookingProbe`), inputgen은 바이트 단위로 같다. 달라진 것은 공통 실행 경로인 runner `FourVersionRunner`, `Domain`(훅 추가), `Isolation`, `probe/ProbeCall`, `probe/HttpProbe`, `Main`, `CustomDomain`과 backend `custom/Adapter`다.
+  - Docker 회귀(현재 빌드): `runner/verify-m2.sh` 공지 8경우(02:02~02:08), `runner/verify-booking.sh` 예약 7경우(02:08~02:15), 두 스크립트 모두 종료 코드 0. 버전별 실행 상태, 팀 테스트, 관측 수, 판정, 종료 코드 줄을 2026-12-18 맥 기록(`2026-12-18-m2-docker-mac-full.log`, `2026-12-18-booking-docker-mac-full.log`)과 실행 ID만 가리고 비교해 차이 0줄(조율 세션 비교는 각 75줄, 이 기록을 쓰며 다시 한 비교는 공지 67줄, 예약 68줄). `runner/evidence/2026-12-19-m2-docker-mac-realuse2-final.log`, `2026-12-19-booking-docker-mac-realuse2-final.log`. 실행 기록은 임시 폴더에 썼다.
+  - 01:41 실행의 오류: `verify-m2.sh` 2번 경우(재실행)가 `NoClassDefFoundError: mergeguard/runner/Domain$Judged`로 멈췄다(`runner/evidence/2026-12-19-m2-docker-mac-realuse.log`). 다른 작업이 실행 중에 runner jar를 다시 빌드한 시간과 겹쳤다. 빌드가 끝난 뒤 02:02 재실행에서는 8경우 모두 재현되지 않았다.
+  - 시연 교체: 2026-12-19 01:56:25 KST에 `server/bin/mergeguard start`로 현재 빌드를 8080 한 주소(`http://127.0.0.1:8080`, 서버가 화면도 함께 내보냄)에 띄웠다. 옛 판 서버(8080, PID 61712), 옛 화면 개발 서버(5173, PID 62506), 임시 새 판(8081, PID 23765)은 종료했다. 기록 시점에 8080은 PID 81497 하나만 열려 있고 5173, 8081은 쓰지 않는다. `server/evidence/2026-12-19-demo7-server.log`
+  - 화면 확인(8080): 공지 기본 예제 R20261218-165727-af71 위반 8건(NOTICE_DUPLICATE, 모두 MERGE_ONLY), 예약 기본 예제 R20261218-165840-b1e8 위반 3건(BOOKING_OVERLAP, BOOKING_RESPONSE, BOOKING_STATE, 모두 MERGE_ONLY). `records/screens/2026-12-19-realuse-swap-*.png`(12장)
+  - 디스크 정리: 허용 범위 안의 후보를 다 합쳐도 약 70MB라 지운 것이 없다(목록은 맥의 ~/Documents/Claude/mg-sync/cleanup-20261219.md).
+- 남은 문제와 미실행 검증 — `/mergeguard:check` 슬래시 명령 경로 미확인. 확장판(실사용 연결 1, 2 포함) 기준의 새 폴더 재현은 하지 않았다(새 폴더 재현은 통합 7차 시점 코드까지만 했다). 20건 평가는 스냅샷 기준 결과 그대로이고 다시 돌리지 않았다. `submission/` 문서는 통합 담당이 고치지 않았다(문서 작업이 02:04~02:16에 311건과 8080으로 갱신했고, 통합 담당은 그 내용을 대조하지 않았다). 디스크 여유 2.6GB(기록 시점).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080을 현재 빌드로 바꾼 일의 사후 확인, 실사용 연결 범위를 발표와 보고서에 넣을지, 승인한 규칙과 채택한 수정안의 내용, 제출.
+- 다음 세션 첫 작업 — 제출 묶음 초안을 이 기록까지 넣어 다시 만든다(수치는 묶음 안 `제출본_안내.md`).
+
+### 2026-12-19 (실사용 연결 3: 새 폴더 확인과 터미널 명령) / Claude Code(Fable 5.2, 김수빈 요청 범위, 조율 담당 전달) / 기준: 통합이 8080으로 교체한 판(테스트 311건)
+
+- 변경 파일 — server `Cli.java`(`draft-rule`, `check`), `bin/mergeguard`(도움말 오류, 새 명령), 테스트 `RealUseCliTest`·`AiFlowTest`(+3건), 문서 `docs/QUICKSTART.md` 4·5번, `server/README.md`, `submission/실행_안내서.md` 9번과 12번.
+- 된 것 — 빈 임시 폴더에서 소스만으로 시작(화면 `npm ci`부터 빌드), 등록, 연결 시험, 규칙 초안과 승인, 터미널 점검까지 됨. 상세는 records/AI_LOG.md REALUSE-03.
+- 테스트 — server 68건 통과(이전 65). 다른 모듈은 바꾸지 않았다. 합계 311 → 314.
+- 맞춰야 할 것 — 8080에 떠 있는 서버 jar는 이 변경 전 빌드라 `check`, `draft-rule` 명령이 없다(`server`에서 `./gradlew bootJar` 뒤 재시작 필요, 통합 담당). 제출 묶음 초안과 보고서의 테스트 건수(311 → 314), 실행 안내서 9번이 바뀌었다.
+- 확인하지 못한 것 — Windows, 네트워크 없는 PC에서의 화면 첫 빌드, 플러그인 슬래시 명령, 남의 실제 프로젝트.
+
+### 2026-12-19 (통합 10차, 실사용 연결 3 판 재검증과 시연 재시작) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 3
+
+- 변경 파일 — 통합 담당은 소스와 submission/ 문서를 고치지 않았다. 증거 로그, 화면 캡처, 서버 jar(다시 빌드), 화면에서 실행한 점검 2건의 서버 기록, 이 기록만 늘었다.
+- 통합 9차(02:16 KST) 뒤 바뀐 파일(build, node_modules 제외, 02:33 확인) — server `bin/mergeguard`(02:26), `src/main/java/mergeguard/server/Cli.java`(02:28), 테스트 `RealUseCliTest.java`(02:28), `AiFlowTest.java`(02:29), 문서 `docs/QUICKSTART.md`, `server/README.md`, `submission/실행_안내서.md`, `records/additions/2026-12-19-realuse.md`, `STATUS.md`, `records/AI_LOG.md`(모두 02:32). 그리고 02:16:40~44에 `submission/`의 `src/report_content.py`, `_build/report.html`, `제출_전_점검표.md`, 활용보고서 초안 hwpx와 pdf(문서 작업, 통합 담당은 내용을 대조하지 않았다). 빌드 산출물은 `server/build`만 바뀌었다.
+- 실행기 동일 여부 — backend, runner, inputgen, web의 `src`와 모듈 최상위 파일 중 02:02 이후 바뀐 것이 없다(가장 늦은 것: backend와 runner 01:44:42 테스트 파일, web 01:45:11, inputgen 12/18). runner 설치본(`runner/build/install/mergeguard-run`)의 jar와 실행 스크립트는 모두 01:42:34 그대로이고, 그보다 늦게 바뀐 backend·runner main 소스가 없다. 이번 테스트와 `mergeguard start`(안에서 `installDist`를 부름) 앞뒤로 runner jar, backend jar, 실행 스크립트의 SHA-256이 같다. 그래서 Docker 회귀 15경우는 다시 돌리지 않았고 통합 9차의 02:02~02:15 결과(12/18 기록과 차이 0줄)를 그대로 쓴다. 이번 변경은 서버의 터미널 명령(`Cli`)과 스크립트뿐이다.
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 02:33~02:39 KST)
+  - 전 모듈 테스트(현재 소스): `./gradlew --no-daemon cleanTest test` backend 111, runner 34, inputgen 37, server 68 통과. web `npm test`(node 22.23.3) 64 통과. 합계 314건, 실패 0, 건너뜀 0. 각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse3-final.log`. web은 `npm ci`와 `npm run build`를 다시 하지 않았다(소스와 package-lock이 01:55 빌드 뒤 바뀌지 않음).
+  - 시연 재시작: 8080의 PID 81497이 통합 9차가 01:56:25에 띄운 서버임을 확인(명령줄 `java -jar build/libs/mergeguard-server.jar`, 작업 폴더 `server`, 시작 시각 일치)하고, 진행 중 실행이 없는 것(점검 30건과 분석 4건 모두 done, 컨테이너 0개)을 확인한 뒤 02:35:44에 종료했다. 같은 시각 `server/bin/mergeguard start`로 현재 소스를 다시 빌드(`bootJar`, jar 02:35)해 8080에 띄웠다. 새 PID 44460, `http://127.0.0.1:8080`. 화면은 01:55 빌드(`web/dist`)를 그대로 쓴다. jar의 `Cli`에 `draft-rule`, `check`가 들어 있다. `server/evidence/2026-12-19-demo8-server.log`(ERROR, WARN 0줄)
+  - 화면 확인(8080): 공지 기본 예제 R20261218-173618-0988 위반 8건(NOTICE_DUPLICATE, 모두 MERGE_ONLY, 47.7초), 예약 기본 예제 R20261218-173730-581b 위반 3건(BOOKING_OVERLAP, BOOKING_RESPONSE, BOOKING_STATE, 모두 MERGE_ONLY, 49.2초). 12/18 기록의 기대값과 같다. 재시작 앞뒤로 기존 점검 30건과 분석 4건의 목록 응답이 바이트 단위로 같고, 실행 뒤 점검은 32건이다. 콘솔 오류 0, 실패한 요청 0. `records/screens/2026-12-19-realuse3-*.png`(7장)
+- 남은 문제와 미실행 검증 — `mergeguard check`, `draft-rule`을 8080 서버를 상대로 직접 실행해 보지는 않았다(server 테스트 68건과 REALUSE-03의 임시 폴더 실행이 근거). `/mergeguard:check` 슬래시 명령 경로 미확인. 20건 평가는 스냅샷 기준 결과 그대로다. 제출 묶음은 이번에 만들지 않았다. 디스크 여유 6.0GB(기록 시점).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080을 다시 시작한 일의 사후 확인, 실사용 연결 범위를 발표와 보고서에 넣을지, 제출.
+- 다음 세션 첫 작업 — 문서의 테스트 건수(314)가 맞춰진 뒤 제출 묶음 초안을 다시 만든다.
+
+### 2026-12-19 (실사용 연결 4: 서버가 만든 ID, 빌드 함께 돌리기) / Claude Code(Fable 5.2, 김수빈 요청 범위)
+
+- 변경 파일 — backend `custom/Adapter.java`(saveKey, buildParallel), runner `FourVersionRunner.java`·`Domain.java`·`CustomDomain.java`, 테스트 `AdapterAuthTest`(+2)·`HttpProbeAuthTest`(+1), 문서 `docs/QUICKSTART.md`, `plugin/mergeguard/skills/setup/SKILL.md`. 실행기 설치본(`runner/build/install`)을 새로 빌드했다.
+- 테스트 — backend 113, runner 35, server 68, inputgen 37 통과, web 64(미변경, 재실행 안 함). 합계 314 → 317.
+- 회귀 — Docker 공지 8, 예약 7경우 이전 로그와 차이 0줄. stockroom 55초 → 31초, 판정 같음.
+- 맞춰야 할 것 — 8080 서버 jar는 이전 backend를 담고 있어 `saveKey`, `buildParallel`이 든 연결 파일을 거절한다(재빌드 필요). 제출 묶음과 보고서의 테스트 건수.
+- 확인하지 못한 것 — 서버가 ID를 만드는 실제 앱, 메모리가 작은 PC에서 함께 빌드, Windows, 플러그인 슬래시 명령.
+
+### 2026-12-19 (통합 11차, 실사용 연결 4 판 재검증과 시연 재시작) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 4
+
+- 변경 파일 — 통합 담당은 소스와 submission/ 문서를 고치지 않았다. 증거 로그, 화면 캡처, 서버 jar(다시 빌드), 화면에서 실행한 점검 2건의 서버 기록, 이 기록만 늘었다.
+- 통합 10차(02:36 KST) 뒤 바뀐 파일(build, node_modules, dist 제외, 02:59 확인) — backend `src/main/java/mergeguard/custom/Adapter.java`(02:42:46), 테스트 `custom/AdapterAuthTest.java`(02:41:54). runner `CustomDomain.java`, `Domain.java`(02:42:46), `FourVersionRunner.java`(02:42:52), 테스트 `HttpProbeAuthTest.java`(02:41:54). 문서 `docs/QUICKSTART.md`, `plugin/mergeguard/skills/setup/SKILL.md`(02:45:54). `submission/`의 `src/build_deck.js`, `src/report_content.py`, `_build/report.html`, `실행_안내서.md`, `제출_전_점검표.md`, 활용보고서 초안 hwpx와 pdf, 발표자료 초안 pptx(02:41:18~22, 문서 작업, 통합 담당은 내용을 대조하지 않았다). 기록 `STATUS.md`, `records/AI_LOG.md`, `records/DECISIONS.md`, `records/additions/2026-12-19-realuse.md`, `runner/evidence/2026-12-19-realuse4-*.log` 4개(모두 02:58:26). 통합 10차 자신의 화면 점검 기록과 캡처(02:36~02:38). 빌드 산출물은 backend, runner, server의 `build`가 바뀌었고 runner 설치본은 02:43:22 빌드다(바뀐 main 소스보다 늦다).
+- 평가 스냅샷 대비(MergeGuard-eval-snapshot.zip, SHA-256 be78fa5d…, 통합 9차와 같은 방법으로 풀어서 `diff -r`, `cmp`) — 판정 코드 backend `verdict`(9개), `notice`(9개), `booking`(14개 파일), runner `NoticeDomain`, `BookingDomain`, `probe/NoticeProbe`, `probe/BookingProbe`, inputgen `src`는 바이트 단위로 같다. backend main에서 다른 파일은 `custom/Adapter.java` 하나다. runner main에서 다른 파일은 `CustomDomain`, `Domain`, `FourVersionRunner`, `Isolation`, `Main`, `probe/HttpProbe`, `probe/ProbeCall`과 새 `Smoke`다(통합 9차 때와 같은 목록).
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 03:00~03:16 KST)
+  - 전 모듈 테스트(현재 소스): `./gradlew --no-daemon cleanTest test` backend 113, runner 35, inputgen 37, server 68 통과. web `npm test`(node 22.23.3) 64 통과. 합계 317건, 실패 0, 오류 0, 건너뜀 0. 각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse4-final.log`. web은 `npm ci`와 `npm run build`를 다시 하지 않았다(`web/src`와 package-lock이 01:55 빌드 뒤 바뀌지 않음).
+  - Docker 회귀를 다시 돌렸다. 판단 근거: 공지·예약도 지나가는 공통 실행 경로 `FourVersionRunner`와 `Domain`이 통합 9차 회귀 뒤에 바뀌었고 runner 설치본의 해시가 달라졌다(runner jar a12af295… → ac2a2c79…, backend jar 87e3a753… → d2a412f6…). 시작 전 디스크 여유 4.6GB(기준 3GB 이상). `runner/verify-m2.sh` 공지 8경우(03:01:37~03:07), `runner/verify-booking.sh` 예약 7경우(03:07:52~03:14), 두 스크립트 모두 종료 코드 0. 12/18 맥 기록(`2026-12-18-m2-docker-mac-full.log`, `2026-12-18-booking-docker-mac-full.log`)과 실행 ID와 실험 저장소 경로 앞부분만 가리고 로그 전체 줄을 비교해(디스크 기록 줄과 머리말 제외) 공지 148줄, 예약 141줄 모두 차이 0줄. `runner/evidence/2026-12-19-m2-docker-mac-realuse4-final.log`, `2026-12-19-booking-docker-mac-realuse4-final.log`. 통합 9차와 같은 방식(경우마다 디스크 기록 줄을 더한 스크립트 사본, 이번에는 2GB 미만이면 멈추는 검사도 더함, 실행 기록은 임시 폴더)이라 저장소의 `runs/`는 59건 그대로다. 실행 앞뒤로 runner 설치본의 jar와 스크립트 SHA-256이 같고 그 사이 다른 빌드는 돌지 않았다.
+  - 실사용 연결 4 작업이 남긴 로그 대조(통합 담당이 실행한 것이 아니라 로그만 비교): `runner/evidence/2026-12-19-realuse4-verify-m2.log`(실행 ID 02:46~02:51), `2026-12-19-realuse4-verify-booking.log`(02:51~02:57)를 같은 방법으로 12/18 기록과 비교해 공지 148줄, 예약 141줄 모두 차이 0줄. 두 로그의 실행 시각은 설치본 빌드(02:43:22) 뒤다.
+  - 시연 재시작: 8080의 PID 44460이 통합 10차가 02:35:44에 띄운 서버임을 확인(명령줄 `java -jar build/libs/mergeguard-server.jar`, 작업 폴더 `server`, 시작 시각 일치)하고, 진행 중 실행이 없는 것(점검 32건과 분석 4건 모두 done, 컨테이너 0개)을 확인한 뒤 03:14:22에 정상 종료했다. `server/bin/mergeguard start`로 현재 소스를 다시 빌드(`bootJar`, jar 03:14, 21,682,118바이트)해 8080에 띄웠다. 새 PID 6526, 시작 03:14:24, `http://127.0.0.1:8080`. jar 안의 `mergeguard-backend` jar는 현재 backend 빌드, runner 설치본의 것과 SHA-256이 같고(d2a412f6…) `Adapter.class`에 `saveKey`, `buildParallel`이 들어 있다. 화면은 01:55 빌드(`web/dist`)를 그대로 쓴다. `server/evidence/2026-12-19-demo9-server.log`(ERROR, WARN 0줄)
+  - 화면 확인(8080): 공지 기본 예제 R20261218-181443-3ebe 위반 8건(NOTICE_DUPLICATE, 모두 MERGE_ONLY, 53.7초), 예약 기본 예제 R20261218-181543-145d 위반 3건(BOOKING_OVERLAP, BOOKING_RESPONSE, BOOKING_STATE, 모두 MERGE_ONLY, 49.0초). 12/18 기록의 기대값과 같다. 재시작 앞뒤로 기존 점검 32건, 분석 4건, 프로젝트 목록 응답이 바이트 단위로 같고, 실행 뒤 점검은 34건이다(앞의 32건 그대로). 콘솔 오류 0, 실패하거나 4xx·5xx인 요청 0. `records/screens/2026-12-19-realuse4-*.png`(7장: 홈 전후, 공지 실행 중과 결과, 예약 실행 중과 결과, 재고 주문 프로젝트)
+- 남은 문제와 미실행 검증 — `saveKey`, `buildParallel`이 든 연결 파일을 새 8080 서버에 실제로 등록해 보지는 않았다(jar 내용 확인과 backend·server 테스트가 근거). stockroom 등 직접 등록 프로젝트의 점검은 이번에 돌리지 않았다. `mergeguard check`, `draft-rule`의 8080 상대 직접 실행, `/mergeguard:check` 슬래시 명령 경로 미확인. 20건 평가는 스냅샷 기준 결과 그대로다. submission/ 문서 내용(테스트 건수 317 반영 여부)은 대조하지 않았다. 제출 묶음은 이번에 만들지 않았다. 디스크 여유 3.3GB(기록 시점, 회귀 중 3.3~4.1GB).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080을 다시 시작한 일의 사후 확인, 실사용 연결 범위를 발표와 보고서에 넣을지, 제출.
+- 다음 세션 첫 작업 — 문서의 테스트 건수(317)가 맞춰진 뒤 제출 묶음 초안을 다시 만든다.
+
+### 2026-12-19 (통합 12차, 제출 묶음 초안 재작성) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 4 + 통합 11차(테스트 317건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 맥의 `~/Documents/Claude/MergeGuard-submission-draft.zip`을 현재 작업 폴더 기준으로 다시 만들었다(제품 폴더 밖). 이전 묶음(02:20)은 `~/Documents/Claude/_replaced-20261219/MergeGuard-submission-draft-20261219-0220.zip`으로 옮겼다.
+- 묶기 전 확인(03:20 KST) — 통합 11차 검증(03:14) 뒤 backend, runner, server, inputgen, web, plugin 소스에 바뀐 파일이 없다. 그 뒤 바뀐 것은 통합 11차의 증거 로그, 화면 캡처, 기록과 `submission/` 문서(03:19, 문서 작업이 317건으로 갱신)뿐이다. `submission/`의 실행 안내서와 활용보고서 초안은 합계 317건(113, 35, 68, 37, 64)을 현재 수치로 담고 있고, 263·270·276·299·311·314는 건수가 늘어 온 이력 설명 문장에만 남아 있다. 5173은 남아 있지 않다.
+- 묶는 방식 — 02:20 묶음과 같다. 임시 사본에서만 계정 경로와 계정명을 치환하고, 빌드 산출물과 `server/projects/` 등은 넣지 않는다. 파일 수, 치환 수, 크기, 해시, 테스트 수치와 주소는 묶음 안 `제출본_안내.md`에 있다.
+- 사람이 확인할 판단 — 검토 대기(김수빈): 묶음 내용, 활용보고서 공식 양식 반영, 제출.
+
+### 2026-12-19 (실사용 연결 5: 문구 다듬기) / Claude Code(Fable 5.2, 김수빈 요청 범위)
+
+- 변경 파일 — server `Cli.java`, `RunService.java`, `CustomProjects.java`, 테스트 `RealUseCliTest`(+1). web `screens/ProjectScreen.tsx`, 테스트 `redesign.test.tsx`(+1).
+- 테스트 — server 69, web 65 통과. 합계 317 → 319. runner, backend 변경 없음(Docker 회귀 다시 돌릴 필요 없음).
+- 맞춰야 할 것 — 8080 서버 jar와 `web/dist` 다시 빌드, 제출 묶음의 테스트 건수.
+- 확인하지 못한 것 — 바뀐 화면을 실제 서버에서 눈으로 보는 것.
+
+### 2026-12-19 (통합 13차, 실사용 연결 5 판 재검증과 시연 재시작) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 5
+
+- 변경 파일 — 통합 담당은 소스와 submission/ 문서를 고치지 않았다. 증거 로그, 화면 캡처, 서버 jar와 `web/dist`(다시 빌드), 화면에서 실행한 점검 2건의 서버 기록, 이 기록만 늘었다.
+- 통합 12차(03:22 KST) 뒤 바뀐 파일(build, node_modules, dist 제외, 03:30 확인) — server `Cli.java`, `CustomProjects.java`, `RunService.java`(03:27:54), 테스트 `RealUseCliTest.java`(03:28:07). web `src/screens/ProjectScreen.tsx`(03:27:54), 테스트 `redesign.test.tsx`(03:28:07). 기록 `STATUS.md`, `records/AI_LOG.md`, `records/additions/2026-12-19-realuse.md`(03:29:07). 빌드 산출물은 `server/build`만 바뀌어 있었다.
+- 실행기 동일 여부와 Docker 회귀 생략 근거 — backend, runner, inputgen에서 통합 11차 회귀 시작(03:01) 뒤 바뀐 파일이 없다(가장 늦은 것: backend `Adapter.java` 02:42:46, runner `FourVersionRunner.java` 02:42:52, inputgen 12/18). runner 설치본의 jar와 실행 스크립트는 02:43:22 그대로이고 SHA-256이 통합 11차 기록과 같다(runner jar ac2a2c79…, backend jar d2a412f6…, `backend/build/libs`의 jar도 d2a412f6…). 이번 테스트와 `mergeguard start`(안에서 `installDist`를 부름) 뒤에도 jar 2개와 실행 스크립트 2개의 SHA-256이 같다. 그래서 Docker 회귀 15경우는 다시 돌리지 않았고 통합 11차의 03:01~03:14 결과(12/18 기록과 차이 0줄)를 그대로 쓴다. 이번 변경은 server와 web뿐이다.
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 03:30~03:36 KST)
+  - 전 모듈 테스트(현재 소스): `./gradlew --no-daemon cleanTest test` backend 113, runner 35, inputgen 37, server 69 통과. web `npm test`(node 22.23.3) 65 통과. 합계 319건, 실패 0, 오류 0, 건너뜀 0. 각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse5-final.log`. web `npm ci`는 다시 하지 않았다.
+  - 시연 재시작: 8080의 PID 6526이 통합 11차가 03:14:24에 띄운 서버임을 확인(명령줄 `java -jar build/libs/mergeguard-server.jar`, 작업 폴더 `server`, 시작 시각 일치)하고, 진행 중 실행이 없는 것(점검 34건과 분석 4건 모두 done, 컨테이너 0개)을 확인한 뒤 03:31:55에 정상 종료했다(`demo9` 로그 끝에 Graceful shutdown complete). `server/bin/mergeguard start`로 현재 소스를 다시 빌드해 8080에 띄웠다. 새 PID 35541, 시작 03:31:56, `http://127.0.0.1:8080`. 서버 jar 03:32:00, 21,682,602바이트(SHA-256 fbc83847…). 화면은 이번에 새로 빌드됐다(`web/dist` 03:32:02, `assets/index-B9dh_bZz.js`, 이전 `index-DFxrucgA.js`). 서버가 내보내는 `index.html`은 `web/dist`의 것과 바이트 단위로 같고, 내보내는 js의 SHA-256이 `web/dist`의 것과 같으며(fabb4bcb…) 바뀐 문구 "직접 써 넣을 수 있고", "직접 작성(터미널에서 넣음)"이 들어 있다. `server/evidence/2026-12-19-demo10-server.log`(ERROR, WARN 0줄)
+  - 화면 확인(8080): 공지 기본 예제 R20261218-183219-3eb5 위반 8건(NOTICE_DUPLICATE, 모두 MERGE_ONLY, 78.8초), 예약 기본 예제 R20261218-183343-8a56 위반 3건(BOOKING_OVERLAP, BOOKING_RESPONSE, BOOKING_STATE, 모두 MERGE_ONLY, 57.1초). 12/18 기록의 기대값과 같다. 걸린 시간은 통합 11차(53.7초, 49.0초)보다 길었다(원인은 확인하지 않았다. 같은 시각 맥에 다른 java 작업이 돌고 있었다). 재시작 앞뒤로 기존 점검 34건, 분석 4건, 프로젝트 목록 응답이 바이트 단위로 같고, 실행 뒤 점검은 36건이다(앞의 34건 그대로). 점검 실행 중 콘솔 오류 0, 실패하거나 4xx·5xx인 요청 0.
+  - 진행 표시 관찰(1초마다 API의 progress와 화면 글자를 적음): 두 실행 모두 BASE → A → B → MERGED 순서로 한 번에 한 버전만 "실행 중"이었고, 끝난 버전은 "관측 완료 · 판정 대기", 아직인 버전은 "대기 중"이었다. 뒤로 돌아가거나 "끝남(관측 없음)"이 잘못 보인 적은 없다. 화면은 API보다 1~2초 늦게 따라왔다(화면이 주기적으로 물어보는 간격). 공지에서는 BASE가 observed가 된 뒤 A 폴더가 생기기 전 1~2초 동안 실행 중인 버전이 하나도 없는 순간이 있었다. 직접 등록 프로젝트(빌드를 함께 돌리는 경우, 이번 추정 변경의 주 대상)는 이번에 돌리지 않았다.
+  - 프로젝트 화면(눈으로 확인, 1440과 390 너비): 규칙 설명 "초안은 Claude가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다." 표시됨. 초안 출처는 shop-lab "초안: Claude Code"(모델 기록 없음), stockroom 규칙 2개 "초안: Claude Code (claude-fable-5-2)". 홈의 "프로젝트 추가" 안내 3번에 "규칙을 직접 썼다면 mergeguard draft-rule로 넣습니다." 표시됨. 글자 잘림, 겹침, 깨진 배치는 보이지 않았다(상자 밖으로 넘치는 요소 0개, 가로 스크롤 없음). 공지 프로젝트는 "규칙은 판정 모듈에 고정" 안내 그대로다.
+  - `records/screens/2026-12-19-realuse5-*.png`(28장: 홈 전후, 공지·예약 설정과 실행 중 6장씩과 결과, 프로젝트 3곳과 좁은 화면, 규칙 없는 경우, 프로젝트 추가 안내)
+- 남은 문제와 미실행 검증
+  - "직접 작성(터미널에서 넣음)" 출처 표시는 화면에서 보지 못했다. 8080에 터미널로 넣은 규칙이 없다(내보내는 js에 문구가 있는 것과 web 테스트가 근거).
+  - 규칙이 없는 프로젝트가 8080에 없다. 화면의 "아직 규칙 초안이 없습니다"는 stockroom의 규칙 응답만 브라우저에서 빈 목록으로 바꿔 본 것이고(서버 기록은 바꾸지 않음, 캡처 `06-project-norules-stubbed`), 서버가 주는 규칙 없음 안내(등록 상태 줄과 점검 거절 문구의 `draft-rule`)는 실제 화면에서 보지 못했다(server 테스트가 근거).
+  - 전체 페이지 캡처에서는 브랜치 그림이 첫 마디만 보이고 실행 중 캡처에서는 마디 아래 글자가 "관측 완료 · 판정 대"로 잘려 보인다. 같은 결과 화면을 7초 뒤 보이는 영역만 찍으면 그림이 온전하다(`03-booking-3-result-viewport`). 결과 화면은 캡처 시점 문제로 확인했고, 실행 중 화면의 잘림은 같은 원인으로 추정만 한다(실행 중에 보이는 영역만 따로 찍어 보지 않았다).
+  - 좁은 화면(390)에서 등록 상태의 "연결 파일" 줄만 설명이 다음 줄로 내려간다(글이 길어서, 잘림은 아님).
+  - `mergeguard check`의 바뀐 진행 줄을 8080 상대로 직접 실행해 보지 않았다. `/mergeguard:check` 슬래시 명령 미확인. 20건 평가는 스냅샷 기준 결과 그대로다. submission/ 문서의 테스트 건수(319) 반영 여부는 대조하지 않았다. 제출 묶음은 이번에 만들지 않았다. 디스크 여유 6.4GB(기록 시점).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080을 다시 시작한 일의 사후 확인, 실사용 연결 범위를 발표와 보고서에 넣을지, 제출.
+- 다음 세션 첫 작업 — 문서의 테스트 건수(319)가 맞춰진 뒤 제출 묶음 초안을 다시 만든다.
+
+### 2026-12-19 (기록 보충: REALUSE-04b) / Claude Code(Fable 5.2)
+
+- 03:14 빌드 jar를 8091과 임시 데이터로 띄워 한 확인을 records/AI_LOG.md REALUSE-04b에 적었다. 소스와 빌드 산출물 변경 없음. 임시 폴더를 지워 실행 기록 파일은 남아 있지 않다.
+
+### 2026-12-19 (통합 14차, 제출 묶음 초안 재작성과 풀어서 실행 확인) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 5 + 통합 13차(테스트 319건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 맥의 `~/Documents/Claude/MergeGuard-submission-draft.zip`을 현재 작업 폴더 기준으로 다시 만든다(제품 폴더 밖). 이전 묶음(03:22)은 `~/Documents/Claude/_replaced-20261219/MergeGuard-submission-draft-20261219-0322.zip`으로 옮긴다.
+- 묶기 전 확인(03:42 KST) — 통합 13차 검증(03:32) 뒤 backend, runner, server, inputgen, web, plugin 소스에 바뀐 파일이 없다. 그 뒤 바뀐 것은 통합 13차의 화면 점검 기록(`server/data/runs` 2건), 화면 캡처, 기록과 `submission/` 문서(03:39~03:40, 문서 작업이 319건으로 갱신)뿐이다. `submission/`의 실행 안내서와 활용보고서 원고는 합계 319건(113, 35, 69, 37, 65)을 현재 수치로 담고 있고, 263·270·276·311 등은 건수가 늘어 온 이력 설명 문장에만 남아 있다. 5173은 남아 있지 않다.
+- 묶는 방식 — 03:22 묶음과 같다. 임시 사본에서만 계정 경로와 계정명을 치환하고, 빌드 산출물과 `server/projects/` 등은 넣지 않는다. 파일 수, 치환 수, 크기, 테스트 수치와 주소는 묶음 안 `제출본_안내.md`에 있다.
+- 사람이 확인할 판단 — 검토 대기(김수빈): 묶음 내용, 활용보고서 공식 양식 반영, 제출.
+- (아래는 묶음 생성 뒤에 적었다. 03:42 묶음 안의 STATUS.md에는 없다.)
+- 만든 묶음 — `~/Documents/Claude/MergeGuard-submission-draft.zip`, 03:42:49 KST, 파일 3723개(안내 포함, 이전 3647개에서 통합 13차 로그·캡처·점검 기록 76개가 늘었고 빠진 파일은 없다), 86,234,096바이트, SHA-256 862115ce7ad33186790a0b409777c0bc1ca971439a004e87ca2e2a94517116cc, `unzip -t` 오류 없음. 치환: 경로 200개 파일 374줄, 경로 밖 계정명 12개 파일 14줄(모두 앞의 줄에 포함). 치환 뒤 내용, 파일 이름, 안쪽 zip에 계정명 0건. 이름에 MergeGuard-eval-private가 든 파일 0개.
+- 풀어서 실행 확인(03:43~03:51 KST, `$TMPDIR` 아래 새 폴더, `submission/실행_안내서.md` 순서) — Claude가 한 확인이다.
+  - 1번 준비물: Java 21.0.8, Git 2.45.1, Docker 28.3.2. PATH의 Node는 18.20.8이었다.
+  - 2번: 풀린 파일에 실행 권한이 있어 `chmod`는 필요 없었다.
+  - 3번 `lab/build-notice-lab.sh ../MergeGuard-lab/notice-lab`: 커밋 7e53e90, b478457, 726f671, 9e9f50d, 브랜치 7개. 안내서와 같다.
+  - 4번 `(cd runner && ./gradlew test installDist)`: 종료 코드 0, 실행 스크립트 생김(9초, Gradle 캐시가 있는 PC).
+  - 5번 `runner/verify-m2.sh ../MergeGuard-lab/notice-lab docker`: 5분 52초, 여덟 경우 모두 안내서 표와 같다(1·2 VIOLATION 병합본 50건 중 8건 S23~S30, 임시 병합 0337292, 3 수정본에서 해결, 4 PASS, 5 S103 1건, 6 TEXT_CONFLICT, 7 INCONCLUSIVE BUILD_FAILED, 8 INCONCLUSIVE이고 A·B 줄에 FEATURE_MISMATCH. `exit=` 1,1,1,0,1,2,3,3).
+  - 6~9번(예약, 전체 테스트, 쇼핑몰, 재고 주문)은 선택 항목이라 하지 않았다.
+  - 10번 `server/bin/mergeguard start --server.port=8095`: 12초 만에 떴다(화면 첫 설치와 빌드 포함, npm 캐시가 있는 PC). PATH의 Node가 18이어도 nvm의 Node로 화면을 빌드했다(안내서 1번 설명과 같다). 화면에서 공지 기본값 그대로 시작: R20261218-185003-2192, 위반 8건 모두 MERGE_ONLY(NOTICE_DUPLICATE), 46.3초. 12/18 기대값과 같다. 콘솔 오류 0, 실패한 요청 0, 서버 로그 ERROR·WARN 0줄. 묶음에 든 이전 기록(점검 36건, 분석 4건)도 목록에 나오고, 시연 대본의 공지 실행(R20261218-082003-bd94)과 분석(A20261218-080446-ee03) 화면이 열렸다.
+  - 안내서와 실제가 다른 곳, 안내서에 없는데 필요했던 것: (1) 8080을 다른 서버가 쓰고 있을 때 다른 포트로 켜는 방법이 안내서에 없다. 11번 표는 "이미 켜진 서버가 있는지 확인"만 말한다. `--server.port=8095`는 `mergeguard start`가 포트 충돌 때 내는 안내에서만 알 수 있다. (2) 묶음에는 이전 점검 기록(`server/data`)이 들어 있어 새 폴더에서도 첫 화면에 점검 36건과 분석 4건이 보인다. 쇼핑몰과 재고 주문 기록도 이력에 나오지만 그 프로젝트는 등록돼 있지 않다(`server/projects/` 제외). 안내서 10번에는 이 설명이 없다. (3) 예약 실험 저장소를 만들지 않은 상태에서 홈의 프로젝트 칸에 예약이 이전 기록과 "점검 시작" 단추와 함께 보였다(API는 `available: false`). 눌러 보지는 않았다. 치환된 `/Users/USER` 경로 때문에 막힌 곳은 없었다.
+  - 정리: 띄운 서버(PID 62196, 03:49:38 시작)를 03:51:38에 정상 종료했고 임시 폴더(272MB)를 지웠다. 그 실행이 남긴 컨테이너 0개, 이미지 수 그대로(6). 원래 저장소의 `runs/`(59건)와 `server/data`(파일 786개)는 전후 전체 해시가 같고, `~/Development/MergeGuard-lab` 네 저장소의 브랜치 해시와 파일 수(676)도 같다. 8080(PID 35541)은 그대로 떠 있고 점검 36건이다. 풀어서 한 실행의 로그와 캡처는 임시 작업 폴더에만 있고 저장소에는 넣지 않았다.
+- 못 한 것 — 예약 검증(6번), 쇼핑몰과 재고 주문 등록(8, 9번), 모듈 전체 테스트(7번)는 풀린 폴더에서 돌리지 않았다. Gradle과 npm 캐시, Docker 이미지가 없는 PC에서의 첫 실행, Windows는 미확인. 디스크 여유 6.0GB(기록 시점, 실행 중 6.0~6.4GB).
+
+### 2026-12-19 (실사용 연결 6: 화면 사용성) / Claude Code(Fable 5.2, 김수빈 요청 범위)
+
+- 변경 파일 — web `screens/RunList.tsx`, `components/MergeRail.tsx`, `index.css`, 테스트 `redesign.test.tsx`(+3). `server/bin/mergeguard`(도움말 첫 줄), `docs/QUICKSTART.md` 1번.
+- 테스트 — web 68 통과. 합계 319 → 322. runner, backend, server Java 변경 없음.
+- 맞춰야 할 것 — `web/dist` 다시 빌드(8080 재시작 때 자동), 제출 묶음의 테스트 건수.
+- 확인하지 못한 것 — 쓸 수 없는 프로젝트 칸을 실제 서버에서 보는 것(새 폴더에 풀어 예약 저장소 없이 켜면 나온다).
+
+### 2026-12-19 (통합 15차, 실사용 연결 6 판 재검증과 시연 재시작) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 6
+
+- 변경 파일 — 통합 담당은 소스와 submission/ 문서를 고치지 않았다. 증거 로그, 화면 캡처, `web/dist`(다시 빌드), 화면에서 실행한 점검 2건의 서버 기록, 이 기록만 늘었다. 제출 묶음은 만들지 않았다.
+- 통합 14차 묶음(03:42:49 KST) 뒤 바뀐 파일(build, node_modules, dist, .gradle 제외, 03:58 확인) — web `src/components/MergeRail.tsx`, `src/index.css`(03:54:34), `src/screens/redesign.test.tsx`(03:55:28), `src/screens/RunList.tsx`(03:55:48). `server/bin/mergeguard`(03:54:41), `docs/QUICKSTART.md`(03:54:47). 기록 `STATUS.md`, `records/AI_LOG.md`, `records/additions/2026-12-19-realuse.md`(03:56:22). 빌드 산출물은 그 사이 바뀐 것이 없었다. 전달받은 REALUSE-06 변경 목록과 같다.
+- 실행기 동일 여부와 Docker 회귀 생략 근거 — backend, runner, inputgen, server의 Java 소스에 03:42 뒤 바뀐 파일이 없다(가장 늦은 것: backend `Adapter.java` 02:42:46, runner `FourVersionRunner.java` 02:42:52, inputgen 12/18, server `RealUseCliTest.java` 03:28:07. server에서 그 뒤 바뀐 것은 `bin/mergeguard` 하나). runner 설치본의 jar와 실행 스크립트는 02:43:22 그대로이고 SHA-256이 통합 13차 기록과 같다(runner jar ac2a2c79…, backend jar d2a412f6…, `backend/build/libs`의 jar도 d2a412f6…. 실행 스크립트 223c925b…, bat eb020592…는 이번 테스트와 `mergeguard start` 앞뒤로 같다). 서버 jar도 통합 13차와 같다(03:32:00, 21,682,602바이트, fbc83847…. Java 변경이 없어 다시 만들어지지 않았다). 그래서 Docker 회귀 15경우는 다시 돌리지 않았고 통합 11차의 03:01~03:14 결과를 그대로 쓴다.
+- 실행 명령·결과·증거 위치 (김수빈 맥, 2026-12-19 03:58~04:08 KST)
+  - 전 모듈 테스트(현재 소스): `./gradlew --no-daemon cleanTest test` backend 113, runner 35, inputgen 37, server 69 통과. web `npm test`(node 22.23.3) 68 통과(파일 9개). 합계 322건, 실패 0, 오류 0, 건너뜀 0. 각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse6-final.log`. web `npm ci`는 다시 하지 않았다.
+  - 시연 재시작: 8080의 PID 35541이 통합 13차가 03:31:56에 띄운 서버임을 확인(명령줄 `java -jar build/libs/mergeguard-server.jar`, 작업 폴더 `server`, 시작 시각 일치)하고, 진행 중 실행이 없는 것(점검 36건과 분석 4건 모두 done, 실행 중 컨테이너 0개)을 확인한 뒤 03:59:31에 정상 종료했다(`demo10` 로그 끝에 Graceful shutdown complete). `server/bin/mergeguard start`로 다시 띄웠다. 새 PID 79962, 시작 03:59:33, `http://127.0.0.1:8080`. 화면은 새로 빌드됐다(`web/dist` 03:59:38, `assets/index-Jh9Nqz4g.js` 354,515바이트, `index-3N7TavYG.css` 40,961바이트. 이전 `index-B9dh_bZz.js`, `index-laDSumVY.css`). 서버가 내보내는 `index.html`은 `web/dist`의 것과 바이트 단위로 같고, 내보내는 js와 css의 SHA-256이 `web/dist`의 것과 같으며(js d1b111a1…, css 90fc686b…) js에 바뀐 문구 "지금은 점검할 수 없음", "등록 안 됨"이 들어 있다. 재시작 앞뒤로 점검 36건, 분석 4건, 프로젝트 목록 응답이 바이트 단위로 같다. `server/evidence/2026-12-19-demo11-server.log`(ERROR, WARN 0줄)
+  - 화면 확인(8080, 기본값 그대로 시작): 공지 R20261218-190253-92db 위반 8건(NOTICE_DUPLICATE, 모두 MERGE_ONLY, 66.5초), 예약 R20261218-190405-4487 위반 3건(BOOKING_OVERLAP, BOOKING_RESPONSE, BOOKING_STATE, 모두 MERGE_ONLY, 68.3초). 12/18 기록의 기대값과 같다. 실행 뒤 점검은 38건이고 앞의 36건은 그대로다. 콘솔 오류 0, 실패하거나 4xx·5xx인 요청 0.
+  - 실행 중 브랜치 그림의 마디 글자: 두 실행 모두 실행 중 화면을 보이는 영역만 1440과 390 너비로 단계마다 찍었다(각 10장). 마디 글자는 "대기 중", "실행 중", "관측 완료"로 나오고 잘린 글자가 없다(캡처를 열어 확인. 화면 요소 측정으로도 잘림 0, 그림 밖으로 나간 글자 0, 겹침 0, 가로 스크롤 없음). 아래 표에는 전체 문구 "관측 완료 · 판정 대기"가 그대로 있다. 순서는 BASE → A → B → MERGED로 한 번에 한 버전만 "실행 중"이었다.
+  - 좁은 화면(390)에서 본 것: 브랜치 B 마디만 상태 글자("실행 중", 결과 화면에서는 "팀 테스트 통과 6/6 규칙 지킴")가 오른쪽으로 붙어 나온다. 다른 마디는 왼쪽 정렬이다. 잘림이나 겹침은 아니다. 이번 변경으로 생긴 것인지는 확인하지 않았다.
+  - `records/screens/2026-12-19-realuse6-*.png`(34장: 홈 전후, 공지·예약 설정, 실행 중 10장씩, 결과), 측정 기록 `server/evidence/2026-12-19-realuse6-screen-log.txt`
+- 새 폴더에서 켠 홈 화면(04:05~04:08 KST, `$TMPDIR/mg15-fresh`, 8095)
+  - 방식: 현재 작업 폴더를 03:42 묶음의 파일 목록과 대조해 얻은 제외 규칙(node_modules, build, .gradle, `web/dist`, `server/projects`, `inputgen/dryrun/batches` 중 묶음에 없는 것)으로 복사했다(3,805개 파일. 계정명 치환과 zip 생성은 하지 않음). `lab/build-notice-lab.sh ../MergeGuard-lab/notice-lab`로 공지 실험 저장소만 만들고 `server/bin/mergeguard start --server.port=8095`로 켰다(PID 90794, 04:06:55에 응답).
+  - (a) 프로젝트 칸: 공지는 "점검 시작" 단추가 있다. 예약은 단추가 없고 "지금은 점검할 수 없음"과 안내 "실험 저장소를 만들면 쓸 수 있습니다. MergeGuard 폴더에서 lab/build-booking-lab.sh ../MergeGuard-lab/booking-lab"이 보인다(API는 `available: false`).
+  - (b) 이력: 위에 한 줄 "stockroom, shop-lab의 기록은 이 서버에 등록되지 않은 프로젝트의 것입니다. 결과는 볼 수 있지만 다시 점검하려면 그 저장소를 등록해야 합니다."가 있고, 해당 기록 3줄에 "stockroom (등록 안 됨)", "shop-lab (등록 안 됨)"이 붙는다. 등록이 없어 이름은 "쇼핑몰", "재고 주문"이 아니라 id로 나온다. 프로젝트 칸에는 이 둘이 없다.
+  - (c) 1440과 390 너비 캡처를 열어 확인: 글자 잘림, 겹침 없음(측정으로도 0, 가로 스크롤 없음). 예약 칸의 안내 명령은 줄바꿈되어 다 보인다. 콘솔 오류 0, 실패한 요청 0, 서버 로그 ERROR·WARN 0줄.
+  - 도움말과 QUICKSTART: 인자 없이 `mergeguard`를 치면 첫 줄이 "mergeguard start [--server.port=8081] … 기본 http://127.0.0.1:8080"이다. 8080이 쓰이는 상태에서 `mergeguard start`는 "8080 포트를 이미 쓰고 있습니다 … 다른 포트로 켜려면: mergeguard start --server.port=8081"을 내고 종료 코드 1로 끝났고, `--server.port=8095`로는 떴다. `MERGEGUARD_URL=http://127.0.0.1:8095 mergeguard check no-such-project a b --input examples/notice-overlap.json`은 8095 서버의 답("등록되지 않은 프로젝트입니다")을 받았고, 8096(아무것도 없음)으로 두면 "서버에 연결할 수 없습니다(http://127.0.0.1:8096)"가 나왔다. `docs/QUICKSTART.md` 1번(17~27행)의 설명과 맞는다. 이 확인으로 생긴 점검 기록은 없다(8095 38건, 8080 38건 그대로).
+  - 정리: 띄운 서버(PID 90794)를 04:08:04에 정상 종료했고 임시 폴더(276MB)를 지웠다. 원래 저장소의 `runs/`(파일 980개), `server/data`(828개), `server/projects`(6개), `~/Development/MergeGuard-lab`(676개)은 앞뒤 전체 해시가 같고, 컨테이너 수(5, 모두 멈춘 것)와 이미지 수(6)도 같다. 8080(PID 79962)은 그대로 떠 있고 점검 38건이다. 캡처 `records/screens/2026-12-19-realuse6-fresh-*.png`(8장).
+- 안내서 불일치의 현재 상태(고치지 않음)
+  - (1) 다른 포트로 켜는 방법: `docs/QUICKSTART.md`에는 있다(19행 설명, 22행 `server/bin/mergeguard start --server.port=8081`, 26행 `export MERGEGUARD_URL=http://127.0.0.1:8081`). `submission/실행_안내서.md`(03:40:26 그대로)에는 없다. 10번(168~176행)은 8080만 말하고, 11번 표 182행은 "이미 켜진 서버가 있는지 확인"만 말한다. `--server.port`, `MERGEGUARD_URL`이라는 글자가 파일에 없다.
+  - (2) 묶음에 이전 점검 기록이 들어 있어 첫 화면에 이력이 보인다는 설명: `submission/실행_안내서.md` 10번 근처에 없다. 기록 위치를 말하는 곳은 76행(화면에서 시작한 실행은 `server/data/runs/`에 남는다)뿐이다.
+  - 그 밖에 본 것: 실행 안내서 112행의 테스트 기대 수치가 web 65건, 합계 319건이다(현재 68건, 322건).
+- 남은 문제와 미실행 검증
+  - 직접 등록한 프로젝트가 쓸 수 없게 된 경우의 안내(`mergeguard register <id>`로 다시 등록)는 화면에서 보지 못했다(web 테스트가 근거). 새 폴더에서는 등록 자체가 없어 그 칸이 나오지 않는다.
+  - 새 폴더 확인은 Gradle과 npm 캐시, Docker 이미지가 있는 이 맥에서 한 것이다. 새 폴더에서 점검 실행은 하지 않았다(홈 화면 확인만).
+  - Docker 회귀, 20건 평가, `/mergeguard:check` 슬래시 명령은 이번에 돌리지 않았다. 디스크 여유 5.4GB(04:08, 작업 중 5.0~6.6GB).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080을 다시 시작한 일의 사후 확인, 실행 안내서에 다른 포트·이전 기록 설명·테스트 수치(322)를 넣을지, 좁은 화면 브랜치 B 정렬, 제출.
+- 다음 세션 첫 작업 — 실행 안내서가 맞춰진 뒤 제출 묶음 초안을 다시 만든다.
+
+### 2026-12-19 (통합 16차, 제출 묶음 초안 재작성) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 6 + 통합 15차(테스트 322건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 맥의 `~/Documents/Claude/MergeGuard-submission-draft.zip`을 현재 작업 폴더 기준으로 다시 만든다(제품 폴더 밖). 이전 묶음(03:42)은 `~/Documents/Claude/_replaced-20261219/MergeGuard-submission-draft-20261219-0342.zip`으로 옮긴다.
+- 묶기 전 확인(04:12 KST) — 통합 15차 검증(03:59) 뒤 backend, runner, server, inputgen, web, plugin 소스에 바뀐 파일이 없다(그 뒤 생긴 것은 통합 15차의 증거 로그와 화면 점검 기록뿐). 그 뒤 바뀐 것은 기록과 `submission/` 문서(04:11, 문서 작업이 갱신: 실행 안내서, 제출 전 점검표, 활용보고서 초안 hwpx·pdf와 원고)다. `submission/실행_안내서.md` 112행과 활용보고서 원고는 합계 322건(113, 35, 69, 37, 68)을 현재 수치로 담고 있고, 263·270 등 옛 합계는 건수가 늘어 온 이력 문장에만 남아 있다. 실행 안내서 10번에 다른 포트로 켜는 방법(178~186행, `--server.port=8081`과 `MERGEGUARD_URL`)과 "처음 켠 화면에 보이는 것"(188~191행)이 들어와 있고 11번 표(199행)에도 다른 포트 안내가 있다. 발표자료(pptx, 02:41)와 hwpx·pdf 안의 수치는 글자 검색으로 대조하지 않았다.
+- 묶는 방식 — 03:42 묶음과 같다. 임시 사본에서만 계정 경로와 계정명을 치환하고, 빌드 산출물과 `server/projects/` 등은 넣지 않는다. 파일 수, 치환 수, 테스트 수치와 주소는 묶음 안 `제출본_안내.md`에 있다. 이 묶음을 풀어서 실행하는 확인은 이번에 하지 않았다(통합 14차에서 이전 판 묶음으로, 통합 15차에서 같은 제외 규칙의 사본으로 홈 화면을 확인).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 묶음 내용, 활용보고서 공식 양식 반영, 제출.
+
+### 2026-12-19 (실사용 연결 7: 실제에 가까운 프로젝트) / Claude Code(Fable 5.2, 김수빈 요청 범위)
+
+- 변경 파일 — backend `custom/Adapter.java`(whenText), 테스트 `AdapterTest`(+1). server `Cli.java`(check --fixed), `CustomProjects.java`(whenText 오타 점검), `bin/mergeguard`, 테스트 `RealUseCliTest`(+1)·`AiFlowTest`(보강). web `model/story.ts`, `index.css`, `screens/custom.test.tsx`. 문서 `docs/QUICKSTART.md`, `plugin/mergeguard/skills/setup/SKILL.md`, `server/README.md`. 근거 `records/realuse7/`.
+- 테스트 — 합계 322 → 324 통과. Docker 회귀 15경우는 디스크 때문에 다시 돌리지 않았다(backend 변경 있음, runner 소스 변경 없음, 실행기 설치본은 다시 빌드).
+- 남은 것 — `server/build/libs-next/mergeguard-server.jar`(개발용 21MB)가 남아 있다. 8080 jar와 web/dist 재빌드 필요.
+- 디스크 — 여유 2.2GB. petclinic 테스트가 받은 Docker 이미지 3개(postgres:19.0, mysql:26.10, testcontainers/ryuk:0.14.0, 약 1.8GB)가 남아 있다.
+- 확인하지 못한 것 — Docker 회귀, 바뀐 화면의 실제 모습, petclinic 두 브랜치 점검, HTML 폼 앱, Windows, 플러그인 슬래시 명령.
+
+### 2026-12-19 (통합 17차, 실사용 연결 7 판 재검증, 8080 재시작 보류) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 7(테스트 324건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 새로 생긴 것은 테스트 로그 5개(각 모듈 `evidence/2026-12-19-<모듈>-mac-realuse7-final.log`)와 이 기록뿐이다.
+- 디스크와 Docker 이미지(17:36 KST) — 여유 3.9GB. 이미지 6개(eclipse-temurin:21-jre, careerflow-validation-web, careerflow-validation-api, postgres:16-alpine, moby/buildkit, mysql:8.0), 컨테이너 5개(모두 멈춘 것), 볼륨 7개. postgres:19.0, mysql:26.10, testcontainers/ryuk:0.14.0은 확인 시점에 이미 없었다. 통합 담당은 이미지, 컨테이너, 볼륨을 하나도 지우지 않았다(조율 담당이 뒤이어 "정리하지 말 것"으로 정정, 실사용 작업이 이미 지웠다고 전달받음. 누가 지웠는지는 직접 확인하지 못함).
+- 통합 16차(04:14) 뒤 바뀐 파일(build, node_modules, dist 제외) — backend `custom/Adapter.java`(17:15:26), 테스트 `AdapterTest.java`(17:15:46). server `Cli.java`(17:20:19), `CustomProjects.java`(17:15:26), `bin/mergeguard`(17:20:19), 테스트 `RealUseCliTest.java`(17:15:46), `AiFlowTest.java`(17:34:10), `README.md`. web `src/index.css`, `src/model/story.ts`(17:19:51), `src/screens/custom.test.tsx`(17:20:01). 문서 `docs/QUICKSTART.md`, `plugin/mergeguard/skills/setup/SKILL.md`(17:33:51). 기록 `STATUS.md`, `records/AI_LOG.md`, `records/DECISIONS.md`, `records/additions/2026-12-19-realuse.md`, `records/realuse7/` 6개. runner와 inputgen 소스는 바뀐 것이 없다(runner 가장 늦은 것 `FourVersionRunner.java` 02:42:52, inputgen 12/18).
+- 평가 스냅샷 대비(MergeGuard-eval-snapshot.zip, SHA-256 be78fa5d… 일치) — backend `verdict`(9개), `notice`(9개), `booking`(14개), runner `NoticeDomain`, `BookingDomain`, `probe/NoticeProbe`, `probe/BookingProbe`, inputgen `src`(28개) 모두 바이트 단위로 같다. backend에서 스냅샷과 다른 main 소스는 `custom/Adapter.java` 하나다.
+- runner 설치본(`runner/build/install/mergeguard-run`, 17:16:34 빌드) — runner jar ac2a2c79…, 실행 스크립트 223c925b…, bat eb020592…는 통합 15차 기록과 같다. 안의 backend jar는 d2a412f6… → 1b8d1008…로 바뀌었고 `backend/build/libs`의 현재 jar(17:15:51, 1b8d1008…)와 같다. 곧 backend 변경으로 다시 빌드된 것이 맞다. 이번 테스트 앞뒤로 설치본 파일 전체의 SHA-256 묶음이 같다(installDist를 부르지 않음).
+- 테스트(17:37~17:39, 현재 소스, 모듈 하나씩 `./gradlew --no-daemon cleanTest test`, web은 node 22 `npm test`) — backend 114, runner 35, inputgen 37, server 70, web 68. 합계 324건, 실패 0, 오류 0, 건너뜀 0(건수는 build/test-results의 XML과 vitest 출력에서 셈). 모듈마다 끝난 뒤 `./gradlew --stop`을 불렀다(같은 판의 Gradle 데몬 전체에 닿는 명령이다. 그때 다른 작업의 데몬이 있었는지는 확인하지 않았다).
+- 8080 재시작과 화면 점검 — **보류, 하지 않았다.** `server/bin/mergeguard start`가 안에서 `runner`의 `installDist`를 부르고(스크립트 68행), 실사용 작업이 설치본을 읽으며 Docker 회귀를 돌리는 중이라는 조율 담당의 정정에 따랐다. 서버 jar(`bootJar`)와 `web/dist`도 새로 만들지 않았다(떠 있는 8080이 쓰는 파일이다). 8080은 통합 15차가 띄운 PID 79962(03:59:33 시작, `java -jar build/libs/mergeguard-server.jar`, 작업 폴더 `server`) 그대로이고 jar는 03:32:00 판(fbc83847…), 화면은 03:59 빌드(`index-Jh9Nqz4g.js`)다. 곧 REALUSE-07의 `whenText`, `check --fixed`, 바뀐 결과 제목과 정렬은 8080에 들어 있지 않다. 점검 기록 38건(모두 done)은 그대로다.
+- `server/build/libs-next/mergeguard-server.jar` — 21,684,442바이트(17:20:31, 2a7ae7e3…). 지우지 않았다.
+- Docker 회귀 15경우 — 통합 담당은 돌리지 않았다. 실사용 작업이 돌리는 중이라고 전달받았고, 17:41 현재 `runner/evidence`에 realuse7 회귀 로그가 없어 12/18 기록과의 대조는 **대조 대기**다. 지금까지의 근거는 runner 소스와 runner jar가 통합 11차 회귀 때와 같고, 판정 코드와 공지·예약 도메인이 스냅샷과 같으며, 바뀐 `custom/Adapter`는 직접 등록 프로젝트만 쓴다는 것이다(공지·예약 경로가 Adapter를 부르지 않는지는 코드를 따라가 확인하지 않고 REALUSE-07 기록을 따랐다).
+- 디스크 — 시작 3.9GB, 테스트 중 2.9GB, 끝 2.7GB(같은 시간에 다른 작업의 Docker 회귀가 돌고 있었다). 2GB 아래로 내려간 적은 없다.
+- 남은 것 — 8080 재시작(현재 소스 빌드), 화면 점검 2건(기대값 12/18 기록: 공지 MERGE_ONLY 8건, 예약 MERGE_ONLY 3건), 바뀐 화면 확인, 회귀 로그 대조.
+- 사람이 확인할 판단 — 검토 대기(김수빈): REALUSE-07 변경 채택, 8080 재시작 시점, 제출.
+
+### 2026-12-19 (REALUSE-07 보충: Docker 회귀와 정리) / Claude Code(Fable 5.2)
+
+- 정리 — petclinic 연결 시험이 남긴 것을 지웠다: Docker 이미지 postgres:19.0, mysql:26.10, testcontainers/ryuk:0.14.0, 컨테이너 src-postgres-1, 네트워크 src_default, 익명 볼륨 1개(모두 17:32 KST 무렵 그 실행이 만든 것). Docker는 이전 상태(이미지 6, 컨테이너 5, 볼륨 7)다. REALUSE-07 본문의 "그대로 있다"는 이 시점부터 맞지 않는다.
+- Docker 회귀(REALUSE-07 판, 17:38 KST부터) — 공지 8경우, 예약 7경우를 REALUSE-04 로그와 실행 ID만 가리고 비교했다. 예약 67줄 차이 0. 공지 66줄 중 1줄 차이: 2번 경우(같은 조건 재실행)의 MERGED 팀 테스트가 3/3 대신 NOT_RUN. 그 버전 build.log 끝에 "Gradle build daemon has been stopped: stop command received"가 있었고, 같은 시각(17:37~17:39 KST) 통합 쪽 테스트가 `./gradlew --stop`을 불렀다고 조율 담당이 전했다. 판정, 관측 수, 종료 코드는 같다. 이 경우는 다시 돌리지 않았다(디스크 여유 1.6GB로 중단 기준 아래).
+- 로그 — `runner/evidence/2026-12-19-realuse7-verify-m2.log`, `…-verify-booking.log`. 실행 기록 폴더는 임시 폴더와 함께 지워 build.log는 남아 있지 않다(위 문장은 그때 읽은 것).
+- 디스크 — 여유 1.6GB. 2GB 아래라 실행을 멈췄다. 내 임시 폴더는 비어 있다.
+- **보충(17:50~18:02 KST, 조율 담당이 회귀 종료를 알린 뒤)**
+  - 디스크 확인과 정리 — 자세한 표는 `~/Documents/Claude/mg-sync/cleanup-20261219-2.md`. 여유 변동의 가장 큰 원인은 macOS 스왑(7~8GB, 12/19 17:17, 17:31, 17:58에 1GB씩 늘어남)이다. 지운 것: petclinic이 받은 Gradle 9.9.3 배포본과 그 판 전용 캐시(307MB, 12/19 17:29~17:32 생성, 이 프로젝트는 모두 9.9.4), `server/build/libs-final2`의 옛 jar(21MB), 이 세션의 테스트 임시 폴더 3개. `libs-next`의 jar는 지웠다가 8081 확인용으로 같은 내용(2a7ae7e3…)을 다시 빌드해 지금 다시 있다. 3,358MB → 3,698MB. Docker 쪽은 지울 것이 없었고(컨테이너 5개 모두 careerflow, mysql-restore, buildx 것) 아무것도 지우지 않았다. `MergeGuard-backup-*`(합계 약 9MB)는 다시 만들 수 없는 사본이라 지우지 않았다.
+  - 8080은 교체하지 않았다 — PID 79962는 통합 15차가 띄운 서버가 맞지만(03:59:33 시작, 명령줄과 작업 폴더 일치, 점검 38건 모두 done) 이 세션이 띄운 프로세스가 아니어서, 김수빈의 확인 없이 끄지 않았다. 그래서 `build/libs`의 jar도 다시 만들지 않았다(03:32 판 그대로).
+  - 대신 현재 소스 판을 8081로 띄워 확인했다 — `./gradlew bootJar -PlibsDir=libs-next`(17:52:19, 21,684,442바이트, 2a7ae7e3…) 뒤 `MERGEGUARD_JAR=build/libs-next/mergeguard-server.jar server/bin/mergeguard start --server.port=8081`. PID 23575, 17:52:35 기동, 18:00:56 정상 종료. 로그 `server/evidence/2026-12-19-demo12-8081-server.log`(ERROR, WARN 0줄). jar 안 backend jar는 1b8d1008…로 현재 backend 빌드, runner 설치본의 것과 같다. `start`가 부른 `installDist` 앞뒤로 runner 설치본 파일 전체의 SHA-256이 같다(다시 만들어지지 않음). 화면은 새 빌드(`index-n0Z2E17A.js`, `index-lA638UAi.css`, 17:52:33)다. 데이터 폴더는 8080과 같은 `server/data`를 썼다.
+  - 알아 둘 것: `web/dist`가 새 빌드로 바뀌어 **8080도 지금 새 화면 파일을 내보낸다**(서버 jar는 옛 판). 8081에서 만든 점검 2건은 `server/data/runs`에 저장됐지만 8080은 다시 켜기 전까지 38건으로 보인다.
+  - 화면 점검(8081, 기본 입력 그대로 "점검 시작") — 공지 R20261219-085420-99ed: notice-overlap, feature/department와 feature/keyword, 위반 8건 모두 MERGE_ONLY, 53.0초, 팀 테스트 1/1, 2/2, 2/2, 3/3. 예약 R20261219-085519-3342: booking-overlap, feature/extend와 feature/book, 위반 3건 모두 MERGE_ONLY, 53.7초, 팀 테스트 3/3, 5/5, 6/6, 8/8. 12/18 기록의 기대값과 같다. 실행 ID는 화면 주소에서 읽었고 결과는 API로 대조했다. 이력은 38건에서 40건(모두 done), 콘솔 오류 0, 실패한 요청 0. 좁은 화면(390)에서 브랜치 B의 사실 줄이 왼쪽에 맞춰 나오는 것을 캡처로 봤다. 측정 기록 `server/evidence/2026-12-19-realuse7-screen-log.txt`, 캡처 `records/screens/2026-12-19-realuse7-*.png`(10장). 실행 전후 여유 3.5GB → 3.4GB → 3.6GB.
+  - 회귀 로그 대조(실사용 작업이 실행, 통합 담당은 로그만 비교) — `runner/evidence/2026-12-19-realuse7-verify-m2.log`(148줄), `-verify-booking.log`(141줄)를 12/18 맥 기록과 실행 ID만 가리고 비교했다. 예약: 명령 줄의 저장소 경로 표기(`../MergeGuard-lab/…` 대 절대 경로) 6줄만 다르고 결과 줄은 차이 0. 공지: 같은 경로 표기 7줄과, 결과 줄 하나가 다르다. 2번 경우(같은 조건 재실행, R20261219-083819-0464) 32행 `MERGED 0337292 OK NOT_RUN 50 42 8 0 0`(12/18은 `3/3`). 관측 수, 판정, 재실행 비교(네 항목 true), 종료 코드는 같다.
+  - **공지 2번 NOT_RUN의 원인은 이 통합 작업의 명령이다.** 그 실행은 17:38:19에 시작했고, 통합 담당은 17:38:01, 17:38:18, 17:38:28, 17:39:07 무렵 모듈 테스트 뒤 `./gradlew --stop`을 불렀다. 네 버전의 빌드와 팀 테스트는 맥의 Gradle(9.9.4)로 돌기 때문에 이 명령이 그 실행의 데몬을 멈췄다(조율 담당이 전한 build.log 끝의 "stop command received"와 맞는다. 그 build.log는 임시 폴더에 있어 직접 읽지 못했다). 제품의 문제가 아니다.
+  - 공지 1, 2번 재실행(17:56~18:00, 임시 폴더, 원본 스크립트는 고치지 않고 같은 명령을 직접 실행) — R20261219-085641-e731과 replay R20261219-085837-f625 모두 MERGED 팀 테스트 3/3, 위반 8명 MERGE_ONLY, 재실행 비교 네 항목 true, exit=1(12/18 기록과 같음). `runner/evidence/2026-12-19-m2-case2-mac-realuse7-rerun.log`. 저장소의 `runs/`는 59건 그대로, 실험 저장소는 main 그대로다.
+  - 디스크 — 재실행이 끝난 18:00에 여유가 2.0GB(1,991MB)까지 내려갔다(17:58에 스왑 파일이 1GB 늘었다). 이 세션이 띄운 Gradle 데몬(PID 23111)과 8081 서버를 종료했다. 18:02 현재 2.0GB.
+  - 남은 것 — 8080을 현재 소스 판으로 바꾸는 일(김수빈 확인 필요), 나머지 13경우의 통합 쪽 독립 회귀(돌리지 않음).
+
+
+### 2026-12-20 (통합 18차, 8080을 현재 소스 판으로 교체) / Claude Code(Fable 5.2, 김수빈 "지금 다시 더봐바", 조율 담당 전달) / 기준: 실사용 연결 7(테스트 324건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 새로 생긴 것은 서버 로그, 화면 캡처, 점검 기록 2건, 이 기록이다.
+- 시작 상태(23:54 KST) — 여유 3.7GB, 스왑 5.1GB 중 4.3GB 사용. 맥은 재시동되지 않았다(12/18 03:43부터 켜져 있음). Docker는 켜져 있다. 8080에는 통합 15차의 PID 79962(12/19 03:59:33 시작)가 그대로 있었고 8081, 5173은 비어 있었다. 12/19 18:03 뒤 backend, runner, server, inputgen, web, plugin 소스에 바뀐 파일은 없다.
+- 8080 교체 — 통합 17차에서 "끄고 현재 소스 판으로 다시 켤까요, 여유가 2GB 이상이 되면 하겠다"고 물었고 김수빈의 다음 말이 "지금 다시 더봐바"였다. 이를 진행하라는 뜻으로 읽고 교체했다(명시적인 "예"는 아니었다). 진행 중 실행 없음(점검 38건, 분석 4건 모두 done, 실행 중 컨테이너 0)을 확인하고 PID 79962를 23:54:23에 정상 종료, `server/bin/mergeguard start`로 다시 켰다. 새 PID 47555, `http://127.0.0.1:8080`, 23:54:44 기동. 로그 `server/evidence/2026-12-20-demo13-server.log`(ERROR, WARN 0줄).
+- 새 판 확인 — `server/build/libs/mergeguard-server.jar`가 23:54:43에 다시 만들어졌다(21,684,442바이트, SHA-256 2a7ae7e3…, 12/19에 8081로 확인한 jar와 같은 내용). jar 안 backend jar는 1b8d1008…로 현재 backend 빌드와 같다. runner 설치본은 기동 앞뒤로 SHA-256이 같다. 화면은 12/19 17:52 빌드(`index-n0Z2E17A.js`)이고 web 소스가 그 뒤 바뀌지 않아 다시 빌드되지 않았다.
+- 화면 점검(8080, 기본 입력 그대로) — 공지 R20261220-145500-4f37: notice-overlap, 위반 8건 모두 MERGE_ONLY, 61.9초. 예약 R20261220-145608-0863: booking-overlap, 위반 3건 모두 MERGE_ONLY, 64.1초. 12/18 기록의 기대값과 같다. 실행 ID는 화면 주소에서 읽고 API로 대조했다. 이력은 켠 직후 40건(12/19 8081에서 만든 2건 포함)에서 42건, 모두 done. 콘솔 오류 0, 실패한 요청 0. 캡처 `records/screens/2026-12-20-realuse7-*.png`(10장), 측정 기록 `server/evidence/2026-12-20-realuse7-screen-log.txt`. 여유 3.75GB → 3.57GB → 3.57GB.
+- 하지 않은 것 — 테스트 재실행(소스 변동 없음, 통합 17차 324건), Docker 회귀, 제출 묶음. `./gradlew --stop`은 쓰지 않았고 이 세션이 띄운 Gradle 데몬 하나만 PID로 끝냈다. `server/build/libs-next`의 jar(21MB)는 그대로 있다.
+- 사람이 확인할 판단 — 검토 대기(김수빈): 8080 교체의 사후 확인, REALUSE-07 변경 채택, 제출.
+
+### 2026-12-21 (통합 19차, 제출 묶음 초안 재작성) / Claude Code(Fable 5.2, 김수빈 요청 "너가 할 수 있는건 계속 진행하라고", 조율 담당 전달) / 기준: 실사용 연결 7 + 통합 18차(테스트 324건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 맥의 `~/Documents/Claude/MergeGuard-submission-draft.zip`을 현재 작업 폴더 기준으로 다시 만든다(제품 폴더 밖). 이전 묶음(12/19 04:14, 322건 판)은 `~/Documents/Claude/_replaced-20261219/MergeGuard-submission-draft-20261219-0414.zip`으로 옮긴다.
+- 묶기 전 확인(12/21 00:02 KST) — 통합 18차(12/20 23:54) 뒤 backend, runner, server, inputgen, web, plugin 소스에 바뀐 파일이 없다. 그 뒤 생긴 것은 통합 18차의 서버 로그, 화면 점검 기록 2건(`server/data/runs/R20261220-145500-4f37`, `R20261220-145608-0863`), 캡처 10장, 기록, 그리고 `submission/` 문서(12/20 23:59~12/21 00:00, 문서 작업이 갱신: 실행 안내서, 시연 대본, 제출 전 점검표, 활용보고서 원고·hwpx·pdf, 발표자료 원고·pptx)다. `submission/실행_안내서.md` 112행과 `src/report_content.py` 68행·202행은 합계 324건(114, 35, 70, 37, 68)을 현재 수치로 담고 있고, 319·322 등 옛 합계는 report_content.py 68행의 건수가 늘어 온 이력 문장에만 있다. `시연_대본_3분.md`와 `제출_전_점검표.md`에는 테스트 합계가 적혀 있지 않다(324도 옛 합계도 0건). 활용보고서 hwpx(Contents/section0.xml)에는 324가 3곳(현재 수치), 322·319는 이력 문장에만 있다. 발표자료 pptx(슬라이드 8장과 발표자 노트 8개)에는 324, 322, 319가 0건이다(테스트 합계를 적지 않는다). 활용보고서 pdf 안의 글자는 대조하지 않았다.
+- 묶는 방식 — 04:14 묶음과 같다. 임시 사본에서만 계정 경로와 계정명을 치환하고, 빌드 산출물과 `server/projects/` 등은 넣지 않는다. 파일 수, 치환 수, 테스트 수치와 주소는 묶음 안 `제출본_안내.md`에 있다. 이 묶음을 풀어서 실행하는 확인은 하지 않는다.
+- 사람이 확인할 판단 — 검토 대기(김수빈): 묶음 내용, 활용보고서 공식 양식 반영, 제출.
+- **보충(12/21 01:50 KST, 묶음을 만든 뒤에 적음. 묶음 안 STATUS.md에는 이 줄이 없다)** — 통합 18차가 띄운 8080(PID 47555)은 12/20 23:58:48에 정상 종료 로그를 남기고 내려가 있었다(`server/evidence/2026-12-20-demo13-server.log`). 조율 담당은 23:58:43에 통합 18차 세션을 종료한 것이 원인이라고 전했다(통합 19차는 그 서버를 건드리지 않았다). 12/21 01:49에 `server/bin/mergeguard start`를 새 세션(setsid)으로 분리해 다시 켰다. 이 실행은 맥의 승인 창에서 허용을 받은 뒤 했다. PID 92415, 부모 PID 1, 프로세스 그룹과 세션 92414(이 작업의 셸 92993과 다름), `http://127.0.0.1:8080` 응답 200, 01:49:34 기동. jar는 다시 만들어지지 않았다(12/20 23:54:43, SHA-256 2a7ae7e3… 그대로). 화면도 12/19 17:52 빌드 그대로다. 점검 이력 42건, 분석 4건 모두 done. 로그 `server/evidence/2026-12-21-demo14-server.log`(ERROR, WARN 0줄). 화면 점검은 다시 돌리지 않았다. 세션이 끝난 뒤에도 서버가 살아 있는지는 이 기록 시점에 확인되지 않았다.
+
+### 2026-12-21 (실사용 연결 8: init 뼈대) / Claude Code(Fable 5.2, 김수빈 요청 범위)
+
+- 변경 파일 — server `AdapterScaffold.java`(신규), `Cli.java`(init, 안내 문구), `bin/mergeguard`, 테스트 `RealUseCliTest`(+1). web `index.css`. 문서 `docs/QUICKSTART.md`, `server/README.md`. backend, runner, inputgen, plugin 변경 없음.
+- 테스트 — 합계 324 → 325(server 71, web 68 다시 실행해 통과. 나머지는 소스 변동 없어 다시 돌리지 않음). Docker 회귀는 돌리지 않았다(판정과 실행 변경 없음).
+- 남은 것 — 8080은 REALUSE-07 판 그대로다. `server/build/libs-next/mergeguard-server.jar`가 REALUSE-08 판으로 바뀌어 있다. `web/dist`는 다시 빌드하지 않아 CSS 수정이 화면에 아직 없다. 제출 묶음과 `submission/` 문서에는 init이 없다.
+- 확인하지 못한 것 — CSS 수정의 실제 모습, 플러그인 슬래시 명령, Windows, HTML 폼 앱.
+
+### 2026-12-21 (통합 20차, 중단) / Claude Code(Fable 5.2, 김수빈 요청 "계속 확인하면서 계속 디벨롭해 … 계속 진행", 조율 담당 전달) / 기준: 실사용 연결 8
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 새로 생긴 것은 `server/evidence/2026-12-21-server-mac-realuse8-final.log`와 이 기록뿐이다.
+- 중단 사유 — 디스크 여유가 2GB 아래로 내려갔다. 추이(KST): 02:00 2.18GB(2,290,708KB), 스왑 사용 4,875MB/6,144MB → 02:01 server 테스트 직전 2.09GB → 02:02 테스트 직후 1.96GB → 02:03 1.86GB → 02:04 1.77GB(1,858,356KB), 스왑 사용 4,851MB. 테스트가 끝난 뒤에도 1분에 약 100MB씩 줄었다. 이 세션이 띄운 Gradle은 끝나 있었고 남은 Gradle 프로세스도 없었다. 원인은 찾지 않았다. 삭제나 정리는 하지 않았다.
+- 통합 19차 묶음(12/21 00:04) 뒤 바뀐 파일 — server `AdapterScaffold.java`(01:57:42 신규), `Cli.java`(01:58:33), `RealUseCliTest.java`(01:57:02), `bin/mergeguard`(01:56:35), `README.md`. web `src/index.css`(01:58:33). `docs/QUICKSTART.md`, `STATUS.md`, `records/AI_LOG.md`, `records/additions/2026-12-19-realuse.md`, `server/evidence/2026-12-21-demo14-server.log`. 실사용 연결 8 기록과 같다.
+- 다시 돌리지 않은 모듈과 근거 — backend, runner, inputgen, plugin에는 통합 17차 테스트(12/19 17:37) 뒤 바뀐 소스가 없다(가장 늦은 것: backend `AdapterTest.java` 12/19 17:15:46, runner `FourVersionRunner.java` 12/19 02:42:52, inputgen 12/18, plugin `skills/setup/SKILL.md` 12/19 17:33:51). 통합 17차 결과 backend 114, runner 35, inputgen 37을 그대로 쓴다. runner 설치본 SHA-256은 기록과 같다(runner jar ac2a2c79…, 실행 스크립트 223c925b…, 안의 backend jar 1b8d1008… = 현재 `backend/build/libs` jar). server 테스트 앞뒤로도 같다. 판정 코드는 backend 소스가 그대로라 통합 17차의 스냅샷 대조(be78fa5d…)가 유지된다(이번에 스냅샷과 직접 다시 비교하지는 않았다).
+- 테스트 — server `./gradlew --no-daemon cleanTest test`: 71건 통과, 실패 0, 오류 0, 건너뜀 0(결과 XML로도 71). 로그 `server/evidence/2026-12-21-server-mac-realuse8-final.log`. web은 돌리지 못했다. 합계 325 중 통합 쪽이 이번에 확정한 것은 server 71뿐이고 web 68은 실사용 연결 8의 실행 결과 그대로다.
+- 8080 — 건드리지 않았다. PID 92415(12/21 01:49:17 시작, 부모 PID 1, 실사용 연결 7 판 jar 2a7ae7e3…) 그대로 응답 200.
+- 하지 못한 것 — web 테스트, 8097 분리 기동 확인, 8080 교체, 화면 점검 2건과 캡처, `mergeguard init` 확인, mg-sync의 DECISIONS.md와 additions 복사.
+- 다음에 할 때의 메모 — (1) `server/build/libs-next/mergeguard-server.jar`(4e443997…)는 01:58:21에 만들어졌고 `Cli.java`와 `index.css`는 01:58:33에 마지막으로 고쳐졌다. 이 jar가 최종 소스보다 12초 이를 수 있으니 8080 교체에는 현재 소스로 새로 빌드한 jar를 쓴다. (2) `mergeguard start --server.port=8097`을 그대로 부르면 bootJar가 켜져 있는 8080의 jar(`build/libs`)를 덮어쓴다. 8097 시험은 `MERGEGUARD_JAR=build/libs-next/mergeguard-server.jar`를 주어 bootJar를 건너뛰게 한다. 이 경우에도 `web/dist`는 새로 빌드된다(index.css가 dist보다 새것).
+- 사람이 확인할 판단 — 검토 대기(김수빈): 디스크 여유 확보, 그 뒤 이어서 진행할지.
