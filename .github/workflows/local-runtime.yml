@@ -109,7 +109,7 @@ jobs:
       - name: 설치하고 서버 켜기
         run: |
           if command -v ollama > /dev/null; then echo "이 러너에 Ollama가 이미 있습니다. 없는 PC를 확인하려는 검사입니다"; exit 1; fi
-          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin" MERGEGUARD_HOME="$RUNNER_TEMP/mg/home"
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin" MERGEGUARD_HOME="$RUNNER_TEMP/mg/work"
           bash packaging/install.sh --from bundle/mergeguard-0.0.0-rt.tar.gz
           nohup "$MERGEGUARD_BIN/mergeguard" start --server.port=18080 --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/api/system > /dev/null && exit 0; sleep 2; done
@@ -118,9 +118,9 @@ jobs:
         run: |
           if ! python3 tools/check_local_runtime.py http://127.0.0.1:18080 30; then
             tail -40 "$RUNNER_TEMP/server.log"
-            tail -40 "$RUNNER_TEMP/mg/home/data/ollama/ollama.log" 2> /dev/null || true
+            tail -40 "$RUNNER_TEMP/mg/work/data/ollama/ollama.log" 2> /dev/null || true
             exit 1
           fi
           # 실행기는 시스템에 설치하지 않고 작업 폴더 아래에만 둔다.
-          test -n "$(find "$RUNNER_TEMP/mg/home/data/ollama" -name ollama -type f)"
-          test -z "$(find "$RUNNER_TEMP/mg/home/data/ollama" -maxdepth 1 -name 'download-*')"
+          test -n "$(find "$RUNNER_TEMP/mg/work/data/ollama" -name ollama -type f)"
+          test -z "$(find "$RUNNER_TEMP/mg/work/data/ollama" -maxdepth 1 -name 'download-*')"
