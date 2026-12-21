@@ -607,3 +607,20 @@
 
 - 변경 파일 — server `CustomProjects.java`, 테스트 `RealUseCliTest`, `ImportTest`. 브랜치 `fix/server-empty-skeleton`.
 - 테스트 — server 77건 통과. 합계는 338 그대로(테스트 수는 늘지 않고 단언만 더함).
+
+### 2026-12-21 (통합 23차, PR 2 확인 뒤 병합) / Claude Code(Fable 5.2, 김수빈 요청 "ㄱㄱ, 별 이상없으면 머지", 조율 담당 전달) / 기준: 실사용 연결 10b(테스트 338건)
+
+- 변경 파일 — 소스와 submission/ 문서는 고치지 않았다. 새로 생긴 것: 각 모듈 `evidence/2026-12-21-<모듈>-mac-realuse11-final.log`(5개), 이 기록.
+- PR 2 검토(`fix/server-empty-skeleton`, HEAD `6852bb6`, 커밋 2개) — 변경 파일 6개(+77, -7): `server/src/main/java/mergeguard/server/CustomProjects.java`(+30, -6), `server/src/test/.../ImportTest.java`(+1, -1), `RealUseCliTest.java`(+13), `STATUS.md`(+5), `records/AI_LOG.md`(+12), `records/additions/2026-12-19-realuse.md`(+16). 설명(내용이 빈 뼈대를 "작성 필요"로 표시하고 점검을 막음)과 범위가 맞다. backend, runner, inputgen, web은 origin/main 대비 diff가 비어 있다. submission/, server/data/, 빌드 산출물, 비밀 값은 들어 있지 않다. GitHub 상태는 mergeable, clean이었다.
+  - 검토 중 본 것 — `emptySkeleton`은 입력 형식에 정의한 값이 없고 본문 있는 요청의 본문이 모두 비었을 때 뼈대로 본다. 입력도 본문도 없는 연결 파일을 사람이 일부러 쓰면 걸린다(PR 기록에도 적혀 있다). 병합을 막을 문제로 보지 않았다.
+- PR 3 — 검토 중에 README PR 3이 main에 먼저 병합됐다(`91cbb96`, 11:59 KST, README.md와 docs/images/ 4개, 이 작업이 한 일이 아니다). PR 2와 겹치는 파일이 없고 그 뒤에도 PR 2는 mergeable, clean이었다. 테스트는 PR 2 HEAD `6852bb6`에서 돌렸고 PR 3을 합친 상태로는 다시 돌리지 않았다(PR 3은 소스를 바꾸지 않는다).
+- 테스트(`6852bb6`, 12:03 KST) — `./gradlew cleanTest test`: backend 114, runner 35, inputgen 37, server 77. `npm test`(Node 22.23.3): web 75. 합계 338건 통과, 실패 0, 오류 0, 건너뜀 0(Gradle 결과 XML의 시각이 이번 실행임을 확인). 첫 번째로 `./gradlew test`만 돌렸을 때는 네 모듈 모두 UP-TO-DATE로 끝나 실제로 실행되지 않았다. 그래서 `cleanTest test`로 다시 돌렸고 로그는 다시 돌린 것이다. `server/bin/mergeguard start`, installDist, bootJar는 실행하지 않았다.
+- PR 2 병합 — 김수빈이 프로젝트 대화에서 "ㄱㄱ, 별 이상없으면 머지"라고 답한 데 따라(11:56 KST) 위 확인 뒤 merge commit으로 병합했다. 병합 커밋 `412011d`(12:06:48 KST). 브랜치는 지우지 않았다.
+- 맥 폴더 — `git checkout main`, `git pull --ff-only`로 `412011d`에 맞췄다(PR 3 변경 포함). submission/은 전환 전후 파일 23개, 목록과 크기가 같다. `git diff 6852bb6 412011d -- backend runner inputgen server web`은 비어 있다.
+- 8080 — PID 83830(12/21 11:53:36 시작, `server/build/libs/mergeguard-server.jar`, jar 수정 시각 11:53, PR 2 마지막 커밋 11:49:30). jar 안의 `CustomProjects.class`와 PR 2 소스를 컴파일한 클래스의 SHA-256이 같다(7cb661a3…). jar에 "작성 필요: 내용 없는 뼈대" 문구가 있고 옛 문구는 없다. 곧 병합된 main과 같은 판으로 보고 끄거나 다시 켜지 않았다. 8080에는 빈 뼈대 프로젝트가 없어 "작성 필요" 화면과 doctor 출력은 직접 보지 못했다(새 프로젝트는 등록하지 않았다).
+- 화면 점검(8080, 기본 입력 그대로, 12:07~12:09 KST) — 공지 R20261221-030731-80a4: notice-overlap, 위반 8건 모두 MERGE_ONLY, 65.3초. 예약 R20261221-030846-7795: booking-overlap, 위반 3건 모두 MERGE_ONLY, 53.6초. 실행 ID는 화면 주소에서 읽고 API로 대조했다. 이력 44건에서 46건, 모두 done. 8080 로그(`2026-12-21-realuse10b-8080.log`)의 ERROR·WARN 0줄. 캡처는 찍지 않았다. 콘솔 오류와 가로 넘침은 이번에 재지 않았다.
+- 디스크 여유(`df -h /`) — 시작 6.4GB → 테스트 뒤 6.2GB → 화면 점검 뒤 4.9GB.
+- 커밋하지 않고 둔 것 — `server/evidence/2026-12-21-realuse10-8080.log`(옛 서버 PID 81692가 꺼지며 2줄 더 쓴 것), `server/evidence/2026-12-21-realuse10b-8080.log`(켜져 있는 8080이 쓰는 파일). 둘 다 실사용 작업의 파일이라 손대지 않았다.
+- 하지 않은 것 — 빈 뼈대를 실제로 등록해 "작성 필요"를 화면에서 보는 것, PR 3 병합 뒤 상태의 테스트 재실행, 화면 캡처, Docker 회귀, 제출 묶음 재작성(제출물이 아니라 만들지 않음).
+- 다음 한 가지 — 8080이 아닌 다른 포트와 임시 폴더에서 `mergeguard init` 뼈대를 등록해 프로젝트 화면과 doctor에 "작성 필요"가 나오는지 직접 본다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
