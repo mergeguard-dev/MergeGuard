@@ -183,6 +183,16 @@ public class LocalModel {
         }
     }
 
+    /**
+     * 연결을 끊거나 다른 AI로 바꿨을 때 부른다. 이 서버가 직접 켠 실행기만 끄고, 사용자가 따로 켠 Ollama는 건드리지 않는다.
+     * 받거나 켜는 중이면 그대로 둔다(그 일이 끝나면 연결된다).
+     */
+    public synchronized void released() {
+        if (runtime != null && progress == null) {
+            runtime.stop();
+        }
+    }
+
     /** 서버를 끌 때 부른다. 직접 켠 실행기만 끈다. */
     public void close() {
         if (runtime != null) {
