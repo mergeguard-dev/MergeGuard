@@ -135,7 +135,7 @@ runs:
         FIXED: ${{ inputs.fixed }}
         FAIL: ${{ inputs.fail-on-violation }}
       run: |
-        set -uo pipefail
+        set +e -uo pipefail   # 위반이면 check 가 1로 끝난다. 그 값을 읽어 판단해야 하므로 바로 멈추지 않는다
         ARGS=("$ID" "$A" "$B")
         [ -z "$INPUT" ] || ARGS+=(--input "$(cd "$(dirname "$INPUT")" && pwd)/$(basename "$INPUT")")
         [ -z "$FIXED" ] || ARGS+=(--fixed "$FIXED")
