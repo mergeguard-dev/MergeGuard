@@ -257,6 +257,17 @@ export interface LocalAiStatus {
   error?: string
   /** 오류에 맞는 안내가 있을 때 그 코드. 디스크가 차서 멈췄으면 LOCAL_MODEL_NO_SPACE */
   errorCode?: string
+  /** 고를 수 있는 무료 모델. 맨 앞이 기본(standard). 예전 서버에는 없다 */
+  choices?: LocalAiChoice[]
+}
+export interface LocalAiChoice {
+  model: string
+  /** 받을 크기. 모르면 0 */
+  bytes: number
+  license: string | null
+  /** 그래픽 카드 없는 PC에서 느린 큰 모델 */
+  slow: boolean
+  standard: boolean
 }
 /** 이 PC에 Claude Code가 있는지와 쓰는 법. 서버는 Claude Code의 로그인을 쓰지 않는다 */
 export interface ClaudeCodeStatus {

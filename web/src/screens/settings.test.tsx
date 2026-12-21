@@ -109,6 +109,38 @@ it('가진 AI가 없으면 이 PC에 무료 모델을 받아 연결한다', asyn
   await waitFor(() => expect(screen.getByText(/연결됨: 이 PC에서 도는 모델/)).toBeTruthy(), { timeout: 4000 })
 })
 
+it('더 큰 무료 모델을 고르면 크기와 느리다는 것을 보여 주고 그 모델을 받는다', async () => {
+  const picked: (string | undefined)[] = []
+  const local = [...providers, { id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  const choices = [
+    { model: 'qwen2.5-coder:1.5b', bytes: 986_000_000, license: 'Apache 2.0', slow: false, standard: true },
+    { model: 'qwen2.5-coder:7b', bytes: 4_683_000_000, license: 'Apache 2.0', slow: true, standard: false },
+  ]
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers: local }),
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => ({ state: 'ready', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434', choices }),
+        setupLocalAi: async (_replace?: boolean, model?: string) => {
+          picked.push(model)
+          return { state: 'pulling', model: model ?? 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434', status: 'pulling', completed: 0, total: 0, choices }
+        },
+      })}
+    />,
+  )
+  // 기본은 작은 모델이고, 받아 둔 것이 있으면 그것으로 바로 연결한다
+  expect((await screen.findByRole('radio', { name: /qwen2.5-coder:1.5b/ }) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByRole('button', { name: '받아 둔 무료 모델로 연결' })).toBeTruthy()
+  expect(screen.getByText(/더 크고 느립니다/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: /qwen2.5-coder:7b/ }))
+  // 큰 모델은 아직 없으니 받는다고 알리고 크기를 보여 준다
+  expect(await screen.findByText(/qwen2.5-coder:7b 모델을 이 PC에 내려받습니다\(약 4.7GB\)/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '무료 모델 설치하고 연결' }))
+  await waitFor(() => expect(picked).toEqual(['qwen2.5-coder:7b']))
+})
+
 it('다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다', async () => {
   const local = [...providers, { id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
   const calls: boolean[] = []

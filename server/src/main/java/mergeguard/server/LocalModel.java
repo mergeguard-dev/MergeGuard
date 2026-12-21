@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
@@ -29,7 +30,10 @@ public class LocalModel {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final AiSettings settings;
     private final String ollama;
+    /** 기본으로 받는 모델(설정 mergeguard.local-model). 화면에서 고르지 않으면 이것을 받는다. */
     private final String model;
+    /** 지금 받거나 켜는 중인 모델. progress가 있을 때만 뜻이 있다. */
+    private volatile String pending;
     private final ExecutorService background;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -57,13 +61,51 @@ public class LocalModel {
         this.background = background;
     }
 
+    /** 화면에서 고를 수 있는 무료 모델. 크기는 Ollama 라이브러리가 보여 주는 값(2026-12-22 확인), 라이선스는 모델 카드의 것이다. */
+    record Choice(String model, long bytes, String license, boolean slow) {
+    }
+
+    static final Choice SMALL = new Choice("qwen2.5-coder:1.5b", 986_000_000L, "Apache 2.0", false);
+    /** 작은 모델보다 크고 느리다. 그래픽 카드 없는 리눅스 러너에서 자동 준비 요청 하나가 5분을 넘겼다(AI 길 화면 검사, 2026-12-22). */
+    static final Choice BIG = new Choice("qwen2.5-coder:7b", 4_683_000_000L, "Apache 2.0", true);
+
+    /** 기본 모델(맨 앞)과 더 큰 모델. 기본 모델을 설정으로 바꿨으면 그 크기와 라이선스는 모른다(0, null). */
+    List<Choice> choices() {
+        Choice standard = model.equals(SMALL.model()) ? SMALL : model.equals(BIG.model()) ? BIG : new Choice(model, 0, null, false);
+        return standard.equals(BIG) ? List.of(BIG) : List.of(standard, BIG);
+    }
+
+    /** 화면에 보일 모델: 받는 중이면 그것, 이 PC의 모델로 연결돼 있으면 그것, 아니면 기본 모델 */
+    private String current() {
+        if (progress != null && pending != null) {
+            return pending;
+        }
+        AiSettings.Config now = settings.get().orElse(null);
+        if (now != null && now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1")) {
+            return now.model();
+        }
+        return model;
+    }
+
     /**
      * 화면에 보여 줄 상태. state는 not_running, no_model, installing, starting, pulling, ready 가운데 하나.
      * runtime은 실행기를 직접 받아 켤 수 있는지: canInstall이 true면 not_running에서도 누름 한 번으로 끝까지 간다.
      */
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("model", model);
+        String current = current();
+        m.put("model", current);
+        List<Map<String, Object>> list = new java.util.ArrayList<>();
+        for (Choice c : choices()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("model", c.model());
+            one.put("bytes", c.bytes());
+            one.put("license", c.license());
+            one.put("slow", c.slow());
+            one.put("standard", c.model().equals(model));
+            list.add(one);
+        }
+        m.put("choices", list);
         m.put("server", ollama);
         Map<String, Object> rt = new LinkedHashMap<>();
         boolean have = runtime != null && runtime.installed();
@@ -79,7 +121,7 @@ public class LocalModel {
             m.put("total", p.total());
             return m;
         }
-        Boolean has = hasModel();
+        Boolean has = hasModel(current);
         m.put("state", has == null ? "not_running" : has ? "ready" : "no_model");
         if (error != null) {
             m.put("error", error);
@@ -95,64 +137,103 @@ public class LocalModel {
      * @param replace 다른 AI가 이미 연결돼 있을 때 그 연결과 저장된 키를 지우고 바꿔도 되는지. false인데 다른 연결이 있으면 409로 묻는다.
      */
     public synchronized Map<String, Object> setup(boolean replace) {
+        return setup(replace, null);
+    }
+
+    /**
+     * @param pick 고른 모델(choices() 가운데 하나). null이면 기본 모델. 이 PC의 다른 무료 모델로 바꾸는 것은 지워지는 키가 없어 묻지 않는다.
+     */
+    public synchronized Map<String, Object> setup(boolean replace, String pick) {
+        if (pick != null && choices().stream().noneMatch(c -> c.model().equals(pick))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "고를 수 있는 무료 모델이 아닙니다: " + (pick.length() > 60 ? pick.substring(0, 60) : pick));
+        }
         if (progress != null) {
             return view();
         }
+        String target = pick != null ? pick : model;
         AiSettings.Config now = settings.get().orElse(null);
-        if (now != null && !replace && !(now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1") && now.model().equals(model))) {
+        if (now != null && !replace && !(now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1"))) {
             throw new ApiException(HttpStatus.CONFLICT, "AI_ALREADY_CONNECTED", "이미 " + AiSettings.provider(now.provider()).title()
                     + "에 연결돼 있습니다. 무료 모델로 바꾸면 그 연결과 저장된 키가 지워집니다");
         }
-        Boolean has = hasModel();
+        Boolean has = hasModel(target);
         if (has == null) {
             if (runtime == null || !(runtime.installed() || runtime.supported())) {
                 throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NOT_RUNNING", "이 PC에서 Ollama가 켜져 있지 않습니다. 설치해 켠 뒤 다시 눌러 주세요");
             }
-            if (!runtime.installed() && runtime.spaceFree() < runtime.spaceNeeded()) {
-                throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NO_SPACE", "무료 모델을 받을 디스크 공간이 모자랍니다. "
-                        + gb(runtime.spaceNeeded()) + "GB쯤 필요한데 " + gb(runtime.spaceFree()) + "GB가 남아 있습니다");
+            long need = runtime.spaceNeeded() - MODEL_SPACE + space(target);
+            if (!runtime.installed() && runtime.spaceFree() < need) {
+                throw noRoom(need, runtime.spaceFree());
+            }
+            // 실행기는 있고 꺼져 있다. 켠 뒤 모델이 없으면 받으므로 지금 공간을 본다(이미 받아 둔 모델이면 조금 더 엄격할 뿐이다)
+            if (runtime.installed()) {
+                roomFor(target);
             }
             error = null;
             errorCode = null;
+            pending = target;
             progress = runtime.installed() ? new Progress("starting", "모델 실행기를 켜는 중", 0, 0) : new Progress("installing", "모델 실행기를 받는 중", 0, runtime.bytes());
-            background.execute(() -> prepare(now));
+            background.execute(() -> prepare(now, target));
             return view();
         }
         error = null;
         errorCode = null;
         if (has) {
-            connect();
+            connect(target);
             return view();
         }
+        roomFor(target);
+        pending = target;
         progress = new Progress("pulling", "받을 준비 중", 0, 0);
-        background.execute(() -> pull(now));
+        background.execute(() -> pull(now, target));
         return view();
     }
+
+    /** 모델을 받기 전에 모델이 들어갈 폴더의 디스크를 본다. 모자라면 받지 않고 필요한 공간과 남은 공간을 알린다. */
+    private void roomFor(String target) {
+        long free = freeSpace.applyAsLong(modelsDir());
+        if (free > 0 && free < space(target)) {
+            throw noRoom(space(target), free);
+        }
+    }
+
+    private static ApiException noRoom(long need, long free) {
+        return new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NO_SPACE", "무료 모델을 받을 디스크 공간이 모자랍니다. "
+                + gb(need) + "GB쯤 필요한데 " + gb(free) + "GB가 남아 있습니다");
+    }
+
+    /** 모델이 들어가는 폴더: 직접 받은 실행기면 그 폴더, 따로 설치한 Ollama면 기본 위치(~/.ollama) */
+    private Path modelsDir() {
+        return runtime != null && runtime.installed() ? runtime.home() : Path.of(System.getProperty("user.home"), ".ollama");
+    }
+
+    /** 남은 공간을 재는 방법. 테스트에서만 바꾼다. 모르면 0을 돌려주고 그때는 막지 않는다 */
+    java.util.function.ToLongFunction<Path> freeSpace = LocalModel::free;
 
     private static String gb(long bytes) {
         return String.format(java.util.Locale.ROOT, "%.1f", bytes / 1e9);
     }
 
     /** 실행기를 받아(없을 때만) 켜고, 답할 때까지 기다린 뒤 모델을 받는다. */
-    private void prepare(AiSettings.Config atStart) {
+    private void prepare(AiSettings.Config atStart, String target) {
         try {
             if (!runtime.installed()) {
                 runtime.install((done, total) -> progress = new Progress("installing", "모델 실행기를 받는 중", done, total));
             }
             progress = new Progress("starting", "모델 실행기를 켜는 중", 0, 0);
-            Boolean has = startAndWait();
+            Boolean has = startAndWait(target);
             if (has == null) {
                 throw new IOException("모델 실행기를 켰지만 " + START_WAIT.toSeconds() + "초 안에 답이 없습니다. 기록은 " + runtime.home().resolveSibling("ollama.log") + " 에 있습니다");
             }
             if (has) {
-                finish(atStart);
+                finish(atStart, target);
                 progress = null;
                 return;
             }
             progress = new Progress("pulling", "받을 준비 중", 0, 0);
         } catch (IOException | RuntimeException e) {
             if (diskFull(e)) {
-                noSpace(runtime.spaceFree(), runtime.installed() ? MODEL_SPACE : runtime.spaceNeeded());
+                noSpace(runtime.spaceFree(), runtime.installed() ? space(target) : runtime.spaceNeeded() - MODEL_SPACE + space(target));
             } else {
                 fail("무료 모델을 준비하지 못했습니다: ", e);
             }
@@ -164,18 +245,18 @@ public class LocalModel {
             progress = null;
             return;
         }
-        pull(atStart);
+        pull(atStart, target);
     }
 
     static final Duration START_WAIT = Duration.ofSeconds(90);
 
-    private Boolean startAndWait() throws IOException, InterruptedException {
+    private Boolean startAndWait(String target) throws IOException, InterruptedException {
         runtime.start();
         long until = System.nanoTime() + START_WAIT.toNanos();
-        Boolean has = hasModel();
+        Boolean has = hasModel(target);
         while (has == null && System.nanoTime() < until && runtime.running()) {
             Thread.sleep(500);
-            has = hasModel();
+            has = hasModel(target);
         }
         return has;
     }
@@ -187,7 +268,7 @@ public class LocalModel {
     public void resume() {
         try {
             AiSettings.Config now = settings.get().orElse(null);
-            if (runtime != null && runtime.installed() && now != null && now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1") && hasModel() == null) {
+            if (runtime != null && runtime.installed() && now != null && now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1") && hasModel(now.model()) == null) {
                 runtime.start();
             }
         } catch (IOException | RuntimeException e) {
@@ -214,6 +295,11 @@ public class LocalModel {
 
     /** 모델 하나를 받아 두는 데 드는 공간 어림값(작은 모델 약 1GB와 여유). */
     static final long MODEL_SPACE = 1_200_000_000L;
+
+    /** 이 모델을 받는 데 드는 공간 어림값. 크기를 모르면 MODEL_SPACE */
+    long space(String target) {
+        return choices().stream().filter(c -> c.model().equals(target) && c.bytes() > 0).findFirst().map(c -> c.bytes() + 200_000_000L).orElse(MODEL_SPACE);
+    }
 
     /**
      * 디스크가 차서 실패했는지. 자바의 쓰기 오류와 Ollama가 돌려준 오류 문장을 함께 본다.
@@ -259,22 +345,22 @@ public class LocalModel {
     }
 
     /** 받는 동안 연결이 달라졌으면 덮어쓰지 않는다. 받는 동안 연결을 끊었으면 지워지는 것이 없으니 그대로 연결한다. */
-    private synchronized void finish(AiSettings.Config atStart) {
+    private synchronized void finish(AiSettings.Config atStart, String target) {
         AiSettings.Config now = settings.get().orElse(null);
         if (now == null || now.equals(atStart)) {
-            connect();
+            connect(target);
         } else {
             error = "모델은 받았습니다. 받는 동안 " + AiSettings.provider(now.provider()).title()
                     + "에 연결되어 무료 모델로 바꾸지 않았습니다. 바꾸려면 다시 눌러 주세요";
         }
     }
 
-    private void connect() {
-        settings.save("local", ollama + "/v1", model, null);
+    private void connect(String target) {
+        settings.save("local", ollama + "/v1", target, null);
     }
 
     /** @return 모델이 있으면 true, 없으면 false, Ollama에 닿지 못하면 null */
-    private Boolean hasModel() {
+    private Boolean hasModel(String model) {
         try {
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(ollama + "/api/tags")).timeout(Duration.ofSeconds(5)).GET().build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -297,7 +383,7 @@ public class LocalModel {
     }
 
     /** @param atStart 받기를 시작할 때의 연결(없으면 null). 받는 동안 연결이 달라졌으면 끝났을 때 묻지 않고 덮어쓰지 않는다. */
-    private void pull(AiSettings.Config atStart) {
+    private void pull(AiSettings.Config atStart, String model) {
         try {
             byte[] body = JSON.writeValueAsBytes(JSON.createObjectNode().put("model", model).put("stream", true));
             HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(ollama + "/api/pull")).header("Content-Type", "application/json")
@@ -326,12 +412,12 @@ public class LocalModel {
             if (!ok) {
                 throw new IOException(last == null ? "받기가 중간에 끊겼습니다" : last);
             }
-            finish(atStart);
+            finish(atStart, model);
         } catch (IOException | RuntimeException e) {
             if (diskFull(e)) {
                 Progress p = progress;
                 long left = p != null && p.total() > p.completed() ? p.total() - p.completed() : 0;
-                noSpace(free(runtime != null ? runtime.home() : Path.of(System.getProperty("user.home"), ".ollama")), left + MODEL_SPACE / 2);
+                noSpace(freeSpace.applyAsLong(modelsDir()), left + space(model) / 2);
                 return;
             }
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
