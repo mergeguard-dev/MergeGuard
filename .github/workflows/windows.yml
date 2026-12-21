@@ -249,6 +249,50 @@ jobs:
           # 마지막 명령의 종료 코드(1)가 이 단계의 결과가 되지 않게 한다.
           exit 0
 
+      # 예전에 "서버 켜기" 단계에서 이 순서(켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜기)를 했을 때
+      # 오류 문구 없이 20초 만에 종료 코드 1로 끝난 적이 있다(실행 50750674408). 그때는 원인을 남기지 못했다.
+      # 같은 순서를 여기서 다시 하되, 하기 전에 무엇을 끄려는지 적고 오류를 잡아 보여 준다.
+      # 대상은 "서버 켜기"가 18079에 켜 둔 서버다. 점검에 쓴 18080 서버는 건드리지 않는다.
+      - name: 서버를 끄고 같은 포트로 바로 다시 켜기
+        shell: pwsh
+        run: |
+          $port = 18079
+          $log = "$env:RUNNER_TEMP\server-restart.log"
+          try {
+            $listen = @(Get-NetTCPConnection -LocalPort $port -State Listen)
+            Write-Host "듣는 항목 $($listen.Count)개"
+            foreach ($c in $listen) {
+              $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
+              Write-Host "  주소 $($c.LocalAddress) 프로세스 $($c.OwningProcess) $($proc.Name) 부모 $($proc.ParentProcessId)"
+            }
+            Write-Host "이 단계의 셸: $PID"
+            # 예전 방식 그대로: 듣는 항목마다 그 프로세스를 끈다(같은 프로세스가 두 번 나오면 두 번째는 이미 없다).
+            $old = $null
+            try { $listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force } } catch { $old = $_.Exception.Message }
+            Write-Host "예전 방식으로 끄기: $(if ($old) { "오류: $old" } else { '오류 없음' })"
+            $freed = $false
+            foreach ($i in 1..30) {
+              if (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)) { $freed = $true; break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $freed) { throw "30초가 지나도 포트 $port 가 비지 않았습니다" }
+            Write-Host "포트가 빈 것을 확인: $i 번째 확인에서"
+            Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=$port --mergeguard.isolation=process > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
+            $sys = $null
+            foreach ($i in 1..60) {
+              try { $sys = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/system"; break } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $sys) { throw "같은 포트에 다시 켠 서버가 뜨지 않았습니다($port)" }
+            Write-Host "같은 포트에 다시 켠 서버: isolation=$($sys.isolation) version=$($sys.version) ($i 번째 확인에서)"
+            if ($sys.isolation -ne 'process') { throw "다시 켠 서버의 상태가 다릅니다: $($sys.isolation)" }
+          } catch {
+            Write-Host "실패: $($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            if (Test-Path $log) { Write-Host "== $log"; Get-Content $log -Tail 40 -Encoding UTF8 }
+            exit 1
+          }
+          exit 0
+
       - name: 실패하면 기록 보기
         if: failure()
         shell: bash
