@@ -421,7 +421,7 @@ public class CustomProjects {
             } else if (blocked != null) {
                 // 자동으로 만든 뼈대는 형식은 맞지만 요청 본문과 입력이 비어 있어 그대로는 점검이 뜻이 없다.
                 add(out, "adapter", false, "작성 필요: 내용 없는 뼈대입니다. 요청 본문과 입력 형식, 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
-                        + " (저장소 폴더에서 Claude Code의 /mergeguard:setup을 쓰거나 docs/QUICKSTART.md의 표를 보고 직접 고칩니다)");
+                        + " (AI 없이는 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 채웁니다. 항목의 뜻은 docs/QUICKSTART.md의 표에 있습니다. Claude Code를 쓴다면 저장소 폴더에서 /mergeguard:setup에 맡겨도 됩니다)");
             } else if (p.origin() != null && adapterFile != null && !Files.isRegularFile(adapterFile)) {
                 add(out, "adapter", false, "연결 파일이 없습니다. 저장소에서 JSON API 주소를 찾지 못해 뼈대를 만들지 못했습니다. 직접 써서 여기에 두세요: "
                         + adapterFile + " (형식은 docs/QUICKSTART.md)");
@@ -460,7 +460,7 @@ public class CustomProjects {
             }
             int n = JSON.readTree(approved(p)).size();
             add(out, "rules", n > 0, n > 0 ? "승인된 규칙 " + n + "개"
-                    : "승인된 규칙이 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 화면이나 터미널에서 승인하세요");
+                    : "승인된 규칙이 없습니다. AI 없이는 프로젝트 화면의 \"양식으로 규칙 쓰기\"나 터미널의 'mergeguard draft-rule'로 초안을 넣고(Claude Code에서는 /mergeguard:rules) 화면이나 터미널에서 승인하세요");
         }
         return out;
     }
