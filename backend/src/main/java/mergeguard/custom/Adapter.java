@@ -1,0 +1,564 @@
+package mergeguard.custom;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import mergeguard.verdict.ParseResult;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 연결 파일(adapter.json). 네 버전에 똑같이 보낼 요청과 읽을 관측 주소를 적는다. 규칙과 기대값은 여기 없다.
+ * 주소는 앱 안의 경로만 허용한다.
+ *
+ * 기능을 알아내는 방법은 둘 중 하나다. featuresPath는 앱에 넣어 둔 연결 코드에 묻고,
+ * features는 그 버전의 소스에 파일이 있는지로 정한다(저장소에 코드를 더하지 않아도 된다).
+ *
+ * @param artifact      빌드 산출물 경로. null이면 build/libs(Maven은 target)의 실행 jar 하나를 찾는다
+ * @param featuresPath  null이면 features의 파일 유무로 기능을 정한다
+ * @param resetPath     null이면 초기화 요청을 보내지 않는다(버전마다 새 환경에서 시작하므로 내장 DB면 비어 있다)
+ * @param readyPath     featuresPath가 없을 때 앱이 켜졌는지 물어볼 주소. null이면 첫 관측 주소
+ * @param runTests      빌드할 때 저장소의 테스트도 돌릴지. 결과는 기록만 하고 판정에 쓰지 않는다
+ * @param buildSeconds  버전 하나의 빌드 제한 시간. 0이면 기본값
+ * @param headers       모든 요청에 붙일 헤더. 값의 {saved.이름}은 앞 단계가 저장한 값으로 바뀐다(아직 없으면 그 헤더를 뺀다)
+ * @param env           앱을 켤 때 줄 환경변수(시험용 값만)
+ * @param services      앱과 같은 격리 네트워크에 함께 띄울 컨테이너(DB 등). 이 PC에 이미 있는 이미지여야 한다
+ * @param buildParallel 함께 빌드할 버전 수(1~4). 0이면 기본값. 실행과 관측은 언제나 한 번에 하나다
+ */
+public record Adapter(String profile, String artifact, String featuresPath, String resetPath, JsonNode resetBody,
+        List<Step> steps, List<Observe> observe, JsonNode inputSchema, JsonNode exampleInput, List<Feature> features,
+        String readyPath, boolean runTests, int buildSeconds, Map<String, String> headers, Map<String, String> env,
+        List<Service> services, int buildParallel) {
+
+    /**
+     * 소스에 whenFile이 있는 버전에서 켜진 것으로 보는 기능. whenText가 있으면 그 파일에 그 글자가 있어야 켜진 것으로 본다
+     * (새 파일 없이 기존 파일에 메서드나 주소를 더하는 기능 브랜치용).
+     */
+    public record Feature(String name, String whenFile, String whenText) {
+    }
+
+    /**
+     * @param headers 이 요청에만 붙일 헤더
+     * @param save    응답 JSON에서 꺼내 둘 값(이름 → 필드 경로). 뒤 단계가 {saved.이름}, "$saved.이름"으로 쓴다
+     * @param saveKey 반복 단계에서 항목마다 따로 저장할 때의 열쇠(예 "$item.id"). 뒤 단계는 {saved.이름[item.id]}로 쓴다
+     */
+    public record Step(String name, String feature, String method, String path, JsonNode body, String forEach,
+            List<Integer> accept, Map<String, String> headers, Map<String, String> save, String saveKey) {
+    }
+
+    /** @param port 0보다 크면 앱을 켜기 전에 이 포트가 열릴 때까지 기다린다 */
+    public record Service(String name, String image, Map<String, String> env, int port) {
+    }
+
+    /** @param rowsAt 응답이 객체일 때 행 배열이 들어 있는 필드(예 content, data.items). null이면 응답 자체가 배열 */
+    public record Observe(String name, String path, String rowsAt) {
+        public Observe(String name, String path) {
+            this(name, path, null);
+        }
+    }
+
+    /** 입력값을 채운 실제 요청 하나. feature가 꺼진 버전에서는 보내지 않는다. */
+    public record Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept,
+            Map<String, String> headers, Map<String, String> save) {
+        public Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept) {
+            this(step, feature, method, path, body, accept, Map.of(), Map.of());
+        }
+    }
+
+    static final Pattern NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,39}$");
+    private static final Pattern PROFILE = Pattern.compile("^[A-Za-z0-9_-]{1,40}$");
+    private static final Pattern PATH = Pattern.compile("^/(?!/)(?!.*\\.\\.)[A-Za-z0-9/_.?=&{}\\[\\]-]{0,200}$");
+    private static final Pattern ARTIFACT = Pattern.compile("^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9/_.-]{0,150}\\.jar$");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}]*)}");
+    private static final Pattern SOURCE_FILE = Pattern.compile("^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9/_.$-]{0,250}$");
+    private static final Pattern ROWS_AT = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}(\\.[A-Za-z_][A-Za-z0-9_]{0,59}){0,5}$");
+    private static final Set<String> FIELDS = Set.of("schemaVersion", "profile", "artifact", "featuresPath", "features",
+            "resetPath", "resetBody", "readyPath", "runTests", "buildSeconds", "steps", "observe", "inputSchema",
+            "exampleInput", "headers", "env", "services", "buildParallel");
+    /** 앞 단계가 저장한 값을 가리키는 이름. 입력값 이름으로는 쓸 수 없다. */
+    public static final String SAVED = "saved";
+    /** 실행 중에 채울 자리. 이름 뒤의 [열쇠]는 반복 항목마다 따로 저장한 값을 가리킨다. */
+    public static final Pattern SAVED_REF = Pattern.compile("\\{saved\\.([A-Za-z][A-Za-z0-9_]{0,39}(?:\\[[A-Za-z0-9_.-]{1,64}])?)}");
+    private static final Pattern SAVED_BODY = Pattern.compile("^\\$saved\\.([A-Za-z][A-Za-z0-9_]{0,39}(?:\\[[A-Za-z0-9_.-]{1,64}])?)$");
+    private static final Pattern SAVED_KEY = Pattern.compile("^[A-Za-z0-9_.-]{1,64}$");
+    private static final Pattern HEADER_NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9-]{0,59}$");
+    private static final Pattern HEADER_VALUE = Pattern.compile("^[\\x20-\\x7E]{1,1000}$");
+    private static final Set<String> NO_HEADERS = Set.of("host", "content-length", "content-type", "connection", "upgrade",
+            "expect", "transfer-encoding");
+    private static final Pattern ENV_NAME = Pattern.compile("^[A-Z][A-Z0-9_]{0,60}$");
+    private static final Pattern ENV_VALUE = Pattern.compile("^[\\x20-\\x7E]{0,300}$");
+    private static final Set<String> NO_ENV = Set.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "PATH",
+            "LD_PRELOAD", "LD_LIBRARY_PATH", "CLASSPATH", "HOME", "TZ");
+    private static final Pattern SERVICE_NAME = Pattern.compile("^[a-z][a-z0-9-]{0,30}$");
+    private static final Pattern IMAGE = Pattern.compile("^[a-z0-9][a-z0-9._/:@-]{0,200}$");
+    private static final int MAX_SERVICES = 3;
+    public static final int MIN_BUILD_SECONDS = 60;
+    public static final int MAX_BUILD_SECONDS = 1800;
+    private static final Set<String> STEP_FIELDS = Set.of("name", "feature", "method", "path", "body", "forEach", "accept",
+            "headers", "save", "saveKey");
+    private static final int MAX_CALLS = 1000;
+
+    public static ParseResult<Adapter> parse(String json) {
+        JsonNode r;
+        try {
+            r = JsonMapper.builder().build().readTree(json);
+        } catch (JacksonException e) {
+            return new ParseResult<>(null, List.of("adapter.json 문법 오류: " + e.getOriginalMessage()));
+        }
+        if (r == null || !r.isObject()) {
+            return new ParseResult<>(null, List.of("adapter.json은 객체여야 한다"));
+        }
+        List<String> err = new ArrayList<>();
+        unknown(r, FIELDS, "", err);
+        if (!r.path("schemaVersion").isInt() || r.path("schemaVersion").asInt() != 1) {
+            err.add("schemaVersion: 1이어야 한다");
+        }
+        String profile = text(r, "profile");
+        if (r.has("profile") && (profile == null || !PROFILE.matcher(profile).matches())) {
+            err.add("profile: 영문·숫자·_·- 40자 이하");
+        }
+        String artifact = text(r, "artifact");
+        if (r.has("artifact") && (artifact == null || !ARTIFACT.matcher(artifact).matches())) {
+            err.add("artifact: 프로젝트 안의 .jar 상대 경로여야 한다 (예 build/libs/app.jar)");
+        }
+        String featuresPath = r.has("featuresPath") ? path(r, "featuresPath", "", err) : null;
+        String reset = r.has("resetPath") ? path(r, "resetPath", "", err) : null;
+        String ready = r.has("readyPath") ? path(r, "readyPath", "", err) : null;
+        checkRefs(r.get("resetBody"), "resetBody", err);
+        if (r.has("resetBody") && reset == null) {
+            err.add("resetBody: resetPath가 있을 때만 쓴다");
+        }
+        if (r.has("runTests") && !r.get("runTests").isBoolean()) {
+            err.add("runTests: true 또는 false");
+        }
+        int buildSeconds = 0;
+        if (r.has("buildSeconds")) {
+            buildSeconds = r.get("buildSeconds").isInt() ? r.get("buildSeconds").asInt() : -1;
+            if (buildSeconds < MIN_BUILD_SECONDS || buildSeconds > MAX_BUILD_SECONDS) {
+                err.add("buildSeconds: " + MIN_BUILD_SECONDS + "~" + MAX_BUILD_SECONDS + " 사이의 정수(초)");
+            }
+        }
+
+        int buildParallel = 0;
+        if (r.has("buildParallel")) {
+            buildParallel = r.get("buildParallel").isInt() ? r.get("buildParallel").asInt() : -1;
+            if (buildParallel < 1 || buildParallel > 4) {
+                err.add("buildParallel: 1~4 사이의 정수(함께 빌드할 버전 수)");
+            }
+        }
+
+        List<Feature> features = new ArrayList<>();
+        Set<String> featureNames = new HashSet<>();
+        if (r.has("features") && !r.get("features").isArray()) {
+            err.add("features: [{\"name\": 기능 이름, \"whenFile\": 그 기능에만 있는 소스 파일}] 배열이어야 한다");
+        }
+        for (JsonNode f : r.path("features")) {
+            String at = "features[" + features.size() + "].";
+            unknown(f, Set.of("name", "whenFile", "whenText"), at, err);
+            String name = text(f, "name");
+            if (name == null || !NAME.matcher(name).matches() || !featureNames.add(name)) {
+                err.add(at + "name: 겹치지 않는 영문 기능 이름");
+            }
+            String file = text(f, "whenFile");
+            if (file == null || !SOURCE_FILE.matcher(file).matches()) {
+                err.add(at + "whenFile: 저장소 안의 상대 경로여야 한다 (예 src/main/java/shop/CouponService.java)");
+            }
+            String whenText = text(f, "whenText");
+            if (f.has("whenText") && (whenText == null || whenText.isBlank() || whenText.length() > 200 || whenText.contains("\n"))) {
+                err.add(at + "whenText: 그 기능이 있는 버전의 파일에만 나오는 글자 한 줄(200자 이하). 예 \"/{id}/cancel\"");
+            }
+            features.add(new Feature(name, file, whenText));
+        }
+        if (featuresPath != null && !features.isEmpty()) {
+            err.add("features: featuresPath와 함께 쓸 수 없다. 앱에 묻거나(featuresPath) 파일로 정하거나(features) 하나만 고른다");
+        }
+
+        Map<String, String> headers = strings(r, "headers", "", HEADER_NAME, HEADER_VALUE, NO_HEADERS, "헤더", err);
+        Map<String, String> env = strings(r, "env", "", ENV_NAME, ENV_VALUE, NO_ENV, "환경변수", err);
+        List<Service> services = new ArrayList<>();
+        Set<String> serviceNames = new HashSet<>();
+        if (r.has("services") && !r.get("services").isArray()) {
+            err.add("services: [{\"name\": 앱이 부를 호스트 이름, \"image\": 이미지, \"env\": {…}, \"port\": 포트}] 배열이어야 한다");
+        }
+        for (JsonNode sv : r.path("services")) {
+            String at = "services[" + services.size() + "].";
+            unknown(sv, Set.of("name", "image", "env", "port"), at, err);
+            String name = text(sv, "name");
+            if (name == null || !SERVICE_NAME.matcher(name).matches() || !serviceNames.add(name)) {
+                err.add(at + "name: 겹치지 않는 소문자 호스트 이름 (예 db). 앱은 이 이름으로 접속한다");
+            }
+            String image = text(sv, "image");
+            if (image == null || !IMAGE.matcher(image).matches()) {
+                err.add(at + "image: 컨테이너 이미지 이름 (예 postgres:16-alpine)");
+            }
+            int port = 0;
+            if (sv.has("port")) {
+                port = sv.get("port").isInt() ? sv.get("port").asInt() : -1;
+                if (port < 1 || port > 65535) {
+                    err.add(at + "port: 1~65535");
+                }
+            }
+            services.add(new Service(name, image, strings(sv, "env", at, ENV_NAME, ENV_VALUE, NO_ENV, "환경변수", err), port));
+        }
+        if (services.size() > MAX_SERVICES) {
+            err.add("services: " + MAX_SERVICES + "개 이하");
+        }
+        if (r.path("inputSchema").path("properties").has(SAVED)) {
+            err.add("inputSchema: 입력 이름으로 " + SAVED + "는 쓸 수 없다(앞 단계가 저장한 값을 가리키는 이름이다)");
+        }
+
+        List<Step> steps = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        Set<String> savedSoFar = new HashSet<>(); // 열쇠로 나눠 저장한 이름은 뒤에 []를 붙여 구분한다
+        for (JsonNode s : r.path("steps")) {
+            String at = "steps[" + steps.size() + "].";
+            unknown(s, STEP_FIELDS, at, err);
+            String name = text(s, "name");
+            if (name == null || name.isBlank() || name.length() > 60 || !names.add(name)) {
+                err.add(at + "name: 겹치지 않는 60자 이하 이름이 필요하다");
+            }
+            String feature = text(s, "feature");
+            if (s.has("feature") && (feature == null || !NAME.matcher(feature).matches())) {
+                err.add(at + "feature: 영문으로 시작하는 기능 이름");
+            } else if (feature != null && featuresPath == null && !featureNames.contains(feature)) {
+                err.add(at + "feature: " + feature + "이(가) features에 없다. 어느 버전에 이 기능이 있는지 알 수 있게 "
+                        + "features에 {\"name\": \"" + feature + "\", \"whenFile\": 그 기능에만 있는 소스 파일}을 적는다"
+                        + "(새 파일이 없는 기능이면 바뀐 파일과 \"whenText\": 그 기능에만 나오는 글자)");
+            }
+            String method = text(s, "method");
+            if (method == null || !Set.of("GET", "POST", "PUT", "PATCH", "DELETE").contains(method)) {
+                err.add(at + "method: GET, POST, PUT, PATCH, DELETE 중 하나");
+            }
+            String p = path(s, "path", at, err);
+            checkRefs(s.get("body"), at + "body", err);
+            String each = text(s, "forEach");
+            if (s.has("forEach") && (each == null || !References.REF.matcher(each).matches())) {
+                err.add(at + "forEach: \"$입력이름\" 형식");
+            }
+            List<Integer> accept = new ArrayList<>();
+            for (JsonNode c : s.path("accept")) {
+                // 404와 5xx는 "거절"이 아니라 고장일 수 있으므로 정상 응답으로 받아들이지 않는다.
+                if (!c.isInt() || c.asInt() < 400 || c.asInt() > 499 || c.asInt() == 404) {
+                    err.add(at + "accept: 404를 뺀 4xx 상태 코드만 적는다 (2xx는 항상 정상). 일부 버전에만 있는 주소라면 404를 받지 말고 "
+                            + "features와 이 단계의 feature로 그 버전에서만 부르게 한다");
+                } else {
+                    accept.add(c.asInt());
+                }
+            }
+            Map<String, String> stepHeaders = strings(s, "headers", at, HEADER_NAME, HEADER_VALUE, NO_HEADERS, "헤더", err);
+            Map<String, String> save = strings(s, "save", at, NAME, ROWS_AT, Set.of(), "저장할 값", err);
+            String saveKey = text(s, "saveKey");
+            if (s.has("saveKey") && (saveKey == null || !References.REF.matcher(saveKey).matches() || save.isEmpty())) {
+                err.add(at + "saveKey: save와 함께 쓰는 \"$item.id\" 같은 입력 참조. 항목마다 값을 따로 저장한다");
+            }
+            Set<String> used = new HashSet<>();
+            savedIn(p, used);
+            stepHeaders.values().forEach(v -> savedIn(v, used));
+            savedInBody(s.get("body"), used);
+            for (String u : used) {
+                if (!savedSoFar.contains(u)) {
+                    String n = u.replace("[]", "");
+                    err.add(at + "saved." + n + ": " + (savedSoFar.contains(n) ? "항목마다 따로 저장한 적이 없다. 저장하는 단계에 \"saveKey\"를 적는다"
+                            : savedSoFar.contains(n + "[]") ? "항목마다 따로 저장한 값이다. {saved." + n + "[item.id]}처럼 열쇠를 붙여 쓴다"
+                            : "앞 단계에서 저장한 적이 없다. 값을 돌려주는 단계에 \"save\": {\"" + n + "\": 응답 필드}를 적는다"));
+                }
+            }
+            for (String k : save.keySet()) {
+                savedSoFar.add(saveKey == null ? k : k + "[]");
+            }
+            steps.add(new Step(name, feature, method, p, s.get("body"), each, List.copyOf(accept), stepHeaders, save, saveKey));
+        }
+        Set<String> usedInHeaders = new HashSet<>();
+        headers.values().forEach(v -> savedIn(v, usedInHeaders));
+        for (String u : usedInHeaders) {
+            if (!savedSoFar.contains(u)) {
+                err.add("headers: saved." + u + "을(를) 저장하는 단계가 없다");
+            }
+        }
+        if (steps.isEmpty()) {
+            err.add("steps: 요청이 하나 이상 필요하다");
+        }
+        List<Observe> observe = new ArrayList<>();
+        Set<String> tables = new HashSet<>();
+        for (JsonNode o : r.path("observe")) {
+            String at = "observe[" + observe.size() + "].";
+            unknown(o, Set.of("name", "path", "rowsAt"), at, err);
+            String rowsAt = text(o, "rowsAt");
+            if (o.has("rowsAt") && (rowsAt == null || !ROWS_AT.matcher(rowsAt).matches())) {
+                err.add(at + "rowsAt: 행 배열이 들어 있는 필드 이름 (예 content, data.items)");
+            }
+            String name = text(o, "name");
+            if (name == null || !NAME.matcher(name).matches() || !tables.add(name)) {
+                err.add(at + "name: 겹치지 않는 영문 이름");
+            }
+            observe.add(new Observe(name, path(o, "path", at, err), rowsAt));
+        }
+        if (observe.isEmpty()) {
+            err.add("observe: 관측 주소가 하나 이상 필요하다");
+        }
+        if (!r.path("inputSchema").isObject()) {
+            err.add("inputSchema: values를 검사할 JSON Schema 객체가 필요하다");
+        }
+        return err.isEmpty()
+                ? new ParseResult<>(new Adapter(profile, artifact, featuresPath, reset, r.get("resetBody"), List.copyOf(steps),
+                        List.copyOf(observe), r.get("inputSchema"), r.get("exampleInput"), List.copyOf(features), ready,
+                        !r.has("runTests") || r.get("runTests").asBoolean(), buildSeconds, headers, env,
+                        List.copyOf(services), buildParallel), List.of())
+                : new ParseResult<>(null, List.copyOf(err));
+    }
+
+    /** 앱에 묻지 않고 소스 파일로 기능을 정하는 연결인지. */
+    public boolean fileFeatures() {
+        return featuresPath == null;
+    }
+
+    /** 이 소스 폴더에서 켜진 기능(이름순). 파일로 정하는 연결에서만 뜻이 있다. */
+    public List<String> detectFeatures(java.nio.file.Path src) {
+        java.nio.file.Path root = src.toAbsolutePath().normalize();
+        return features.stream().filter(f -> {
+            java.nio.file.Path p = root.resolve(f.whenFile()).normalize();
+            if (!p.startsWith(root) || !java.nio.file.Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+            if (f.whenText() == null) {
+                return true;
+            }
+            try {
+                // 소스 파일 하나를 글자로만 읽는다(실행하지 않는다). 너무 큰 파일은 읽지 않고 꺼진 것으로 본다.
+                return java.nio.file.Files.size(p) <= 2_000_000
+                        && new String(java.nio.file.Files.readAllBytes(p), java.nio.charset.StandardCharsets.UTF_8).contains(f.whenText());
+            } catch (java.io.IOException e) {
+                return false;
+            }
+        }).map(Feature::name).sorted().toList();
+    }
+
+    /** 앱이 켜졌는지 물어볼 주소. */
+    public String readyProbePath() {
+        return featuresPath != null ? featuresPath : readyPath != null ? readyPath : observe.get(0).path();
+    }
+
+    /** 모든 단계를 입력값으로 펼친다. 입력에 없는 이름을 가리키면 오류다. */
+    public ParseResult<List<Call>> calls(JsonNode values) {
+        List<String> err = new ArrayList<>();
+        List<Call> out = new ArrayList<>();
+        for (Step s : steps) {
+            List<JsonNode> items = new ArrayList<>();
+            if (s.forEach() == null) {
+                items.add(null);
+            } else {
+                JsonNode arr = References.resolve(s.forEach(), values, null);
+                if (arr == null || !arr.isArray()) {
+                    err.add(s.name() + ": " + s.forEach() + "이(가) 입력에 없거나 배열이 아니다");
+                    continue;
+                }
+                arr.forEach(items::add);
+            }
+            for (JsonNode item : items) {
+                Map<String, String> headers = new java.util.LinkedHashMap<>();
+                s.headers().forEach((k, v) -> headers.put(k, fillSaved(v, values, item, s.name(), err)));
+                Map<String, String> save = s.save();
+                if (s.saveKey() != null) {
+                    String key = key(s.saveKey().substring(1), values, item, s.name(), err);
+                    save = new java.util.LinkedHashMap<>();
+                    for (Map.Entry<String, String> e : s.save().entrySet()) {
+                        save.put(e.getKey() + "[" + key + "]", e.getValue());
+                    }
+                }
+                out.add(new Call(s.name(), s.feature(), s.method(), fillPath(s, values, item, err),
+                        fill(s.body(), values, item, s.name(), err), s.accept(), headers, save));
+            }
+        }
+        if (out.size() > MAX_CALLS) {
+            err.add("요청이 " + MAX_CALLS + "건을 넘는다: " + out.size());
+        }
+        return err.isEmpty() ? new ParseResult<>(List.copyOf(out), List.of()) : new ParseResult<>(null, List.copyOf(err));
+    }
+
+    /** 초기화 요청 본문. 없으면 null. */
+    public ParseResult<JsonNode> resetBody(JsonNode values) {
+        List<String> err = new ArrayList<>();
+        JsonNode body = fill(resetBody, values, null, "resetBody", err);
+        return err.isEmpty() ? new ParseResult<>(body == null ? tools.jackson.databind.node.NullNode.getInstance() : body,
+                List.of()) : new ParseResult<>(null, err);
+    }
+
+    private static String fillPath(Step s, JsonNode values, JsonNode item, List<String> err) {
+        Matcher m = PLACEHOLDER.matcher(s.path());
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            if (m.group(1).startsWith(SAVED + ".")) {
+                // 값은 실행 중에 앞 단계의 응답으로 채운다. 열쇠만 지금 입력값으로 정한다.
+                m.appendReplacement(sb, Matcher.quoteReplacement("{" + savedName(m.group(1), values, item, s.name(), err) + "}"));
+                continue;
+            }
+            JsonNode v = References.resolve("$" + m.group(1), values, item);
+            if (v == null || !v.isValueNode() || v.isNull()) {
+                err.add(s.name() + ": 경로의 {" + m.group(1) + "}에 넣을 값이 입력에 없다");
+                continue;
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(
+                    URLEncoder.encode(v.asString(), StandardCharsets.UTF_8).replace("+", "%20")));
+        }
+        return m.appendTail(sb).toString();
+    }
+
+    private static JsonNode fill(JsonNode t, JsonNode values, JsonNode item, String at, List<String> err) {
+        if (t == null) {
+            return null;
+        }
+        if (t.isString() && t.asString().startsWith("$" + SAVED + ".")) {
+            // 값은 실행 중에 앞 단계의 응답으로 채운다. 열쇠만 지금 입력값으로 정한다.
+            return JsonMapper.builder().build().getNodeFactory()
+                    .stringNode("$" + savedName(t.asString().substring(1), values, item, at, err));
+        }
+        if (t.isString() && t.asString().startsWith("$")) {
+            JsonNode v = References.resolve(t.asString(), values, item);
+            if (v == null) {
+                err.add(at + ": " + t.asString() + "이(가) 입력에 없다");
+            }
+            return v;
+        }
+        if (t.isObject()) {
+            ObjectNode o = JsonMapper.builder().build().createObjectNode();
+            for (Map.Entry<String, JsonNode> e : t.properties()) {
+                o.set(e.getKey(), fill(e.getValue(), values, item, at, err));
+            }
+            return o;
+        }
+        if (t.isArray()) {
+            ArrayNode a = JsonMapper.builder().build().createArrayNode();
+            t.forEach(x -> a.add(fill(x, values, item, at, err)));
+            return a;
+        }
+        return t;
+    }
+
+    private static void checkRefs(JsonNode t, String at, List<String> err) {
+        if (t == null) {
+            return;
+        }
+        if (t.isString() && t.asString().startsWith("$") && !References.REF.matcher(t.asString()).matches()
+                && !SAVED_BODY.matcher(t.asString()).matches()) {
+            err.add(at + ": 잘못된 입력 참조 " + t.asString());
+        }
+        t.forEach(x -> checkRefs(x, at, err));
+    }
+
+    private static String path(JsonNode n, String field, String at, List<String> err) {
+        String p = text(n, field);
+        if (p == null || !PATH.matcher(p).matches()) {
+            err.add(at + field + ": /로 시작하는 앱 안의 경로여야 한다 (외부 주소 불가)");
+            return p;
+        }
+        Matcher m = PLACEHOLDER.matcher(p);
+        while (m.find()) {
+            boolean ok = m.group(1).startsWith(SAVED + ".") ? SAVED_REF.matcher(m.group()).matches()
+                    : References.REF.matcher("$" + m.group(1)).matches();
+            if (!ok) {
+                err.add(at + field + ": 잘못된 자리표시 {" + m.group(1) + "}");
+            }
+        }
+        return p;
+    }
+
+    /** "saved.이름" 또는 "saved.이름[입력 참조]"를 "saved.이름[열쇠 값]"으로 바꾼다. */
+    private static String savedName(String ref, JsonNode values, JsonNode item, String at, List<String> err) {
+        int open = ref.indexOf('[');
+        if (open < 0 || !ref.endsWith("]")) {
+            return ref;
+        }
+        return ref.substring(0, open) + "[" + key(ref.substring(open + 1, ref.length() - 1), values, item, at, err) + "]";
+    }
+
+    private static String key(String ref, JsonNode values, JsonNode item, String at, List<String> err) {
+        JsonNode v = References.REF.matcher("$" + ref).matches() ? References.resolve("$" + ref, values, item) : null;
+        if (v == null || !v.isValueNode() || v.isNull() || !SAVED_KEY.matcher(v.asString()).matches()) {
+            err.add(at + ": 저장 열쇠 " + ref + "의 값이 입력에 없거나 영문·숫자·_.- 64자 이하가 아니다");
+            return "_";
+        }
+        return v.asString();
+    }
+
+    /** 헤더 값 안의 {saved.이름[입력 참조]}에서 열쇠를 입력값으로 정한다. */
+    private static String fillSaved(String text, JsonNode values, JsonNode item, String at, List<String> err) {
+        Matcher m = SAVED_REF.matcher(text);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(sb, Matcher.quoteReplacement("{" + savedName(SAVED + "." + m.group(1), values, item, at, err) + "}"));
+        }
+        return m.appendTail(sb).toString();
+    }
+
+    /** 쓰인 저장 이름을 모은다. 열쇠가 붙은 것은 이름 뒤에 []를 붙인다. */
+    private static void savedIn(String text, Set<String> out) {
+        if (text != null) {
+            Matcher m = SAVED_REF.matcher(text);
+            while (m.find()) {
+                out.add(m.group(1).replaceAll("\\[.*", "[]"));
+            }
+        }
+    }
+
+    private static void savedInBody(JsonNode t, Set<String> out) {
+        if (t == null) {
+            return;
+        }
+        if (t.isString()) {
+            Matcher m = SAVED_BODY.matcher(t.asString());
+            if (m.matches()) {
+                out.add(m.group(1).replaceAll("\\[.*", "[]"));
+            }
+        }
+        t.forEach(x -> savedInBody(x, out));
+    }
+
+    /** 이름 → 문자열 값 객체를 읽는다. 없으면 빈 맵. */
+    private static Map<String, String> strings(JsonNode n, String field, String at, Pattern name, Pattern value,
+            Set<String> forbidden, String what, List<String> err) {
+        JsonNode o = n.get(field);
+        if (o == null) {
+            return Map.of();
+        }
+        if (!o.isObject() || o.size() > 30) {
+            err.add(at + field + ": {이름: 값} 객체여야 한다(30개 이하)");
+            return Map.of();
+        }
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> e : o.properties()) {
+            String k = e.getKey();
+            String v = e.getValue().isString() ? e.getValue().asString() : null;
+            if (!name.matcher(k).matches() || forbidden.contains(k) || forbidden.contains(k.toLowerCase(java.util.Locale.ROOT))) {
+                err.add(at + field + "." + k + ": 쓸 수 없는 " + what + " 이름");
+            } else if (v == null || !value.matcher(v).matches()) {
+                err.add(at + field + "." + k + ": " + what + " 값은 한 줄짜리 영문·숫자·기호 문자열이어야 한다");
+            } else {
+                out.put(k, v);
+            }
+        }
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
+    static void unknown(JsonNode n, Set<String> allowed, String at, List<String> err) {
+        n.propertyNames().forEach(f -> {
+            if (!allowed.contains(f)) {
+                err.add(at + f + ": 허용하지 않은 필드");
+            }
+        });
+    }
+
+    static String text(JsonNode n, String f) {
+        JsonNode v = n.get(f);
+        return v != null && v.isString() ? v.asString() : null;
+    }
+}

@@ -1,0 +1,73 @@
+package mergeguard.custom;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+import mergeguard.verdict.ObservationStatus;
+import mergeguard.verdict.Outcome;
+import mergeguard.verdict.ParseResult;
+import mergeguard.verdict.Verdict;
+import mergeguard.verdict.VerdictClassifier;
+import mergeguard.verdict.Version;
+import mergeguard.verdict.Violation;
+
+/**
+ * 직접 등록한 프로젝트의 판정. 사람이 승인한 규칙만 받는다.
+ * 관측 누락, 검사하지 못한 규칙, 병합본에서도 돌지 않은 단계가 하나라도 있으면 INCONCLUSIVE다.
+ */
+public final class CustomJudge {
+    public record Judgement(Verdict verdict, Map<Version, List<Violation>> violations) {
+    }
+
+    private CustomJudge() {
+    }
+
+    public static Judgement judge(ParseResult<CustomCase> input, List<Rule> rules, Map<Version, CustomObservation> observations) {
+        if (!input.ok()) {
+            return new Judgement(new Verdict(Outcome.INVALID_INPUT, List.of(), input.errors(), List.of()), Map.of());
+        }
+        if (rules.isEmpty()) {
+            return new Judgement(inconclusive(List.of("NO_APPROVED_RULES")), Map.of());
+        }
+        List<Version> versions = new ArrayList<>(Version.REQUIRED);
+        if (observations.containsKey(Version.FIXED)) {
+            versions.add(Version.FIXED);
+        }
+        List<String> reasons = new ArrayList<>();
+        Map<Version, List<Violation>> found = new EnumMap<>(Version.class);
+        for (Version v : versions) {
+            CustomObservation o = observations.get(v);
+            if (o == null) {
+                reasons.add(v + ":MISSING_OBSERVATION");
+            } else if (o.status() != ObservationStatus.OK) {
+                reasons.add(v + ":" + o.status());
+            } else {
+                try {
+                    List<Violation> list = new ArrayList<>();
+                    for (Rule r : rules) {
+                        if (r.whenFeature() == null || o.features().contains(r.whenFeature())) {
+                            list.addAll(RuleChecker.check(r, input.value().values(), o.tables()));
+                        }
+                    }
+                    found.put(v, List.copyOf(list));
+                } catch (RuleChecker.InvalidObservation e) {
+                    reasons.add(v + ":OBSERVATION_INVALID(" + e.getMessage() + ")");
+                }
+            }
+        }
+        CustomObservation merged = observations.get(Version.MERGED);
+        if (merged != null && merged.status() == ObservationStatus.OK) {
+            rules.stream().filter(r -> r.whenFeature() != null && !merged.features().contains(r.whenFeature()))
+                    .forEach(r -> reasons.add("RULE_NOT_EVALUATED:" + r.id()));
+            merged.responses().entrySet().stream().filter(e -> CustomObservation.SKIPPED.equals(e.getValue()))
+                    .map(Map.Entry::getKey).sorted().forEach(s -> reasons.add("STEP_NOT_RUN:" + s));
+        }
+        return new Judgement(reasons.isEmpty() ? VerdictClassifier.classify(found) : inconclusive(reasons), found);
+    }
+
+    private static Verdict inconclusive(List<String> reasons) {
+        return new Verdict(Outcome.INCONCLUSIVE, List.of(), List.copyOf(reasons), List.of());
+    }
+}
