@@ -5,7 +5,7 @@
 ## 필요한 것
 
 - macOS, Linux 또는 Windows 10 이상 (Windows는 아래 "Windows에서" 참고)
-- git
+- git. 없으면 `mergeguard start`가 켜지 않고 설치 방법을 알려 준다.
 - Java 21 이상. 없으면 설치 스크립트가 받아 둔다(아래 "Java").
 - Docker. 점검할 때 각 버전을 컨테이너에 격리해 실행한다. 없어도 시작은 된다(아래 "Docker가 없을 때").
 
