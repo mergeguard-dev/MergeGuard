@@ -25,7 +25,7 @@ trap cleanup EXIT
 if [ -z "$FROM" ]; then
   if [ -z "$VERSION" ]; then
     # 최신 릴리스 주소는 .../releases/latest 가 .../releases/tag/v<판> 으로 넘겨 준다.
-    VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v##p')"
+    VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v##p' || true)"
     if [ -z "$VERSION" ] && command -v gh >/dev/null; then
       VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
     fi
