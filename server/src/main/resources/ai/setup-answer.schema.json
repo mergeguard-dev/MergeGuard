@@ -1,0 +1,112 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["adapter", "note", "rules"],
+  "properties": {
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "features", "steps", "observe", "inputSchema", "exampleInput"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "enum": [1] },
+        "features": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "whenFile"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$" },
+              "whenFile": { "type": "string" },
+              "whenText": { "type": "string" }
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "method", "path"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 60 },
+              "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+              "path": { "type": "string" },
+              "body": { "type": "object" },
+              "forEach": { "type": "string", "pattern": "^\\$[A-Za-z][A-Za-z0-9_]*$" },
+              "feature": { "type": "string" },
+              "accept": { "type": "array", "items": { "type": "integer", "minimum": 400, "maximum": 499 } },
+              "save": { "type": "object" },
+              "saveKey": { "type": "string" }
+            }
+          }
+        },
+        "observe": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$" },
+              "path": { "type": "string" },
+              "rowsAt": { "type": "string" }
+            }
+          }
+        },
+        "inputSchema": {
+          "type": "object",
+          "required": ["type", "properties", "required", "additionalProperties"],
+          "properties": {
+            "type": { "type": "string", "enum": ["object"] },
+            "properties": { "type": "object" },
+            "required": { "type": "array", "items": { "type": "string" } },
+            "additionalProperties": { "type": "boolean", "enum": [false] }
+          }
+        },
+        "exampleInput": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["caseId", "domain", "values"],
+          "properties": {
+            "caseId": { "type": "string", "enum": ["example"] },
+            "domain": { "type": "string", "enum": ["custom"] },
+            "values": { "type": "object" }
+          }
+        },
+        "readyPath": { "type": "string" },
+        "headers": { "type": "object" }
+      }
+    },
+    "note": { "type": "string" },
+    "rules": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement", "basis", "rule"],
+        "properties": {
+          "requirement": { "type": "string" },
+          "basis": { "type": "string" },
+          "rule": {
+            "type": "object",
+            "required": ["id", "title", "type", "table"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,59}$" },
+              "title": { "type": "string" },
+              "type": { "type": "string", "enum": ["each", "unique", "group", "noOverlap", "perInput"] },
+              "table": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

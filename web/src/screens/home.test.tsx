@@ -60,6 +60,18 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(origin).getByText('/srv/projects/order-service/adapter.json')).toBeInTheDocument()
   })
 
+  it('서버가 AI 초안에서 자동으로 고친 것은 AI의 메모와 따로 보인다', async () => {
+    const base = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], features: [], exampleInput: { caseId: 'example' }, adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const note = 'AI 초안에서 자동으로 고친 것: 단계 "cancel"에 feature CANCEL 붙임\n\n주문 한 건을 만든다'
+    const draft = { ...base, adapterState: { source: 'ai-draft' as const, draftedBy: { tool: 'local', model: 'qwen2.5-coder:1.5b' }, at: '2026-12-21T02:00:00Z', note }, checks: [{ name: 'adapter', ok: false, message: 'AI가 쓴 초안입니다' }] }
+    go('#/projects/order-service')
+    render(<App api={fakeApi({}, [], { listProjects: async () => [mine], getProject: async () => draft, getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }) })} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(await within(prep).findByText('서버가 AI 초안에서 자동으로 고친 것: 단계 "cancel"에 feature CANCEL 붙임')).toBeInTheDocument()
+    expect(within(prep).getByText('AI의 메모: 주문 한 건을 만든다')).toBeInTheDocument()
+    expect(within(prep).queryByText(/AI의 메모: AI 초안에서/)).not.toBeInTheDocument()
+  })
+
   it('AI가 쓴 연결 파일은 초안으로 표시되고 승인해야 점검 버튼이 열린다', async () => {
     const calls: string[] = []
     const base = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], features: [], exampleInput: { caseId: 'example' }, adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
