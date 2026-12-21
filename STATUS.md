@@ -974,6 +974,9 @@
 ### 2026-12-21 (판 번호 0.10.0, AUDIT-03) / Claude Code(Fable 5.2, 김수빈의 답 "ㄱㄱ"(v0.10.0 비공개 릴리스), 조율 담당 전달) / 기준: main `944c2f5`
 
 - 한 것 — `VERSION`을 0.9.0에서 0.10.0으로 올렸다. release 워크플로는 태그와 이 파일이 같아야 통과한다.
-- 남은 것 — 병합 뒤 main의 자동 검사, 설치 묶음을 맥의 새 폴더에 설치해 켜 보는 확인, 윈도우 새 설치 확인, 그 다음 `v0.10.0` 태그. Homebrew 초안(`packaging/homebrew/mergeguard.rb`)의 주소와 sha256은 릴리스가 나온 뒤 `update-formula.sh`로 맞춘다.
+- 맥 새 설치 확인(12-21 23:55~23:58 KST) — 이 PR의 release 워크플로가 만든 묶음 `mergeguard-0.10.0-dev.46.tar.gz`(실행 50826794831)를 맥의 새 임시 폴더에 설치해 켰다. 명령: `MERGEGUARD_PREFIX`, `MERGEGUARD_BIN`, `MERGEGUARD_HOME`을 임시 폴더로 두고 `bash packaging/install.sh --from mergeguard-0.10.0-dev.46.tar.gz`, `mergeguard start --server.port=8093 --no-open`. 결과: `/api/system`이 처음 응답한 직후의 `/api/projects`에 notice-lab과 booking-lab이 예제로 나왔고(둘 다 available, 골라 둘 쌍은 department·keyword와 extend·book), `/api/examples`는 예시 넷, 첫 화면 200, 다른 Host 이름(`Host: evil.example`)의 요청은 403, `mergeguard version`은 0.10.0-dev.46. 화면에서 공지 알림 예제의 "두 구독이 겹치는 학생 8명"을 골라 "점검 시작"을 눌렀고 Docker 격리로 75.5초 뒤 "지금 합치면 안 됩니다, 합치면 학생 8명이 같은 알림을 2번 받습니다"(위반 8, 실행 R20261221-145626-c0eb)가 나왔다. 확인 뒤 서버를 끄고 임시 폴더를 지웠다. 8080은 건드리지 않았다.
+- 확인하지 못한 것 — 위 묶음은 태그로 만든 0.10.0 묶음이 아니라 이 PR의 개발용 묶음이다(내용은 같고 판 이름만 다르다). 윈도우 검사는 이 PR에서 돌지 않았다(windows.yml은 `VERSION` 변경에 반응하지 않고, 돌 때도 스스로 만든 0.0.0-win 묶음을 쓴다).
+- 정한 것 — 플러그인(`plugin.json`)과 `web/package.json`의 판 번호는 이번에 제품 판과 따로 둔다(통합 쪽 전달).
+- 남은 것 — 병합 뒤 main의 자동 검사, 윈도우 새 설치 확인(windows 워크플로 수동 실행), 그 다음 `v0.10.0` 태그와 릴리스에서 받아 설치하는 확인. Homebrew 초안(`packaging/homebrew/mergeguard.rb`)의 주소와 sha256은 릴리스가 나온 뒤 `update-formula.sh`로 맞춘다.
 - 평가 스냅샷 영향 — 없음.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
