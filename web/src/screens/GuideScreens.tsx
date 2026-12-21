@@ -124,7 +124,7 @@ export function StartGuideScreen() {
     <div className="page start-guide">
       <h1>처음 쓰는 방법</h1>
       <p className="block-detail">
-        직접 할 일은 저장소를 불러오고, 준비된 내용을 읽어 승인하고, 점검을 누르는 것입니다. 로그인 두 가지는 필요할 때만 하면 됩니다. AI를 연결하지 않아도 끝까지 쓸 수 있습니다.
+        직접 할 일은 저장소를 불러오고, 준비된 내용을 읽어 승인하고, 점검을 누르는 것입니다. GitHub 로그인과 AI 연결은 필요할 때만 하면 됩니다. AI를 연결하지 않아도 끝까지 쓸 수 있습니다.
       </p>
       <section className="block">
         <div className="block-head">
