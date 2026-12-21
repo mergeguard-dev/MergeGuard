@@ -1,0 +1,55 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT" ],
+  "deliveries" : [ {
+    "noticeId" : "N339",
+    "studentId" : "S133",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S136",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S253",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S261",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S277",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S327",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S381",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S470",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S512",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S519",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S575",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N339",
+    "studentId" : "S695",
+    "channel" : "DEPARTMENT"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x12 -> 2xx", "POST /api/subscriptions KEYWORD x23 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

@@ -1,0 +1,71 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT", "KEYWORD" ],
+  "deliveries" : [ {
+    "noticeId" : "N200",
+    "studentId" : "S307",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S459",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S463",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S801",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S307",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S327",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S360",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S362",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S463",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S512",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S622",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S678",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S682",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S702",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S975",
+    "channel" : "KEYWORD"
+  }, {
+    "noticeId" : "N200",
+    "studentId" : "S988",
+    "channel" : "KEYWORD"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x4 -> 2xx", "POST /api/subscriptions KEYWORD x12 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

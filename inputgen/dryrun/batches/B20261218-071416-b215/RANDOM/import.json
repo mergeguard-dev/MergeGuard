@@ -1,0 +1,43 @@
+{
+  "domain" : "notice",
+  "budget" : 5,
+  "originalSha256" : "f3374ff8c795c269d1cfbdc0e670d1bc785cae75ad1518394a699b9050156112",
+  "attempted" : 5,
+  "valid" : 5,
+  "invalid" : 0,
+  "duplicate" : 0,
+  "overBudget" : 0,
+  "shortfall" : 0,
+  "topLevelError" : null,
+  "elements" : [ {
+    "index" : 1,
+    "status" : "VALID",
+    "caseId" : "random-01",
+    "file" : "inputs/01-random-01.json",
+    "sha256" : "7266d020dd2697c381de44e043deac0ef485558c1637652e78829e47318e0e14"
+  }, {
+    "index" : 2,
+    "status" : "VALID",
+    "caseId" : "random-02",
+    "file" : "inputs/02-random-02.json",
+    "sha256" : "3851c08eed0c112418d90aebcd0806c5dd0d66acc24c289dbfd592ff49aba861"
+  }, {
+    "index" : 3,
+    "status" : "VALID",
+    "caseId" : "random-03",
+    "file" : "inputs/03-random-03.json",
+    "sha256" : "8b154592b57af9655fd89c251a1537a33fc9a1780962f55e7ce4a2738fe7fe60"
+  }, {
+    "index" : 4,
+    "status" : "VALID",
+    "caseId" : "random-04",
+    "file" : "inputs/04-random-04.json",
+    "sha256" : "9c89c9ee197c4b49c08a720f0facdb7c715a8a4fb8790b931f5a36388c8a645c"
+  }, {
+    "index" : 5,
+    "status" : "VALID",
+    "caseId" : "random-05",
+    "file" : "inputs/05-random-05.json",
+    "sha256" : "6a13d37263affc4011e66598c4fcc47ee45377c72e4a91bef6bc3b10ad11e4a4"
+  } ]
+}

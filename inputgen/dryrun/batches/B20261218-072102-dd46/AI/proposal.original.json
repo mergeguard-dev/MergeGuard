@@ -1,0 +1,7 @@
+[
+  {"caseId": "ai-01", "domain": "notice", "noticeId": "N21", "students": ["S11", "S12", "S13", "S14", "S15", "S16"], "department": ["S11", "S12", "S13"], "keyword": ["S13", "S14"]},
+  {"caseId": "ai-02", "domain": "notice", "noticeId": "N22", "students": ["S21", "S22", "S23"], "department": ["S21", "S22", "S23"], "keyword": ["S21", "S22", "S23"]},
+  {"caseId": "ai-03", "domain": "notice", "noticeId": "N23", "students": ["S31", "S32", "S33", "S34"], "department": ["S31", "S32"], "keyword": ["S33", "S34"]},
+  {"caseId": "ai-04", "domain": "notice", "noticeId": "N24", "students": ["S41", "S42", "S43"], "department": [], "keyword": ["S41", "S42"]},
+  {"caseId": "ai-05", "domain": "notice", "noticeId": "N25", "students": ["S51"], "department": ["S51"], "keyword": ["S51"]}
+]

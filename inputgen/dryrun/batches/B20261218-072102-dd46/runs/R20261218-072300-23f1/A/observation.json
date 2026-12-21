@@ -1,0 +1,203 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ "DEPARTMENT" ],
+  "deliveries" : [ {
+    "noticeId" : "N902",
+    "studentId" : "S115",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S194",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S197",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S212",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S220",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S245",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S266",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S270",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S276",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S299",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S303",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S307",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S315",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S316",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S333",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S345",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S358",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S411",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S419",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S423",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S424",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S429",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S435",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S481",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S514",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S542",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S571",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S573",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S574",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S606",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S637",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S641",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S652",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S690",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S693",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S729",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S737",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S786",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S793",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S813",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S819",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S842",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S844",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S871",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S881",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S904",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S931",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S939",
+    "channel" : "DEPARTMENT"
+  }, {
+    "noticeId" : "N902",
+    "studentId" : "S969",
+    "channel" : "DEPARTMENT"
+  } ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x49 -> 2xx", "POST /api/subscriptions KEYWORD x39 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

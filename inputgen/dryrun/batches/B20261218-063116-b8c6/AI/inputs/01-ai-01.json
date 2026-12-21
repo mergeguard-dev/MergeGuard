@@ -1,0 +1,8 @@
+{
+  "caseId" : "ai-01",
+  "domain" : "notice",
+  "noticeId" : "N21",
+  "students" : [ "S11", "S12", "S13", "S14", "S15", "S16" ],
+  "department" : [ "S11", "S12", "S13" ],
+  "keyword" : [ "S13", "S14" ]
+}

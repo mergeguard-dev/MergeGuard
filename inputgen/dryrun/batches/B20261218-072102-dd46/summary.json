@@ -1,0 +1,208 @@
+{
+  "config" : {
+    "caseId" : "dry-02",
+    "domain" : "notice",
+    "k" : 5,
+    "seed" : 20261218,
+    "proposal" : "dryrun/ai-notice-dry-01.json",
+    "prompt" : "dryrun/prompt-notice-dry-01.md",
+    "model" : "claude-opus-5-5",
+    "aiGenerationMs" : null,
+    "methods" : [ "EXISTING", "RANDOM", "AI" ]
+  },
+  "methods" : {
+    "EXISTING" : {
+      "row" : {
+        "runId" : "B20261218-072102-dd46-EXISTING",
+        "caseId" : "dry-02",
+        "method" : "EXISTING",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "f631ee1aec32890e9f4e2d3e7b917855dc3c1907",
+        "mergedTree" : "aea87a4c7a25d144d0e9e52592d600b351823f8e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : null,
+        "seed" : null,
+        "inputBudget" : 0,
+        "attempted" : 0,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 1,
+        "firstReproductionMs" : null,
+        "generationMs" : null,
+        "executionMs" : 30103,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-072102-dd46",
+        "notes" : "existing_tests=INCONCLUSIVE; outcome=INCONCLUSIVE; team_tests_only; smoke_input_sha256=6d8b1f6d422b"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "existing",
+        "exitCode" : 3,
+        "runId" : "R20261218-072102-033b",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 30103,
+        "failure" : null
+      } ]
+    },
+    "RANDOM" : {
+      "row" : {
+        "runId" : "B20261218-072102-dd46-RANDOM",
+        "caseId" : "dry-02",
+        "method" : "RANDOM",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "f631ee1aec32890e9f4e2d3e7b917855dc3c1907",
+        "mergedTree" : "aea87a4c7a25d144d0e9e52592d600b351823f8e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "random-v1",
+        "seed" : "20261218",
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 5,
+        "firstReproductionMs" : null,
+        "generationMs" : 41,
+        "executionMs" : 141564,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-072102-dd46",
+        "notes" : "existing_tests=NOT_RUN; failures=random-01:outcome=INCONCLUSIVE random-02:outcome=INCONCLUSIVE random-03:outcome=INCONCLUSIVE random-04:outcome=INCONCLUSIVE random-05:outcome=INCONCLUSIVE; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "random-01",
+        "exitCode" : 3,
+        "runId" : "R20261218-072132-af80",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 25341,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "random-02",
+        "exitCode" : 3,
+        "runId" : "R20261218-072157-9105",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 61530,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "random-03",
+        "exitCode" : 3,
+        "runId" : "R20261218-072234-1792",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 88076,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "random-04",
+        "exitCode" : 3,
+        "runId" : "R20261218-072300-23f1",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 115823,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "random-05",
+        "exitCode" : 3,
+        "runId" : "R20261218-072328-a2bf",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 141564,
+        "failure" : null
+      } ],
+      "import" : "RANDOM/import.json"
+    },
+    "AI" : {
+      "row" : {
+        "runId" : "B20261218-072102-dd46-AI",
+        "caseId" : "dry-02",
+        "method" : "AI",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "b478457cfbec0ed83a0106713abec902b70e41bc",
+        "bSha" : "f631ee1aec32890e9f4e2d3e7b917855dc3c1907",
+        "mergedTree" : "aea87a4c7a25d144d0e9e52592d600b351823f8e",
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "prompt-notice-dry-01.md@4e4fede0570f",
+        "seed" : null,
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 5,
+        "firstReproductionMs" : null,
+        "generationMs" : 3,
+        "executionMs" : 149932,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-072102-dd46",
+        "notes" : "existing_tests=NOT_RUN; failures=ai-01:outcome=INCONCLUSIVE ai-02:outcome=INCONCLUSIVE ai-03:outcome=INCONCLUSIVE ai-04:outcome=INCONCLUSIVE ai-05:outcome=INCONCLUSIVE; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=3; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "ai-01",
+        "exitCode" : 3,
+        "runId" : "R20261218-072354-f1a0",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 35561,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "ai-02",
+        "exitCode" : 3,
+        "runId" : "R20261218-072429-6aa9",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 66833,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "ai-03",
+        "exitCode" : 3,
+        "runId" : "R20261218-072501-893d",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 95829,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "ai-04",
+        "exitCode" : 3,
+        "runId" : "R20261218-072530-e407",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 121625,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "ai-05",
+        "exitCode" : 3,
+        "runId" : "R20261218-072555-82f8",
+        "outcome" : "INCONCLUSIVE",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 149932,
+        "failure" : null
+      } ],
+      "import" : "AI/import.json"
+    }
+  }
+}

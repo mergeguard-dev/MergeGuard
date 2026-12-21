@@ -1,0 +1,8 @@
+실행 ID  R20261218-072624-45dc
+입력     random-01  sha256 849c3d09c93a
+Git 병합 실패  Auto-merging src/main/java/lab/notice/NoticeService.java
+충돌 파일 [src/main/java/lab/notice/NoticeService.java]
+
+판정     TEXT_CONFLICT  [src/main/java/lab/notice/NoticeService.java]
+원본 저장소 변경 없음: true, 임시 폴더 삭제: true
+기록     dryrun/batches/B20261218-072624-7471/runs/R20261218-072624-45dc/run.json

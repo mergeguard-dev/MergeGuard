@@ -1,0 +1,9 @@
+{
+  "caseId": "smoke-booking",
+  "domain": "booking",
+  "room": "R01",
+  "existing": {"start": 0, "end": 1},
+  "extendMinutes": 1,
+  "newBooking": {"start": 1438, "end": 1439},
+  "order": ["EXTEND", "BOOK"]
+}

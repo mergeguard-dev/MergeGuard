@@ -1,0 +1,7 @@
+{
+  "status" : "OK",
+  "detail" : "",
+  "features" : [ ],
+  "deliveries" : [ ],
+  "steps" : [ "GET /api/lab/features -> 200", "POST /api/lab/reset -> 204", "POST /api/subscriptions DEPARTMENT x49 -> 2xx", "POST /api/subscriptions KEYWORD x39 -> 2xx", "POST /api/notices -> 202", "GET /api/lab/deliveries -> 200" ]
+}

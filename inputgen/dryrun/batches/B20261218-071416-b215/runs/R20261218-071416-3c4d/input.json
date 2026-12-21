@@ -1,0 +1,8 @@
+{
+  "caseId": "smoke-notice",
+  "domain": "notice",
+  "noticeId": "N01",
+  "students": ["S01"],
+  "department": [],
+  "keyword": []
+}

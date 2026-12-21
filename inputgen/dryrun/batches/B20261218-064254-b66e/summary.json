@@ -1,0 +1,208 @@
+{
+  "config" : {
+    "caseId" : "dry-03",
+    "domain" : "notice",
+    "k" : 5,
+    "seed" : 20261218,
+    "proposal" : "dryrun/ai-notice-dry-01.json",
+    "prompt" : "dryrun/prompt-notice-dry-01.md",
+    "model" : "claude-opus-5-5",
+    "aiGenerationMs" : null,
+    "methods" : [ "EXISTING", "RANDOM", "AI" ]
+  },
+  "methods" : {
+    "EXISTING" : {
+      "row" : {
+        "runId" : "B20261218-064254-b66e-EXISTING",
+        "caseId" : "dry-03",
+        "method" : "EXISTING",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "bbc4c3820b2aca4d46eb3d2ec12b6f4dcf1a3166",
+        "bSha" : "a94e07411cd9b7529757e3c9950825ba767b2a8a",
+        "mergedTree" : null,
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : null,
+        "seed" : null,
+        "inputBudget" : 0,
+        "attempted" : 0,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 1,
+        "firstReproductionMs" : null,
+        "generationMs" : null,
+        "executionMs" : 686,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-064254-b66e",
+        "notes" : "existing_tests=INCONCLUSIVE; outcome=TEXT_CONFLICT; team_tests_only; smoke_input_sha256=6d8b1f6d422b"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "existing",
+        "exitCode" : 2,
+        "runId" : "R20261218-064254-dd58",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 686,
+        "failure" : null
+      } ]
+    },
+    "RANDOM" : {
+      "row" : {
+        "runId" : "B20261218-064254-b66e-RANDOM",
+        "caseId" : "dry-03",
+        "method" : "RANDOM",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "bbc4c3820b2aca4d46eb3d2ec12b6f4dcf1a3166",
+        "bSha" : "a94e07411cd9b7529757e3c9950825ba767b2a8a",
+        "mergedTree" : null,
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "random-v1",
+        "seed" : "20261218",
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 5,
+        "firstReproductionMs" : null,
+        "generationMs" : 52,
+        "executionMs" : 2610,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-064254-b66e",
+        "notes" : "existing_tests=NOT_RUN; failures=random-01:outcome=TEXT_CONFLICT random-02:outcome=TEXT_CONFLICT random-03:outcome=TEXT_CONFLICT random-04:outcome=TEXT_CONFLICT random-05:outcome=TEXT_CONFLICT; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "random-01",
+        "exitCode" : 2,
+        "runId" : "R20261218-064254-1378",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 511,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "random-02",
+        "exitCode" : 2,
+        "runId" : "R20261218-064255-905b",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 1029,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "random-03",
+        "exitCode" : 2,
+        "runId" : "R20261218-064255-1166",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 1554,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "random-04",
+        "exitCode" : 2,
+        "runId" : "R20261218-064256-26df",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 2073,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "random-05",
+        "exitCode" : 2,
+        "runId" : "R20261218-064257-e153",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 2610,
+        "failure" : null
+      } ],
+      "import" : "RANDOM/import.json"
+    },
+    "AI" : {
+      "row" : {
+        "runId" : "B20261218-064254-b66e-AI",
+        "caseId" : "dry-03",
+        "method" : "AI",
+        "baseSha" : "7e53e90637638ec4c8973a1facaea0b13e659eb2",
+        "aSha" : "bbc4c3820b2aca4d46eb3d2ec12b6f4dcf1a3166",
+        "bSha" : "a94e07411cd9b7529757e3c9950825ba767b2a8a",
+        "mergedTree" : null,
+        "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+        "promptVersion" : "prompt-notice-dry-01.md@4e4fede0570f",
+        "seed" : null,
+        "inputBudget" : 5,
+        "attempted" : 5,
+        "executed" : 0,
+        "invalid" : 0,
+        "duplicate" : 0,
+        "runFailed" : 5,
+        "firstReproductionMs" : null,
+        "generationMs" : 2,
+        "executionMs" : 2511,
+        "prediction" : "INCONCLUSIVE",
+        "evidencePath" : "dryrun/batches/B20261218-064254-b66e",
+        "notes" : "existing_tests=NOT_RUN; failures=ai-01:outcome=TEXT_CONFLICT ai-02:outcome=TEXT_CONFLICT ai-03:outcome=TEXT_CONFLICT ai-04:outcome=TEXT_CONFLICT ai-05:outcome=TEXT_CONFLICT; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=2; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none"
+      },
+      "runs" : [ {
+        "ordinal" : 1,
+        "input" : "ai-01",
+        "exitCode" : 2,
+        "runId" : "R20261218-064257-3513",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 532,
+        "failure" : null
+      }, {
+        "ordinal" : 2,
+        "input" : "ai-02",
+        "exitCode" : 2,
+        "runId" : "R20261218-064258-36d3",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 1039,
+        "failure" : null
+      }, {
+        "ordinal" : 3,
+        "input" : "ai-03",
+        "exitCode" : 2,
+        "runId" : "R20261218-064258-f7c8",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 1531,
+        "failure" : null
+      }, {
+        "ordinal" : 4,
+        "input" : "ai-04",
+        "exitCode" : 2,
+        "runId" : "R20261218-064259-7a08",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 2019,
+        "failure" : null
+      }, {
+        "ordinal" : 5,
+        "input" : "ai-05",
+        "exitCode" : 2,
+        "runId" : "R20261218-064259-98be",
+        "outcome" : "TEXT_CONFLICT",
+        "mergeOnly" : false,
+        "existingTests" : "INCONCLUSIVE",
+        "endOffsetMs" : 2511,
+        "failure" : null
+      } ],
+      "import" : "AI/import.json"
+    }
+  }
+}

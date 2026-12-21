@@ -1,0 +1,40 @@
+{
+  "runId" : "R20261218-064255-1166",
+  "parentRunId" : null,
+  "kind" : "run",
+  "startedAt" : "2026-12-18T06:42:55.989001160Z",
+  "domain" : "notice",
+  "source" : "dryrun/batches/B20261218-064254-b66e/RANDOM/inputs/03-random-03.json",
+  "inputFile" : "input.json",
+  "inputSha256" : "84fa07f37970f7bb247490b59a712e7d650b3c7a308d35b5cfe3799e5ddab86e",
+  "caseId" : "random-03",
+  "project" : {
+    "repo" : "/home/user/work/MergeGuard-lab/notice-lab",
+    "refA" : "demo/department-audit",
+    "refB" : "demo/keyword-strip",
+    "refFixed" : null
+  },
+  "ruleVersion" : "notice@mergeguard-backend-0.1.0-SNAPSHOT",
+  "versions" : {
+    "A" : "bbc4c3820b2aca4d46eb3d2ec12b6f4dcf1a3166",
+    "B" : "a94e07411cd9b7529757e3c9950825ba767b2a8a",
+    "BASE" : "7e53e90637638ec4c8973a1facaea0b13e659eb2"
+  },
+  "merge" : {
+    "clean" : false,
+    "conflictFiles" : [ "src/main/java/lab/notice/NoticeService.java" ],
+    "gitOutput" : "Auto-merging src/main/java/lab/notice/NoticeService.java\nCONFLICT (content): Merge conflict in src/main/java/lab/notice/NoticeService.java\nAutomatic merge failed; fix conflicts and then commit the result."
+  },
+  "checks" : { },
+  "verdict" : {
+    "outcome" : "TEXT_CONFLICT",
+    "reasons" : [ "src/main/java/lab/notice/NoticeService.java" ],
+    "findings" : [ ],
+    "fixedOnlyViolations" : [ ]
+  },
+  "verdictSha256" : "71061e5d2c391789be0fb979d3bc0f73710cb0e6f421d8072556a0b896d9d418",
+  "observationSha256" : { },
+  "durationMs" : 208,
+  "sourceRepoUnchanged" : true,
+  "workspaceRemoved" : true
+}
