@@ -60,6 +60,19 @@ CI 미실행(Actions 사용량), 맥 로컬 확인. 김수빈의 밤사이 지�
 - 마지막 main `c437681`에서 `web` `npm ci && npm run fixtures && npm test`(Node 22.23.3) 13개 파일 107건 통과.
 - 남은 것: API.md 마침표 하나(PR 56), 영어 README의 AI 연결 문단, Actions 사용량 한도(아침에 묻기).
 
+### 2026-12-22 통합 34차 데모와 PR 60~64 (INTEG-29 후속) / Claude Code, 조율 담당 전달 / 기준: main `b243a2e`(PR 64 병합)
+
+CI 미실행(Actions 사용량), 맥 로컬 확인.
+
+- 데모 — main `a5fc8cf`을 별도 워크트리(이 맥의 임시 폴더)에서 빌드해 8081에 띄웠다(`server/bin/mergeguard start --server.port=8081 --no-open`, nohup·stdin `/dev/null`로 떼어 둠, PID 94199, jar sha256 `8a2de2a8…0c239905`, API v1.8). 예제 저장소는 그 워크트리 옆에 `lab/build-notice-lab.sh`, `lab/build-booking-lab.sh`로 새로 만들었다. 알림 예제 `R20261221-165105-b90d`(feature/department + feature/keyword, notice-overlap)는 VIOLATION, MERGE_ONLY 8건. 예약 예제 `R20261221-165105-85e3`(feature/extend + feature/book, booking-overlap)는 VIOLATION, MERGE_ONLY 3건. `GET /api/ai/local`은 `canInstall: false`이고 로그에 Ollama를 받는 기색이 없었다(소스 폴더 서버는 `local-runtime` 기본값이 off).
+- 8080 교체는 하지 못했다. `~/Development/MergeGuard`의 main fast-forward pull이 이 맥의 자동 승인 검사에서 두 번 막혔고, 8080(PID 45765)은 이 세션이 띄운 프로세스가 아니라 끄지 않았다. 8080은 그 전 빌드 그대로이고, 8081의 새 빌드를 그대로 두었다. 교체는 아침에 김수빈에게 묻는다.
+- `tools/check_public.sh` — main `a5fc8cf`에서 종료 코드 1, `server/src/test/java/mergeguard/server/AiClientAnthropicTest.java:24`의 시험용 키 문자열 하나. PR 52 병합 때 check_public.sh를 돌리지 않아 놓쳤다. 이제 server·문서 PR 검토 때 함께 돌리고 종료 코드로 판단한다.
+- PR 61(`test(server)`, 시험 키를 `test-key-not-real`로) — 병합 커밋 `a85a272`(head `54b4b33`). 바뀐 것은 테스트 상수 한 줄뿐이다. 키를 지우는 `AiClient.scrub`은 설정한 키를 글자 그대로 바꾸는 방식이라 새 값으로도 "오류 글에 키가 없다" 단언이 그대로 검증된다. PR head에서 check_public.sh 종료 0, `AiClientAnthropicTest` 7건과 `ConnectTest` 15건 통과(`--no-daemon`).
+- PR 60(`docs(docs)`, 영어 README의 AI 연결) — 병합 커밋 `b2ab8b0`(head `73dd4a3`). 문서 diff 검토. 빠졌던 네 가지가 README.ko.md와 같은 뜻으로 들어갔다. 실제 GitHub 로그인, 유료 AI 호출, 윈도우 실기기를 확인한 것처럼 쓴 곳은 없다. main과 합친 상태에서 check_public.sh 종료 0.
+- PR 62(`feat(plugin)`, 마켓플레이스 준비) — 병합 커밋 `d9e594d`(head `2d0f6c1`). 명령 글은 사용자가 칠 명령을 `mergeguard`(PATH)로 적을 뿐 실행 파일을 고정 경로로 찾는 코드는 없다. `claude plugin validate plugin/mergeguard`(임시 설정 폴더) 통과, 경고 없음. 아이콘은 512×512 PNG 17.7KB, 조직 프로필 그림. `privacyPolicyUrl`은 main의 `docs/PRIVACY.md`를 가리키는데 저장소가 비공개라 지금은 밖에서 열리지 않는다. PRIVACY.md는 초안이고 연락처는 GitHub Issues(개인 메일 없음). 기본 작업 폴더 `~/.mergeguard`와 Temurin 받기는 설치 스크립트와 맞다. 초안의 "밖으로 나가는 것" 표에는 점검할 때 Docker 이미지와 대상 앱의 Gradle·Maven 의존성을 받는 요청이 없다. PRIVACY.md는 검토 대기(김수빈). PR head에서는 check_public.sh가 1(PR 61 전 기준)이고 main과 합친 상태에서 0.
+- PR 63(`fix(server)`, 안내가 없는 버튼 이름을 가리키던 것) — 병합 커밋 `d618446`(head `fa4d216`). 새 이름 "AI 없이 쓰기", "무료 모델 쓰기", "시험 상황 자동으로 만들기", "AI 없이 이어 가기"가 모두 web 화면에 있다. main과 합친 상태에서 web 107건, `GuidesTest` 8건 통과, check_public.sh 0.
+- PR 64(`docs(docs)`, 영어 README의 버튼 이름) — PR 60을 합친 뒤 그 브랜치에 올라온 `edef272`를 따로 PR로 올려 병합했다(`b243a2e`). PR 63이 고친 것과 같은 이름이고 겹치는 파일은 없다. 문서 diff 검토.
+
 ## AI_LOG.md에 추가
 
 ## 2026-12-22 INTEG-29 PR 48·49 뒤 정리, PR 46·51·52·53·54·56·57 맥 로컬 확인 김수빈(요청)
@@ -90,4 +103,19 @@ CI 미실행(Actions 사용량), 맥 로컬 확인. 김수빈의 밤사이 지�
 - 변경 전후에 실행한 테스트와 실제 결과: PR 58+main server 146건, PR 52+main server 153건(각 건너뜀 1), 마지막 main web 107건. 모두 맥 로컬이고 CI는 돌지 않았다.
 - 증거 파일 또는 커밋 ID: 병합 커밋 `b39a5b1`, `86521d9`, `3912baf`, `a2411ce`, `e272150`, `784c07d`, `a1f7906`, `a133ec5`, `c437681`.
 - 다음 작업: 영어 README에 AI 연결 변경 넣기, API.md 마침표.
+- 검토 담당자 및 검토 일자: 김수빈(검토 대기)
+
+## 2026-12-22 INTEG-29 후속 데모 8081, PR 60~64 병합 김수빈(밤사이 지시)
+
+- 해결하려던 문제와 기존 동작: 8080 데모가 큰 변경 전 빌드였다. PR 60~63이 검토 대기였다.
+- 도구 및 확인 가능한 모델·버전: Claude Code, `gh`, `git`, Gradle(`--no-daemon`), Node 22.23.3, Claude Code CLI(`plugin validate`).
+- 주요 프롬프트 원문 또는 정확한 요약: 조율 담당 전달 — 8080 데모를 새 main으로 교체, check_public.sh 실패 확인과 기록, PR 61·60·62·63 검토와 병합.
+- AI가 제안한 구조·코드·테스트·문서: PR 64(남은 커밋을 PR로 올린 것)와 이 기록.
+- 검토 결과: STATUS.md 통합 34차 데모와 PR 60~64에 적었다.
+- 채택·수정·기각·검토 대기: PR 60~64 병합. 8080 교체와 PRIVACY.md는 검토 대기(김수빈).
+- 사람이 실제로 확인한 내용과 수정한 내용: 없음. 김수빈은 자는 중이었다.
+- 발생한 오류와 해결 과정: 8080 교체 단계가 자동 승인 검사에서 막혔고, 우회하지 않고 8081에 새 빌드를 띄워 두었다.
+- 변경 전후에 실행한 테스트와 실제 결과: 위와 같다. 모두 맥 로컬이고 CI는 돌지 않았다.
+- 증거 파일 또는 커밋 ID: 실행 `R20261221-165105-b90d`, `R20261221-165105-85e3`, 병합 커밋 `a85a272`, `b2ab8b0`, `d9e594d`, `d618446`, `b243a2e`.
+- 다음 작업: 8080 교체(김수빈 확인 뒤), PRIVACY.md 검토.
 - 검토 담당자 및 검토 일자: 김수빈(검토 대기)
