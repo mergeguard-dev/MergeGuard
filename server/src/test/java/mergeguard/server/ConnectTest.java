@@ -207,7 +207,8 @@ class ConnectTest {
         assertEquals(200, t.status, t.body);
         Seen s = SEEN.get(SEEN.size() - 1);
         assertEquals("/v1/messages", s.path());
-        assertEquals(KEY, s.apiKey());
+        // 키를 어느 헤더로 보낼지는 SDK가 정한다(이 판은 Authorization).
+        assertTrue(KEY.equals(s.apiKey()) || ("Bearer " + KEY).equals(s.auth()), "사용자의 키로 부른다");
         assertTrue(s.body().contains("claude-opus-5-5"), s.body());
     }
 
