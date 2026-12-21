@@ -1,5 +1,7 @@
 # 이 저장소의 GitHub Action(action.yml)을 예제 저장소에 실제로 돌려 본다.
 # 주문 취소와 결제 확정 때 재고 차감을 합치면 재고가 입고 수량보다 많아지는 예제라서, 결과가 VIOLATION 이어야 통과다.
+# 설치 경로 둘을 모두 본다: 지금 소스에서 빌드한 것(source), 가장 최근 릴리스의 묶음(release).
+# PR의 브랜치를 스스로 고르고 PR에 댓글을 남기는 경로는 다른 저장소의 PR에서만 볼 수 있다(docs/GITHUB-ACTION.md "확인한 것").
 name: action-selftest
 
 on:
@@ -15,15 +17,42 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: action-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  summary:
+    name: 요약 만들기 시험
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/action/summary-test.sh
+
   selftest:
-    name: 예제 저장소 점검
+    name: 예제 저장소 점검 (${{ matrix.install }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [source, release]
     steps:
       - uses: actions/checkout@v4
       - name: 예제 저장소 만들기
         run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+      - name: 쓸 판 정하기
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ matrix.install }}" = source ]; then
+            echo "version=source" >> "$GITHUB_OUTPUT"
+          else
+            V="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+            echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+          fi
       - id: mg
         uses: ./
         with:
@@ -34,7 +63,20 @@ jobs:
           branch-a: feature/cancel-order
           branch-b: feature/deferred-stock
           fail-on-violation: "false"
+          comment: "false"     # 이 저장소의 PR에 예제 점검 결과를 달지 않는다
+          version: ${{ steps.v.outputs.version }}
       - name: 결과 확인
+        env:
+          VERDICT: ${{ steps.mg.outputs.verdict }}
+          FROM: ${{ steps.mg.outputs.installed-from }}
+          RUN_ID: ${{ steps.mg.outputs.run-id }}
+          SUMMARY: ${{ steps.mg.outputs.summary-file }}
         run: |
-          echo "verdict=${{ steps.mg.outputs.verdict }}"
-          test "${{ steps.mg.outputs.verdict }}" = "VIOLATION"
+          echo "verdict=$VERDICT installed-from=$FROM run-id=$RUN_ID"
+          test "$VERDICT" = "VIOLATION"
+          test "$FROM" = "${{ matrix.install }}"
+          test -n "$RUN_ID"
+          # 요약에 네 버전의 표와 위반한 규칙이 있어야 한다.
+          grep -qF '| MERGED (합친 결과) |' "$SUMMARY"
+          grep -qF '`STOCK_NOT_ABOVE_INITIAL`' "$SUMMARY"
+          grep -qF '합친 결과에서만' "$SUMMARY"
