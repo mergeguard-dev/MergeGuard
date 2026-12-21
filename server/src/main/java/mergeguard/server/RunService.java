@@ -156,8 +156,17 @@ public class RunService {
      * (run.json, input.json)을 새 실행 폴더로 복사해 그곳에서 replay를 돌린다.
      */
     public RunJob replay(String parentRunId) {
+        // 다시 실행도 점검하는 앱을 띄운다. 약한 격리를 확인받기 전이면 여기서 거절한다
+        String now = weak.forRun();
         RunJob parent = store.find(parentRunId).orElseThrow(() -> ApiException.runNotFound(parentRunId));
         Optional<JsonNode> rec = store.record(parent);
+        // 실행기는 원래 실행의 기록에 적힌 격리 방식으로 다시 띄운다. 그 방식이 약한 격리(process)면
+        // 지금도 약한 격리가 허용돼 있을 때만 한다. 확인을 취소했거나 Docker로 켠 서버에서는 하지 않는다.
+        if (rec.isPresent() && "process".equals(rec.get().path("environment").path("isolation").asString(""))
+                && !"process".equals(now)) {
+            throw new ApiException(HttpStatus.CONFLICT, WeakIsolation.CODE,
+                    "이 실행은 Docker 없이 약한 격리로 돌았습니다. 지금은 약한 격리로 점검하도록 확인돼 있지 않아 같은 방식으로 다시 실행하지 않습니다. 두 브랜치를 새로 점검하세요");
+        }
         if (parent.status() != RunStatus.DONE || rec.isEmpty() || !rec.get().path("versions").has("A")
                 || !rec.get().path("versions").has("B")) {
             throw new ApiException(HttpStatus.CONFLICT, "NOT_REPLAYABLE",

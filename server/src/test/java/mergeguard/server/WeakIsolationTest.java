@@ -130,11 +130,30 @@ class WeakIsolationTest {
         List<String> args = fake.calls.get(0);
         assertEquals("process", args.get(args.indexOf("--isolation") + 1), args.toString());
 
+        // 약한 격리로 끝난 실행은, 확인이 있는 동안에는 다시 실행할 수 있다
+        String runId = json.readTree(r.body()).path("runId").asString();
+        for (int i = 0; i < 200 && !"done".equals(get("/api/runs/" + runId).path("status").asString()); i++) {
+            Thread.sleep(50);
+        }
+        assertEquals("process", json.readTree(Files.readString(recordOf(runId))).path("environment").path("isolation").asString());
+        assertEquals(202, post("/api/runs/" + runId + "/replay", "", null).statusCode());
+        for (int i = 0; i < 100 && fake.calls.size() < 2; i++) {
+            Thread.sleep(50);
+        }
+        assertEquals("replay", fake.calls.get(1).get(0));
+
         // 확인을 취소하면 다시 막힌다
         HttpResponse<String> off = post("/api/system/weak-isolation", "{\"confirm\":false}", base());
         assertEquals("unconfirmed", json.readTree(off.body()).path("isolation").asString());
         assertFalse(Files.exists(consent));
         assertEquals(409, post("/api/runs", runBody(), null).statusCode());
+        // 약한 격리로 돌았던 실행의 "다시 실행"도 막힌다. 실행기는 더 불리지 않는다
+        int before = fake.calls.size();
+        HttpResponse<String> again = post("/api/runs/" + runId + "/replay", "", null);
+        assertEquals(409, again.statusCode(), again.body());
+        assertEquals(WeakIsolation.CODE, json.readTree(again.body()).path("error").asString(), again.body());
+        Thread.sleep(300);
+        assertEquals(before, fake.calls.size(), "확인을 취소한 뒤에 실행기가 불렸다");
     }
 
     @Test
@@ -208,6 +227,13 @@ class WeakIsolationTest {
         buf.reset();
         assertEquals(0, Cli.weakGate(weak, q -> { throw new AssertionError("다시 물으면 안 된다"); }, out));
         assertTrue(buf.toString(StandardCharsets.UTF_8).contains("믿을 수 있는 저장소에만 쓰세요"));
+    }
+
+    /** 실행기가 쓴 실행 기록(run.json)의 자리 */
+    Path recordOf(String runId) throws Exception {
+        try (var walk = Files.walk(TMP.resolve("data"))) {
+            return walk.filter(f -> f.getFileName().toString().equals("run.json") && f.toString().contains(runId)).findFirst().orElseThrow();
+        }
     }
 
     String base() {
