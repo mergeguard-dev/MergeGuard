@@ -20,6 +20,35 @@ final class Exec {
     private Exec() {
     }
 
+    static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+
+    /**
+     * 윈도우에서는 빌드 도구를 윈도우용 스크립트로 부른다. 기록에 남는 명령(sh gradlew ...)은 그대로 두고 실제로 띄울 때만 바꾼다.
+     * sh gradlew는 gradlew.bat으로, sh mvnw는 mvnw.cmd로, mvn은 cmd를 거쳐 부른다. 윈도우용 스크립트가 저장소에 없으면 바꾸지 않는다
+     * (Git Bash의 sh가 PATH에 있으면 그대로 돈다).
+     */
+    static List<String> forHost(List<String> cmd, Path cwd, boolean windows) {
+        if (!windows || cmd.isEmpty()) {
+            return cmd;
+        }
+        List<String> out = new java.util.ArrayList<>();
+        if (cmd.size() >= 2 && cmd.get(0).equals("sh") && (cmd.get(1).equals("gradlew") || cmd.get(1).equals("mvnw"))) {
+            String script = cmd.get(1).equals("gradlew") ? "gradlew.bat" : "mvnw.cmd";
+            if (cwd == null || !Files.isRegularFile(cwd.resolve(script))) {
+                return cmd;
+            }
+            out.addAll(List.of("cmd", "/c", script));
+            out.addAll(cmd.subList(2, cmd.size()));
+            return out;
+        }
+        if (cmd.get(0).equals("mvn")) {
+            out.addAll(List.of("cmd", "/c", "mvn"));
+            out.addAll(cmd.subList(1, cmd.size()));
+            return out;
+        }
+        return cmd;
+    }
+
     static Result run(List<String> cmd, Path cwd, Map<String, String> env, Duration timeout, Path logFile) {
         Path log = logFile;
         try {
@@ -28,7 +57,7 @@ final class Exec {
             } else {
                 Files.createDirectories(log.getParent());
             }
-            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
+            ProcessBuilder pb = new ProcessBuilder(forHost(cmd, cwd, WINDOWS)).redirectErrorStream(true).redirectOutput(log.toFile());
             if (cwd != null) {
                 pb.directory(cwd.toFile());
             }

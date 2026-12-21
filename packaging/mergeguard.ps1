@@ -1,0 +1,94 @@
+﻿# MergeGuard 설치본의 윈도우용 명령. 맥과 리눅스의 bin/mergeguard 와 같은 명령을 받는다.
+#   mergeguard start [--server.port=8081]             서버와 화면을 켠다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
+#   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
+#   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
+#   mergeguard try <id> [브랜치 ...]                   연결 시험: 브랜치 하나만 띄워 요청과 관측이 되는지 확인
+#   mergeguard draft-rule <id> <규칙.json>              직접 쓴 규칙을 초안으로 넣기 (승인은 따로)
+#   mergeguard check <id> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]   터미널에서 점검 (위반이면 종료 코드 1)
+#   mergeguard approve|reject <분석 ID> <제안 ID>       AI 제안 결정 (사람 터미널에서만)
+#   mergeguard approve-rule|reject-rule <프로젝트 ID> <규칙 ID>
+#   mergeguard version                                설치한 판과 폴더
+# 등록한 프로젝트와 실행 기록은 %USERPROFILE%\.mergeguard 에 둔다(MERGEGUARD_HOME으로 바꿀 수 있다).
+$ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+$env:MERGEGUARD_CWD = (Get-Location).Path
+$App = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$env:MERGEGUARD_APP = $App
+$Jar = Join-Path $App 'lib\mergeguard-server.jar'
+$Data = if ($env:MERGEGUARD_HOME) { $env:MERGEGUARD_HOME } else { Join-Path $env:USERPROFILE '.mergeguard' }
+# 한글이 깨지지 않게 자바의 출력도 UTF-8로 맞춘다.
+$JavaOpts = @('-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8')
+
+function Show-Usage {
+    Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 11 | ForEach-Object { $_ -replace '^# *', '' }
+}
+
+function Assert-Java {
+    $java = Get-Command java -ErrorAction SilentlyContinue
+    if (-not $java) {
+        [Console]::Error.WriteLine('Java 21 이상이 필요합니다. 설치한 뒤 다시 실행하세요 (예: winget install EclipseAdoptium.Temurin.21.JDK)')
+        exit 1
+    }
+    $ErrorActionPreference = 'Continue'
+    $props = (& java -XshowSettings:properties -version 2>&1 | Out-String)
+    $ErrorActionPreference = 'Stop'
+    $v = 0
+    if ($props -match 'java\.specification\.version = (\d+)') { $v = [int]$Matches[1] }
+    if ($v -lt 21) {
+        [Console]::Error.WriteLine("Java 21 이상이 필요합니다. 지금 버전: $v")
+        exit 1
+    }
+}
+
+function Invoke-Jar([string[]]$JarArgs) {
+    New-Item -ItemType Directory -Force -Path $Data | Out-Null
+    Set-Location $Data
+    $ErrorActionPreference = 'Continue'
+    & java @JavaOpts -jar $Jar @JarArgs
+    exit $LASTEXITCODE
+}
+
+$cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
+$rest = @()
+if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)] | ForEach-Object { [string]$_ }) }
+
+switch -Regex ($cmd) {
+    '^(version|--version|-v)$' {
+        Write-Output ("MergeGuard " + (Get-Content (Join-Path $App 'VERSION') -Raw).Trim())
+        Write-Output "설치 폴더: $App"
+        Write-Output "작업 폴더: $Data"
+        exit 0
+    }
+    '^start$' {
+        Assert-Java
+        $port = 8080
+        foreach ($a in $rest) { if ($a -match '^--server\.port=(\d+)$') { $port = [int]$Matches[1] } }
+        $busy = $false
+        try { $busy = [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) } catch { }
+        if ($busy) {
+            [Console]::Error.WriteLine("$port 포트를 이미 쓰고 있습니다. MergeGuard가 이미 켜져 있는지 http://127.0.0.1:$port 에서 확인하세요")
+            [Console]::Error.WriteLine('다른 포트로 켜려면: mergeguard start --server.port=8081')
+            exit 1
+        }
+        $docker = $false
+        if (Get-Command docker -ErrorAction SilentlyContinue) {
+            $ErrorActionPreference = 'Continue'
+            & docker info *> $null
+            $docker = ($LASTEXITCODE -eq 0)
+            $ErrorActionPreference = 'Stop'
+        }
+        if (-not $docker) {
+            [Console]::Error.WriteLine("Docker가 꺼져 있습니다. Docker Desktop을 켜거나 'mergeguard start --mergeguard.isolation=process'로 시작하세요(격리가 약해집니다)")
+            if (-not (($rest -join ' ') -match 'isolation=process')) { exit 1 }
+        }
+        [Console]::Error.WriteLine("켜지면 브라우저에서 http://127.0.0.1:$port 를 엽니다. 끄려면 Ctrl+C")
+        Invoke-Jar (@('--spring.profiles.active=dist') + $rest)
+    }
+    '^(init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)$' {
+        Assert-Java
+        Invoke-Jar (@($cmd) + $rest)
+    }
+    '^(help|--help|-h)$' { Show-Usage; exit 0 }
+    default { Show-Usage; exit 64 }
+}

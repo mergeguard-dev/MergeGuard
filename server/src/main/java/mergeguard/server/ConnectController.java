@@ -74,9 +74,9 @@ class ConnectController {
 
     /** 작은 모델을 받아 연결한다. 내려받기가 시작되므로 화면에서 누른 것만 받는다. */
     @PostMapping("/ai/local/setup")
-    Map<String, Object> localSetup(HttpServletRequest req) {
+    Map<String, Object> localSetup(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         origin.screenOnly(req);
-        return local.setup();
+        return local.setup(body != null && Boolean.TRUE.equals(body.get("replace")));
     }
 
     @GetMapping("/ai")

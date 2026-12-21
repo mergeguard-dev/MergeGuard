@@ -50,8 +50,11 @@ export interface MergeGuardApi {
   /** OpenRouter 로그인 페이지 주소를 받는다. 그 주소로 옮겨 가면 로그인 뒤 이 화면으로 돌아온다 */
   openRouterLogin?(): Promise<{ url: string }>
   getLocalAi?(): Promise<LocalAiStatus | null>
-  /** 작은 모델을 받아(이미 있으면 바로) 연결한다. 받는 동안은 getLocalAi로 진행을 본다 */
-  setupLocalAi?(): Promise<LocalAiStatus>
+  /**
+   * 작은 모델을 받아(이미 있으면 바로) 연결한다. 받는 동안은 getLocalAi로 진행을 본다.
+   * 다른 AI가 연결돼 있으면 replace 없이는 AI_ALREADY_CONNECTED로 거절된다
+   */
+  setupLocalAi?(replace?: boolean): Promise<LocalAiStatus>
   getGithub?(): Promise<GithubStatus | null>
   githubLogin?(): Promise<GithubStatus>
   githubLogout?(): Promise<GithubStatus>

@@ -1,15 +1,13 @@
 # 이 PC의 무료 모델 기능을 진짜 Ollama와 진짜 작은 모델로 확인한다.
-# 모델을 1GB쯤 내려받으므로 관련 파일이 바뀐 PR과 직접 실행할 때만 돈다.
+# Ollama(약 1.8GB)와 모델(약 1GB)을 내려받고, 작은 모델의 답은 돌릴 때마다 달라서 세 번에 한 번쯤 쓸 수 있는 제안이 하나도 안 나온다.
+# 그래서 평소 PR에서는 돌지 않는다. 직접 실행할 때와 이 파일 자체를 바꿀 때만 돈다.
+# 앱이 모델을 실제로 내려받는지 보는 것이 목적이라 모델은 캐시하지 않는다.
 name: local-model
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
-      - server/src/main/java/mergeguard/server/LocalModel.java
-      - server/src/main/java/mergeguard/server/AiClient.java
-      - server/src/main/java/mergeguard/server/AiAssist.java
-      - server/src/test/java/mergeguard/server/LocalModelLiveTest.java
       - .github/workflows/local-model.yml
 
 permissions:
@@ -31,19 +29,24 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Ollama 설치하고 켜기
+      - name: Ollama 설치하고 켜기 (판과 해시 고정)
+        env:
+          # 판을 올릴 때는 그 릴리스의 sha256sum.txt 에서 ollama-linux-amd64.tar.zst 줄의 값을 함께 바꾼다.
+          OLLAMA_VERSION: v0.40.25
+          OLLAMA_SHA256: 48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99
         run: |
-          curl -fsSL https://ollama.com/install.sh | sh
-          command -v ollama
-          # 설치 스크립트가 서비스를 켜지 못한 환경이면 직접 켠다.
-          if ! curl -fsS http://127.0.0.1:11434/api/version > /dev/null 2>&1; then
-            nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
-          fi
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/ollama-linux-amd64.tar.zst"
+          echo "$OLLAMA_SHA256  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama"
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama"
+          rm -f "$RUNNER_TEMP/ollama.tar.zst"
+          echo "$RUNNER_TEMP/ollama/bin" >> "$GITHUB_PATH"
+          nohup "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:11434/api/version > /dev/null 2>&1 && break
             sleep 2
           done
-          cat "$RUNNER_TEMP/ollama.log" 2>/dev/null | tail -5 || true
+          tail -5 "$RUNNER_TEMP/ollama.log" 2>/dev/null || true
           curl -fsS http://127.0.0.1:11434/api/version
       - name: 모델 받기, 연결, 시험 상황 제안
         working-directory: server
@@ -54,6 +57,18 @@ jobs:
           git config --global user.name ci
           ./gradlew test --tests '*LocalModelLiveTest*' -i | tee live.log | grep -E "LIVE-|LocalModelLiveTest|BUILD|FAILED" || true
           grep -q "BUILD SUCCESSFUL" live.log
+      - name: 메모리 사용량
+        if: always()
+        run: |
+          # 모델은 마지막 요청 뒤 몇 분 동안 메모리에 남아 있다. 그때의 크기를 적는다.
+          {
+            echo "MEM-OLLAMA-PS"
+            ollama ps || true
+            echo "MEM-RSS-KB (ollama 프로세스 합계)"
+            ps -eo rss,comm | awk '$2 ~ /ollama/ { s += $1 } END { print s + 0 }'
+            echo "MEM-HOST"
+            free -m | sed -n 1,2p
+          } | tee "$RUNNER_TEMP/mem.txt"
       - name: 결과 요약
         if: always()
         working-directory: server
@@ -62,5 +77,6 @@ jobs:
             echo '### 무료 모델 실제 실행'
             echo '```'
             grep -E "LIVE-RESULT" live.log || echo "결과 줄 없음"
+            cat "$RUNNER_TEMP/mem.txt" 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

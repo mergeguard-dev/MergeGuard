@@ -20,13 +20,21 @@ final class Install {
     }
 
     /** @param serverDir 소스 폴더에서 켰을 때의 server/ 폴더 */
+    static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+
     static Path runner(Path app, Path serverDir) {
-        return app != null ? app.resolve("runner/bin/mergeguard-run")
-                : serverDir.resolve("../runner/build/install/mergeguard-run/bin/mergeguard-run").normalize();
+        return script(app != null ? app.resolve("runner/bin/mergeguard-run")
+                : serverDir.resolve("../runner/build/install/mergeguard-run/bin/mergeguard-run").normalize(), ".bat", WINDOWS);
     }
 
     static Path cli(Path app) {
-        return app != null ? app.resolve("bin/mergeguard") : Path.of("bin/mergeguard").toAbsolutePath().normalize();
+        return script(app != null ? app.resolve("bin/mergeguard") : Path.of("bin/mergeguard").toAbsolutePath().normalize(), ".cmd", WINDOWS);
+    }
+
+    /** 윈도우에서는 같은 이름의 윈도우용 스크립트(.bat, .cmd)를 쓴다. 이미 확장자가 붙어 있으면 그대로 둔다. */
+    static Path script(Path unix, String ext, boolean windows) {
+        String name = unix.getFileName().toString();
+        return !windows || name.contains(".") ? unix : unix.resolveSibling(name + ext);
     }
 
     static Path plugin(Path app) {

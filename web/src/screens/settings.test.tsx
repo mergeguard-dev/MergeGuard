@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import App from '../App'
+import { ApiError } from '../api/client'
 import type { AiStatus, GithubStatus, LocalAiStatus } from '../api/types'
 import { fakeApi } from '../test/fakeApi'
 
@@ -105,6 +106,37 @@ it('가진 AI가 없으면 이 PC에 무료 모델을 받아 연결한다', asyn
   lm = { ...lm, state: 'ready', status: undefined }
   ai = { connected: true, provider: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', model: 'qwen2.5-coder:1.5b', baseUrl: 'http://127.0.0.1:11434/v1', keySet: false, providers: local }
   await waitFor(() => expect(screen.getByText(/연결됨: 이 PC에서 도는 모델/)).toBeTruthy(), { timeout: 4000 })
+})
+
+it('다른 AI가 연결돼 있으면 무료 모델로 바꾸기 전에 묻는다', async () => {
+  const local = [...providers, { id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  const calls: boolean[] = []
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: true, provider: 'openrouter', title: 'OpenRouter', model: 'm', baseUrl: null, keySet: true, providers: local }),
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => ({ state: 'ready', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434' }),
+        setupLocalAi: async (replace?: boolean) => {
+          calls.push(!!replace)
+          if (!replace) throw new ApiError(409, 'AI_ALREADY_CONNECTED', '이미 OpenRouter에 연결돼 있습니다. 무료 모델로 바꾸면 그 연결과 저장된 키가 지워집니다')
+          return { state: 'ready', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434' }
+        },
+      })}
+    />,
+  )
+  fireEvent.change(await screen.findByLabelText('서비스'), { target: { value: 'local' } })
+  fireEvent.click(await screen.findByRole('button', { name: '받아 둔 무료 모델로 연결' }))
+  expect(await screen.findByText(/이미 OpenRouter에 연결돼 있습니다.*저장된 키가 지워집니다\. 바꿀까요\?/)).toBeTruthy()
+  // 그대로 두면 바꾸는 요청이 나가지 않는다.
+  fireEvent.click(screen.getByRole('button', { name: '그대로 두기' }))
+  expect(screen.queryByRole('button', { name: '무료 모델로 바꾸기' })).toBeNull()
+  expect(calls).toEqual([false])
+  // 다시 눌러 바꾸겠다고 하면 그때 바꾼다.
+  fireEvent.click(screen.getByRole('button', { name: '받아 둔 무료 모델로 연결' }))
+  fireEvent.click(await screen.findByRole('button', { name: '무료 모델로 바꾸기' }))
+  await waitFor(() => expect(calls).toEqual([false, false, true]))
 })
 
 it('Ollama가 꺼져 있으면 받기 버튼 대신 설치할 곳을 알려 준다', async () => {
