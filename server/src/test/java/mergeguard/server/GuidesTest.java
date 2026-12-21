@@ -95,12 +95,64 @@ class GuidesTest {
         Set<String> stale = new TreeSet<>();
         for (String code : Guides.codes()) {
             String kind = Guides.find(code).path("kind").asString();
-            // start와 web 안내는 시작 스크립트와 화면에서 쓰므로 여기 소스에는 없다
+            // start와 web 안내는 시작 스크립트와 화면에서 쓴다. 아래 테스트가 따로 대조한다
             if ((kind.equals("api") || kind.equals("run")) && !used.contains(code)) {
                 stale.add(code);
             }
         }
         assertEquals(Set.of(), stale, "소스에서 더는 쓰지 않는 코드의 안내입니다. guides.json에서 지우세요");
+    }
+
+    /** 화면 소스(테스트 파일 제외)를 이어 붙인 글 */
+    static String webSources() throws IOException {
+        Path root = Path.of("../web/src");
+        assertTrue(Files.isDirectory(root), "화면 소스 폴더가 없습니다: " + root.toAbsolutePath());
+        StringBuilder all = new StringBuilder();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path f : (Iterable<Path>) files.filter(p -> p.toString().matches(".*\\.tsx?$") && !p.toString().contains(".test."))::iterator) {
+                all.append(Files.readString(f)).append('\n');
+            }
+        }
+        return all.toString();
+    }
+
+    static boolean names(String text, String code) {
+        return Pattern.compile("(?<![A-Z0-9_])" + Pattern.quote(code) + "(?![A-Z0-9_])").matcher(text).find();
+    }
+
+    @Test
+    void 화면과_시작용_안내도_쓰는_곳이_있다() throws IOException {
+        // web 안내는 화면 소스가, start 안내는 서버 소스나 두 시작 스크립트(맥·리눅스용과 윈도우용) 모두가 그 코드를 적고 있어야 한다.
+        String web = webSources();
+        Set<String> server = literals();
+        String sh = Files.readString(Path.of("../packaging/mergeguard"));
+        String ps1 = Files.readString(Path.of("../packaging/mergeguard.ps1"));
+        Set<String> stale = new TreeSet<>();
+        int checked = 0;
+        for (String code : Guides.codes()) {
+            String kind = Guides.find(code).path("kind").asString();
+            if (kind.equals("web")) {
+                checked++;
+                if (!names(web, code)) {
+                    stale.add(code + " (화면 소스에 없음)");
+                }
+            } else if (kind.equals("start")) {
+                checked++;
+                if (!server.contains(code) && !(names(sh, code) && names(ps1, code))) {
+                    stale.add(code + " (서버 소스에도, 두 시작 스크립트 모두에도 없음)");
+                }
+            }
+        }
+        assertTrue(checked > 0, "화면과 시작용 안내가 하나도 없습니다. 종류 이름이 바뀌었는지 보세요");
+        assertEquals(Set.of(), stale, "쓰는 곳이 없는 안내입니다. guides.json에서 지우거나, 그 상황에서 코드를 적도록 고치세요");
+    }
+
+    @Test
+    void 안내의_종류는_네_가지이고_모든_안내가_어느_대조에든_들어간다() {
+        // 종류가 늘면 위 두 대조 가운데 하나에 넣어야 한다. 빠진 채로 두지 않도록 여기서 막는다
+        for (String code : Guides.codes()) {
+            assertTrue(Set.of("api", "run", "web", "start").contains(Guides.find(code).path("kind").asString()), code);
+        }
     }
 
     @Test
