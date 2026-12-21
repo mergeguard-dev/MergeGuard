@@ -1,0 +1,69 @@
+== notice
+| * a94e074  (demo/keyword-strip) 학생 ID 앞뒤 공백 제거
+| | * bbc4c38  (demo/department-audit) 발송 줄에 감사 로그 표시
+| | | * 9e9f50d  (fix/dedupe-recipients) 수신자를 모아 학생마다 한 번만 발송
+| | | *   f76ada4  Merge branch 'feature/keyword'
+| | | |\  
+| | |_|/  
+| |/| |   
+| * | | 726f671  (feature/keyword) 키워드 구독자에게 공지 알림 (KeywordChannel)
+|/ / /  
+| | * dc5ac1b  Merge branch 'feature/department'
+| |/| 
+|/|/  
+| * b478457  (feature/department) 학과 구독자에게 공지 알림 (DepartmentChannel)
+|/  
+* 7e53e90  (HEAD -> main) 공지 발행 공통 구조, 모의 발송기, 관측 API
+bbc4c38 demo/department-audit
+f631ee1 demo/keyword-broken
+a94e074 demo/keyword-strip
+b478457 feature/department
+726f671 feature/keyword
+9e9f50d fix/dedupe-recipients
+7e53e90 main
+== booking
+
+* 9eed0ea  (fix/book-checks-db) 신규 예약 겹침 검사를 DB의 현재 예약으로 (연장된 종료 시각 반영)
+*   d1fcd84  Merge branch 'feature/book'
+|\  
+| * 452efa0  (feature/book) 신규 예약 접수 (ReservationService, 메모리 예약표)
+* |   fd0e1da  Merge branch 'feature/extend'
+|\ \  
+| |/  
+|/|   
+| * c59aa1d  (feature/extend) 기존 예약 종료 연장 (ExtensionService)
+|/  
+| * d30842f  (feature/book-db-check) 신규 예약 접수 (ReservationService, DB 조회)
+|/  
+* 3d9a76f  (HEAD -> main) 실습실 예약 공통 구조, 내장 DB, 관측 API
+452efa0 feature/book
+d30842f feature/book-db-check
+c59aa1d feature/extend
+9eed0ea fix/book-checks-db
+3d9a76f main
+== shop
+
+* 15c374d  (fix/remaining-amount) 할인 한도를 남은 결제 금액으로 검사
+*   02c5408  Merge branch 'feature/point'
+|\  
+| * fd4253f  (feature/point) 주문에 포인트 사용
+* |   9f81d11  Merge branch 'feature/coupon'
+|\ \  
+| |/  
+|/|   
+| * 2279d04  (feature/coupon) 주문에 쿠폰 사용
+|/  
+* f0b2bae  (HEAD -> main) 주문 공통 구조와 관측 인터페이스
+2279d04 feature/coupon
+fd4253f feature/point
+15c374d fix/remaining-amount
+f0b2bae main
+== stockroom
+
+* 609504c  (feature/deferred-stock) 결제 확정 때 재고 차감
+| * 16d78fe  (feature/cancel-order) 주문 취소와 재고 복원
+|/  
+* 3a48117  (HEAD -> main) 재고와 주문
+16d78fe feature/cancel-order
+609504c feature/deferred-stock
+3a48117 main

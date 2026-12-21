@@ -1,0 +1,29 @@
+{
+  "schemaVersion" : 1,
+  "steps" : [ {
+    "name" : "post_orders",
+    "method" : "POST",
+    "path" : "/api/orders",
+    "body" : { }
+  }, {
+    "name" : "post_products",
+    "method" : "POST",
+    "path" : "/api/products",
+    "body" : { }
+  } ],
+  "observe" : [ {
+    "name" : "orders",
+    "path" : "/api/orders"
+  }, {
+    "name" : "products",
+    "path" : "/api/products"
+  } ],
+  "inputSchema" : {
+    "type" : "object"
+  },
+  "exampleInput" : {
+    "caseId" : "example",
+    "domain" : "custom",
+    "values" : { }
+  }
+}
