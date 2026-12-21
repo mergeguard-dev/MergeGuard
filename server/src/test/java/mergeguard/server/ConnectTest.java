@@ -54,6 +54,10 @@ class ConnectTest {
     static final List<Seen> SEEN = new CopyOnWriteArrayList<>();
     /** 경로 끝 → {상태, 본문}. 테스트마다 채운다. */
     static final Map<String, Object[]> REPLY = new ConcurrentHashMap<>();
+    /** 경로 끝 → 한 번만 돌려줄 답. 쓰고 나면 REPLY의 답으로 돌아간다. */
+    static final Map<String, Object[]> ONCE = new ConcurrentHashMap<>();
+    /** 있으면 모델 받기 요청의 답을 이것이 풀릴 때까지 붙잡는다. */
+    static volatile java.util.concurrent.CountDownLatch holdPull;
     static final AtomicInteger TOKEN_CALLS = new AtomicInteger();
     static volatile boolean DENY;
 
@@ -81,6 +85,19 @@ class ConnectTest {
                     ? new Object[] { 200, "{\"access_token\":\"ghu_second\",\"refresh_token\":\"ghr_second\",\"expires_in\":28800}" }
                     : n == 1 ? new Object[] { 200, "{\"error\":\"authorization_pending\"}" }
                             : new Object[] { 200, "{\"access_token\":\"ghu_first\",\"refresh_token\":\"ghr_first\",\"expires_in\":1}" };
+        }
+        java.util.concurrent.CountDownLatch hold = holdPull;
+        if (hold != null && path.endsWith("/api/pull")) {
+            try {
+                hold.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        for (String k : ONCE.keySet()) {
+            if (r == null && path.endsWith(k)) {
+                r = ONCE.remove(k);
+            }
         }
         for (Map.Entry<String, Object[]> e : REPLY.entrySet()) {
             if (r == null && path.endsWith(e.getKey())) {
@@ -135,6 +152,8 @@ class ConnectTest {
     void clean() {
         SEEN.clear();
         REPLY.clear();
+        ONCE.clear();
+        holdPull = null;
         TOKEN_CALLS.set(0);
         DENY = false;
         settings.clear();
@@ -400,6 +419,86 @@ class ConnectTest {
         assertEquals("ready", ready.json.path("state").asString(), ready.body);
         assertTrue(send("GET", "/api/ai", null).json.path("connected").asBoolean());
         assertTrue(SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")));
+        // 이미 그 모델로 연결돼 있으면 다시 눌러도 묻지 않는다.
+        assertEquals(200, send("POST", "/api/ai/local/setup", "").status);
+    }
+
+    @Test
+    void 모델을_받는_동안_다른_AI가_연결되면_끝났을_때_덮어쓰지_않는다() throws Exception {
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[]}" });
+        REPLY.put("/ollama/api/pull", new Object[] { 200, "{\"status\":\"pulling manifest\"}\n{\"status\":\"success\"}\n" });
+        holdPull = new java.util.concurrent.CountDownLatch(1);
+        assertEquals("pulling", send("POST", "/api/ai/local/setup", "").json.path("state").asString());
+        for (int i = 0; i < 100 && SEEN.stream().noneMatch(x -> x.path().endsWith("/api/pull")); i++) {
+            Thread.sleep(20);
+        }
+
+        // 받는 동안 사용자가 다른 AI를 연결한다.
+        assertEquals(200, send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}").status);
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"}]}" });
+        holdPull.countDown();
+        JsonNode v = null;
+        for (int i = 0; i < 100; i++) {
+            v = send("GET", "/api/ai/local", null).json;
+            if (!"pulling".equals(v.path("state").asString())) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertEquals("ready", v.path("state").asString(), v.toString());
+        assertTrue(v.path("error").asString("").contains("바꾸지 않았습니다"), v.toString());
+        assertFalse(v.toString().contains(KEY));
+        JsonNode kept = send("GET", "/api/ai", null).json;
+        assertEquals("compatible", kept.path("provider").asString(), "받기가 끝나도 새로 연결한 AI와 키가 그대로다");
+        assertTrue(kept.path("keySet").asBoolean());
+
+        // 다시 누르면 묻고, 바꾸겠다고 해야 바뀐다.
+        assertError(send("POST", "/api/ai/local/setup", ""), 409, "AI_ALREADY_CONNECTED");
+        assertEquals(200, send("POST", "/api/ai/local/setup", "{\"replace\":true}").status);
+        assertEquals("local", send("GET", "/api/ai", null).json.path("provider").asString());
+        assertFalse(send("GET", "/api/ai/local", null).json.hasNonNull("error"));
+    }
+
+    @Test
+    void 이_PC의_작은_모델이_한_번_실패하면_다시_물어본다() throws Exception {
+        String ok = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}";
+        REPLY.put("/chat/completions", new Object[] { 200, ok });
+
+        // 이 PC의 모델: 첫 답이 500이면 한 번 더 묻는다.
+        send("PUT", "/api/ai", "{\"provider\":\"local\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"m\"}");
+        ONCE.put("/chat/completions", new Object[] { 500, "{\"error\":{\"message\":\"prediction aborted, token repeat limit reached\"}}" });
+        SEEN.clear();
+        assertTrue(send("POST", "/api/ai/test", "").json.path("ok").asBoolean());
+        assertEquals(2, SEEN.stream().filter(x -> x.path().endsWith("/chat/completions")).count());
+
+        // 바깥 서비스는 다시 묻지 않는다(호출마다 비용이 든다).
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
+        ONCE.put("/chat/completions", new Object[] { 500, "{\"error\":\"busy\"}" });
+        SEEN.clear();
+        Res failed = send("POST", "/api/ai/test", "");
+        assertEquals(1, SEEN.stream().filter(x -> x.path().endsWith("/chat/completions")).count(), failed.body);
+        assertFalse(failed.json.path("ok").asBoolean(false), failed.body);
+    }
+
+    @Test
+    void 다른_AI가_연결돼_있으면_무료_모델로_바꾸기_전에_묻는다() throws Exception {
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
+        REPLY.put("/ollama/api/tags", new Object[] { 200, "{\"models\":[{\"name\":\"qwen2.5-coder:1.5b\",\"model\":\"qwen2.5-coder:1.5b\"}]}" });
+
+        // 확인 없이는 바꾸지 않는다. 있던 연결과 키가 그대로다.
+        Res asked = send("POST", "/api/ai/local/setup", "{\"replace\":false}");
+        assertError(asked, 409, "AI_ALREADY_CONNECTED");
+        assertFalse(asked.body.contains(KEY));
+        assertError(send("POST", "/api/ai/local/setup", ""), 409, "AI_ALREADY_CONNECTED");
+        JsonNode kept = send("GET", "/api/ai", null).json;
+        assertEquals("compatible", kept.path("provider").asString());
+        assertTrue(kept.path("keySet").asBoolean());
+
+        // 바꾸겠다고 하면 바꾼다. 예전 키는 남지 않는다.
+        assertEquals(200, send("POST", "/api/ai/local/setup", "{\"replace\":true}").status);
+        JsonNode now = send("GET", "/api/ai", null).json;
+        assertEquals("local", now.path("provider").asString());
+        assertFalse(now.path("keySet").asBoolean());
     }
 
     @Test
