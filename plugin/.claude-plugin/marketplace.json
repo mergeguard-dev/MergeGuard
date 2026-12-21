@@ -1,0 +1,12 @@
+{
+  "name": "mergeguard-local",
+  "owner": { "name": "MergeGuard" },
+  "description": "MergeGuard 로컬 설치용 목록",
+  "plugins": [
+    {
+      "name": "mergeguard",
+      "source": "./mergeguard",
+      "description": "두 브랜치를 합쳤을 때만 생기는 기능 오류를 병합 전에 네 버전 실행으로 찾는다"
+    }
+  ]
+}
