@@ -43,7 +43,7 @@ alias mergeguard="<MergeGuard 폴더>/server/bin/mergeguard"
 /plugin install mergeguard@mergeguard-local
 ```
 
-GitHub 저장소에서 바로 설치할 수도 있다. 저장소 맨 위의 `.claude-plugin/marketplace.json`이 목록이다. 저장소가 비공개인 동안은 이 PC의 git이 그 저장소를 받을 수 있어야 한다(로그인한 `gh`면 된다). 2026-12-22에 Claude Code 2.1.353으로 이 두 줄을 실제로 설치해 보았다.
+GitHub 저장소에서 바로 설치할 수도 있다. 저장소 맨 위의 `.claude-plugin/marketplace.json`이 목록이다. 2026-12-22에 Claude Code 2.1.353으로 이 두 줄을 실제로 설치해 보았다.
 
 ```text
 /plugin marketplace add mergeguard-dev/MergeGuard

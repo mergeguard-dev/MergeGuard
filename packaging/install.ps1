@@ -29,6 +29,20 @@ function Ask-Yes([string]$Question, [bool]$EnterMeansYes = $true) {
     if ($a -eq '') { return $EnterMeansYes }
     return ($a -match '^(?i:y|yes|예|네)$')
 }
+# 윈도우의 tar.exe는 인자로 받은 경로를 시스템 코드 페이지로 바꿔 읽어, 그 코드 페이지에 없는 글자(영문 윈도우의 한글 등)가 든 경로는 열지 못한다.
+# 그래서 압축 파일을 풀 폴더 안에 짧은 영문 이름으로 복사하고, 그 폴더로 들어가 상대 경로로만 부른다.
+function Expand-Tar([string]$Archive, [string]$Into, [string]$Flags) {
+    $name = '.mg-archive'
+    Copy-Item -LiteralPath $Archive -Destination (Join-Path $Into $name) -Force
+    Push-Location -LiteralPath $Into
+    try {
+        & "$env:SystemRoot\System32\tar.exe" $Flags $name | Out-Host
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        Pop-Location
+        Remove-Item -LiteralPath (Join-Path $Into $name) -Force -ErrorAction SilentlyContinue
+    }
+}
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 $Repo = if ($env:MERGEGUARD_REPO) { $env:MERGEGUARD_REPO } else { 'mergeguard-dev/MergeGuard' }
@@ -75,8 +89,7 @@ try {
     $X = Join-Path $Tmp 'x'
     New-Item -ItemType Directory -Force -Path $X | Out-Null
     # 윈도우 10부터 들어 있는 tar 를 쓴다.
-    & "$env:SystemRoot\System32\tar.exe" -xzf $From -C $X
-    if ($LASTEXITCODE -ne 0) { throw "묶음을 풀지 못했습니다: $From" }
+    if (-not (Expand-Tar $From $X '-xzf')) { throw "묶음을 풀지 못했습니다: $From" }
     $Src = Get-ChildItem -LiteralPath $X -Directory -Filter 'mergeguard-*' | Select-Object -First 1
     if (-not $Src -or -not (Test-Path (Join-Path $Src.FullName 'bin\mergeguard.cmd')) -or -not (Test-Path (Join-Path $Src.FullName 'VERSION'))) {
         throw "윈도우용 명령이 든 MergeGuard 묶음이 아닙니다: $From"
@@ -156,8 +169,7 @@ try {
                 if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force }
                 New-Item -ItemType Directory -Force -Path $newDir | Out-Null
                 try {
-                    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $newDir
-                    if ($LASTEXITCODE -ne 0) { throw 'JDK를 풀지 못했습니다' }
+                    if (-not (Expand-Tar $zip $newDir '-xf')) { throw 'JDK를 풀지 못했습니다' }
                     $fresh = Get-ChildItem -LiteralPath $newDir -Recurse -Filter 'java.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
                     if (-not $fresh -or (Get-JavaMajor $fresh.FullName) -lt 21) { throw '받은 JDK를 실행하지 못했습니다' }
                 } catch {

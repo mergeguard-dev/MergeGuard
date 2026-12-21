@@ -12,8 +12,11 @@
 # 사용법: tools/e2e-noai.sh <서버 주소> <GitHub 주소> <연결 파일> <규칙 파일> <시험 브랜치> <브랜치 A> <브랜치 B> <기대 판정>
 #   규칙 파일은 [{"requirement": "...", "rule": {...}}] 꼴 (lab/*/mergeguard/rules.json).
 #   브랜치 A를 비우면 4번까지만 한다(규칙과 점검을 하지 않음).
-# 필요: curl, jq. 서버는 미리 켜 둔다.
+#   E2E_TRIAL_SHA를 주면 받은 저장소에 그 커밋을 가리키는 브랜치 e2e-pinned를 만들어 그 브랜치로 연결 시험을 한다(남의 저장소를 고정할 때).
+# 필요: curl, jq, git. 서버는 미리 켜 둔다.
 set -euo pipefail
+# 윈도우의 jq는 줄 끝에 CR을 붙인다. 비교가 어긋나지 않게 뗀다(종료 코드는 pipefail로 jq의 것이 남는다).
+jq() { command jq "$@" | tr -d '\r'; }
 
 if [ $# -ne 8 ]; then
   sed -n '2,16p' "$0" >&2
@@ -32,7 +35,11 @@ fail() { echo "::error::$*"; exit 1; }
 call() {
   local method="$1" path="$2" body="${3:-}"
   local args=(-s -o "$TMP/body" -w '%{http_code}' -X "$method" -H "Origin: $URL")
-  [ -z "$body" ] || args+=(-H 'Content-Type: application/json' --data-binary "$body")
+  # 본문은 파일로 넘긴다. 윈도우에서는 명령 인자의 한글이 시스템 코드 페이지를 거치며 ?로 깨진다.
+  if [ -n "$body" ]; then
+    printf '%s' "$body" > "$TMP/req"
+    args+=(-H 'Content-Type: application/json' --data-binary "@$TMP/req")
+  fi
   curl "${args[@]}" "$URL$path"
 }
 expect() {
@@ -47,6 +54,11 @@ step "1. 저장소 받기: $REPO"
 expect 200 POST /api/projects/import "$(jq -cn --arg u "$REPO" '{url:$u}')"
 ID="$(json .id)"
 echo "id=$ID 연결 파일=$(json .adapter) 찾은 주소=$(json .endpoints)"
+if [ -n "${E2E_TRIAL_SHA:-}" ]; then
+  git -C "$(json .repoDir)" branch -f e2e-pinned "$E2E_TRIAL_SHA" || fail "받은 저장소에 커밋 $E2E_TRIAL_SHA 가 없습니다"
+  TRIAL=e2e-pinned
+  echo "연결 시험은 고정한 커밋 $E2E_TRIAL_SHA (브랜치 e2e-pinned)로 합니다"
+fi
 expect 200 GET "/api/projects/$ID"
 echo "브랜치: $(json '.branches // [] | join(" ")')"
 done_

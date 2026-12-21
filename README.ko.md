@@ -107,7 +107,7 @@ Claude Code 플러그인이 세 가지 명령을 제공합니다.
 | `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
 | `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
 
-설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다. 저장소가 비공개인 동안은 이 PC의 git이 저장소를 받을 수 있어야 합니다.
+설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다.
 
 ```text
 /plugin marketplace add mergeguard-dev/MergeGuard
@@ -132,6 +132,8 @@ AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 �
 비공개 저장소를 주소로 불러오려면 "연결"에서 GitHub 로그인을 합니다. GitHub의 OAuth 앱에는 읽기 전용 권한이 따로 없어서 `repo` 권한을 요청하지만, 토큰은 이 PC에만 저장하고 저장소를 받아 오고 새로 고치는 데에만 씁니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다.
 
 ## 써 보기
+
+> 아직 이 저장소에 Release가 올라가지 않아 설치 한 줄 명령은 동작하지 않아요. 그 전까지는 소스나 묶음으로 설치합니다([packaging/INSTALL.md](packaging/INSTALL.md)).
 
 **설치본으로**: macOS, Linux, Windows에서 됩니다. Git 2.38 이상이 필요합니다. Java 21이 없으면 설치 스크립트가 받아 둡니다(판과 sha256을 고정해 둔 Eclipse Temurin). 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켜고, 켜지면 브라우저가 열립니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다. Windows는 PowerShell용 설치 스크립트(`install.ps1`)를 씁니다. Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. Windows에서 확인한 범위와 확인하지 못한 범위도 같은 문서에 적어 두었습니다.
 
@@ -161,7 +163,6 @@ GitHub Actions에서 쓰는 Action이 들어 있습니다. 대상 저장소에 �
 - 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
 - 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
 - MergeGuard는 마지막 릴리스의 묶음을 받아 설치합니다(`@main`으로 불러도 그렇습니다). `on: pull_request`로 돌립니다. `pull_request_target`에서는 쓸 수 없습니다.
-- 저장소가 비공개인 동안에는 다른 저장소에서 불러 쓸 수 없습니다.
 
 입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 

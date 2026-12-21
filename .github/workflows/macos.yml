@@ -1,0 +1,142 @@
+# 맥에서 사용자가 하듯 설치부터 점검까지 끝까지 돌려 본다.
+# 묶음은 리눅스에서 만들고(릴리스와 같은 방식), 맥에서는 받은 묶음을 install.sh로 설치한 뒤 mergeguard start로 켠다.
+# setup-java를 쓰지 않는다. 러너에 있는 Java가 21 미만이면 설치 스크립트가 JDK를 받는 길로 간다.
+# GitHub의 맥 실행 환경에는 Docker가 없어서 점검은 프로세스 격리로 돈다(터미널이 아니므로 옵션을 명시해서 켠다).
+# 켠 뒤에는 AI 없이 화면으로 가는 길(tools/e2e-noai.sh)을 그대로 돌리고, 터미널의 check도 돌린다. 둘 다 위반이어야 통과다.
+name: macos
+
+on:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "runner/src/main/**"
+      - "server/src/main/**"
+      - "lab/stockroom-src/**"
+      - "lab/build-stockroom-lab.sh"
+      - "tools/e2e-noai.sh"
+      - ".github/workflows/macos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: 묶음 만들기
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: packaging/build-dist.sh 0.0.0-mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: build/dist/
+          retention-days: 3
+
+  macos:
+    name: 맥에서 설치부터 점검까지
+    needs: bundle
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      PORT: "18080"
+      MERGEGUARD_URL: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+      - name: 설치 (install.sh)
+        run: |
+          set -euo pipefail
+          sw_vers; uname -m
+          echo "러너의 java: $(command -v java || echo 없음)"; java -version 2>&1 | head -1 || true
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mg/share" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin"
+          bash packaging/install.sh --from bundle/mergeguard-0.0.0-mac.tar.gz | tee "$RUNNER_TEMP/install.log"
+          echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
+          echo "MERGEGUARD_HOME=$RUNNER_TEMP/mg/home" >> "$GITHUB_ENV"
+          if [ -f "$MERGEGUARD_PREFIX/java-home" ]; then echo "설치 스크립트가 받은 JDK: $(cat "$MERGEGUARD_PREFIX/java-home")"; else echo "러너의 Java를 씀"; fi
+      - name: 명령 확인
+        run: |
+          set -uo pipefail
+          mergeguard version
+          mergeguard help > /dev/null
+          code=0; mergeguard nosuch > /dev/null 2>&1 || code=$?
+          [ "$code" = 64 ] || { echo "::error::모르는 명령의 종료 코드가 $code 입니다(기대 64)"; exit 1; }
+          app="$(dirname "$(dirname "$(readlink -f "$(command -v mergeguard)")")")"
+          for f in LICENSE THIRD_PARTY_NOTICES; do [ -s "$app/$f" ] || { echo "::error::$f 가 설치 폴더에 없습니다"; exit 1; }; done
+      - name: 서버 켜기 (mergeguard start)
+        run: |
+          set -euo pipefail
+          mkdir -p "$MERGEGUARD_HOME"
+          # Docker가 없고 터미널도 아니므로, 옵션 없이 켜면 약한 격리로 바꾸지 않아야 한다(켜지되 점검은 docker로 두어 막힌다)
+          nohup mergeguard start --server.port=18081 --no-open > "$RUNNER_TEMP/noflag.log" 2>&1 < /dev/null &
+          up=""
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18081/api/system -o "$RUNNER_TEMP/noflag.json" && { up=1; break; }; sleep 2; done
+          [ -n "$up" ] || { echo "::error::옵션 없이 켠 서버가 뜨지 않았습니다"; cat "$RUNNER_TEMP/noflag.log"; exit 1; }
+          echo "옵션 없이 켠 서버: $(jq -c '{isolation, isolationAsked}' "$RUNNER_TEMP/noflag.json")"
+          [ "$(jq -r .isolation "$RUNNER_TEMP/noflag.json")" = docker ] || { echo "::error::터미널이 아닌데 약한 격리로 켜졌습니다"; exit 1; }
+          grep -q "mergeguard.isolation=process" "$RUNNER_TEMP/noflag.log" || { echo "::error::옵션 안내가 없습니다"; cat "$RUNNER_TEMP/noflag.log"; exit 1; }
+          kill "$(lsof -tiTCP:18081 -sTCP:LISTEN)" || true
+          nohup mergeguard start "--server.port=$PORT" --no-open --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 < /dev/null &
+          for i in $(seq 1 60); do
+            if curl -sf "$MERGEGUARD_URL/api/system" -o "$RUNNER_TEMP/system.json"; then
+              jq -c '{version, isolation, isolationAsked, api}' "$RUNNER_TEMP/system.json"
+              [ "$(jq -r .isolation "$RUNNER_TEMP/system.json")" = process ]
+              curl -sf "$MERGEGUARD_URL/" | grep -qi '<!doctype html'
+              curl -sf "$MERGEGUARD_URL/api/projects" | jq -r '.[] | "예제 \(.id): 브랜치 \(.branches | length)개, available=\(.available)"'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::서버가 켜지지 않았습니다"; tail -60 "$RUNNER_TEMP/server.log"; exit 1
+      - name: AI 없이 화면으로 처음부터 점검까지
+        run: |
+          set -euo pipefail
+          lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+          git config --global url."file://$RUNNER_TEMP/stockroom".insteadOf "https://github.com/mergeguard-lab/stockroom"
+          tools/e2e-noai.sh "$MERGEGUARD_URL" https://github.com/mergeguard-lab/stockroom \
+            lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
+            main feature/cancel-order feature/deferred-stock VIOLATION
+      - name: 터미널로 등록하고 점검
+        run: |
+          set +e -uo pipefail   # 위반이면 check가 1로 끝난다. 그 값을 읽어야 하므로 바로 멈추지 않는다
+          SRC="$PWD/lab/stockroom-src/mergeguard"
+          git clone -q "$RUNNER_TEMP/stockroom" "$RUNNER_TEMP/stockroom-cli"
+          (cd "$RUNNER_TEMP/stockroom-cli" && for b in feature/cancel-order feature/deferred-stock; do git branch -q "$b" "origin/$b"; done)
+          mergeguard register shop-cli "$RUNNER_TEMP/stockroom-cli" --adapter "$SRC/adapter.json" || exit 1
+          mergeguard draft-rule shop-cli "$SRC/rules.json" || exit 1
+          # 승인은 사람의 일이다. 여기서는 저장소의 규칙 파일을 그대로 적용하고, 사람이 연 터미널처럼 승인용 값을 보낸다.
+          TOKEN="$(cat "$MERGEGUARD_HOME/data/approval-token")"
+          for RID in $(jq -r '.[].rule.id' "$SRC/rules.json"); do
+            curl -sf -X POST -H 'Content-Type: application/json' -H "X-MergeGuard-Approval: $TOKEN" \
+              -d '{"decision":"adopted","by":"rules.json (GitHub Actions, macos)","via":"terminal"}' \
+              "$MERGEGUARD_URL/api/projects/shop-cli/rules/$RID/decision" > /dev/null || exit 1
+          done
+          mergeguard doctor shop-cli || exit 1
+          mergeguard check shop-cli feature/cancel-order feature/deferred-stock 2>&1 | tee "$RUNNER_TEMP/check.txt"
+          code=${PIPESTATUS[0]}
+          echo "### 맥 점검 결과: 종료 코드 $code (1이면 위반을 찾은 것)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 1 ] || { echo "::error::위반(종료 코드 1)이 나와야 하는데 $code 입니다"; exit 1; }
+      - name: 실패하면 기록 보기
+        if: failure()
+        run: |
+          tail -n 150 "$RUNNER_TEMP/server.log" 2>/dev/null || true
+          find "$MERGEGUARD_HOME" -name "*.log" -mmin -30 2>/dev/null | head -10 | while read -r f; do echo "== $f"; tail -n 60 "$f"; done || true
