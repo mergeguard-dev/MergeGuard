@@ -87,7 +87,9 @@ class AiClientSchemaTest {
     void 어느_단계도_저장하지_않는_값을_쓰는_머리글만_뺀다() {
         JsonNode bad = JSON.readTree("{\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"/x\"}],"
                 + "\"headers\":{\"Authorization\":\"Bearer {saved.token}\",\"X-Tenant\":\"t1\"}}");
-        JsonNode fixed = AutoSetup.repair(bad);
+        List<String> said = new java.util.ArrayList<>();
+        JsonNode fixed = AutoSetup.repair(bad, said);
+        assertEquals(List.of("머리글 Authorization 뺌(어느 단계도 저장하지 않는 saved.token을(를) 씀)"), said);
         assertFalse(fixed.path("headers").has("Authorization"), fixed.toString());
         assertEquals("t1", fixed.path("headers").path("X-Tenant").asString(), "저장 값을 쓰지 않는 머리글은 그대로 둔다");
         assertTrue(bad.path("headers").has("Authorization"), "받은 답은 바꾸지 않는다");
@@ -95,9 +97,11 @@ class AiClientSchemaTest {
         JsonNode only = AutoSetup.repair(JSON.readTree("{\"steps\":[],\"headers\":{\"Authorization\":\"Bearer {saved.token}\"}}"));
         assertFalse(only.has("headers"), "남는 머리글이 없으면 headers를 뺀다");
 
+        List<String> none = new java.util.ArrayList<>();
         JsonNode login = JSON.readTree("{\"steps\":[{\"name\":\"login\",\"method\":\"POST\",\"path\":\"/login\",\"save\":{\"token\":\"token\"}}],"
                 + "\"headers\":{\"Authorization\":\"Bearer {saved.token}\"}}");
-        assertEquals(login, AutoSetup.repair(login), "로그인 단계가 저장하는 값이면 그대로 둔다");
+        assertEquals(login, AutoSetup.repair(login, none), "로그인 단계가 저장하는 값이면 그대로 둔다");
+        assertTrue(none.isEmpty(), "고친 것이 없으면 목록이 비어 있다: " + none);
     }
 
     @Test
@@ -105,19 +109,33 @@ class AiClientSchemaTest {
         JsonNode bad = JSON.readTree("{\"readyPath\":\"http://localhost:8080/actuator\",\"headers\":{\"Content-Type\":\"application/json\"},"
                 + "\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"/x\",\"accept\":[404,409,500]},{\"name\":\"b\",\"method\":\"POST\",\"path\":\"/y\",\"accept\":[404]}],"
                 + "\"observe\":[{\"name\":\"orders\",\"path\":\"/api/orders\",\"rowsAt\":\"$.content[*]\"},{\"name\":\"items\",\"path\":\"/api/items\",\"rowsAt\":\"page.content\"}]}");
-        JsonNode fixed = AutoSetup.repair(bad);
+        List<String> said = new java.util.ArrayList<>();
+        JsonNode fixed = AutoSetup.repair(bad, said);
+        assertEquals(List.of(
+                "단계 \"a\"의 accept에서 404 뺌(404와 4xx가 아닌 코드는 받지 않음)",
+                "단계 \"a\"의 accept에서 500 뺌(404와 4xx가 아닌 코드는 받지 않음)",
+                "단계 \"b\"의 accept에서 404 뺌(404와 4xx가 아닌 코드는 받지 않음)",
+                "머리글 Content-Type 뺌(실행기가 정하는 머리글)",
+                "readyPath \"http://localhost:8080/actuator\" 뺌(앱 안의 경로가 아님. 첫 observe 주소를 씀)",
+                "표 orders의 rowsAt \"$.content[*]\" 뺌(필드 이름 꼴이 아님)"), said);
         assertFalse(fixed.has("readyPath"), "앱 밖 주소의 readyPath는 뺀다");
         assertFalse(fixed.has("headers"), "실행기가 정하는 머리글은 뺀다");
         assertEquals("[409]", fixed.path("steps").get(0).path("accept").toString(), "404와 4xx가 아닌 코드는 뺀다");
         assertFalse(fixed.path("steps").get(1).has("accept"), "남는 코드가 없으면 accept를 뺀다");
         assertFalse(fixed.path("observe").get(0).has("rowsAt"), "필드 이름 꼴이 아닌 rowsAt은 뺀다");
         assertEquals("page.content", fixed.path("observe").get(1).path("rowsAt").asString(), "맞는 rowsAt은 그대로 둔다");
-        assertEquals(AutoSetup.repair(fixed), fixed, "고친 것을 다시 고쳐도 같다");
+        List<String> again = new java.util.ArrayList<>();
+        assertEquals(AutoSetup.repair(fixed, again), fixed, "고친 것을 다시 고쳐도 같다");
+        assertTrue(again.isEmpty(), again.toString());
 
         // 기능에만 있는 주소인데 feature를 빠뜨린 단계(무료 모델이 실제로 쓴 연결 파일)
+        List<String> attached = new java.util.ArrayList<>();
         JsonNode forgot = AutoSetup.repair(JSON.readTree("{\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"src/main/java/a/CancelController.java\",\"whenText\":\"/api/orders/{id}/cancel\"}],"
                 + "\"steps\":[{\"name\":\"order\",\"method\":\"POST\",\"path\":\"/api/orders\"},{\"name\":\"cancel\",\"method\":\"POST\",\"path\":\"/api/orders/O1/cancel\"},"
-                + "{\"name\":\"cancel each\",\"method\":\"POST\",\"path\":\"/api/orders/{item}/cancel\"},{\"name\":\"other\",\"method\":\"POST\",\"path\":\"/api/orders/O1/confirm\",\"feature\":\"CONFIRM\"}]}"));
+                + "{\"name\":\"cancel each\",\"method\":\"POST\",\"path\":\"/api/orders/{item}/cancel\"},{\"name\":\"other\",\"method\":\"POST\",\"path\":\"/api/orders/O1/confirm\",\"feature\":\"CONFIRM\"}]}"), attached);
+        assertEquals(List.of(
+                "단계 \"cancel\"에 feature CANCEL 붙임(주소가 그 기능의 /api/orders/{id}/cancel와 맞음. 이 단계는 그 기능이 있는 버전에서만 보냄)",
+                "단계 \"cancel each\"에 feature CANCEL 붙임(주소가 그 기능의 /api/orders/{id}/cancel와 맞음. 이 단계는 그 기능이 있는 버전에서만 보냄)"), attached);
         assertFalse(forgot.path("steps").get(0).has("feature"), "모든 버전에 있는 주소에는 붙이지 않는다");
         assertEquals("CANCEL", forgot.path("steps").get(1).path("feature").asString());
         assertEquals("CANCEL", forgot.path("steps").get(2).path("feature").asString());

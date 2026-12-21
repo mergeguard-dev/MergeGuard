@@ -299,6 +299,11 @@ public class AutoSetup {
      * </ul>
      */
     static JsonNode repair(JsonNode adapter) {
+        return repair(adapter, new java.util.ArrayList<>());
+    }
+
+    /** @param fixed 고친 것을 사람이 읽을 글로 하나씩 더한다. 사람이 승인하기 전에 무엇이 바뀌었는지 보여 주려고 쓴다 */
+    static JsonNode repair(JsonNode adapter, List<String> fixed) {
         if (!adapter.isObject()) {
             return adapter;
         }
@@ -313,6 +318,8 @@ public class AutoSetup {
                 for (JsonNode code : step.path("accept")) {
                     if (code.isInt() && code.asInt() >= 400 && code.asInt() <= 499 && code.asInt() != 404) {
                         kept.add(code);
+                    } else {
+                        fixed.add("단계 \"" + step.path("name").asString("?") + "\"의 accept에서 " + code + " 뺌(404와 4xx가 아닌 코드는 받지 않음)");
                     }
                 }
                 if (kept.isEmpty()) {
@@ -327,12 +334,14 @@ public class AutoSetup {
             for (String name : List.copyOf(headers.propertyNames())) {
                 if (NO_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
                     headers.remove(name);
+                    fixed.add("머리글 " + name + " 뺌(실행기가 정하는 머리글)");
                     continue;
                 }
                 java.util.regex.Matcher m = SAVED_NAME.matcher(headers.path(name).asString(""));
                 while (m.find()) {
                     if (!saved.contains(m.group(1))) {
                         headers.remove(name);
+                        fixed.add("머리글 " + name + " 뺌(어느 단계도 저장하지 않는 saved." + m.group(1) + "을(를) 씀)");
                         break;
                     }
                 }
@@ -353,16 +362,20 @@ public class AutoSetup {
                             .collect(java.util.stream.Collectors.joining("[^/]+"));
                     if (path.matches(re)) {
                         ((ObjectNode) step).put("feature", f.path("name").asString());
+                        fixed.add("단계 \"" + step.path("name").asString("?") + "\"에 feature " + f.path("name").asString() + " 붙임(주소가 그 기능의 " + when
+                                + "와 맞음. 이 단계는 그 기능이 있는 버전에서만 보냄)");
                         break;
                     }
                 }
             }
         }
         if (copy.has("readyPath") && !copy.path("readyPath").asString("").startsWith("/")) {
+            fixed.add("readyPath " + copy.path("readyPath") + " 뺌(앱 안의 경로가 아님. 첫 observe 주소를 씀)");
             copy.remove("readyPath");
         }
         for (JsonNode o : copy.path("observe")) {
             if (o.isObject() && o.has("rowsAt") && !ROWS_AT.matcher(o.path("rowsAt").asString("")).matches()) {
+                fixed.add("표 " + o.path("name").asString("?") + "의 rowsAt " + o.path("rowsAt") + " 뺌(필드 이름 꼴이 아님)");
                 ((ObjectNode) o).remove("rowsAt");
             }
         }
@@ -391,8 +404,15 @@ public class AutoSetup {
                     s.put("aiCalls", call);
                 }
                 answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
-                JsonNode adapter = repair(answer.path("adapter"));
+                List<String> fixed = new java.util.ArrayList<>();
+                JsonNode adapter = repair(answer.path("adapter"), fixed);
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
+                if (!fixed.isEmpty()) {
+                    // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과 초안의 메모(승인 화면에 나온다)에 함께 적는다
+                    String said = "AI 초안에서 자동으로 고친 것: " + String.join(" / ", fixed);
+                    log(s, clip(said, 600));
+                    note = note == null || note.isBlank() ? said : said + "\n\n" + note;
+                }
                 try {
                     custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note);
                 } catch (ApiException e) {
