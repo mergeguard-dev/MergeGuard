@@ -50,3 +50,7 @@ AI 작업과 프로젝트 규칙은 서버 API v1.2가 필요하다. 예전 서�
 - `GET /api/runs/{id}/versions/{버전}/observation` — 상세 화면의 발송 순서. 없으면 "관측 기록을 불러오지 못했습니다".
 - `GET /api/runs/{id}/versions/{버전}/log?name=build|app|container` — 실패 버전 원인. 없으면 "로그 없음".
 - RunDetail의 `progress`(pending·running·observed·finished) — 실행 중 버전별 진행. 없으면 네 열 모두 "실행 중".
+
+## 데모 사이트
+
+`.github/workflows/pages.yml`이 저장된 기록 보기 모드(`VITE_API_MODE=fixtures`)로 정적 사이트를 빌드한다. 서버 없이 `runs/`의 실제 실행 기록을 읽기 전용으로 보여 준다. PR과 main에서는 빌드만 하고 결과물 `pages-demo`를 남긴다. 저장소 변수 `PAGES_DEPLOY`를 `true`로 두면 GitHub Pages에 올린다.
