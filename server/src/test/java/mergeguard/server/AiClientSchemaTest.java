@@ -146,6 +146,18 @@ class AiClientSchemaTest {
         assertEquals("data.id", live.path("steps").get(0).path("save").path("ok").asString(), "맞는 save는 그대로 둔다");
         assertEquals("CANCEL", live.path("steps").get(2).path("feature").asString(), "features에 있는 기능은 그대로 둔다");
         assertEquals("[{\"name\":\"orders\",\"path\":\"/api/orders\"}]", live.path("observe").toString());
+        List<String> slashes = new java.util.ArrayList<>();
+        JsonNode rel = AutoSetup.repair(JSON.readTree("{\"readyPath\":\"api/orders/{id}\",\"steps\":[{\"name\":\"a\",\"method\":\"POST\",\"path\":\"api/orders\"}],"
+                + "\"observe\":[{\"name\":\"o\",\"path\":\"api/orders\"}]}"), slashes);
+        assertEquals(List.of(
+                "단계 \"a\"의 주소 \"api/orders\" 앞에 / 붙임(앱 안의 경로)",
+                "관측 o의 주소 \"api/orders\" 앞에 / 붙임(앱 안의 경로)",
+                "readyPath \"api/orders/{id}\" 앞에 / 붙임(앱 안의 경로)",
+                "readyPath \"/api/orders/{id}\" 뺌(자리표시는 채우지 않고 보내 주소가 깨짐. 첫 observe 주소를 씀)"), slashes);
+        assertEquals("/api/orders", rel.path("steps").get(0).path("path").asString());
+        assertEquals("/api/orders", rel.path("observe").get(0).path("path").asString());
+        assertFalse(rel.has("readyPath"));
+
         List<String> only = new java.util.ArrayList<>();
         JsonNode one = AutoSetup.repair(JSON.readTree("{\"steps\":[],\"observe\":[{\"name\":\"o\",\"path\":\"/api/orders/{id}\"}]}"), only);
         assertEquals(1, one.path("observe").size(), "관측 주소가 그것 하나뿐이면 빼지 않고 형식 검사가 알리게 둔다");
