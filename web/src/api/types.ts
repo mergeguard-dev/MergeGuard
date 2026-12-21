@@ -245,13 +245,28 @@ export interface AiStatus {
 }
 /** 이 PC의 무료 모델(Ollama) 준비 상태 */
 export interface LocalAiStatus {
-  state: 'not_running' | 'no_model' | 'pulling' | 'ready'
+  /** installing: 모델 실행기 받는 중, starting: 실행기 켜는 중, pulling: 모델 받는 중 */
+  state: 'not_running' | 'no_model' | 'installing' | 'starting' | 'pulling' | 'ready'
   model: string
   server: string
+  /** 모델 실행기(Ollama)를 서버가 직접 받아 켤 수 있는지. 없으면 예전 서버다 */
+  runtime?: { installed: boolean; canInstall: boolean; bytes: number }
   status?: string
   completed?: number
   total?: number
   error?: string
+}
+/** 이 PC에 Claude Code가 있는지와 쓰는 법. 서버는 Claude Code의 로그인을 쓰지 않는다 */
+export interface ClaudeCodeStatus {
+  installed: boolean
+  version?: string
+  os: 'windows' | 'unix'
+  /** 설치 명령 */
+  install: string
+  /** 플러그인을 넣어 Claude Code를 여는 명령 */
+  start: string
+  /** 그 안에서 칠 명령 */
+  check: string
 }
 export interface GithubStatus {
   connected: boolean

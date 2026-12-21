@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 키도 계정도 없이 쓰는 이 PC의 모델. 모델을 돌리는 일은 Ollama가 하고, 여기서는 켜져 있는지 보고, 사용자가 누르면
  * 작은 모델 하나를 받게 한 뒤 "이 PC의 모델"로 연결한다. 받는 것은 사용자가 화면에서 누른 때에만 한다.
+ * Ollama가 없는 PC에서는 같은 누름 한 번으로 실행기({@link OllamaRuntime})까지 받아 켠다(설치본에서만, 윈도우와 맥).
  */
 public class LocalModel {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -31,27 +32,45 @@ public class LocalModel {
     private final ExecutorService background;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
-    private record Progress(String status, long completed, long total) {
+    /** @param state installing(실행기 받는 중), starting(실행기 켜는 중), pulling(모델 받는 중) */
+    private record Progress(String state, String status, long completed, long total) {
     }
 
     private volatile Progress progress;
     private volatile String error;
 
+    private final OllamaRuntime runtime;
+
     public LocalModel(AiSettings settings, String ollama, String model, ExecutorService background) {
+        this(settings, ollama, model, background, null);
+    }
+
+    /** @param runtime 실행기를 직접 받아 켤 수 있으면 그것. 없으면 null(사용자가 Ollama를 따로 설치해 켠다) */
+    public LocalModel(AiSettings settings, String ollama, String model, ExecutorService background, OllamaRuntime runtime) {
+        this.runtime = runtime;
         this.settings = settings;
         this.ollama = ollama.endsWith("/") ? ollama.substring(0, ollama.length() - 1) : ollama;
         this.model = model;
         this.background = background;
     }
 
-    /** 화면에 보여 줄 상태. state는 not_running, no_model, pulling, ready 가운데 하나. */
+    /**
+     * 화면에 보여 줄 상태. state는 not_running, no_model, installing, starting, pulling, ready 가운데 하나.
+     * runtime은 실행기를 직접 받아 켤 수 있는지: canInstall이 true면 not_running에서도 누름 한 번으로 끝까지 간다.
+     */
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("model", model);
         m.put("server", ollama);
+        Map<String, Object> rt = new LinkedHashMap<>();
+        boolean have = runtime != null && runtime.installed();
+        rt.put("installed", have);
+        rt.put("canInstall", runtime != null && (have || runtime.supported()));
+        rt.put("bytes", runtime == null || have ? 0 : runtime.bytes());
+        m.put("runtime", rt);
         Progress p = progress;
         if (p != null) {
-            m.put("state", "pulling");
+            m.put("state", p.state());
             m.put("status", p.status());
             m.put("completed", p.completed());
             m.put("total", p.total());
@@ -80,16 +99,111 @@ public class LocalModel {
         }
         Boolean has = hasModel();
         if (has == null) {
-            throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NOT_RUNNING", "이 PC에서 Ollama가 켜져 있지 않습니다. 설치해 켠 뒤 다시 눌러 주세요");
+            if (runtime == null || !(runtime.installed() || runtime.supported())) {
+                throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NOT_RUNNING", "이 PC에서 Ollama가 켜져 있지 않습니다. 설치해 켠 뒤 다시 눌러 주세요");
+            }
+            if (!runtime.installed() && runtime.spaceFree() < runtime.spaceNeeded()) {
+                throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NO_SPACE", "무료 모델을 받을 디스크 공간이 모자랍니다. "
+                        + gb(runtime.spaceNeeded()) + "GB쯤 필요한데 " + gb(runtime.spaceFree()) + "GB가 남아 있습니다");
+            }
+            error = null;
+            progress = runtime.installed() ? new Progress("starting", "모델 실행기를 켜는 중", 0, 0) : new Progress("installing", "모델 실행기를 받는 중", 0, runtime.bytes());
+            background.execute(() -> prepare(now));
+            return view();
         }
         error = null;
         if (has) {
             connect();
             return view();
         }
-        progress = new Progress("받을 준비 중", 0, 0);
+        progress = new Progress("pulling", "받을 준비 중", 0, 0);
         background.execute(() -> pull(now));
         return view();
+    }
+
+    private static String gb(long bytes) {
+        return String.format(java.util.Locale.ROOT, "%.1f", bytes / 1e9);
+    }
+
+    /** 실행기를 받아(없을 때만) 켜고, 답할 때까지 기다린 뒤 모델을 받는다. */
+    private void prepare(AiSettings.Config atStart) {
+        try {
+            if (!runtime.installed()) {
+                runtime.install((done, total) -> progress = new Progress("installing", "모델 실행기를 받는 중", done, total));
+            }
+            progress = new Progress("starting", "모델 실행기를 켜는 중", 0, 0);
+            Boolean has = startAndWait();
+            if (has == null) {
+                throw new IOException("모델 실행기를 켰지만 " + START_WAIT.toSeconds() + "초 안에 답이 없습니다. 기록은 " + runtime.home().resolveSibling("ollama.log") + " 에 있습니다");
+            }
+            if (has) {
+                finish(atStart);
+                progress = null;
+                return;
+            }
+            progress = new Progress("pulling", "받을 준비 중", 0, 0);
+        } catch (IOException | RuntimeException e) {
+            fail("무료 모델을 준비하지 못했습니다: ", e);
+            progress = null;
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            error = "무료 모델 준비가 중단됐습니다";
+            progress = null;
+            return;
+        }
+        pull(atStart);
+    }
+
+    static final Duration START_WAIT = Duration.ofSeconds(90);
+
+    private Boolean startAndWait() throws IOException, InterruptedException {
+        runtime.start();
+        long until = System.nanoTime() + START_WAIT.toNanos();
+        Boolean has = hasModel();
+        while (has == null && System.nanoTime() < until && runtime.running()) {
+            Thread.sleep(500);
+            has = hasModel();
+        }
+        return has;
+    }
+
+    /**
+     * 서버를 켤 때 부른다. 전에 직접 받아 둔 실행기로 연결해 둔 사용자가, 다시 켠 뒤에도 그대로 쓰게 한다.
+     * 받는 일은 하지 않는다. 이 PC의 모델로 연결돼 있고 실행기가 꺼져 있을 때만 켠다.
+     */
+    public void resume() {
+        try {
+            AiSettings.Config now = settings.get().orElse(null);
+            if (runtime != null && runtime.installed() && now != null && now.provider().equals("local") && now.baseUrl().equals(ollama + "/v1") && hasModel() == null) {
+                runtime.start();
+            }
+        } catch (IOException | RuntimeException e) {
+            // 켜지 못해도 서버는 그대로 켜진다. 화면의 연결 상태에서 다시 누를 수 있다.
+        }
+    }
+
+    /** 서버를 끌 때 부른다. 직접 켠 실행기만 끈다. */
+    public void close() {
+        if (runtime != null) {
+            runtime.stop();
+        }
+    }
+
+    private void fail(String lead, Exception e) {
+        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
+        error = lead + (m.length() > 300 ? m.substring(0, 300) : m);
+    }
+
+    /** 받는 동안 연결이 달라졌으면 덮어쓰지 않는다. 받는 동안 연결을 끊었으면 지워지는 것이 없으니 그대로 연결한다. */
+    private synchronized void finish(AiSettings.Config atStart) {
+        AiSettings.Config now = settings.get().orElse(null);
+        if (now == null || now.equals(atStart)) {
+            connect();
+        } else {
+            error = "모델은 받았습니다. 받는 동안 " + AiSettings.provider(now.provider()).title()
+                    + "에 연결되어 무료 모델로 바꾸지 않았습니다. 바꾸려면 다시 눌러 주세요";
+        }
     }
 
     private void connect() {
@@ -142,23 +256,14 @@ public class LocalModel {
                         break;
                     }
                     String status = n.path("status").asString("");
-                    progress = new Progress(status, n.path("completed").asLong(0), n.path("total").asLong(0));
+                    progress = new Progress("pulling", status, n.path("completed").asLong(0), n.path("total").asLong(0));
                     ok = status.equals("success");
                 }
             }
             if (!ok) {
                 throw new IOException(last == null ? "받기가 중간에 끊겼습니다" : last);
             }
-            synchronized (this) {
-                AiSettings.Config now = settings.get().orElse(null);
-                // 받는 동안 연결을 끊었으면 지워지는 것이 없으니 그대로 연결한다.
-                if (now == null || now.equals(atStart)) {
-                    connect();
-                } else {
-                    error = "모델은 받았습니다. 받는 동안 " + AiSettings.provider(now.provider()).title()
-                            + "에 연결되어 무료 모델로 바꾸지 않았습니다. 바꾸려면 다시 눌러 주세요";
-                }
-            }
+            finish(atStart);
         } catch (IOException | RuntimeException e) {
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
             error = "모델을 받지 못했습니다: " + (m.length() > 200 ? m.substring(0, 200) : m);

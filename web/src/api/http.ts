@@ -1,5 +1,5 @@
 import { ApiError, type MergeGuardApi, type SystemInfo } from './client'
-import type { AiStatus, GithubStatus, LocalAiStatus, SetupState, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
+import type { AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
 
 /** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
 export function createHttpApi(base = ''): MergeGuardApi {
@@ -59,6 +59,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     openRouterLogin: () => post<{ url: string }>('/api/ai/openrouter/login'),
     getLocalAi: () => optional<LocalAiStatus>('/api/ai/local'),
     setupLocalAi: (replace) => post<LocalAiStatus>('/api/ai/local/setup', { replace: !!replace }),
+    getClaudeCode: () => optional<ClaudeCodeStatus>('/api/ai/claude-code').catch(() => null),
     getGithub: () => optional<GithubStatus>('/api/github'),
     githubLogin: () => post<GithubStatus>('/api/github/login'),
     githubLogout: () => request<GithubStatus>('/api/github', { method: 'DELETE' }),

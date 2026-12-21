@@ -49,15 +49,17 @@ class ConnectController {
     private final GitHubLogin github;
     private final SameOrigin origin;
     private final LocalModel local;
+    private final ClaudeCode claudeCode;
     /** OpenRouter 주소. 테스트에서 가짜 서버로 바꾼다. */
     private final String openRouter;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
     private volatile Login login;
 
-    ConnectController(AiSettings ai, AiClient client, GitHubLogin github, SameOrigin origin, LocalModel local,
+    ConnectController(AiSettings ai, AiClient client, GitHubLogin github, SameOrigin origin, LocalModel local, ClaudeCode claudeCode,
             @org.springframework.beans.factory.annotation.Value("${mergeguard.openrouter-url:https://openrouter.ai}") String openRouter) {
         this.openRouter = openRouter;
         this.local = local;
+        this.claudeCode = claudeCode;
         this.ai = ai;
         this.client = client;
         this.github = github;
@@ -77,6 +79,12 @@ class ConnectController {
     Map<String, Object> localSetup(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         origin.screenOnly(req);
         return local.setup(body != null && Boolean.TRUE.equals(body.get("replace")));
+    }
+
+    /** 이 PC에 Claude Code가 있는지와, 있으면 쓰는 법, 없으면 설치하는 법. 로그인 정보는 읽지 않는다. */
+    @GetMapping("/ai/claude-code")
+    Map<String, Object> claudeCode() {
+        return claudeCode.view();
     }
 
     @GetMapping("/ai")
