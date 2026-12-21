@@ -7,10 +7,11 @@
 - 변경 파일 — `README.md`(영어로 새로 씀), `README.ko.md`(전의 한국어 README, 언어 링크 한 줄 추가), `packaging/build-dist.sh`(묶음에 두 README를 넣음), `docs/images/demo.gif`, `tools/demo/`(GIF를 찍는 스크립트와 설명), `web/scripts/sync-fixtures.mjs`(`--only`), `web/demo-runs.txt`, `.github/workflows/pages.yml`, `web/README.md`, `CONTRIBUTING.md`, `CLAUDE.md`.
 - 실행 명령과 결과 — 맥에서 v0.10.0 릴리스 묶음을 `install.sh`를 파이프로 받아 임시 폴더에 설치(README에 적은 한 줄 설치와 같은 방식, 비공개라 `gh` 로그인으로 받음), 포트 8090과 새 작업 폴더로 켜고 실습실 예약 예제를 화면에서 눌러 점검했다. 실행 R20261221-161148-b202, `VIOLATION` 3건, 66초. 그 화면을 찍은 것이 `demo.gif`(24초, 2.4MB)다. 저장된 기록 보기 모드를 `--only demo-runs.txt`로 빌드해 `/MergeGuard/` 아래 주소로 열어 보았다(실행 기록 9건, 요청 실패와 콘솔 오류 없음, 결과물 940KB, 개인 경로는 자리 표시 `/Users/USER`만).
 - 처음 실패한 것 — 첫 녹화의 점검(R20261221-160923-6563)은 합친 버전의 Gradle 데몬이 죽어 `INCONCLUSIVE`였다. 그때 맥에서 다른 빌드들이 함께 돌고 있었다. 다시 돌린 것이 위의 실행이다.
-- 남은 문제와 미실행 검증 — web 테스트(`npm test`)와 묶음 만들기(`build-dist.sh`)는 돌리지 않았다. 디스크가 2GB까지 줄어 빌드와 테스트를 멈추라는 전달을 받았다. GitHub Actions도 결제 사유로 돌지 않는다. `sync-fixtures.mjs`의 `--only`는 직접 돌려 9건이 나오는 것만 봤다. 영어 README의 macOS, Linux 한 줄 설치와 Windows 두 줄은 저장소가 공개된 뒤에야 로그인 없이 된다. Windows 쪽은 돌려 보지 않았다. GIF에는 누른 자리 표시가 남아 있고 화면 맨 아래에서 끝난다. 화면과 명령 출력이 한국어라 영어 README의 GIF와 화면 캡처도 한국어다.
+- 남은 문제와 미실행 검증 — web 테스트(`npm test`)와 묶음 만들기(`build-dist.sh`)는 돌리지 않았다. 디스크가 2GB까지 줄어 빌드와 테스트를 멈추라는 전달을 받았다. GitHub Actions도 결제 사유로 돌지 않는다. `sync-fixtures.mjs`의 `--only`는 직접 돌려 9건이 나오는 것만 봤다. 영어 README의 macOS, Linux 한 줄 설치와 Windows 두 줄은 저장소가 공개된 뒤에야 로그인 없이 된다. Windows 쪽은 돌려 보지 않았다. 화면과 명령 출력이 한국어라 영어 README의 GIF와 화면 캡처도 한국어다.
 - 본 것 — 첫 화면의 "최근 점검" 카드는 가장 최근 실행이 고친 브랜치 재확인이면 1200px 폭에서 라벨이 한 글자씩 세로로 접힌다. 고치지 않고 알렸다. 그래서 데모 목록에서 예약의 재확인 기록을 뺐다.
+- GIF 다시 찍기 — 첫 GIF는 같은 작업 폴더에서 두 번째로 돈 점검이라 첫 장에 앞선 녹화의 "판단 보류"가 보였고, 누른 자리 표시가 남은 채 화면 맨 아래에서 끝났다(조율 담당의 검토에서 나옴). 새 작업 폴더로 v0.10.0을 다시 설치해 찍었다. 첫 장은 "아직 점검한 적이 없습니다", 끝은 판정 화면 맨 위다. 실행 R20261221-162721-92fc, `VIOLATION` 3건.
 - 사람이 확인할 판단 — 영어 README의 문장과 순서, 첫 줄 문구("See what the merge does before you merge."), 대회와 팀 이름을 영어 README 아래쪽에 둔 것, 데모에 보여 줄 기록 9건.
-- 다음 세션의 첫 작업 하나 — 디스크가 정리되면 web 테스트와 묶음 만들기를 돌리고, GIF를 판정 화면에서 끝나게 다시 찍는다.
+- 다음 세션의 첫 작업 하나 — 디스크가 정리되면 web 테스트와 묶음 만들기를 돌리고, README의 AI 연결 설명을 PR 46에 맞춘다.
 
 ## AI_LOG.md에 추가
 

@@ -35,6 +35,7 @@ await p.goto(base + '/#/examples'); await p.waitForTimeout(2000); await cursor()
 await moveClick(p.getByRole('link', { name: '점검 시작' }).first())
 await p.waitForTimeout(1500); await shot(1600)
 await moveClick(p.getByRole('button', { name: '점검 시작' }))
+await p.evaluate(() => document.getElementById('__cur')?.remove())
 // 점검이 도는 동안 1.2초마다 찍고, 재생은 한 장에 0.22초로 줄인다.
 const t0 = Date.now()
 while (Date.now() - t0 < 6 * 60_000) {
@@ -46,8 +47,11 @@ console.log('run took', Math.round((Date.now() - t0) / 1000), 's', p.url())
 await p.waitForTimeout(2500); await shot(3200)
 const max = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight)
 for (let y = 0; y <= Math.min(max, 1500); y += 60) { await p.evaluate(y => scrollTo(0, y), y); await p.waitForTimeout(40); await shot(90) }
-await shot(3500)
+// 판정이 보이는 맨 위로 돌아와 누른 자리 표시를 지우고 끝낸다.
+await p.evaluate(() => { scrollTo(0, 0); document.getElementById('__cur')?.remove() })
+await p.waitForTimeout(300); await shot(4000)
 await p.screenshot({ path: 'last.png' })
+await p.screenshot({ path: 'first.png', clip: { x: 0, y: 0, width: W, height: H } })
 await b.close()
 
 // 같은 그림이 이어지면 한 장으로 합친다.
