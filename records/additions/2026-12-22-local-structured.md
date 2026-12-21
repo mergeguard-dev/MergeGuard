@@ -1,0 +1,20 @@
+# FEAT-AI-08 이 PC의 모델에 자동 준비 답의 모양을 묶어 보내기
+
+## AI_LOG.md에 추가
+
+### 2026-12-22 FEAT-AI-08 무료 모델 structured outputs 김수빈(요청, 지시는 코디네이터)
+
+- 해결하려던 문제와 기존 동작 — 무료 모델(`qwen2.5-coder:1.5b`)로 자동 준비를 돌리면 매번 4번 다 "형식에 맞는 연결 파일을 쓰지 못했습니다"로 끝났다(auto-setup-live, AI 길 화면 검사 PR 27). 돌려보낸 이유를 보면 대부분 모양 문제였다. 연결 파일에 없는 필드(`whenChanged`, `type`, `files`), `adapter` 안에 들어간 `note`와 `rules`, `adapter`가 객체가 아님, `steps`·`observe`·`inputSchema` 빠짐. JSON이기만 하라는 요청(`json_object`)으로는 이것을 막지 못했다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Opus 5.5).
+- AI가 제안한 기능·코드와 실제로 반영한 변경 내역 — 자동 준비의 답 모양을 JSON Schema(`server/src/main/resources/ai/setup-answer.schema.json`)로 적었다. 이 PC의 모델(Ollama)에는 그것을 `response_format: json_schema`(strict)로 보내 모델이 그 모양 밖의 글자를 내지 못하게 묶는다. 스키마를 받지 못하는 옛 Ollama가 4xx를 주면 `json_object`로 한 번 더 묻는다. 다른 서비스에는 보내지 않는다. 값이 맞는지(파일 경로, 기능 이름 일치, 예시 입력이 스키마를 지키는지)는 지금처럼 형식 검사와 연결 시험이 보고, 틀리면 이유를 돌려줘 고치게 한다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — `AiClientSchemaTest`(가짜 서버): 이 PC의 모델에는 스키마를 묶어 보내고, 400이면 `json_object`로 한 번 더 묻고, 다른 서비스에는 보내지 않으며, 프롬프트의 보기 답이 그 스키마를 지키는지 본다. 실제 1.5b로 얼마나 나아지는지는 AI 길 화면 검사(PR 27)와 auto-setup-live로 재어 그대로 적는다. 맥 디스크가 모자라 로컬에서 돌리지 않고 CI로 본다.
+- 평가 스냅샷에 미치는 영향 — 없음.
+- 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## STATUS.md에 추가
+
+### 2026-12-22 (무료 모델 structured outputs) / Claude Code
+
+- 변경 파일 — `server/src/main/java/mergeguard/server/AiClient.java`, `AutoSetup.java`, `server/src/main/resources/ai/setup-answer.schema.json`, `AiClientSchemaTest.java`.
+- 한 것 — 이 PC의 모델에 자동 준비 답의 JSON Schema를 묶어 보낸다.

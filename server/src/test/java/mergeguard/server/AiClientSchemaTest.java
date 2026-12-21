@@ -1,0 +1,93 @@
+package mergeguard.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import com.sun.net.httpserver.HttpServer;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 이 PC의 모델에 답의 모양(JSON Schema)을 묶어 보내는지 본다. 진짜 AI는 부르지 않는다(가짜 서버). */
+class AiClientSchemaTest {
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    HttpServer fake;
+    final List<String> bodies = new CopyOnWriteArrayList<>();
+    /** 차례로 돌려줄 상태 코드. 비면 200 */
+    final ConcurrentLinkedQueue<Integer> statuses = new ConcurrentLinkedQueue<>();
+
+    @BeforeEach
+    void start() throws Exception {
+        fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        fake.createContext("/v1/chat/completions", x -> {
+            bodies.add(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            Integer status = statuses.poll();
+            byte[] out = (status == null
+                    ? "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"ok\\\":true}\"}}]}"
+                    : "{\"error\":\"unsupported\"}").getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(status == null ? 200 : status, out.length);
+            x.getResponseBody().write(out);
+            x.close();
+        });
+        fake.start();
+    }
+
+    @AfterEach
+    void stop() {
+        fake.stop(0);
+    }
+
+    AiSettings.Config config(String provider) {
+        return new AiSettings.Config(provider, "http://127.0.0.1:" + fake.getAddress().getPort() + "/v1", "some-model",
+                provider.equals("local") ? null : "sk-test-not-a-real-key");
+    }
+
+    @Test
+    void 이_PC의_모델에는_자동_준비_답의_모양을_묶어_보낸다() {
+        String text = new AiClient(null, Duration.ofSeconds(5)).complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertEquals("{\"ok\":true}", text);
+        JsonNode format = JSON.readTree(bodies.get(0)).path("response_format");
+        assertEquals("json_schema", format.path("type").asString());
+        assertTrue(format.path("json_schema").path("strict").asBoolean());
+        assertEquals(AutoSetup.ANSWER_SCHEMA, format.path("json_schema").path("schema"));
+    }
+
+    @Test
+    void 스키마를_받지_못하는_옛_Ollama면_JSON으로만_한_번_더_묻는다() {
+        statuses.add(400);
+        String text = new AiClient(null, Duration.ofSeconds(5)).complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertEquals("{\"ok\":true}", text);
+        assertEquals(2, bodies.size());
+        assertEquals("json_schema", JSON.readTree(bodies.get(0)).path("response_format").path("type").asString());
+        assertEquals("json_object", JSON.readTree(bodies.get(1)).path("response_format").path("type").asString());
+    }
+
+    @Test
+    void 다른_서비스에는_모양을_보내지_않는다() {
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertFalse(JSON.readTree(bodies.get(0)).has("response_format"), bodies.get(0));
+    }
+
+    @Test
+    void 프롬프트에_든_보기_답은_묶는_모양을_지킨다() {
+        // 모양이 보기와 어긋나면 모델은 보기를 따라 쓸 수 없다
+        List<Error> errors = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                .getSchema(AutoSetup.ANSWER_SCHEMA).validate(JSON.readTree(AutoSetup.EXAMPLE));
+        assertTrue(errors.isEmpty(), errors.toString());
+    }
+}
