@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -353,7 +354,10 @@ class RunApiTest {
         JsonNode f = awaitStatus(first, "running");
         assertEquals("queued", get("/api/runs/" + second).json.get("status").asString());
         assertTrue(f.get("record").isNull());
-        JsonNode progress = awaitProgress(first);
+        // 가짜 실행기는 BASE 관측을 쓰고 나서 A 폴더를 만든다. BASE 관측만 보고 읽으면 A가 아직 pending인
+        // 순간이 잡힐 수 있으므로, 실행기가 폴더를 다 만들고 멈춘 뒤에 한 번만 읽는다.
+        assertTrue(fake.blocked.await(10, TimeUnit.SECONDS), "가짜 실행기가 멈춤 지점에 오지 않았다");
+        JsonNode progress = get("/api/runs/" + first).json.get("progress");
         assertEquals("observed", progress.get("BASE").asString());
         assertEquals("running", progress.get("A").asString());
         assertEquals("pending", progress.get("MERGED").asString());
@@ -438,17 +442,6 @@ class RunApiTest {
             Thread.sleep(50);
         }
         throw new AssertionError("never " + status + ": " + id);
-    }
-
-    JsonNode awaitProgress(String id) throws Exception {
-        for (int i = 0; i < 200; i++) {
-            JsonNode p = get("/api/runs/" + id).json.get("progress");
-            if (p != null && p.isObject() && "observed".equals(p.path("BASE").asString())) {
-                return p;
-            }
-            Thread.sleep(50);
-        }
-        throw new AssertionError("no progress: " + id);
     }
 
     static Map<String, String> hashTree(Path dir) throws IOException {
