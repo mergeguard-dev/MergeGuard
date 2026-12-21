@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.5)
+# MergeGuard 실행 서버 API (v1.6)
+
+v1.6 (2026-12-21): AI 없이 시험 입력 만들기. 맨 아래 "AI 없이 시험 입력 만들기 (v1.6)" 참고.
 
 v1.5 (2026-12-21): AI가 쓴 연결 파일 초안과 사람의 승인. 맨 아래 "AI 초안과 승인 (v1.5)" 참고.
 
@@ -382,3 +384,11 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 - `POST /api/runs`: 연결 파일이 뼈대 그대로이거나 승인 전 AI 초안이면 409 `ADAPTER_NOT_READY`.
 - MCP 도구 `propose_adapter {projectId, adapter, model?, note?}`: 연결 파일 초안을 낸다. 형식 오류는 `INVALID_ADAPTER`, 사람이 쓰거나 승인한 파일이 있으면 `ADAPTER_EXISTS`. MCP에는 승인 도구가 없다.
 - MCP 도구 `draft_rules`의 규칙 항목에 `inferred`, `basis`: 사람의 요구사항이 아니라 AI가 코드를 읽고 제안한 후보임을 적는다. 규칙의 `draftedBy`에 그대로 남는다.
+
+
+# AI 없이 시험 입력 만들기 (v1.6)
+
+- `POST /api/analyses`의 본문에 `"engine": "builtin"`을 넣으면 Claude Code를 기다리지 않고 서버가 바로 시험 입력을 만들어 `status: "done"`인 분석을 돌려준다. 선택 필드 `k`(만들 수, 기본 5, 1~20), `seed`(빼면 두 브랜치의 커밋에서 정해 같은 커밋이면 같은 결과).
+- 분석과 각 제안의 `engine`은 `{"tool": "mergeguard", "model": "targeted-v1"}`이다. AI가 만든 것이 아니다. `ai.summary`에 무엇을 보고 만들었는지 적고 `ai.changes`, `ai.interactions`는 빈 배열이다.
+- 제안은 `type: "input"`이고 `reason`에 만든 방법이 한 줄로 들어간다. 실행(`POST /api/analyses/{id}/proposals/{pid}/run`)과 판정은 다른 제안과 같다.
+- 직접 등록 프로젝트는 연결 파일의 `inputSchema`와 `exampleInput`에서 출발한다. 연결 파일이 준비되지 않았으면 409 `ADAPTER_NOT_READY`.
