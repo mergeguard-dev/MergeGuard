@@ -1,0 +1,171 @@
+package mergeguard.custom;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import mergeguard.verdict.Violation;
+import tools.jackson.databind.JsonNode;
+
+/** 한 버전의 관측 표에 규칙 하나를 적용한다. 필드가 없거나 형이 다르면 통과시키지 않고 예외로 알린다. */
+final class RuleChecker {
+    static final class InvalidObservation extends RuntimeException {
+        InvalidObservation(String message) {
+            super(message);
+        }
+    }
+
+    private RuleChecker() {
+    }
+
+    static List<Violation> check(Rule r, JsonNode values, Map<String, List<JsonNode>> tables) {
+        List<JsonNode> rows = tables.get(r.table());
+        if (rows == null) {
+            throw new InvalidObservation(r.table() + " 표 없음");
+        }
+        return switch (r.type()) {
+            case unique -> unique(r, rows);
+            case each -> each(r, rows, values);
+            case group -> group(r, rows, values);
+            case perInput -> perInput(r, rows, values);
+            case noOverlap -> noOverlap(r, rows);
+        };
+    }
+
+    private static List<Violation> unique(Rule r, List<JsonNode> rows) {
+        List<Violation> out = new ArrayList<>();
+        groups(r.by(), rows).forEach((k, g) -> {
+            if (g.size() > 1) {
+                out.add(new Violation(r.id(), k, "1건", g.size() + "건"));
+            }
+        });
+        return out;
+    }
+
+    private static List<Violation> each(Rule r, List<JsonNode> rows, JsonNode values) {
+        // 같은 대상이 여러 행이면 첫 위반만 남긴다(분류 키가 규칙과 대상이므로).
+        Map<String, Violation> out = new TreeMap<>();
+        for (JsonNode row : rows) {
+            JsonNode left = field(row, r.field());
+            JsonNode right = r.right().isObject() ? field(row, r.right().get("field").asString()) : input(r, values);
+            if (!compare(left, r.op(), right, r)) {
+                String key = key(r.subject(), row);
+                out.putIfAbsent(key, new Violation(r.id(), key, r.field() + " " + r.op() + " " + right.asString(),
+                        r.field() + " = " + left.asString()));
+            }
+        }
+        return List.copyOf(out.values());
+    }
+
+    private static List<Violation> group(Rule r, List<JsonNode> rows, JsonNode values) {
+        JsonNode right = input(r, values);
+        List<Violation> out = new ArrayList<>();
+        groups(r.by(), rows).forEach((k, g) -> {
+            BigDecimal total = BigDecimal.valueOf(g.size());
+            if ("sum".equals(r.aggregate())) {
+                total = g.stream().map(x -> number(field(x, r.field()), r.field())).reduce(BigDecimal.ZERO, BigDecimal::add);
+            }
+            if (!holds(total.compareTo(number(right, "right")), r.op())) {
+                String what = "sum".equals(r.aggregate()) ? r.field() + " 합계" : "행 수";
+                out.add(new Violation(r.id(), k, what + " " + r.op() + " " + right.asString(), what + " = " + total.toPlainString()));
+            }
+        });
+        return out;
+    }
+
+    private static List<Violation> perInput(Rule r, List<JsonNode> rows, JsonNode values) {
+        JsonNode items = References.resolve(r.values(), values, null);
+        if (items == null || !items.isArray()) {
+            throw new InvalidObservation("입력 " + r.values() + "이(가) 배열이 아님");
+        }
+        JsonNode right = input(r, values);
+        Map<String, Violation> out = new TreeMap<>();
+        for (JsonNode item : items) {
+            JsonNode id = r.itemField() == null ? item : field(item, r.itemField());
+            long n = rows.stream().filter(x -> field(x, r.field()).asString().equals(id.asString())).count();
+            if (!holds(BigDecimal.valueOf(n).compareTo(number(right, "right")), r.op())) {
+                out.putIfAbsent(id.asString(), new Violation(r.id(), id.asString(), "행 수 " + r.op() + " " + right.asString(), n + "건"));
+            }
+        }
+        return List.copyOf(out.values());
+    }
+
+    private static List<Violation> noOverlap(Rule r, List<JsonNode> rows) {
+        List<Violation> out = new ArrayList<>();
+        groups(r.by(), rows).forEach((k, g) -> {
+            for (int i = 0; i < g.size(); i++) {
+                for (int j = i + 1; j < g.size(); j++) {
+                    BigDecimal s = number(field(g.get(i), r.start()), r.start()).max(number(field(g.get(j), r.start()), r.start()));
+                    BigDecimal e = number(field(g.get(i), r.end()), r.end()).min(number(field(g.get(j), r.end()), r.end()));
+                    if (s.compareTo(e) < 0) {
+                        String a = key(r.subject(), g.get(i));
+                        String b = key(r.subject(), g.get(j));
+                        String pair = a.compareTo(b) <= 0 ? a + "+" + b : b + "+" + a;
+                        out.add(new Violation(r.id(), pair, "겹침 없음", "[" + s.toPlainString() + ", " + e.toPlainString() + ") 겹침"));
+                    }
+                }
+            }
+        });
+        return out;
+    }
+
+    private static JsonNode input(Rule r, JsonNode values) {
+        if (!r.right().isString() || !r.right().asString().startsWith("$")) {
+            return r.right();
+        }
+        JsonNode v = References.resolve(r.right().asString(), values, null);
+        if (v == null || !v.isValueNode() || v.isNull()) {
+            throw new InvalidObservation("입력에 " + r.right().asString() + " 값이 없음");
+        }
+        return v;
+    }
+
+    private static boolean compare(JsonNode left, String op, JsonNode right, Rule r) {
+        if (left.isNumber() && right.isNumber()) {
+            return holds(left.decimalValue().compareTo(right.decimalValue()), op);
+        }
+        if (!op.equals("==") && !op.equals("!=") || left.isNumber() != right.isNumber()) {
+            throw new InvalidObservation(r.field() + " 값을 비교할 수 없음: " + left + " " + op + " " + right);
+        }
+        return left.asString().equals(right.asString()) == op.equals("==");
+    }
+
+    private static boolean holds(int c, String op) {
+        return switch (op) {
+            case "==" -> c == 0;
+            case "!=" -> c != 0;
+            case ">=" -> c >= 0;
+            case "<=" -> c <= 0;
+            case ">" -> c > 0;
+            case "<" -> c < 0;
+            default -> throw new IllegalArgumentException(op);
+        };
+    }
+
+    private static Map<String, List<JsonNode>> groups(List<String> by, List<JsonNode> rows) {
+        Map<String, List<JsonNode>> m = new TreeMap<>();
+        rows.forEach(x -> m.computeIfAbsent(key(by, x), k -> new ArrayList<>()).add(x));
+        return m;
+    }
+
+    private static String key(List<String> fields, JsonNode row) {
+        return String.join("/", fields.stream().map(f -> field(row, f).asString()).toList());
+    }
+
+    private static JsonNode field(JsonNode row, String name) {
+        JsonNode v = row.get(name);
+        if (v == null || v.isNull() || !v.isValueNode()) {
+            throw new InvalidObservation(name + " 필드가 없거나 값이 아님");
+        }
+        return v;
+    }
+
+    private static BigDecimal number(JsonNode n, String name) {
+        if (!n.isNumber()) {
+            throw new InvalidObservation(name + " 값이 숫자가 아님: " + n);
+        }
+        return n.decimalValue();
+    }
+}

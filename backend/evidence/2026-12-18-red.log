@@ -1,0 +1,260 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40369 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test FAILED
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40369 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+
+NoticeCaseParserTest > 버전별 기대 수신자: BASE 공집합, A=D, B=K, MERGED·FIXED=D∪K FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeCaseParserTest.expectedRecipients(NoticeCaseParserTest.java:34)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 같은 그룹 안 중복 ID FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 명단에 없는 학과 구독자 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 명단에 없는 키워드 구독자 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 허용하지 않은 필드 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 필수 필드 누락 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 예약 도메인 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 학생 ID 형식 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 공지 ID 형식 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 잘못된 caseId 형식 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 빈 명단 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > 배열 대신 문자열 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 잘못된 입력은 사유와 함께 거부 > JSON 문법 오류 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsInvalid(NoticeCaseParserTest.java:60)
+
+NoticeCaseParserTest > 명단이 100명을 넘으면 거부 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeCaseParserTest.rejectsTooManyStudents(NoticeCaseParserTest.java:73)
+
+NoticeCaseParserTest > 공개 연습 입력 두 개는 유효하다 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeCaseParserTest.examplesParse(NoticeCaseParserTest.java:21)
+
+NoticeCheckerTest > [4a] 겹치지 않는 구독 그룹의 정상 병합: 50명 한 번씩, S51 미수신이면 통과 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.disjointMergePasses(NoticeCheckerTest.java:94)
+
+NoticeCheckerTest > [3] 총건수 42건이 맞아도 S01 2회·S02 0회면 중복 1명(초과 1건)과 누락 1명으로 실패 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.sameTotalButDuplicateAndMissing(NoticeCheckerTest.java:74)
+
+NoticeCheckerTest > 한 명이 3회 받으면 중복 수신자 1명, 초과 2건 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.tripleDeliveryCountsTwoExcess(NoticeCheckerTest.java:120)
+
+NoticeCheckerTest > [4b] 비대상 S43이 받으면 비대상 수신 위반 (중복·누락과 별도) FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.nonTargetRecipient(NoticeCheckerTest.java:106)
+
+NoticeCheckerTest > [2] 수정한 병합본: 대상 42명이 정확히 한 번씩 받으면 통과 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.fixedMergeOncePerStudent(NoticeCheckerTest.java:58)
+
+NoticeCheckerTest > [1] 겹치는 구독 + 중복 제거 없는 병합: 50건 발송, 42명 수신, S23~S30 8명이 2회씩, 초과 8건 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.mergedOverlapDuplicates(NoticeCheckerTest.java:38)
+
+NoticeCheckerTest > A에서 학과 대상자가 아무도 받지 못하면 30명 모두 누락 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.branchMissingAll(NoticeCheckerTest.java:149)
+
+NoticeCheckerTest > 버전별 대상: BASE는 공집합, A는 학과, B는 키워드만 받아야 한다 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.Fixtures.exampleCase(Fixtures.java:39)
+        at mergeguard.notice.NoticeCheckerTest.expectationsFollowEnabledFeatures(NoticeCheckerTest.java:133)
+
+NoticeJudgeTest > [3] MERGED가 총 42건이지만 S01 2회·S02 0회 → 중복과 누락을 각각 MERGE_ONLY로 판정 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.sameTotalDuplicateAndMissing(NoticeJudgeTest.java:77)
+
+NoticeJudgeTest > [2] 같은 입력으로 FIXED를 재실행해 42명이 한 번씩 받으면 MERGED의 8건이 모두 해결로 표시 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.fixedResolvesMergeOnly(NoticeJudgeTest.java:60)
+
+NoticeJudgeTest > [6a] MERGED 빌드 실패는 PASS가 아니라 INCONCLUSIVE(원인 BUILD_FAILED) FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.buildFailureIsInconclusive(NoticeJudgeTest.java:179)
+
+NoticeJudgeTest > [6c] 발송 기록이 다른 공지 ID를 가리키면 관측 오류로 INCONCLUSIVE FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.malformedObservationIsInconclusive(NoticeJudgeTest.java:206)
+
+NoticeJudgeTest > 같은 비대상 수신이 BASE부터 있으면 PRE_EXISTING FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.preExisting(NoticeJudgeTest.java:161)
+
+NoticeJudgeTest > [4a] 겹치지 않는 구독 그룹: 같은 결함 구조여도 MERGED가 정상이므로 PASS FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.disjointPasses(NoticeJudgeTest.java:95)
+
+NoticeJudgeTest > [6d] 여러 버전이 실패하면 원인을 모두 남긴다 (TIMEOUT, ENVIRONMENT_ERROR) FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.allFailureReasonsKept(NoticeJudgeTest.java:219)
+
+NoticeJudgeTest > 입력 오류는 관측값과 무관하게 INVALID_INPUT FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.NoticeJudgeTest.invalidInput(NoticeJudgeTest.java:233)
+
+NoticeJudgeTest > [1] BASE·A·B 정상, MERGED에서만 S23~S30이 2회 수신 → 8건 모두 MERGE_ONLY FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.mergeOnlyDuplicates(NoticeJudgeTest.java:43)
+
+NoticeJudgeTest > B에서만 위반하고 MERGED에서 사라진 경우도 BRANCH_FAILURE로 남기되 presentInMerged=false FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.branchFailureResolvedByMerge(NoticeJudgeTest.java:142)
+
+NoticeJudgeTest > [4b] MERGED가 비대상 S43에게 발송 → NOTICE_NON_TARGET/S43 MERGE_ONLY FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.nonTargetInMerged(NoticeJudgeTest.java:106)
+
+NoticeJudgeTest > [5] A에서 이미 S05가 2회 받았고 MERGED에서도 같다 → MERGE_ONLY가 아니라 BRANCH_FAILURE FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.branchFailureCarriedIntoMerge(NoticeJudgeTest.java:119)
+
+NoticeJudgeTest > [6b] B 관측이 아예 없으면 INCONCLUSIVE(원인 B:MISSING_OBSERVATION) FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.Fixtures.example(Fixtures.java:32)
+        at mergeguard.notice.NoticeJudgeTest.missingObservationIsInconclusive(NoticeJudgeTest.java:193)
+
+SmallInputTest > 공지 ID는 입력값을 따른다: N07 입력에 N01 기록이 오면 관측 오류 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.SmallInputTest.parse(SmallInputTest.java:24)
+        at mergeguard.notice.SmallInputTest.noticeIdComesFromInput(SmallInputTest.java:77)
+
+SmallInputTest > 두 그룹이 완전히 같으면 모든 대상자가 중복 (3자리 ID 포함) FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.SmallInputTest.parse(SmallInputTest.java:24)
+        at mergeguard.notice.SmallInputTest.identicalGroups(SmallInputTest.java:50)
+
+SmallInputTest > 키워드 그룹이 비어 있으면 B는 아무도 받지 않아야 하고, 병합도 PASS FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.SmallInputTest.parse(SmallInputTest.java:24)
+        at mergeguard.notice.SmallInputTest.emptyKeywordGroup(SmallInputTest.java:65)
+
+SmallInputTest > 5명, D={S01,S02,S03}, K={S03,S04}: 중복은 S03 1명, 4건이 아닌 5건 발송 FAILED
+    java.lang.UnsupportedOperationException: TODO
+        at mergeguard.notice.NoticeCaseParser.parse(NoticeCaseParser.java:9)
+        at mergeguard.notice.SmallInputTest.parse(SmallInputTest.java:24)
+        at mergeguard.notice.SmallInputTest.fiveStudentsOneOverlap(SmallInputTest.java:32)
+
+40 tests completed, 40 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///home/user/mg/backend/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 1s
+3 actionable tasks: 1 executed, 2 up-to-date

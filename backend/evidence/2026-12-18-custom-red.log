@@ -1,0 +1,314 @@
+> Task :compileJava
+> Task :processResources NO-SOURCE
+> Task :classes
+
+> Task :compileTestJava FAILED
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:195: error: cannot find symbol
+    static Rule rule(String s) {
+           ^
+  symbol:   class Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:207: error: cannot find symbol
+    static ParseResult<CustomCase> input() {
+                       ^
+  symbol:   class CustomCase
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:217: error: cannot find symbol
+    static CustomObservation ok(List<String> features, String table, String rows) {
+           ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:221: error: cannot find symbol
+    static Map<Version, CustomObservation> all(String table, String rows) {
+                        ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:229: error: cannot find symbol
+    static Verdict judge(String rule, Map<Version, CustomObservation> obs) {
+                                                   ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:86: error: cannot find symbol
+        Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+                     ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:98: error: cannot find symbol
+        Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+                     ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:110: error: cannot find symbol
+        Map<Version, CustomObservation> obs = all("t", "[]");
+                     ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:111: error: cannot find symbol
+        obs.put(Version.B, CustomObservation.failed(ObservationStatus.BUILD_FAILED));
+                           ^
+  symbol:   variable CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:119: error: cannot find symbol
+        Verdict v = CustomJudge.judge(input(), List.of(), all("t", "[]")).verdict();
+                    ^
+  symbol:   variable CustomJudge
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:134: error: cannot find symbol
+        Map<Version, CustomObservation> obs = all("t", "[]");
+                     ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:135: error: cannot find symbol
+        obs.put(Version.MERGED, new CustomObservation(ObservationStatus.OK, List.of(), Map.of("쿠폰", "SKIPPED"), Map.of("t", List.of())));
+                                    ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:153: error: cannot find symbol
+        Adapter a = Adapter.parse(ADAPTER).value();
+        ^
+  symbol:   class Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:153: error: cannot find symbol
+        Adapter a = Adapter.parse(ADAPTER).value();
+                    ^
+  symbol:   variable Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:154: error: cannot find symbol
+        Rule r = rule("{'id':'A','title':'t','type':'unique','table':'nope','by':['x']}");
+        ^
+  symbol:   class Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:167: error: cannot find symbol
+        assertTrue(Adapter.parse(ADAPTER).ok(), Adapter.parse(ADAPTER).errors().toString());
+                   ^
+  symbol:   variable Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:167: error: cannot find symbol
+        assertTrue(Adapter.parse(ADAPTER).ok(), Adapter.parse(ADAPTER).errors().toString());
+                                                ^
+  symbol:   variable Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:173: error: cannot find symbol
+            assertFalse(Adapter.parse(ADAPTER.replace(bad[0], bad[1])).ok(), bad[1]);
+                        ^
+  symbol:   variable Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:179: error: cannot find symbol
+        Adapter a = Adapter.parse(ADAPTER).value();
+        ^
+  symbol:   class Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:179: error: cannot find symbol
+        Adapter a = Adapter.parse(ADAPTER).value();
+                    ^
+  symbol:   variable Adapter
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:180: error: package Adapter does not exist
+        ParseResult<List<Adapter.Call>> r = a.calls(input().value().values());
+                                ^
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:185: error: package Adapter does not exist
+        ParseResult<List<Adapter.Call>> missing = a.calls(JSON.readTree("{\"orders\":[]}"));
+                                ^
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:196: error: cannot find symbol
+        ParseResult<Rule> r = Rule.parse(json(s));
+                    ^
+  symbol:   class Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:196: error: cannot find symbol
+        ParseResult<Rule> r = Rule.parse(json(s));
+                              ^
+  symbol:   variable Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:202: error: cannot find symbol
+        ParseResult<Rule> r = Rule.parse(json(s));
+                    ^
+  symbol:   class Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:202: error: cannot find symbol
+        ParseResult<Rule> r = Rule.parse(json(s));
+                              ^
+  symbol:   variable Rule
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:208: error: cannot find symbol
+        return CustomCase.parse(INPUT);
+               ^
+  symbol:   variable CustomCase
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:218: error: cannot find symbol
+        return new CustomObservation(ObservationStatus.OK, features, Map.of(), Map.of(table, rows(rows)));
+                   ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:222: error: cannot find symbol
+        Map<Version, CustomObservation> m = new EnumMap<>(Version.class);
+                     ^
+  symbol:   class CustomObservation
+  location: class CustomJudgeTest
+/Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:230: error: cannot find symbol
+        return CustomJudge.judge(input(), List.of(rule(rule)), new HashMap<>(obs)).verdict();
+               ^
+  symbol:   variable CustomJudge
+  location: class CustomJudgeTest
+30 errors
+
+[Incubating] Problems report is available at: file:///Users/USER/Development/MergeGuard-ax-work/backend/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileTestJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin').
+> Compilation failed; see the compiler output below.
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:195: error: cannot find symbol
+      static Rule rule(String s) {
+             ^
+    symbol:   class Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:207: error: cannot find symbol
+      static ParseResult<CustomCase> input() {
+                         ^
+    symbol:   class CustomCase
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:217: error: cannot find symbol
+      static CustomObservation ok(List<String> features, String table, String rows) {
+             ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:221: error: cannot find symbol
+      static Map<Version, CustomObservation> all(String table, String rows) {
+                          ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:229: error: cannot find symbol
+      static Verdict judge(String rule, Map<Version, CustomObservation> obs) {
+                                                     ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:86: error: cannot find symbol
+          Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+                       ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:98: error: cannot find symbol
+          Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+                       ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:110: error: cannot find symbol
+          Map<Version, CustomObservation> obs = all("t", "[]");
+                       ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:111: error: cannot find symbol
+          obs.put(Version.B, CustomObservation.failed(ObservationStatus.BUILD_FAILED));
+                             ^
+    symbol:   variable CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:119: error: cannot find symbol
+          Verdict v = CustomJudge.judge(input(), List.of(), all("t", "[]")).verdict();
+                      ^
+    symbol:   variable CustomJudge
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:134: error: cannot find symbol
+          Map<Version, CustomObservation> obs = all("t", "[]");
+                       ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:135: error: cannot find symbol
+          obs.put(Version.MERGED, new CustomObservation(ObservationStatus.OK, List.of(), Map.of("쿠폰", "SKIPPED"), Map.of("t", List.of())));
+                                      ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:153: error: cannot find symbol
+          Adapter a = Adapter.parse(ADAPTER).value();
+          ^
+    symbol:   class Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:153: error: cannot find symbol
+          Adapter a = Adapter.parse(ADAPTER).value();
+                      ^
+    symbol:   variable Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:154: error: cannot find symbol
+          Rule r = rule("{'id':'A','title':'t','type':'unique','table':'nope','by':['x']}");
+          ^
+    symbol:   class Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:167: error: cannot find symbol
+          assertTrue(Adapter.parse(ADAPTER).ok(), Adapter.parse(ADAPTER).errors().toString());
+                     ^
+    symbol:   variable Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:167: error: cannot find symbol
+          assertTrue(Adapter.parse(ADAPTER).ok(), Adapter.parse(ADAPTER).errors().toString());
+                                                  ^
+    symbol:   variable Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:173: error: cannot find symbol
+              assertFalse(Adapter.parse(ADAPTER.replace(bad[0], bad[1])).ok(), bad[1]);
+                          ^
+    symbol:   variable Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:179: error: cannot find symbol
+          Adapter a = Adapter.parse(ADAPTER).value();
+          ^
+    symbol:   class Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:179: error: cannot find symbol
+          Adapter a = Adapter.parse(ADAPTER).value();
+                      ^
+    symbol:   variable Adapter
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:180: error: package Adapter does not exist
+          ParseResult<List<Adapter.Call>> r = a.calls(input().value().values());
+                                  ^
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:185: error: package Adapter does not exist
+          ParseResult<List<Adapter.Call>> missing = a.calls(JSON.readTree("{\"orders\":[]}"));
+                                  ^
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:196: error: cannot find symbol
+          ParseResult<Rule> r = Rule.parse(json(s));
+                      ^
+    symbol:   class Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:196: error: cannot find symbol
+          ParseResult<Rule> r = Rule.parse(json(s));
+                                ^
+    symbol:   variable Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:202: error: cannot find symbol
+          ParseResult<Rule> r = Rule.parse(json(s));
+                      ^
+    symbol:   class Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:202: error: cannot find symbol
+          ParseResult<Rule> r = Rule.parse(json(s));
+                                ^
+    symbol:   variable Rule
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:208: error: cannot find symbol
+          return CustomCase.parse(INPUT);
+                 ^
+    symbol:   variable CustomCase
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:218: error: cannot find symbol
+          return new CustomObservation(ObservationStatus.OK, features, Map.of(), Map.of(table, rows(rows)));
+                     ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:222: error: cannot find symbol
+          Map<Version, CustomObservation> m = new EnumMap<>(Version.class);
+                       ^
+    symbol:   class CustomObservation
+    location: class CustomJudgeTest
+  /Users/USER/Development/MergeGuard-ax-work/backend/src/test/java/mergeguard/custom/CustomJudgeTest.java:230: error: cannot find symbol
+          return CustomJudge.judge(input(), List.of(rule(rule)), new HashMap<>(obs)).verdict();
+                 ^
+    symbol:   variable CustomJudge
+    location: class CustomJudgeTest
+  30 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 1s
+2 actionable tasks: 2 executed

@@ -1,0 +1,238 @@
+package mergeguard.custom;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import mergeguard.verdict.Classification;
+import mergeguard.verdict.Finding;
+import mergeguard.verdict.ObservationStatus;
+import mergeguard.verdict.Outcome;
+import mergeguard.verdict.ParseResult;
+import mergeguard.verdict.Verdict;
+import mergeguard.verdict.Version;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 관측값은 모두 손으로 쓴 값이다. */
+class CustomJudgeTest {
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    static final String ADAPTER = """
+            {"schemaVersion":1,"featuresPath":"/mg/features","resetPath":"/mg/reset",
+             "steps":[{"name":"주문","method":"POST","path":"/orders","body":{"id":"$item.id","price":"$item.price"},"forEach":"$orders"},
+                      {"name":"쿠폰","feature":"COUPON","method":"POST","path":"/orders/{orders.0.id}/coupon","body":{"amount":"$coupon"},"accept":[409]}],
+             "observe":[{"name":"orders","path":"/mg/orders"}],
+             "inputSchema":{"type":"object"}}""";
+    static final String INPUT = """
+            {"caseId":"c-1","domain":"custom","values":{"orders":[{"id":"O1","price":100}],"coupon":70,"limit":1}}""";
+
+    // ---------- 규칙별 검사 ----------
+
+    @Test
+    void unique는_같은_키가_두_번_나오면_키마다_위반_하나() {
+        String rule = "{'id':'ONE','title':'한 번만','type':'unique','table':'t','by':['n','s']}";
+        assertEquals(List.of(), keys(rule, "[{'n':'N1','s':'S1'},{'n':'N1','s':'S2'}]"));
+        assertEquals(List.of("ONE/N1/S1"), keys(rule, "[{'n':'N1','s':'S1'},{'n':'N1','s':'S1'},{'n':'N1','s':'S1'},{'n':'N1','s':'S2'}]"));
+    }
+
+    @Test
+    void each는_행마다_값을_비교하고_경계값은_통과한다() {
+        String rule = "{'id':'POS','title':'음수 금지','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0}";
+        assertEquals(List.of(), keys(rule, "[{'id':'O1','pay':0}]"));
+        assertEquals(List.of("POS/O2"), keys(rule, "[{'id':'O1','pay':0},{'id':'O2','pay':-0.01}]"));
+    }
+
+    @Test
+    void each의_오른쪽은_같은_행의_필드나_입력값일_수_있다() {
+        String f = "{'id':'F','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'<=','right':{'field':'price'}}";
+        assertEquals(List.of("F/O2"), keys(f, "[{'id':'O1','pay':5,'price':5},{'id':'O2','pay':6,'price':5}]"));
+        String in = "{'id':'I','title':'t','type':'each','table':'t','subject':['id'],'field':'used','op':'<=','right':'$limit'}";
+        assertEquals(List.of("I/O2"), keys(in, "[{'id':'O1','used':1},{'id':'O2','used':2}]"));
+    }
+
+    @Test
+    void group은_묶음별_건수나_합계를_비교한다() {
+        String sum = "{'id':'SUM','title':'t','type':'group','table':'t','by':['o'],'aggregate':'sum','field':'v','op':'<=','right':100}";
+        assertEquals(List.of("SUM/O1"), keys(sum, "[{'o':'O1','v':60},{'o':'O1','v':41},{'o':'O2','v':100}]"));
+        String count = "{'id':'CNT','title':'t','type':'group','table':'t','by':['o'],'aggregate':'count','op':'==','right':1}";
+        assertEquals(List.of("CNT/O1"), keys(count, "[{'o':'O1'},{'o':'O1'},{'o':'O2'}]"));
+    }
+
+    @Test
+    void perInput은_기록에_아예_없는_대상도_찾는다() {
+        String rule = "{'id':'KEPT','title':'t','type':'perInput','table':'t','values':'$orders','itemField':'id','field':'id','op':'==','right':1}";
+        assertEquals(List.of(), keys(rule, "[{'id':'O1'}]"));
+        assertEquals(List.of("KEPT/O1"), keys(rule, "[]"));
+    }
+
+    @Test
+    void noOverlap은_맞닿는_구간을_허용하고_같은_묶음만_비교한다() {
+        String rule = "{'id':'OV','title':'t','type':'noOverlap','table':'t','by':['room'],'subject':['id'],'start':'s','end':'e'}";
+        assertEquals(List.of(), keys(rule, "[{'id':'a','room':'R1','s':0,'e':10},{'id':'b','room':'R1','s':10,'e':20},{'id':'c','room':'R2','s':5,'e':15}]"));
+        assertEquals(List.of("OV/a+b"), keys(rule, "[{'id':'b','room':'R1','s':9,'e':20},{'id':'a','room':'R1','s':0,'e':10}]"));
+    }
+
+    @Test
+    void 규칙이_보는_필드가_없으면_통과가_아니라_판정_보류다() {
+        String rule = "{'id':'POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0}";
+        Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+        obs.put(Version.MERGED, ok(List.of("COUPON"), "t", "[{'id':'O1','payment':1}]"));
+        Verdict v = judge(rule, obs);
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertTrue(v.reasons().get(0).startsWith("MERGED:OBSERVATION_INVALID"), v.reasons().toString());
+    }
+
+    // ---------- 버전 간 판정 ----------
+
+    @Test
+    void 병합본에서만_생긴_위반은_MERGE_ONLY이고_수정본에서_해결_여부를_남긴다() {
+        String rule = "{'id':'POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0}";
+        Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','pay':1}]");
+        obs.put(Version.MERGED, ok(List.of("COUPON"), "t", "[{'id':'O1','pay':-1}]"));
+        obs.put(Version.FIXED, ok(List.of("COUPON"), "t", "[{'id':'O1','pay':0}]"));
+        Verdict v = judge(rule, obs);
+        assertEquals(Outcome.VIOLATION, v.outcome());
+        Finding f = v.findings().get(0);
+        assertEquals(Classification.MERGE_ONLY, f.classification());
+        assertEquals(Boolean.TRUE, f.resolvedInFixed());
+    }
+
+    @Test
+    void 관측을_하나라도_못_얻으면_INCONCLUSIVE() {
+        Map<Version, CustomObservation> obs = all("t", "[]");
+        obs.put(Version.B, CustomObservation.failed(ObservationStatus.BUILD_FAILED));
+        Verdict v = judge("{'id':'U','title':'t','type':'unique','table':'t','by':['id']}", obs);
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals(List.of("B:BUILD_FAILED"), v.reasons());
+    }
+
+    @Test
+    void 승인된_규칙이_하나도_없으면_PASS가_아니다() {
+        Verdict v = CustomJudge.judge(input(), List.of(), all("t", "[]")).verdict();
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals(List.of("NO_APPROVED_RULES"), v.reasons());
+    }
+
+    @Test
+    void whenFeature가_병합본에서_꺼져_있으면_규칙을_검사하지_못했다고_남긴다() {
+        String rule = "{'id':'U','title':'t','type':'unique','table':'t','by':['id'],'whenFeature':'POINT'}";
+        Verdict v = judge(rule, all("t", "[{'id':'1'},{'id':'1'}]"));
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals(List.of("RULE_NOT_EVALUATED:U"), v.reasons());
+    }
+
+    @Test
+    void 병합본에서도_실행되지_않은_단계가_있으면_보류한다() {
+        Map<Version, CustomObservation> obs = all("t", "[]");
+        obs.put(Version.MERGED, new CustomObservation(ObservationStatus.OK, List.of(), Map.of("쿠폰", "SKIPPED"), Map.of("t", List.of())));
+        Verdict v = judge("{'id':'U','title':'t','type':'unique','table':'t','by':['id']}", obs);
+        assertEquals(List.of("STEP_NOT_RUN:쿠폰"), v.reasons());
+    }
+
+    // ---------- 규칙·연결 파일 검사 ----------
+
+    @Test
+    void 잘못된_규칙은_이유와_함께_거절한다() {
+        assertErr("{'id':'bad id','title':'t','type':'unique','table':'t','by':['x']}", "id");
+        assertErr("{'id':'A','title':'t','type':'script','table':'t'}", "type");
+        assertErr("{'id':'A','title':'t','type':'unique','table':'t'}", "by");
+        assertErr("{'id':'A','title':'t','type':'each','table':'t','subject':['id'],'field':'x','op':'=~','right':1}", "op");
+        assertErr("{'id':'A','title':'t','type':'unique','table':'t','by':['x'],'expected':42}", "expected");
+    }
+
+    @Test
+    void 규칙은_연결_파일에_있는_표만_볼_수_있다() {
+        Adapter a = Adapter.parse(ADAPTER).value();
+        Rule r = rule("{'id':'A','title':'t','type':'unique','table':'nope','by':['x']}");
+        assertTrue(r.against(a).get(0).contains("orders"), r.against(a).toString());
+        assertEquals(List.of(), rule("{'id':'A','title':'t','type':'unique','table':'orders','by':['id']}").against(a));
+    }
+
+    @Test
+    void 사람이_읽을_수_있는_문장으로_바꾼다() {
+        assertEquals("orders의 각 행에서 payable은(는) 0 이상이어야 한다",
+                rule("{'id':'A','title':'t','type':'each','table':'orders','subject':['id'],'field':'payable','op':'>=','right':0}").readable());
+    }
+
+    @Test
+    void 연결_파일은_외부_주소와_상위_경로와_이상한_프로필을_거절한다() {
+        assertTrue(Adapter.parse(ADAPTER).ok(), Adapter.parse(ADAPTER).errors().toString());
+        for (String[] bad : new String[][] {{"\"/mg/features\"", "\"http://evil/x\""}, {"\"/mg/reset\"", "\"//evil\""},
+                {"\"schemaVersion\":1", "\"schemaVersion\":1,\"profile\":\"a;rm\""},
+                {"\"schemaVersion\":1", "\"schemaVersion\":1,\"artifact\":\"../x.jar\""},
+                {"\"schemaVersion\":1", "\"schemaVersion\":1,\"typo\":1"},
+                {"\"$coupon\"", "\"$cupon.\""}}) {
+            assertFalse(Adapter.parse(ADAPTER.replace(bad[0], bad[1])).ok(), bad[1]);
+        }
+    }
+
+    @Test
+    void 단계를_실제_요청으로_펼친다() {
+        Adapter a = Adapter.parse(ADAPTER).value();
+        ParseResult<List<Adapter.Call>> r = a.calls(input().value().values());
+        assertTrue(r.ok(), r.errors().toString());
+        assertEquals("{\"id\":\"O1\",\"price\":100}", JSON.writeValueAsString(r.value().get(0).body()));
+        assertEquals("/orders/O1/coupon", r.value().get(1).path());
+        assertEquals("COUPON", r.value().get(1).feature());
+        ParseResult<List<Adapter.Call>> missing = a.calls(JSON.readTree("{\"orders\":[]}"));
+        assertFalse(missing.ok());
+    }
+
+    // ---------- 도우미 ----------
+
+    static JsonNode json(String s) {
+        return JSON.readTree(s.replace('\'', '"'));
+    }
+
+    static Rule rule(String s) {
+        ParseResult<Rule> r = Rule.parse(json(s));
+        assertTrue(r.ok(), r.errors().toString());
+        return r.value();
+    }
+
+    static void assertErr(String s, String word) {
+        ParseResult<Rule> r = Rule.parse(json(s));
+        assertFalse(r.ok());
+        assertTrue(r.errors().toString().contains(word), r.errors().toString());
+    }
+
+    static ParseResult<CustomCase> input() {
+        return CustomCase.parse(INPUT);
+    }
+
+    static List<JsonNode> rows(String s) {
+        List<JsonNode> out = new ArrayList<>();
+        json(s).forEach(out::add);
+        return out;
+    }
+
+    static CustomObservation ok(List<String> features, String table, String rows) {
+        return new CustomObservation(ObservationStatus.OK, features, Map.of(), Map.of(table, rows(rows)));
+    }
+
+    static Map<Version, CustomObservation> all(String table, String rows) {
+        Map<Version, CustomObservation> m = new EnumMap<>(Version.class);
+        for (Version v : Version.REQUIRED) {
+            m.put(v, ok(List.of("COUPON"), table, rows));
+        }
+        return m;
+    }
+
+    static Verdict judge(String rule, Map<Version, CustomObservation> obs) {
+        return CustomJudge.judge(input(), List.of(rule(rule)), new HashMap<>(obs)).verdict();
+    }
+
+    static List<String> keys(String rule, String rows) {
+        Verdict v = judge(rule, all("t", rows));
+        assertTrue(v.reasons().isEmpty(), v.reasons().toString());
+        return v.findings().stream().map(f -> f.key().toString()).toList();
+    }
+}
