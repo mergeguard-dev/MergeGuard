@@ -39,17 +39,6 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
   if (loaded.state === 'error') return <ErrorBox error={loaded.error} title="AI 작업 기록을 불러오지 못했습니다" />
   if (!a) {
     if (loaded.state !== 'ready' || support.state !== 'ready' || !support.data || run.status !== 'done' || ai.state === 'loading') return null
-    if (!(ai.state === 'ready' && ai.data?.connected)) {
-      return (
-        <div className="ai-hint">
-          <Fold title="AI를 연결하면 변경 분석도 받을 수 있어요" hint="선택">
-            <p>
-              이 점검 결과는 AI 없이도 그대로 쓸 수 있습니다. AI를 연결하면 두 브랜치의 변경을 읽어 왜 깨졌는지 설명하고 고칠 방법을 제안합니다. <a href={href('/settings')}>AI 연결하기</a>
-            </p>
-          </Fold>
-        </div>
-      )
-    }
     const ask = async () => {
       setErr(null)
       try {
@@ -59,15 +48,31 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
         setErr(e as Error)
       }
     }
+    const button = (
+      <ActionButton run={ask} busyLabel="요청 중…" disabled={!run.projectId}>
+        Claude에게 변경 분석 맡기기
+      </ActionButton>
+    )
+    if (!(ai.state === 'ready' && ai.data?.connected)) {
+      // AI 없이 끝낸 사람에게는 빠진 것처럼 읽히지 않게 접어 둔다. 맡기기 버튼은 Claude Code에 넘기는 길이라 AI 연결 없이도 된다
+      return (
+        <div className="ai-hint">
+          <Fold title="AI를 연결하면 변경 분석도 받을 수 있어요" hint="선택">
+            <p>
+              이 점검 결과는 AI 없이도 그대로 쓸 수 있습니다. AI를 연결하면 두 브랜치의 변경을 읽어 왜 깨졌는지 설명하고 고칠 방법을 제안합니다. <a href={href('/settings')}>AI 연결하기</a>
+            </p>
+            <p>Claude Code를 쓰고 있다면 연결하지 않고도 이 점검을 넘겨 분석을 맡길 수 있습니다.</p>
+            <p>{button}</p>
+            {err && <ErrorBox error={err} title="분석을 요청하지 못했습니다" />}
+          </Fold>
+        </div>
+      )
+    }
     return (
       <section className="block ai-block">
         <h2>이 점검은 아직 Claude가 보지 않았습니다</h2>
         <p className="block-detail">이 점검은 사람이 고른 입력으로 실행했고 AI 분석이 연결되어 있지 않습니다.</p>
-        <p>
-          <ActionButton run={ask} busyLabel="요청 중…" disabled={!run.projectId}>
-            Claude에게 변경 분석 맡기기
-          </ActionButton>
-        </p>
+        <p>{button}</p>
         {err && <ErrorBox error={err} title="분석을 요청하지 못했습니다" />}
       </section>
     )

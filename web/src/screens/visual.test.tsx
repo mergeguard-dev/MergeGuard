@@ -97,13 +97,16 @@ describe('병합 전 점검 폼', () => {
     expect(await screen.findByText('이 점검은 아직 Claude가 보지 않았습니다')).toBeInTheDocument()
     expect(asked).toBe(0)
   })
-  it('AI를 연결하지 않았으면 분석 안내를 접힌 한 줄로만 보인다', async () => {
+  it('AI를 연결하지 않았으면 분석 안내를 접어 두고, 펼치면 맡기기 버튼이 있다', async () => {
     go(`#/runs/${overlapRun}`)
     render(<App api={fakeApi({}, [], { listAnalyses: async () => [], getRunAi: async () => null, getAi: async () => ({ connected: false, providers: [] }) })} />)
     expect(await screen.findByText('AI를 연결하면 변경 분석도 받을 수 있어요')).toBeInTheDocument()
     expect(screen.queryByText('이 점검은 아직 Claude가 보지 않았습니다')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Claude에게 변경 분석 맡기기' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'AI 연결하기' })).toHaveAttribute('href', '#/settings')
+    // 맡기기 버튼은 Claude Code에 넘기는 길이라 AI 연결 없이도 쓸 수 있다. 접힌 곳 안에 있다
+    await userEvent.click(screen.getByText('AI를 연결하면 변경 분석도 받을 수 있어요'))
+    const button = screen.getByRole('button', { name: 'Claude에게 변경 분석 맡기기' })
+    expect(button.closest('details')).toHaveAttribute('open')
   })
   it('브랜치와 상황에 기본값이 있어서 한 번 눌러 시작할 수 있다', async () => {
     const calls: string[] = []
