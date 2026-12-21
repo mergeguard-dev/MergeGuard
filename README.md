@@ -182,7 +182,7 @@ The model runs on [Ollama](https://ollama.com). If Ollama is not running, the in
 - **Linux** downloads 1.8GB, but only if `zstd` is installed. Without `zstd`, install and start Ollama yourself.
 - A server started from the source folder never downloads Ollama. Install and start it yourself.
 
-Only files with a pinned version and sha256 are downloaded. If the connection drops, the download resumes where it stopped. Nothing is installed system-wide: Ollama is unpacked into `data/ollama` in the work folder. Delete that folder to remove it.
+Only files with a pinned version and sha256 are downloaded, and a download that grows past the pinned size is stopped and deleted. If the connection drops, the download resumes where it stopped. If the disk fills up, the Connect screen says how much space is free, how much it needs, and what to clear; press the button again after freeing space and it continues. Nothing is installed system-wide: Ollama is unpacked into `data/ollama` in the work folder. Delete that folder to remove it.
 
 MergeGuard starts and stops the Ollama it downloaded:
 
