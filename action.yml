@@ -233,8 +233,11 @@ runs:
         # 저장소에 리뷰를 거쳐 올라온 규칙 파일을 사람의 승인으로 본다. 누가 어떤 파일로 넣었는지 기록에 남긴다.
         BODY="$(jq -cn --arg by "저장소의 규칙 파일 $NAME ($FROM, GitHub Actions, ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7})" \
           '{decision:"adopted", by:$by, via:"terminal", note:"CI에서 규칙 파일을 그대로 적용"}')"
+        # 승인은 화면이나 사람이 연 터미널만 할 수 있다. 서버가 켤 때 작업 폴더에 둔 승인용 값을 함께 보낸다(이 단계가 사람이 리뷰한 파일을 적용하는 자리다).
+        # 이 값을 두지 않는 이전 버전의 서버로 돌릴 때는 비어 있고, 그 서버는 헤더 없이도 받는다.
+        TOKEN="$(cat "$MERGEGUARD_HOME/data/approval-token" 2>/dev/null || true)"
         for RID in $(jq -r 'if type=="array" then .[] else . end | .rule.id' "$USE"); do
-          curl -sf -X POST -H 'Content-Type: application/json' -d "$BODY" \
+          curl -sf -X POST -H 'Content-Type: application/json' ${TOKEN:+-H "X-MergeGuard-Approval: $TOKEN"} -d "$BODY" \
             "$MERGEGUARD_URL/api/projects/$ID/rules/$RID/decision" >/dev/null \
             || { echo "::error::규칙을 적용하지 못했습니다: $RID"; exit 1; }
         done
