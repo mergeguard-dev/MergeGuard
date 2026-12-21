@@ -12,7 +12,7 @@
 #   4. 바꾼 결과를 검사한다: 계정 이름 0건, 맨 끝 커밋의 파일 내용이 바꾸기 전과 같은지.
 # 하지 않는 일
 #   GitHub 저장소 바꾸기. 검사 결과를 사람이 본 뒤 docs/PUBLISHING.md 순서대로 따로 한다.
-# 필요한 것: git, git-filter-repo (brew install git-filter-repo 또는 pip install git-filter-repo)
+# 필요한 것: git, perl (둘 다 macOS와 Linux에 기본으로 있다)
 set -euo pipefail
 ACCOUNT="${1:?계정 이름}"; OUT="${2:?결과 폴더}"; shift 2
 EMAIL=""
@@ -24,8 +24,6 @@ while [ $# -gt 0 ]; do
 done
 case "$ACCOUNT" in *[!A-Za-z0-9._-]*|'') echo "계정 이름이 이상합니다" >&2; exit 64 ;; esac
 [ "${#ACCOUNT}" -ge 4 ] || { echo "계정 이름이 너무 짧아 다른 글자까지 바뀔 수 있습니다(4자 이상)" >&2; exit 64; }
-command -v git-filter-repo >/dev/null || git filter-repo --version >/dev/null 2>&1 \
-  || { echo "git-filter-repo 가 필요합니다" >&2; exit 1; }
 REMOTE="${MERGEGUARD_REMOTE:-$(git -C "$(dirname "$0")" remote get-url origin)}"
 [ ! -e "$OUT" ] || { echo "이미 있습니다: $OUT (기존 결과 보존을 위해 중단)" >&2; exit 1; }
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
@@ -37,31 +35,35 @@ cd "$OUT/clean.git"
 # PR 참조(refs/pull/*)는 새 저장소로 가져가지 않는다.
 git for-each-ref --format='%(refname)' refs/pull | while read -r r; do git update-ref -d "$r"; done
 
-echo "2/4 이력 전체에서 계정 이름을 바꿉니다" >&2
-printf '%s\n' "/Users/$ACCOUNT==>/Users/USER" "$ACCOUNT==>USER" > "$OUT/replace.txt"
-ARGS=(--force --replace-text "$OUT/replace.txt" --replace-message "$OUT/replace.txt")
-if [ -n "$EMAIL" ]; then
-  echo "3/4 작성자 메일을 바꿉니다" >&2
-  # 사람이 쓴 커밋의 메일만 바꾼다. noreply 주소(자동 병합, 공동 작성자)는 그대로 둔다.
-  git log --all --format='%an <%ae>%n%cn <%ce>' | sort -u | grep -v 'noreply' | while IFS= read -r who; do
-    name="${who% <*}"; old="${who##*<}"; old="${old%>}"
-    printf '%s <%s> <%s>\n' "$name" "$EMAIL" "$old"
-  done > "$OUT/mailmap.txt"
-  ARGS+=(--mailmap "$OUT/mailmap.txt")
-else
-  echo "3/4 작성자 메일은 그대로 둡니다(--author-email 없음)" >&2
-fi
-git filter-repo "${ARGS[@]}" >&2
+echo "2/4, 3/4 이력 전체에서 계정 이름을 바꿉니다(커밋마다 파일을 풀어 고치므로 몇 분 걸립니다)" >&2
+export MG_ACCOUNT="$ACCOUNT" MG_EMAIL="$EMAIL"
+export MG_PL="$OUT/replace.pl"
+cat > "$MG_PL" <<'PL'
+s{/Users/\Q$ENV{MG_ACCOUNT}\E}{/Users/USER}g; s{\Q$ENV{MG_ACCOUNT}\E}{USER}g;
+PL
+TREE='grep -rlI --null -- "$MG_ACCOUNT" . 2>/dev/null | xargs -0 perl -pi "$MG_PL" || true'
+MSGF='perl -p "$MG_PL"'
+# 사람이 쓴 커밋의 메일만 바꾼다. noreply 주소(자동 병합)는 그대로 둔다.
+ENVF='if [ -n "$MG_EMAIL" ]; then
+  case "$GIT_AUTHOR_EMAIL" in *noreply*) ;; *) export GIT_AUTHOR_EMAIL="$MG_EMAIL" ;; esac
+  case "$GIT_COMMITTER_EMAIL" in *noreply*) ;; *) export GIT_COMMITTER_EMAIL="$MG_EMAIL" ;; esac
+fi'
+WORK="$(mktemp -d)"
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f -d "$WORK/fb" \
+  --tree-filter "$TREE" --msg-filter "$MSGF" --env-filter "$ENVF" --tag-name-filter cat -- --all >&2
+rm -rf "$WORK"
+git for-each-ref --format='%(refname)' refs/original | while read -r r; do git update-ref -d "$r"; done
+git reflog expire --expire=now --all; git gc -q --prune=now
 
 echo "4/4 결과를 검사합니다" >&2
 fail=0
-HITS="$(git grep -lI -e "$ACCOUNT" $(git for-each-ref --format='%(refname)' refs/heads refs/tags) 2>/dev/null | wc -l | tr -d ' ')"
+HITS="$({ git grep -lI -e "$ACCOUNT" $(git for-each-ref --format='%(refname)' refs/heads refs/tags) 2>/dev/null || true; } | wc -l | tr -d ' ')"
 OLD="$(git log --all --oneline -S"$ACCOUNT" | wc -l | tr -d ' ')"
 MSG="$(git log --all --format='%B' | grep -c -- "$ACCOUNT" || true)"
 echo "브랜치와 태그 끝의 파일: ${HITS}곳, 계정 이름을 넣거나 뺀 커밋: ${OLD}개, 커밋 메시지: ${MSG}줄"
 [ "$HITS" = 0 ] && [ "$OLD" = 0 ] && [ "$MSG" = 0 ] || fail=1
 if [ -n "$EMAIL" ]; then
-  LEFT="$(git log --all --format='%ae%n%ce' | sort -u | grep -v 'noreply' | grep -vxF "$EMAIL" || true)"
+  LEFT="$(git log --all --format='%ae%n%ce' | sort -u | { grep -vxF "$EMAIL" || true; } | { grep -v 'noreply' || true; })"
   [ -z "$LEFT" ] || { echo "남은 작성자 메일:"; echo "$LEFT"; fail=1; }
 fi
 # 계정 이름이 이미 지워진 main 이라면 파일 내용은 바꾸기 전과 같아야 한다.
