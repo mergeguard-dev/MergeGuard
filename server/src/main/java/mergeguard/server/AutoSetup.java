@@ -328,7 +328,7 @@ public class AutoSetup {
             }
             if (!accepted) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI가 형식에 맞는 연결 파일을 쓰지 못했습니다(" + MAX_CALLS
-                        + "번 시도). 다시 해 보거나 다른 모델을 골라 주세요");
+                        + "번 시도). 다시 해 보거나, 연결 화면에서 Claude Code나 API 키로 더 큰 AI를 연결해 주세요. AI 없이 아래 '화면에서 직접 쓰기'로 이어 갈 수도 있습니다");
             }
             draftRules(s, p, by, answer, requirement);
             synchronized (s) {
