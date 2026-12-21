@@ -83,16 +83,20 @@ runs:
       run: |
         set -euo pipefail
         PR=""
-        case "$GITHUB_EVENT_NAME" in
-          pull_request|pull_request_target)
-            PR="$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")"
-            HEAD_REPO="$(jq -r '.pull_request.head.repo.full_name // ""' "$GITHUB_EVENT_PATH")"
-            B="${B:-$GITHUB_BASE_REF}"
-            if [ -z "$A" ]; then
-              # 포크에서 온 PR은 그 브랜치가 이 저장소에 없다. refs/pull/<번호>/head 를 pr-<번호> 라는 이름으로 받아 쓴다.
-              if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$GITHUB_HEAD_REF" != "$B" ]; then A="$GITHUB_HEAD_REF"; else A="pr-$PR"; fi
-            fi ;;
-        esac
+        # pull_request_target 은 받지 않는다. 그 트리거는 쓰기 토큰과 비밀 값이 있는 채로 돌기 때문에,
+        # 거기서 PR의 코드를 빌드하고 실행하면 포크에서 온 코드가 그 권한을 쓸 수 있다.
+        if [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
+          echo "::error::pull_request_target 에서는 쓸 수 없습니다. PR의 코드를 빌드하고 실행하므로 'on: pull_request' 로 돌려 주세요"; exit 1
+        fi
+        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          PR="$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")"
+          HEAD_REPO="$(jq -r '.pull_request.head.repo.full_name // ""' "$GITHUB_EVENT_PATH")"
+          B="${B:-$GITHUB_BASE_REF}"
+          if [ -z "$A" ]; then
+            # 포크에서 온 PR은 그 브랜치가 이 저장소에 없다. refs/pull/<번호>/head 를 pr-<번호> 라는 이름으로 받아 쓴다.
+            if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$GITHUB_HEAD_REF" != "$B" ]; then A="$GITHUB_HEAD_REF"; else A="pr-$PR"; fi
+          fi
+        fi
         if [ -z "$A" ] || [ -z "$B" ]; then
           echo "::error::branch-a 와 branch-b 를 적어 주세요. PR에서 돌 때만 뺄 수 있습니다"; exit 1
         fi
@@ -100,7 +104,7 @@ runs:
         echo "b=$B" >> "$GITHUB_OUTPUT"
         echo "pr=$PR" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/setup-java@v4
+    - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
       with:
         distribution: temurin
         java-version: "21"
@@ -128,7 +132,7 @@ runs:
           echo "from=source" >> "$GITHUB_OUTPUT"
         fi
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       if: steps.install.outputs.from != 'release'
       with:
         node-version: "22"
