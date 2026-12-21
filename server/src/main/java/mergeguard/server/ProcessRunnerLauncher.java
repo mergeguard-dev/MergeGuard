@@ -25,6 +25,11 @@ public final class ProcessRunnerLauncher implements RunnerLauncher {
         List<String> cmd = new ArrayList<>();
         cmd.add(command.toString());
         cmd.addAll(args);
+        try {
+            Install.batSafe(cmd);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
         pb.environment().put("LC_ALL", "C.UTF-8");

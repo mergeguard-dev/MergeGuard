@@ -166,6 +166,8 @@ public class AutoSetup {
         if (!p.custom() || p.dir() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
         }
+        checkBranchName(a);
+        checkBranchName(b);
         List<String> branches = projects.branches(p);
         if (a == null || b == null || a.equals(b) || !branches.contains(a) || !branches.contains(b)) {
             throw ApiException.badRequest("INVALID_REQUEST", "a와 b는 이 프로젝트의 서로 다른 브랜치입니다");
@@ -198,6 +200,16 @@ public class AutoSetup {
         return view(projectId);
     }
 
+    /**
+     * 브랜치 이름은 점검과 같은 형식(영문, 숫자, . _ / -)만 받는다. 저장소에 있는 브랜치여도 마찬가지다.
+     * 이 이름은 실행기의 인자가 되는데, 윈도우의 .bat은 인자를 cmd.exe가 다시 읽어 &amp; | % 같은 글자를 명령으로 돌린다.
+     */
+    static void checkBranchName(String branch) {
+        if (branch != null && !ProjectRegistry.BRANCH.matcher(branch).matches()) {
+            throw ApiException.badRequest("INVALID_BRANCH", "브랜치 이름에 쓸 수 없는 글자가 있습니다(영문, 숫자, . _ / -만 씁니다): " + branch);
+        }
+    }
+
     /** 마지막 연결 시험의 상태. 한 적이 없으면 {status: "idle"}. */
     public JsonNode trialView(String projectId) {
         ObjectNode t = trials.get(projectId);
@@ -220,6 +232,7 @@ public class AutoSetup {
         if (!p.custom() || p.dir() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
         }
+        checkBranchName(branch);
         if (branch == null || !projects.branches(p).contains(branch)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNKNOWN_BRANCH", "그 이름의 브랜치가 이 프로젝트에 없습니다: " + branch);
         }
@@ -451,8 +464,8 @@ public class AutoSetup {
                 input = Files.createTempFile("mergeguard-setup-", ".json");
                 log = Files.createTempFile("mergeguard-setup-", ".log");
                 JSON.writeValue(input.toFile(), a.value().exampleInput());
-                Process proc = new ProcessBuilder(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
-                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", how)
+                Process proc = new ProcessBuilder(Install.batSafe(List.of(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
+                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", how)))
                         .redirectErrorStream(true).redirectOutput(log.toFile()).start();
                 if (!proc.waitFor(20, TimeUnit.MINUTES)) {
                     proc.descendants().forEach(ProcessHandle::destroyForcibly);
@@ -460,7 +473,7 @@ public class AutoSetup {
                     return new Result(false, Files.readString(log, StandardCharsets.UTF_8) + "\n(20분 안에 끝나지 않아 멈췄습니다)");
                 }
                 return new Result(proc.exitValue() == 0, Files.readString(log, StandardCharsets.UTF_8));
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
                 return new Result(false, "연결 시험을 시작하지 못했습니다: " + e.getMessage());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
