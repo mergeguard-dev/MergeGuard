@@ -22,11 +22,22 @@ concurrency:
 
 jobs:
   screen-ai:
-    name: 무료 모델로 화면에서 처음부터 결과까지
+    name: 무료 모델로 화면에서 처음부터 결과까지 (${{ matrix.label }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 앱이 처음에 고르는 작은 모델. 사용자가 버튼 하나로 받는 그대로다.
+          - label: 기본 모델
+            model: ""
+          # 작은 모델은 초안을 자주 못 써 승인과 점검 화면까지 못 간다. 그 화면들을 매일 보려고 큰 무료 모델로도 돌린다.
+          - label: qwen2.5-coder 7b
+            model: "qwen2.5-coder:7b"
     env:
       PORT: "8097"
+      MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -60,7 +71,8 @@ jobs:
           export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
           echo "MERGEGUARD_HOME=$MERGEGUARD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$MERGEGUARD_HOME"
-          nohup mergeguard start "--server.port=$PORT" --no-open > "$RUNNER_TEMP/server.log" 2>&1 &
+          extra=(); if [ -n "$MODEL" ]; then extra=("--mergeguard.local-model=$MODEL"); fi
+          nohup mergeguard start "--server.port=$PORT" --no-open "${extra[@]}" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 60); do
             curl -sf "http://127.0.0.1:$PORT/api/system" >/dev/null && exit 0
             sleep 2
@@ -79,12 +91,12 @@ jobs:
       - name: 결과 요약
         if: always()
         run: |
-          { echo "### 무료 모델로 화면에서 처음부터 결과까지"; echo '```'; cat "$RUNNER_TEMP/screens/report.txt" 2>/dev/null || echo "기록 없음"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### 무료 모델로 화면에서 처음부터 결과까지 (${MODEL:-기본 모델})"; echo '```'; cat "$RUNNER_TEMP/screens/report.txt" 2>/dev/null || echo "기록 없음"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: 찍은 화면 남기기
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: screen-e2e-ai-screens
+          name: screen-e2e-ai-screens-${{ strategy.job-index }}
           path: ${{ runner.temp }}/screens
           if-no-files-found: warn
           retention-days: 14
