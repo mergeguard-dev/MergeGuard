@@ -133,6 +133,8 @@ AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 �
 
 ## 써 보기
 
+> 아직 이 저장소에 Release가 올라가지 않아 설치 한 줄 명령은 동작하지 않아요. 그 전까지는 소스나 묶음으로 설치합니다([packaging/INSTALL.md](packaging/INSTALL.md)).
+
 **설치본으로**: macOS, Linux, Windows에서 됩니다. Git 2.38 이상이 필요합니다. Java 21이 없으면 설치 스크립트가 받아 둡니다(판과 sha256을 고정해 둔 Eclipse Temurin). 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켜고, 켜지면 브라우저가 열립니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다. Windows는 PowerShell용 설치 스크립트(`install.ps1`)를 씁니다. Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. Windows에서 확인한 범위와 확인하지 못한 범위도 같은 문서에 적어 두었습니다.
 
 **Docker가 꺼져 있으면** 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 띄우는 "약한 격리"로 점검할 수 있습니다. 약한 격리에서는 점검하는 앱이 네트워크와 이 PC의 파일에 그대로 닿고 자원 사용에도 제한이 없습니다. 그래서 **믿을 수 있는 저장소에만 쓰세요.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검해야 합니다. MergeGuard는 약한 격리로 점검해도 되는지 처음 한 번 묻습니다. 터미널에서 `mergeguard start`를 켤 때 묻고, 거기서 답하지 않았으면 화면 맨 위의 알림에서 확인할 수 있습니다. 확인하기 전에는 점검이 접수되지 않아 점검하는 앱이 뜨지 않습니다. 답은 이 PC(`~/.mergeguard/data/weak-isolation.json`)에 기억하고, 화면의 "확인 취소"로 되돌립니다. 스크립트나 CI처럼 터미널이 아닌 곳에서 켜면 묻지 않고 약한 격리로 바꾸지도 않습니다. 그런 곳에서는 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적었을 때만 약한 격리로 켭니다.

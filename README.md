@@ -60,7 +60,7 @@ MergeGuard does not change the repository it checks.
 
 ## Quick start
 
-> **Status.** Public preview. The first full release is planned for January 2027. Other ways to install, such as from a downloaded bundle, are in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
+> **Status.** Public preview. The first full release is planned for January 2027. No Release has been published in this repository yet, so the one-line install commands below do not work yet. Until then, install from source or from a bundle as described in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
 
 You need Git 2.38 or newer. Docker is recommended, because each version then runs in its own container. Java 21 is downloaded into the install folder if you do not have it.
 
