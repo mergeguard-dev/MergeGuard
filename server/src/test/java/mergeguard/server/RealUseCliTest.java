@@ -195,6 +195,19 @@ class RealUseCliTest {
         assertEquals(List.of("loans", "vets"), a.value().observe().stream().map(o -> o.name()).toList());
         assertEquals(List.of("post_loans", "post_return", "delete_loans"), a.value().steps().stream().map(st -> st.name()).toList());
         assertEquals(0, cli(repo, "register"), "뼈대 그대로 등록까지는 된다: " + out);
+        // 등록은 되지만, 내용이 빈 뼈대를 "정상"으로 보여 주지 않는다.
+        assertTrue(out.contains("작성 필요") && !out.contains("연결 파일 정상") && !out.contains("예시 입력 정상"), out);
+        assertTrue(cli(repo, "doctor", "scaffold") != 0, out);
+        assertTrue(out.contains("작성 필요"), out);
+        // 본문과 입력 형식을 채우면 풀린다.
+        Path registered = tmp.resolve("projects/scaffold/adapter.json");
+        String filled = Files.readString(file)
+                .replaceFirst("\\\"body\\\" : \\{ \\}", "\"body\" : { \"member\" : \"\\$member\" }")
+                .replace("\"inputSchema\" : {", "\"inputSchema\" : { \"required\" : [ \"member\" ], \"properties\" : { \"member\" : { \"type\" : \"string\", \"maxLength\" : 20 } },")
+                .replace("\"values\" : {", "\"values\" : { \"member\" : \"m1\",");
+        Files.writeString(file, filled);
+        assertEquals(0, cli(repo, "register"), out);
+        assertTrue(Files.exists(registered) && out.contains("연결 파일 정상") && !out.contains("작성 필요"), out);
         // 이미 있으면 덮어쓰지 않는다.
         String before = Files.readString(file);
         assertEquals(1, cli(repo, "init"), out);
