@@ -1,0 +1,13 @@
+* 9eed0ea  (fix/book-checks-db) 신규 예약 겹침 검사를 DB의 현재 예약으로 (연장된 종료 시각 반영)
+*   d1fcd84  Merge branch 'feature/book'
+|\  
+| * 452efa0  (feature/book) 신규 예약 접수 (ReservationService, 메모리 예약표)
+* |   fd0e1da  Merge branch 'feature/extend'
+|\ \  
+| |/  
+|/|   
+| * c59aa1d  (feature/extend) 기존 예약 종료 연장 (ExtensionService)
+|/  
+| * d30842f  (feature/book-db-check) 신규 예약 접수 (ReservationService, DB 조회)
+|/  
+* 3d9a76f  (HEAD -> main) 실습실 예약 공통 구조, 내장 DB, 관측 API

@@ -1,0 +1,156 @@
+package mergeguard.runner;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 사용법
+ *   mergeguard-run run --repo <실험 저장소> --a <브랜치> --b <브랜치> --input <입력.json (공지 또는 예약)>
+ *                      [--fixed <수정 브랜치>] [--parent <원래 실행 ID>]
+ *                      [--isolation docker|process] [--image <이미지>] [--runs <기록 폴더>]
+ *                      [--adapter <연결 파일> --rules <승인된 규칙>]  (직접 등록한 프로젝트)
+ *   mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
+ *   mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
+ *                      [--isolation docker|process] [--image <이미지>]   (연결 시험: 브랜치 하나만 띄워 요청과 관측 확인)
+ *
+ * 종료 코드: 0 PASS, 1 VIOLATION, 2 TEXT_CONFLICT, 3 INCONCLUSIVE, 4 INVALID_INPUT, 64 사용법 오류
+ */
+public final class Main {
+    static final String DEFAULT_IMAGE = "eclipse-temurin:21-jre";
+
+    private Main() {
+    }
+
+    public static void main(String[] args) throws IOException {
+        if (args.length == 0) {
+            usage();
+            return;
+        }
+        Map<String, String> opt = new LinkedHashMap<>();
+        List<String> positional = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) {
+            if (args[i].startsWith("--")) {
+                if (i + 1 >= args.length) {
+                    usage();
+                    return;
+                }
+                opt.put(args[i].substring(2), args[++i]);
+            } else {
+                positional.add(args[i]);
+            }
+        }
+        if (args[0].equals("try")) {
+            for (String k : List.of("repo", "ref", "input", "adapter")) {
+                if (!opt.containsKey(k)) {
+                    usage();
+                    return;
+                }
+            }
+            System.exit(Smoke.run(new Smoke.Request(Path.of(opt.get("repo")), opt.get("ref"), Path.of(opt.get("input")),
+                    Path.of(opt.get("adapter")), opt.getOrDefault("isolation", "docker"),
+                    opt.getOrDefault("image", DEFAULT_IMAGE)),
+                    new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true,
+                            java.nio.charset.StandardCharsets.UTF_8)));
+            return;
+        }
+        Path runs = Path.of(opt.getOrDefault("runs", "runs"));
+        FourVersionRunner.Request req;
+        JsonNode parent = null;
+        switch (args[0]) {
+            case "run" -> {
+                for (String k : List.of("repo", "a", "b", "input")) {
+                    if (!opt.containsKey(k)) {
+                        usage();
+                        return;
+                    }
+                }
+                req = new FourVersionRunner.Request(Path.of(opt.get("repo")), opt.get("a"), opt.get("b"),
+                        opt.get("fixed"), null, null, null, Path.of(opt.get("input")),
+                        opt.getOrDefault("isolation", "docker"), opt.getOrDefault("image", DEFAULT_IMAGE), runs,
+                        opt.get("parent"), opt.containsKey("fixed") ? "fixed-recheck" : "run",
+                        path(opt.get("adapter")), path(opt.get("rules")));
+            }
+            case "replay" -> {
+                if (positional.size() != 1) {
+                    usage();
+                    return;
+                }
+                Path parentDir = runs.resolve(positional.get(0));
+                parent = JsonMapper.builder().build().readTree(parentDir.resolve("run.json").toFile());
+                JsonNode versions = parent.path("versions");
+                if (!versions.has("A") || !versions.has("B")) {
+                    System.err.println("no version ids in parent run, cannot replay: " + positional.get(0));
+                    System.exit(64);
+                    return;
+                }
+                JsonNode project = parent.path("project");
+                String fixedRef = project.path("refFixed").isString() ? project.path("refFixed").asString() : null;
+                String image = parent.path("environment").path("id").asString();
+                String isolation = parent.path("environment").path("isolation").asString();
+                // 입력은 원래 실행에 고정해 둔 사본을, 버전은 저장된 커밋 ID를 쓴다.
+                req = new FourVersionRunner.Request(Path.of(project.path("repo").asString()),
+                        project.path("refA").asString(), project.path("refB").asString(), fixedRef,
+                        versions.path("A").asString(), versions.path("B").asString(),
+                        fixedRef == null ? null : versions.path("FIXED").asString(),
+                        parentDir.resolve("input.json"), isolation, "docker".equals(isolation) ? image : DEFAULT_IMAGE,
+                        runs, positional.get(0), "replay", existing(parentDir.resolve("adapter.json")),
+                        existing(parentDir.resolve("rules.json")));
+            }
+            default -> {
+                usage();
+                return;
+            }
+        }
+
+        FourVersionRunner runner = new FourVersionRunner(req);
+        Map<String, Object> rec = runner.run();
+        if (parent != null) {
+            Map<String, Object> cmp = new LinkedHashMap<>();
+            cmp.put("sameInput", Objects.equals(parent.path("inputSha256").asString(), rec.get("inputSha256")));
+            cmp.put("sameVersions", JsonMapper.builder().build().valueToTree(rec.get("versions"))
+                    .equals(parent.path("versions")));
+            cmp.put("sameObservations", JsonMapper.builder().build().valueToTree(rec.get("observationSha256"))
+                    .equals(parent.path("observationSha256")));
+            cmp.put("sameVerdict", Objects.equals(parent.path("verdictSha256").asString(), rec.get("verdictSha256")));
+            rec.put("comparedToParent", cmp);
+        }
+        runner.write();
+        Report.print(rec, runs.resolve(runner.runId()));
+        System.exit(switch (String.valueOf(((Map<?, ?>) rec.get("verdict")).get("outcome"))) {
+            case "PASS" -> 0;
+            case "VIOLATION" -> 1;
+            case "TEXT_CONFLICT" -> 2;
+            case "INCONCLUSIVE" -> 3;
+            default -> 4;
+        });
+    }
+
+    private static Path path(String s) {
+        return s == null ? null : Path.of(s);
+    }
+
+    private static Path existing(Path p) {
+        return java.nio.file.Files.isRegularFile(p) ? p : null;
+    }
+
+    private static void usage() {
+        new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), true,
+                java.nio.charset.StandardCharsets.UTF_8).println("""
+                mergeguard-run run --repo <실험 저장소> --a <브랜치> --b <브랜치> --input <입력.json (공지 또는 예약)>
+                                   [--fixed <수정 브랜치>] [--parent <원래 실행 ID>]
+                                   [--isolation docker|process] [--image <이미지>] [--runs <기록 폴더>]
+                                   [--adapter <연결 파일> --rules <승인된 규칙>]
+                mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
+                mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
+                                   [--isolation docker|process] [--image <이미지>]""");
+        System.exit(64);
+    }
+}

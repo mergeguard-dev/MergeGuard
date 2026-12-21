@@ -1,0 +1,16 @@
+실행 ID  R20261218-060351-fb63
+입력     notice-overlap  sha256 f7305d3b4680
+Git 병합 자동 병합 성공  Merge made by the 'ort' strategy.
+격리     process  host-jvm 21.0.13.1+2-1-24.04.1-Ubuntu
+
+버전      커밋       실행 상태              팀테스트         발송   수신자    중복    누락   비대상
+BASE     7e53e90  OK                  1/1             0       0      0      0       0
+A        b478457  OK                  2/2            30      30      0      0       0
+B        726f671  OK                  2/2            20      20      0      0       0
+MERGED   0337292  OK                  3/3            50      42      8      0       0
+FIXED    9e9f50d  OK                  4/4            42      42      0      0       0
+
+판정     VIOLATION
+  MERGE_ONLY NOTICE_DUPLICATE (기대 1회, 실제 2회, FIXED에서 해결)  8명 [S23, S24, S25, S26, S27, S28, S29, S30]
+원본 저장소 변경 없음: true, 임시 폴더 삭제: true
+기록     runs/R20261218-060351-fb63/run.json

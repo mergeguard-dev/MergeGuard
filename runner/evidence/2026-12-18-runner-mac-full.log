@@ -1,0 +1,75 @@
+$ ./gradlew clean test installDist
+> Task :backend:compileJava UP-TO-DATE
+> Task :backend:processResources NO-SOURCE
+> Task :backend:classes UP-TO-DATE
+> Task :clean
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :backend:jar
+> Task :compileJava
+> Task :classes
+> Task :jar
+> Task :compileTestJava
+> Task :testClasses
+
+> Task :test
+
+BookingDomainTest > 관측_실패한_버전이_있으면_판정을_보류한다() PASSED
+
+BookingDomainTest > 알_수_없는_예약_ID가_DB에_있으면_판정을_보류한다() PASSED
+
+BookingDomainTest > 입력의_domain으로_도메인을_고른다() PASSED
+
+BookingDomainTest > 연장_전_종료_시각으로_접수한_병합본은_MERGE_ONLY이고_API와_DB_차이를_남긴다() PASSED
+
+BookingDomainTest > 잘못된_입력은_INVALID_INPUT이다() PASSED
+
+BookingDomainTest > 버전별_기대_기능() PASSED
+
+BookingDomainTest > API가_수락했어도_DB에_없으면_상태_위반이다() PASSED
+
+BookingDomainTest > 같은_관측은_같은_해시_다른_관측은_다른_해시다() PASSED
+
+CustomDomainTest > 연결_파일이나_규칙이_없으면_입력_오류다() PASSED
+
+CustomDomainTest > 약속한_4xx만_거절로_받고_404와_500은_관측_실패다() PASSED
+
+CustomDomainTest > 꺼진_기능의_단계는_보내지_않고_SKIPPED로_남긴다() PASSED
+
+CustomDomainTest > 기능은_병합본이_두_브랜치의_합집합이어야_한다() PASSED
+
+CustomDomainTest > 산출물은_plain을_뺀_실행_jar_하나를_찾고_여럿이면_고르지_않는다(Path) PASSED
+
+GitWorkspaceTest > 공통_조상이_없으면_빈_목록을_돌려준다() PASSED
+
+GitWorkspaceTest > 같은_A와_B를_다시_병합하면_같은_MERGED_커밋_ID가_나온다() PASSED
+
+GitWorkspaceTest > 없는_브랜치_이름은_해석하지_않는다() PASSED
+
+GitWorkspaceTest > 서로_다른_파일을_바꾼_두_브랜치는_임시_복제본에서_자동_병합되고_원본은_그대로다() PASSED
+
+GitWorkspaceTest > 같은_줄을_다르게_고치면_충돌_파일을_보고하고_병합_커밋을_만들지_않는다() PASSED
+
+BookingProbeTest > 서버_오류도_ERROR로_남긴다() PASSED
+
+BookingProbeTest > 초기화가_실패하면_관측_실패다() PASSED
+
+BookingProbeTest > 꺼진_기능은_보내지_않고_SKIPPED로_남긴다() PASSED
+
+BookingProbeTest > 켜졌다고_보고한_기능의_API가_없으면_건너뜀이_아니라_ERROR다() PASSED
+
+BookingProbeTest > 초기화와_요청_본문에_입력값을_그대로_싣는다() PASSED
+
+BookingProbeTest > 켜진_기능은_입력_순서대로_보내고_200은_수락_409는_거절로_기록한다() PASSED
+
+BookingProbeTest > 순서를_바꾸면_요청도_바뀐_순서로_보낸다() PASSED
+
+BookingProbeTest > 앱이_뜨지_않으면_NOT_READY다() PASSED
+
+> Task :startScripts
+> Task :installDist
+
+BUILD SUCCESSFUL in 8s
+9 actionable tasks: 8 executed, 1 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+exit=0

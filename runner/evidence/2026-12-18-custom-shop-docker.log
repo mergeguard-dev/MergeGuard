@@ -1,0 +1,35 @@
+실행 ID  R20261218-074151-76ac
+입력     over  sha256 f18d908e28b9
+Git 병합 자동 병합 성공  Merge made by the 'ort' strategy.
+격리     docker  eclipse-temurin@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
+
+버전      커밋       실행 상태              팀테스트       관측 행                     규칙 위반
+BASE     f0b2bae  OK                  1/1           {orders=2}                   []
+A        2279d04  OK                  2/2           {orders=2}                   []
+B        fd4253f  OK                  2/2           {orders=2}                   []
+MERGED   7279be3  OK                  3/3           {orders=2}                   [PAYABLE_NOT_NEGATIVE O1: 기대 payable >= 0, 실제 payable = -1000]
+FIXED    15c374d  OK                  4/4           {orders=2}                   []
+
+판정     VIOLATION
+  MERGE_ONLY PAYABLE_NOT_NEGATIVE (기대 payable >= 0, 실제 payable = -1000, FIXED에서 해결)  1건 [O1]
+원본 저장소 변경 없음: true, 임시 폴더 삭제: true
+기록     /private/tmp/claude-501/s/212419418771/scratchpad/cli/runs/R20261218-074151-76ac/run.json
+exit 1
+실행 ID  R20261218-074301-b9a0  (원래 실행 R20261218-074151-76ac, replay)
+입력     over  sha256 f18d908e28b9
+Git 병합 자동 병합 성공  Merge made by the 'ort' strategy.
+격리     docker  eclipse-temurin@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
+
+버전      커밋       실행 상태              팀테스트       관측 행                     규칙 위반
+BASE     f0b2bae  OK                  1/1           {orders=2}                   []
+A        2279d04  OK                  2/2           {orders=2}                   []
+B        fd4253f  OK                  2/2           {orders=2}                   []
+MERGED   7279be3  OK                  3/3           {orders=2}                   [PAYABLE_NOT_NEGATIVE O1: 기대 payable >= 0, 실제 payable = -1000]
+FIXED    15c374d  OK                  4/4           {orders=2}                   []
+
+판정     VIOLATION
+  MERGE_ONLY PAYABLE_NOT_NEGATIVE (기대 payable >= 0, 실제 payable = -1000, FIXED에서 해결)  1건 [O1]
+재실행 비교 {sameInput=true, sameVersions=true, sameObservations=true, sameVerdict=true}
+원본 저장소 변경 없음: true, 임시 폴더 삭제: true
+기록     /private/tmp/claude-501/s/212419418771/scratchpad/cli/runs/R20261218-074301-b9a0/run.json
+exit 1
