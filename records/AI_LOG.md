@@ -1106,3 +1106,25 @@
 - 증거 파일 또는 커밋 ID, 실행 ID — PR 2 병합 커밋 `412011d`(테스트한 커밋 `6852bb6`). 실행 ID: 공지 R20261221-030731-80a4(위반 8건, 모두 MERGE_ONLY), 예약 R20261221-030846-7795(위반 3건, 모두 MERGE_ONLY). 8080 PID 83830 그대로(점검 46건).
 - 다음 작업 — 다른 포트와 임시 폴더에서 `mergeguard init` 뼈대를 등록해 "작성 필요"가 화면과 doctor에 나오는지 직접 본다.
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 DEPLOY-01 내려받아 바로 쓰는 실행 묶음 김수빈(요청)
+
+- 해결하려던 문제 — 김수빈이 "결국에는 배포까지 다 끝내야 하는데 어떻게 할 생각이야"라고 물었고(2026-12-21 12:58 KST), 조율 담당이 단계 계획을 세워 1단계(실행 묶음, 설치 스크립트, 태그 시 Releases 자동 업로드, 새 폴더 기준 확인)를 맡겼다. 지금까지는 소스 폴더를 받아 Gradle과 Node로 빌드해야만 쓸 수 있었다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥.
+- 바꾼 것
+  1. `packaging/mergeguard`: 설치본용 터미널 명령. 프로그램은 설치 폴더에서 읽고, 등록한 프로젝트와 기록은 `~/.mergeguard`(MERGEGUARD_HOME)에 둔다. 빌드를 하지 않으므로 Gradle과 Node가 필요 없다. `version` 명령 추가.
+  2. `packaging/build-dist.sh`: 서버 jar, 실행기, 빌드한 화면, 명령, 예시 입력 형식, 플러그인, 문서를 `mergeguard-<판>.tar.gz`와 `.sha256`으로 묶는다. 켜져 있는 서버의 jar는 건드리지 않는다(`libs-dist`에 따로 빌드). 묶음에 `.env`, `project.json`, 로그, 홈 폴더 경로가 섞이면 실패한다.
+  3. `packaging/install.sh`: 묶음을 받아(또는 `--from`으로 받은 파일) sha256을 대조하고 `~/.local/share/mergeguard/<판>`에 풀어 `~/.local/bin/mergeguard`를 건다. 관리자 권한을 쓰지 않는다. 저장소가 비공개인 동안에는 로그인한 `gh`로 받는다.
+  4. `.github/workflows/release.yml`: `v*` 태그를 올리면 테스트, 묶음 만들기, 설치해 켜 보기, Release 업로드. 묶음 관련 PR에서는 만들고 설치해 켜 보는 것까지만 한다.
+  5. server: `Install.java`(설치본이면 실행기, 명령, 플러그인 위치를 설치 폴더에서 찾음), `application-dist.yml`(설치본 설정, 소스 폴더의 실험 저장소 목록은 비움), `/api/system`에 `version`. 테스트 `InstallTest` 2건.
+  6. `VERSION` 0.9.0, 문서 `packaging/INSTALL.md`, README "써 보기".
+- 확인한 것
+  - server 테스트 79건 통과(+2). backend, runner, inputgen, web 소스는 바꾸지 않았다. 합계 338 → 340.
+  - 묶음 22.5MB. 별도 폴더(설치 폴더, 명령 폴더, 작업 폴더 모두 임시 경로)에 `install.sh --from`으로 설치 → `mergeguard version` → 8094로 `start`(Docker 격리) → `/api/system` version 0.9.0, 화면 200, 프로젝트 목록 빈 값 → 합성 예제 stockroom의 복사본을 `register`, `draft-rule`, `try`, `check`: R20261221-040438-b3b0, 규칙 위반 1건(재고 16 > 10), 종료 코드 1. 작업 폴더에만 자료가 생겼다. 끝난 뒤 서버와 임시 폴더를 지웠다.
+  - 이 확인에서 규칙 승인은 Claude가 REST로 했다. 사람의 승인이 아니다.
+- 확인 중 찾아 고친 것 — 화면 빌드에 든 예시 실행 기록(`web/dist/fixtures`)에 이 PC의 홈 폴더 경로가 들어 있어 묶음에서 뺐다. 저장소의 `web/public/fixtures`에는 그대로 있으므로 공개 전환 전에 정리해야 한다.
+- 확인하지 못한 것 — GitHub Actions에서 실제로 도는 것(PR을 올리면 묶음 만들기와 설치 확인이 돈다. 태그 경로와 Release 업로드는 태그를 올려야 확인된다. 태그는 올리지 않았다). 받는 것부터 하는 `install.sh`(Release가 아직 없다). 이 PC가 아닌 깨끗한 PC, Linux, Java가 없는 환경에서의 안내 문구. 화면에서 불러오기부터 하는 흐름은 설치본에서는 API 응답만 봤다.
+- 평가 스냅샷에 미치는 영향 — 없음(backend, runner, inputgen 변경 없음. 소스 폴더에서 켤 때의 경로와 설정은 그대로).
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)

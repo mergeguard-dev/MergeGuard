@@ -624,3 +624,9 @@
 - 하지 않은 것 — 빈 뼈대를 실제로 등록해 "작성 필요"를 화면에서 보는 것, PR 3 병합 뒤 상태의 테스트 재실행, 화면 캡처, Docker 회귀, 제출 묶음 재작성(제출물이 아니라 만들지 않음).
 - 다음 한 가지 — 8080이 아닌 다른 포트와 임시 폴더에서 `mergeguard init` 뼈대를 등록해 프로젝트 화면과 doctor에 "작성 필요"가 나오는지 직접 본다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 1: 실행 묶음과 설치) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — `packaging/`(mergeguard, build-dist.sh, install.sh, INSTALL.md), `.github/workflows/release.yml`, `VERSION`, server `Install.java`, `application-dist.yml`, `Cli.java`, `RunController.java`, 테스트 `InstallTest`, `README.md`. 브랜치 `feature/repo-release-bundle`.
+- 테스트 — 합계 338 → 340(server 79 실행해 통과).
+- 남은 것 — 태그와 Release는 아직 없다(바깥 단계라 김수빈 확인 뒤). `web/public/fixtures`의 개인 경로 정리. 설치본용 예제.

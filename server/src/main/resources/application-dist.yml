@@ -1,0 +1,9 @@
+# 설치본(packaging/mergeguard)으로 켤 때의 설정. 프로그램은 설치 폴더(MERGEGUARD_APP)에서 읽고,
+# 등록한 프로젝트와 실행 기록은 작업 폴더(기본 ~/.mergeguard)에 둔다.
+mergeguard:
+  runner-command: ${MERGEGUARD_APP}/runner/bin/mergeguard-run
+  schema: ${MERGEGUARD_APP}/examples/input.schema.json
+  web-dir: ${MERGEGUARD_APP}/web
+  cors-origins: []
+  # 소스 폴더의 실험 저장소(MergeGuard-lab)는 설치본에 없다.
+  projects: []
