@@ -35,6 +35,8 @@ class GuidesTest {
     static final Set<String> NOT_ERRORS = Set.of(
             // HTTP 메서드, 표준 이름
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "UTC", "S256",
+            // 직접 켜는 모델 실행기에 넘기는 환경 변수 이름
+            "OLLAMA_HOST",
             // 네 버전과 판정 결과, 실행 상태 (오류가 아니라 결과다)
             "BASE", "MERGED", "FIXED", "PASS", "PASSED", "VIOLATION", "INCONCLUSIVE", "MERGE_ONLY", "FAILED", "NOT_RUN", "SKIPPED", "VALID",
             // 재실행 비교에 쓰는 표식
