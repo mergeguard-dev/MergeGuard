@@ -9,25 +9,9 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
-
-import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
-import com.anthropic.errors.AnthropicException;
-import com.anthropic.errors.AnthropicServiceException;
-import com.anthropic.errors.BadRequestException;
-import com.anthropic.errors.RateLimitException;
-import com.anthropic.errors.UnauthorizedException;
-import com.anthropic.models.beta.AnthropicBeta;
-import com.anthropic.models.beta.messages.BetaMessage;
-import com.anthropic.models.beta.messages.BetaStopReason;
-import com.anthropic.models.messages.Message;
-import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.StopReason;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,8 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 사용자가 연결한 AI 서비스에 글 하나를 보내고 답을 받는다. 사용자의 키로, 사용자가 누른 때에만 부른다.
- * Anthropic은 공식 SDK로, 나머지(OpenRouter, OpenAI, Gemini, 이 PC의 모델, 호환 주소)는 OpenAI 호환
- * chat completions로 부른다. 오류 글에는 키를 싣지 않는다.
+ * Anthropic은 Messages API(/v1/messages)로, 나머지(OpenRouter, OpenAI, Gemini, 이 PC의 모델, 호환 주소)는
+ * OpenAI 호환 chat completions로 부른다. 둘 다 JDK의 HTTP 클라이언트로 직접 부른다. 공식 SDK는 글 하나를 보내고
+ * 받는 데 쓰기에는 설치 묶음을 56MB 키워서 뺐다. 오류 글에는 키를 싣지 않는다.
  */
 public class AiClient {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -51,6 +36,9 @@ public class AiClient {
     /** 답을 기다리는 시간. 테스트에서만 짧게 준다. */
     private final Duration timeout;
 
+    /** 다시 보내기 전에 쉬는 시간의 단위. 테스트에서만 짧게 준다. */
+    private final Duration retryWait;
+
     public AiClient() {
         this(null);
     }
@@ -60,8 +48,13 @@ public class AiClient {
     }
 
     AiClient(String anthropicBaseUrl, Duration timeout) {
+        this(anthropicBaseUrl, timeout, Duration.ofMillis(800));
+    }
+
+    AiClient(String anthropicBaseUrl, Duration timeout, Duration retryWait) {
         this.anthropicBaseUrl = anthropicBaseUrl;
         this.timeout = timeout;
+        this.retryWait = retryWait;
     }
 
     public String complete(AiSettings.Config c, String system, String user) {
@@ -77,42 +70,97 @@ public class AiClient {
         return text;
     }
 
+    private static final String ANTHROPIC_URL = "https://api.anthropic.com";
+    /** 응답 모양이 이 판에서 고정돼 있다. 글 하나를 보내고 text 블록을 읽는 데는 새 판이 필요하지 않다. */
+    private static final String ANTHROPIC_VERSION = "2023-06-01";
+    private static final String FALLBACK_BETA = "server-side-fallback-2026-07-01";
+    /** 한도, 서버 오류, 끊긴 연결은 잠깐 뒤에 다시 보낸다. 공식 SDK의 기본값(두 번)과 같다. */
+    private static final int RETRIES = 2;
+
     private String anthropic(AiSettings.Config c, String system, String user) {
-        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder().apiKey(c.apiKey()).timeout(timeout);
-        if (anthropicBaseUrl != null) {
-            b.baseUrl(anthropicBaseUrl);
+        ObjectNode body = JSON.createObjectNode().put("model", c.model()).put("max_tokens", 16000).put("system", system);
+        body.putArray("messages").addObject().put("role", "user").put("content", user);
+        HttpResponse<String> res = null;
+        if (FALLBACK_MODELS.contains(c.model())) {
+            res = anthropicSend(c, body.deepCopy().put("fallbacks", "default"), true);
+            if (res.statusCode() == 400) {
+                // 계정이나 모델이 대체 응답을 받지 않으면 그 설정 없이 한 번 더 보낸다.
+                res = null;
+            }
         }
-        AnthropicClient client = b.build();
-        try {
-            if (FALLBACK_MODELS.contains(c.model())) {
-                try {
-                    BetaMessage m = client.beta().messages().create(com.anthropic.models.beta.messages.MessageCreateParams.builder()
-                            .model(c.model()).maxTokens(16000L).system(system).addUserMessage(user)
-                            .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault().build());
-                    if (m.stopReason().equals(Optional.of(BetaStopReason.REFUSAL))) {
-                        throw failed("AI가 이 요청에 답하기를 거절했습니다");
-                    }
-                    return m.content().stream().flatMap(x -> x.text().stream()).map(t -> t.text()).collect(Collectors.joining());
-                } catch (BadRequestException e) {
-                    // 계정이나 모델이 대체 응답을 받지 않으면 그 설정 없이 한 번 더 보낸다.
-                }
-            }
-            Message m = client.messages().create(MessageCreateParams.builder().model(c.model()).maxTokens(16000L).system(system)
-                    .addUserMessage(user).build());
-            if (m.stopReason().equals(Optional.of(StopReason.REFUSAL))) {
-                throw failed("AI가 이 요청에 답하기를 거절했습니다");
-            }
-            return m.content().stream().flatMap(x -> x.text().stream()).map(t -> t.text()).collect(Collectors.joining());
-        } catch (UnauthorizedException e) {
+        if (res == null) {
+            res = anthropicSend(c, body, false);
+        }
+        if (res.statusCode() == 401) {
             throw failed("키가 맞지 않거나 만료됐습니다(401). 설정에서 키를 다시 넣어 주세요");
-        } catch (RateLimitException e) {
+        }
+        if (res.statusCode() == 429) {
             throw failed("AI 서비스의 사용 한도에 걸렸습니다(429). 잠시 뒤 다시 해 주세요");
-        } catch (AnthropicServiceException e) {
-            throw failed("AI 서비스가 오류를 돌려주었습니다(상태 " + e.statusCode() + "): " + scrub(e.getMessage(), c));
-        } catch (AnthropicException e) {
-            throw failed("AI 서비스에 닿지 못했습니다: " + scrub(e.getMessage(), c));
-        } finally {
-            client.close();
+        }
+        JsonNode json;
+        try {
+            json = JSON.readTree(res.body());
+        } catch (RuntimeException e) {
+            json = JSON.missingNode();
+        }
+        if (res.statusCode() / 100 != 2) {
+            String said = json.path("error").path("message").asString("");
+            throw failed("AI 서비스가 오류를 돌려주었습니다(상태 " + res.statusCode() + "): " + scrub(said.isBlank() ? res.body() : said, c));
+        }
+        if (!json.path("content").isArray()) {
+            throw failed("AI 서비스의 답을 읽지 못했습니다(형식이 다름)");
+        }
+        if ("refusal".equals(json.path("stop_reason").asString(""))) {
+            throw failed("AI가 이 요청에 답하기를 거절했습니다");
+        }
+        StringBuilder text = new StringBuilder();
+        for (JsonNode block : json.path("content")) {
+            if ("text".equals(block.path("type").asString(""))) {
+                text.append(block.path("text").asString(""));
+            }
+        }
+        return text.toString();
+    }
+
+    private HttpResponse<String> anthropicSend(AiSettings.Config c, ObjectNode body, boolean fallback) {
+        String base = anthropicBaseUrl != null ? anthropicBaseUrl : ANTHROPIC_URL;
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(base + "/v1/messages")).timeout(timeout)
+                .header("Content-Type", "application/json").header("x-api-key", c.apiKey()).header("anthropic-version", ANTHROPIC_VERSION)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
+        if (fallback) {
+            req.header("anthropic-beta", FALLBACK_BETA);
+        }
+        String host = URI.create(base).getHost();
+        for (int attempt = 0;; attempt++) {
+            boolean last = attempt >= RETRIES;
+            try {
+                HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (last || (res.statusCode() != 429 && res.statusCode() / 100 != 5)) {
+                    return res;
+                }
+            } catch (HttpConnectTimeoutException e) {
+                if (last) {
+                    throw failed("AI 서비스에 닿지 못했습니다(" + host + "). 네트워크를 확인해 주세요");
+                }
+            } catch (HttpTimeoutException e) {
+                // 답을 기다리다 시간이 넘은 요청은 다시 보내지 않는다. 같은 시간을 또 기다리게 된다.
+                long sec = timeout.toSeconds();
+                throw failed("AI에 연결은 됐지만 " + (sec >= 60 ? (sec / 60) + "분" : Math.max(1, sec) + "초") + " 안에 답이 오지 않아 기다리기를 그만두었습니다("
+                        + host + "). 잠시 뒤 다시 해 주세요");
+            } catch (IOException e) {
+                if (last) {
+                    throw failed("AI 서비스에 닿지 못했습니다(" + host + "). 네트워크를 확인해 주세요");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw failed("AI 요청이 중단됐습니다");
+            }
+            try {
+                Thread.sleep(retryWait.toMillis() * (attempt + 1));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw failed("AI 요청이 중단됐습니다");
+            }
         }
     }
 

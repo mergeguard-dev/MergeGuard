@@ -23,8 +23,6 @@ dependencies {
     implementation("mergeguard:mergeguard-inputgen:0.1.0-SNAPSHOT")
     // examples/input.schema.json(draft 2020-12) 검사. Jackson 3 계열 버전.
     implementation("com.networknt:json-schema-validator:3.0.9")
-    // 사용자가 Anthropic 키를 연결했을 때 Claude를 부르는 공식 SDK. 다른 서비스는 OpenAI 호환 HTTP로 부른다.
-    implementation("com.anthropic:anthropic-java:3.24.0")
 
     testImplementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
