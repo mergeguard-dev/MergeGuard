@@ -124,7 +124,7 @@ export function StartGuideScreen() {
     <div className="page start-guide">
       <h1>처음 쓰는 방법</h1>
       <p className="block-detail">
-        직접 할 일은 저장소를 불러오고, 준비된 내용을 읽어 승인하고, 점검을 누르는 것입니다. 로그인 두 가지는 필요할 때만 하면 됩니다. AI를 연결하지 않아도 끝까지 쓸 수 있습니다.
+        직접 할 일은 저장소를 불러오고, 준비된 내용을 읽어 승인하고, 점검을 누르는 것입니다. GitHub 로그인과 AI 연결은 필요할 때만 하면 됩니다. AI를 연결하지 않아도 끝까지 쓸 수 있습니다.
       </p>
       <section className="block">
         <div className="block-head">
@@ -160,7 +160,7 @@ export function StartGuideScreen() {
               {!loading && !st.ai && <span className="dim">상태를 확인하지 못했습니다</span>}
             </div>
             <p className="dim">
-              연결하면 연결 파일 초안, 규칙 후보, 시험 입력을 AI가 써 줍니다. 계정이나 키가 없어도 버튼 하나로 이 PC에 무료 모델을 설치해 쓸 수 있습니다. 연결하지 않거나 AI가 답하지 못해도 직접 쓰기와 "시험 상황 자동으로
+              연결하면 연결 파일 초안, 규칙 후보, 시험 입력을 AI가 써 줍니다. 계정이나 키가 없어도 버튼 하나로 이 PC에 무료 모델을 설치해 쓸 수 있습니다(zstd가 없는 리눅스와 소스 폴더에서 켠 서버에서는 Ollama를 먼저 직접 설치해 켜 둡니다). 연결하지 않거나 AI가 답하지 못해도 직접 쓰기와 "시험 상황 자동으로
               만들기"로 같은 일을 할 수 있습니다.
             </p>
             {!st.ai?.connected && (
