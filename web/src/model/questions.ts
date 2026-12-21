@@ -27,7 +27,7 @@ export function q1Existing(run: RunDetail): Answer {
   const br = f.filter((x) => x.classification === 'BRANCH_FAILURE').length
   const mo = f.filter((x) => x.classification === 'MERGE_ONLY').length
   if (pre === 0 && br === 0)
-    return { tone: 'bad', headline: '아니요, 병합본에서 처음 생겼습니다', detail: `위반 ${mo}건 모두 ${CLASSIFICATION.MERGE_ONLY.hint}.` }
+    return { tone: 'bad', headline: '아니요, 합친 결과에서 처음 생겼습니다', detail: `위반 ${mo}건 모두 ${CLASSIFICATION.MERGE_ONLY.hint}.` }
   const parts = [
     pre && `${CLASSIFICATION.PRE_EXISTING.label} ${pre}건`,
     br && `${CLASSIFICATION.BRANCH_FAILURE.label} ${br}건`,

@@ -576,7 +576,7 @@ function NoticePreview({ input }: { input: import('../api/types').NoticeInput })
         <Stat n={s.department} label="학과 구독 D" />
         <Stat n={s.keyword} label="키워드 구독 K" />
         <Stat n={s.overlap.length} label="D ∩ K (두 조건 모두)" tone={s.overlap.length ? 'warn' : undefined} />
-        <Stat n={s.union} label="병합본 기대 수신자 (D ∪ K)" />
+        <Stat n={s.union} label="합친 결과의 기대 수신자 (D ∪ K)" />
         <Stat n={s.outside.length} label="구독 밖 학생" />
       </div>
       <KV

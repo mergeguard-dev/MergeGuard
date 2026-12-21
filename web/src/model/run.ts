@@ -38,7 +38,7 @@ export function cellState(run: RunDetail, v: VersionName): CellState {
   }
   if (run.outcome === 'TEXT_CONFLICT') {
     return v === 'MERGED'
-      ? { kind: 'skipped', label: '병합 불가', tone: 'warn', why: 'Git이 파일 충돌을 보고해 병합본을 만들지 않았습니다' }
+      ? { kind: 'skipped', label: '병합 불가', tone: 'warn', why: 'Git이 파일 충돌을 보고해 합친 결과를 만들지 않았습니다' }
       : { kind: 'skipped', label: '실행 안 함', tone: 'muted', why: '병합 충돌로 네 버전 실행을 시작하지 않았습니다' }
   }
   return { kind: 'skipped', label: '기록 없음', tone: 'muted', why: '이 버전의 실행 기록이 없습니다' }
