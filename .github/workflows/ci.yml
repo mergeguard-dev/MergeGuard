@@ -63,5 +63,6 @@ jobs:
       - working-directory: web
         run: |
           npm ci
+          npm run fixtures   # 테스트가 읽는 runs/ 사본을 만든다
           npm test
           npm run build
