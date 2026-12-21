@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - "packaging/**"
+      # 묶음 검사는 설치본의 서버를 켜서 본다. 서버가 바뀌어도 돌린다.
+      - "server/**"
       - ".github/workflows/release.yml"
       - "VERSION"
   workflow_dispatch:
