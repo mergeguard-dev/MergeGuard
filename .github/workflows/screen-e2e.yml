@@ -71,9 +71,12 @@ jobs:
             sleep 2
           done
           echo "::error::서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/server.log"; exit 1
-      - name: Playwright 받기 (러너의 Chrome을 씀)
+      - name: Playwright 받기 (러너의 Chrome을 씀)와 한글 글꼴
         working-directory: web
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          # 러너에는 한글 글꼴이 없어 찍은 화면의 글이 네모로 나온다.
+          sudo apt-get install -y -qq fonts-noto-cjk > /dev/null
       - name: 화면으로 처음부터 결과까지 (stockroom)
         working-directory: web
         run: |
