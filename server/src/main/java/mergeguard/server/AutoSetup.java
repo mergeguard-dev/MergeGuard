@@ -43,6 +43,9 @@ public class AutoSetup {
     private static final int FEEDBACK_CHARS = 6000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** 안내문 끝에 붙이는 완성된 답의 예. 다른 서비스(도서관)의 것이고, 형식 검사를 통과하는지 테스트가 확인한다. */
+    static final String EXAMPLE = "{\"adapter\":{\"schemaVersion\":1,\"features\":[{\"name\":\"RETURN\",\"whenFile\":\"src/main/java/lib/ReturnController.java\"},{\"name\":\"LOST\",\"whenFile\":\"src/main/java/lib/LoanController.java\",\"whenText\":\"/{id}/lost\"}],\"steps\":[{\"name\":\"add book\",\"method\":\"POST\",\"path\":\"/api/books\",\"body\":{\"id\":\"$bookId\",\"copies\":\"$copies\"}},{\"name\":\"borrow\",\"method\":\"POST\",\"path\":\"/api/loans\",\"forEach\":\"$loans\",\"body\":{\"id\":\"$item.id\",\"bookId\":\"$bookId\"},\"accept\":[409]},{\"name\":\"return\",\"method\":\"POST\",\"path\":\"/api/loans/{item}/return\",\"forEach\":\"$returns\",\"accept\":[409],\"feature\":\"RETURN\"},{\"name\":\"lost\",\"method\":\"POST\",\"path\":\"/api/loans/{item}/lost\",\"forEach\":\"$losts\",\"accept\":[409],\"feature\":\"LOST\"}],\"observe\":[{\"name\":\"books\",\"path\":\"/api/books\"},{\"name\":\"loans\",\"path\":\"/api/loans\"}],\"inputSchema\":{\"type\":\"object\",\"required\":[\"bookId\",\"copies\",\"loans\",\"returns\",\"losts\"],\"additionalProperties\":false,\"properties\":{\"bookId\":{\"type\":\"string\",\"pattern\":\"^B[0-9]{1,3}$\"},\"copies\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":50},\"loans\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":10,\"items\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}}}},\"returns\":{\"type\":\"array\",\"maxItems\":10,\"items\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}},\"losts\":{\"type\":\"array\",\"maxItems\":10,\"items\":{\"type\":\"string\",\"pattern\":\"^L[0-9]{1,3}$\"}}}},\"exampleInput\":{\"caseId\":\"example\",\"domain\":\"custom\",\"values\":{\"bookId\":\"B1\",\"copies\":2,\"loans\":[{\"id\":\"L1\"},{\"id\":\"L2\"}],\"returns\":[\"L1\"],\"losts\":[\"L2\"]}}},\"note\":\"...\",\"rules\":[{\"requirement\":\"...\",\"basis\":\"...\",\"rule\":{\"id\":\"COPIES_NOT_ABOVE_INITIAL\",\"title\":\"...\",\"type\":\"each\",\"table\":\"books\",\"subject\":[\"id\"],\"field\":\"copies\",\"op\":\"<=\",\"right\":\"$copies\"}}]}";
+
     static final String SYSTEM = """
             You connect a Spring Boot repository to MergeGuard, a tool that runs four versions of the service (the common \
             base, branch A, branch B, and A merged with B) with the same input and compares what each version ends up with. \
@@ -103,7 +106,12 @@ public class AutoSetup {
             Reply with one JSON object and nothing else:
             {"adapter": {...}, "note": "...", "rules": [{"requirement": "...", "basis": "...", "rule": {...}}]}
             Write "note", "requirement", "basis" and rule titles in Korean, in plain words. "note" says which scenario you \
-            chose and what you could not confirm from the code.""";
+            chose and what you could not confirm from the code.
+
+            A complete reply for a different service, to show the shape (a library where branch A adds returning a \
+            book in a new ReturnController and branch B adds marking a loan lost in the existing LoanController). \
+            Follow the shape; take every path, field and file name from the repository you are given, not from here:
+            """ + EXAMPLE;
 
     private final AiSettings settings;
     private final AiClient client;

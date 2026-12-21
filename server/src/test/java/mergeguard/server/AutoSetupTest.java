@@ -228,6 +228,15 @@ class AutoSetupTest {
     }
 
     @Test
+    void 안내문에_넣은_예시는_형식_검사를_통과한다() throws Exception {
+        JsonNode example = JSON.readTree(AutoSetup.EXAMPLE);
+        var parsed = mergeguard.custom.Adapter.parse(example.path("adapter").toString());
+        assertTrue(parsed.ok(), String.join(" / ", parsed.errors()));
+        assertTrue(AutoSetup.SYSTEM.endsWith(AutoSetup.EXAMPLE));
+        assertEquals("each", example.path("rules").path(0).path("rule").path("type").asString());
+    }
+
+    @Test
     void 연결한_AI로_초안을_쓰고_시험하고_실패하면_고치게_한_뒤_사람의_승인을_기다린다() throws Exception {
         String id = imported();
         assertEquals("idle", call("GET", "/api/projects/" + id + "/setup", null, false, 200).path("status").asString());
