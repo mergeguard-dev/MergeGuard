@@ -216,9 +216,10 @@ final class Cli {
             errors.forEach(e -> out.println("  - " + e));
             return 1;
         }
-        Path runner = projectsDir.getParent().resolve("../runner/build/install/mergeguard-run/bin/mergeguard-run").normalize();
+        Path runner = Install.runner(Install.app(), projectsDir.getParent());
         if (!Files.isExecutable(runner)) {
-            out.println("오류: 실행기가 없습니다. 'mergeguard start'를 한 번 실행하면 만들어집니다: " + runner);
+            out.println(Install.app() != null ? "오류: 설치본에 실행기가 없습니다. 다시 설치하세요: " + runner
+                    : "오류: 실행기가 없습니다. 'mergeguard start'를 한 번 실행하면 만들어집니다: " + runner);
             return 1;
         }
         List<String> branches = args.length > 2 ? List.of(args).subList(2, args.length) : List.of("HEAD");

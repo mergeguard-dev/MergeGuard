@@ -46,8 +46,10 @@ class RunController {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("api", "1.6");
         m.put("import", true);
-        m.put("cli", java.nio.file.Path.of("bin/mergeguard").toAbsolutePath().normalize().toString());
-        m.put("plugin", java.nio.file.Path.of("../plugin").toAbsolutePath().normalize().toString());
+        java.nio.file.Path app = Install.app();
+        m.put("version", Install.version(app));
+        m.put("cli", Install.cli(app).toString());
+        m.put("plugin", Install.plugin(app).toString());
         return m;
     }
 

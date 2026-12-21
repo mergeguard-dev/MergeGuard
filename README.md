@@ -101,7 +101,9 @@ AI의 역할은 **제안까지**입니다. 판정은 AI와 독립된 검증기�
 
 ## 써 보기
 
-Java 21, Git 2.38 이상, Docker, Node 20 이상이 필요합니다.
+**설치본으로**: Java 21, Git 2.38 이상, Docker가 필요합니다. 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켭니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다.
+
+**소스 폴더에서**: 위에 더해 Node 20 이상이 필요합니다.
 
 ```bash
 server/bin/mergeguard start
