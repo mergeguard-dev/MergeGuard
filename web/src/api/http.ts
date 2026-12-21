@@ -1,4 +1,4 @@
-import { ApiError, type MergeGuardApi } from './client'
+import { ApiError, type MergeGuardApi, type SystemInfo } from './client'
 import type { AiStatus, GithubStatus, LocalAiStatus, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
 
 /** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
@@ -45,7 +45,8 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getRunAi: (id) => optional<Analysis>(`/api/runs/${enc(id)}/ai`).then((a) => a && normalizeAnalysis(a)),
     getProject: (id) => optional<ProjectDetail>(`/api/projects/${enc(id)}`),
     getRules: (id) => optional<RuleSet>(`/api/projects/${enc(id)}/rules`),
-    getSystem: () => optional<{ cli: string; plugin: string; import?: boolean; isolation?: string }>('/api/system'),
+    getSystem: () => optional<SystemInfo>('/api/system'),
+    setWeakIsolation: (confirm) => post<SystemInfo>('/api/system/weak-isolation', { confirm }),
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
     decideAdapter: (id, decision) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter/decision`, { decision }),
     refreshProject: (id) => post<{ id: string; branches: string[] }>(`/api/projects/${enc(id)}/refresh`),

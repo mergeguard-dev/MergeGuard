@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { createApi, type MergeGuardApi } from './api'
+import type { SystemInfo } from './api/client'
 import { ApiContext, useAsync, useTheme, type Theme } from './hooks'
 import { href, useRoute } from './router'
 import { AnalysisScreen } from './screens/AnalysisScreen'
@@ -9,7 +10,7 @@ import { RunDetailScreen } from './screens/RunDetail'
 import { RunList } from './screens/RunList'
 import { RunSetup } from './screens/RunSetup'
 import { SettingsScreen } from './screens/SettingsScreen'
-import { Empty, Icon } from './components/ui'
+import { ActionButton, Empty, ErrorBox, Icon } from './components/ui'
 import { PairScreen } from './screens/booking'
 
 const THEMES: [Theme, string, 'monitor' | 'sun' | 'moon'][] = [
@@ -23,7 +24,20 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
   const route = useRoute()
   const [theme, setTheme] = useTheme()
   const [sys] = useAsync(() => api.getSystem?.() ?? Promise.resolve(null), [api])
-  const weak = sys.state === 'ready' && sys.data?.isolation === 'process'
+  // 확인하거나 취소한 뒤에는 서버가 돌려준 새 상태를 바로 쓴다
+  const [decided, setDecided] = useState<SystemInfo | null>(null)
+  const [weakErr, setWeakErr] = useState<Error | null>(null)
+  const system = decided ?? (sys.state === 'ready' ? sys.data : null)
+  const isolation = system?.isolation
+  const asked = !!system?.isolationAsked
+  const decideWeak = (confirm: boolean) => async () => {
+    setWeakErr(null)
+    try {
+      setDecided(await api.setWeakIsolation!(confirm))
+    } catch (e) {
+      setWeakErr(e as Error)
+    }
+  }
   return (
     <ApiContext.Provider value={api}>
       <div className="app">
@@ -69,13 +83,34 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
           </div>
         </header>
         <main className="main">
-          {weak && (
+          {isolation === 'process' && (
             <div className="banner banner-warn isolation-note" role="status">
               <strong>약한 격리로 실행 중입니다.</strong>
               <span>
-                Docker가 꺼져 있어 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 실행합니다. 점검하는 앱이 네트워크와 이 PC의 파일에 닿을 수 있고, DB처럼 함께 띄울 서비스는 쓸 수
-                없습니다. 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작하세요.
+                Docker가 꺼져 있어 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 실행합니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB처럼 함께 띄울 서비스는 쓸 수 없습니다.
+                믿을 수 있는 저장소에만 쓰세요. 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작하세요.
               </span>
+              {asked && api.setWeakIsolation && (
+                <ActionButton className="btn btn-sm" busyLabel="취소하는 중…" run={decideWeak(false)}>
+                  확인 취소
+                </ActionButton>
+              )}
+              {weakErr && <ErrorBox error={weakErr} title="바꾸지 못했습니다" />}
+            </div>
+          )}
+          {isolation === 'unconfirmed' && (
+            <div className="banner banner-warn isolation-note" role="alert">
+              <strong>Docker가 꺼져 있어 점검을 막아 두었습니다.</strong>
+              <span>
+                Docker 없이도 점검할 수 있지만 격리가 약합니다. 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돌고, 네트워크, 이 PC의 파일, 자원 사용에 제한이 없습니다. 믿을 수 있는
+                저장소에만 쓰세요. 확인하면 이 PC에 기억하고 다음부터 묻지 않습니다. 컨테이너로 격리하려면 확인하지 말고 Docker를 켠 뒤 MergeGuard를 다시 시작하세요.
+              </span>
+              {api.setWeakIsolation && (
+                <ActionButton className="btn" busyLabel="적는 중…" run={decideWeak(true)}>
+                  약한 격리로 점검하기
+                </ActionButton>
+              )}
+              {weakErr && <ErrorBox error={weakErr} title="확인을 적지 못했습니다" />}
             </div>
           )}
           {route.name === 'list' && <RunList />}
