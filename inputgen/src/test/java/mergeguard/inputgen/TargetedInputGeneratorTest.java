@@ -87,6 +87,27 @@ class TargetedInputGeneratorTest {
     }
 
     @Test
+    void 한_묶음_안의_금액끼리도_맞춘다() {
+        String schema = """
+                {"type":"object","properties":{"orders":{"type":"array","items":{"type":"object","properties":{
+                  "id":{"type":"string","pattern":"^O[0-9]{1,3}$"},
+                  "price":{"type":"integer","minimum":1,"maximum":1000000},
+                  "coupon":{"type":"integer","minimum":0,"maximum":1000000},
+                  "points":{"type":"integer","minimum":0,"maximum":1000000}}}}}}""";
+        String base = "{\"orders\":[{\"id\":\"O1\",\"price\":10000,\"coupon\":3000,\"points\":2000}]}";
+        List<TargetedInputGenerator.Candidate> list = TargetedInputGenerator.generate(Json.MAPPER.readTree(schema),
+                (ObjectNode) Json.MAPPER.readTree(base),
+                new TargetedInputGenerator.Hints(Set.of("coupon", "price"), Set.of("points", "price"), List.of(409L)), 6, 3, v -> true);
+        boolean together = false;
+        for (TargetedInputGenerator.Candidate c : list) {
+            JsonNode o = c.values().get("orders").get(0);
+            assertEquals("touch", c.strategy(), "변경에 적힌 숫자보다 값을 서로 맞춘 것이 먼저다: " + c.reason());
+            together |= o.get("coupon").asLong() + o.get("points").asLong() >= o.get("price").asLong();
+        }
+        assertTrue(together, "쿠폰과 포인트를 합치면 가격에 닿는 입력이 있어야 한다: " + list);
+    }
+
+    @Test
     void 유효하지_않은_후보는_버리고_다음_후보를_쓴다() {
         List<TargetedInputGenerator.Candidate> list = TargetedInputGenerator.generate(Json.MAPPER.readTree(CUSTOM_SCHEMA),
                 (ObjectNode) Json.MAPPER.readTree(CUSTOM_BASE), TargetedInputGenerator.Hints.NONE, 4, 1,

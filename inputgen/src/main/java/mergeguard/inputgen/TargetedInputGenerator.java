@@ -75,8 +75,10 @@ public final class TargetedInputGenerator {
         // 겹침, 둘을 맞춘 것, 셋을 맞춘 것을 번갈아 먼저 쓰고(프로젝트마다 있는 것이 다르다), 그다음 단계 순서대로 쓴다.
         List<List<Draft>> first = List.of(
                 drafts.stream().filter(d -> d.tier == 0 && d.strategy.equals("overlap")).toList(),
-                drafts.stream().filter(d -> d.tier == 0 && d.strategy.equals("touch")).toList(),
-                drafts.stream().filter(d -> d.tier == 1).toList());
+                // 한 묶음 안의 값끼리(가격과 할인액처럼) 맞춘 것은 묶음 사이를 맞춘 것 다음에 쓴다.
+                java.util.stream.Stream.concat(drafts.stream().filter(d -> d.tier == 0 && d.strategy.equals("touch")),
+                        drafts.stream().filter(d -> d.tier == 5)).toList(),
+                java.util.stream.Stream.concat(drafts.stream().filter(d -> d.tier == 1), drafts.stream().filter(d -> d.tier == 6)).toList());
         List<Draft> rest = new ArrayList<>();
         for (int tier = 2; tier <= 4; tier++) {
             int want = tier;
@@ -289,11 +291,11 @@ public final class TargetedInputGenerator {
             }
         }
         Collections.shuffle(pairs, rng);
-        // 한쪽은 A, 다른 쪽은 B의 변경에 닿는 짝부터. 같은 묶음(예: 시작과 끝) 안의 짝은 뒤로 미룬다.
+        // 한쪽은 A, 다른 쪽은 B의 변경에 닿는 짝부터. 같은 묶음 안의 짝(시작과 끝, 가격과 할인액)은 그다음이다.
         for (int delta : new int[] {0, 1, -1}) {
             for (IntLeaf[] p : pairs) {
                 boolean siblings = parent(p[0].path).equals(parent(p[1].path));
-                int tier = cross(h, p[0].path, p[1].path) && !siblings && sameUnit(p[0], p[1]) ? 0 : 3;
+                int tier = !cross(h, p[0].path, p[1].path) || !sameUnit(p[0], p[1]) ? 3 : siblings ? 5 : 0;
                 long target = get(base, p[1].path).asLong() + delta;
                 String a = name(p[0].path);
                 String b = name(p[1].path);
@@ -301,7 +303,7 @@ public final class TargetedInputGenerator {
                 String key = a.compareTo(b) < 0 ? a + "|" + b + "|" + delta : b + "|" + a + "|" + -delta;
                 String why = name(p[0].path) + "을(를) " + name(p[1].path) + (delta == 0 ? "와(과) 같게" : delta > 0 ? "보다 1 크게" : "보다 1 작게")
                         + " 맞췄습니다(" + target + ").";
-                move(base, ints, p[0], target, tier, "touch", why, key, out);
+                move(base, ints, p[0], target, tier, "touch", why, key, !siblings, out);
             }
         }
         List<IntLeaf[]> triples = new ArrayList<>();
@@ -311,8 +313,10 @@ public final class TargetedInputGenerator {
                     IntLeaf j = ints.get(a);
                     IntLeaf l = ints.get(b);
                     // 같은 단위의 둘(시각과 시각)에 다른 하나(길이)를 더한 꼴만 본다: i = j + l
-                    if (i != j && i != l && !parent(i.path).equals(parent(j.path)) && !parent(i.path).equals(parent(l.path))
-                            && (sameUnit(i, j) != sameUnit(i, l))) {
+                    // 또는 한 묶음 안의 같은 단위 셋(가격 = 쿠폰 + 포인트).
+                    boolean mixed = !parent(i.path).equals(parent(j.path)) && !parent(i.path).equals(parent(l.path))
+                            && sameUnit(i, j) != sameUnit(i, l);
+                    if (i != j && i != l && (mixed || oneGroup(i, j, l))) {
                         triples.add(new IntLeaf[] {i, j, l});
                     }
                 }
@@ -321,15 +325,21 @@ public final class TargetedInputGenerator {
         Collections.shuffle(triples, rng);
         triples.sort((x, y) -> Boolean.compare(!(cross(h, x[0].path, x[1].path) || cross(h, x[0].path, x[2].path)),
                 !(cross(h, y[0].path, y[1].path) || cross(h, y[0].path, y[2].path))));
+        triples.sort((x, y) -> Boolean.compare(oneGroup(x[0], x[1], x[2]), oneGroup(y[0], y[1], y[2])));
         for (int delta : new int[] {-1, 0, 1}) {
             for (IntLeaf[] p : triples.subList(0, Math.min(MAX_TRIPLES, triples.size()))) {
-                int tier = cross(h, p[0].path, p[1].path) || cross(h, p[0].path, p[2].path) ? 1 : 3;
+                boolean group = oneGroup(p[0], p[1], p[2]);
+                int tier = !(cross(h, p[0].path, p[1].path) || cross(h, p[0].path, p[2].path)) ? 3 : group ? 6 : 1;
                 long target = get(base, p[1].path).asLong() + get(base, p[2].path).asLong() + delta;
                 String why = name(p[0].path) + "을(를) " + name(p[1].path) + " + " + name(p[2].path)
                         + (delta == 0 ? "와(과) 같게" : delta > 0 ? "보다 1 크게" : "보다 1 작게") + " 맞췄습니다(" + target + ").";
-                move(base, ints, p[0], target, tier, "touch", why, name(p[0].path) + "=" + name(p[1].path) + "+" + name(p[2].path) + "|" + delta, out);
+                move(base, ints, p[0], target, tier, "touch", why, name(p[0].path) + "=" + name(p[1].path) + "+" + name(p[2].path) + "|" + delta, !group, out);
             }
         }
+    }
+
+    private static boolean oneGroup(IntLeaf i, IntLeaf j, IntLeaf l) {
+        return parent(i.path).equals(parent(j.path)) && parent(i.path).equals(parent(l.path)) && sameUnit(i, j) && sameUnit(i, l);
     }
 
     /** 값의 범위가 절반 이상 겹치면 같은 단위(시각과 시각, 수량과 수량)로 본다. */
@@ -341,7 +351,7 @@ public final class TargetedInputGenerator {
 
     /** 정수 하나를 옮긴다. 같은 묶음에 다른 정수가 있으면(시작과 끝처럼) 간격을 지키도록 함께 옮긴 후보를 먼저 낸다. */
     private static void move(ObjectNode base, List<IntLeaf> ints, IntLeaf leaf, long target, int tier, String strategy,
-            String why, String key, List<Draft> out) {
+            String why, String key, boolean shift, List<Draft> out) {
         if (target < leaf.min || target > leaf.max) {
             return;
         }
@@ -353,7 +363,7 @@ public final class TargetedInputGenerator {
         boolean moved = false;
         boolean fits = true;
         for (IntLeaf s : ints) {
-            if (s != leaf && parent(s.path).equals(parent(leaf.path)) && !parent(leaf.path).isEmpty()) {
+            if (shift && s != leaf && parent(s.path).equals(parent(leaf.path)) && !parent(leaf.path).isEmpty()) {
                 long v = get(base, s.path).asLong() + delta;
                 fits &= v >= s.min && v <= s.max;
                 set(shifted, s.path, Json.MAPPER.getNodeFactory().numberNode(v));
@@ -379,7 +389,7 @@ public final class TargetedInputGenerator {
                 }
                 for (long v : new long[] {c, c + 1, c - 1}) {
                     move(base, ints, i, v, 2, "constant", name(i.path) + "에 변경에 적힌 숫자 " + c + (v == c ? "" : v > c ? "보다 1 큰 값" : "보다 1 작은 값")
-                            + "을 넣었습니다(" + v + ").", null, out);
+                            + "을 넣었습니다(" + v + ").", null, true, out);
                 }
             }
         }
@@ -389,10 +399,10 @@ public final class TargetedInputGenerator {
             List<Draft> out) {
         for (IntLeaf i : ints) {
             if (i.min > Long.MIN_VALUE / 8) {
-                move(base, ints, i, i.min, 4, "bound", name(i.path) + "을(를) 가장 작은 값으로 했습니다(" + i.min + ").", null, out);
+                move(base, ints, i, i.min, 4, "bound", name(i.path) + "을(를) 가장 작은 값으로 했습니다(" + i.min + ").", null, false, out);
             }
             if (i.max < Long.MAX_VALUE / 8) {
-                move(base, ints, i, i.max, 4, "bound", name(i.path) + "을(를) 가장 큰 값으로 했습니다(" + i.max + ").", null, out);
+                move(base, ints, i, i.max, 4, "bound", name(i.path) + "을(를) 가장 큰 값으로 했습니다(" + i.max + ").", null, false, out);
             }
         }
         for (StrList l : lists) {
