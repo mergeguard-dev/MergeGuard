@@ -55,7 +55,12 @@ public class AiClient {
     }
 
     public String complete(AiSettings.Config c, String system, String user) {
-        String text = c.provider().equals("anthropic") ? anthropic(c, system, user) : compatible(c, system, user);
+        return complete(c, system, user, false);
+    }
+
+    /** @param json 답이 JSON 하나여야 할 때. 이 PC의 작은 모델에는 형식을 지키도록 요청에 적어 보낸다. */
+    public String complete(AiSettings.Config c, String system, String user, boolean json) {
+        String text = c.provider().equals("anthropic") ? anthropic(c, system, user) : compatible(c, system, user, json);
         if (text == null || text.isBlank()) {
             throw failed("AI가 빈 답을 돌려주었습니다");
         }
@@ -101,10 +106,13 @@ public class AiClient {
         }
     }
 
-    private String compatible(AiSettings.Config c, String system, String user) {
+    private String compatible(AiSettings.Config c, String system, String user, boolean json) {
         ObjectNode body = JSON.createObjectNode().put("model", c.model());
         body.putArray("messages").addObject().put("role", "system").put("content", system);
         ((tools.jackson.databind.node.ArrayNode) body.get("messages")).addObject().put("role", "user").put("content", user);
+        if (json && c.provider().equals("local")) {
+            body.putObject("response_format").put("type", "json_object");
+        }
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(c.baseUrl() + "/chat/completions")).timeout(TIMEOUT)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
         if (c.apiKey() != null) {
