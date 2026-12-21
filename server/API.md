@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.6)
+# MergeGuard 실행 서버 API (v1.7)
+
+v1.7 (2026-12-21): AI 연결과 GitHub 로그인. 맨 아래 "AI 연결과 GitHub 로그인 (v1.7)" 참고.
 
 v1.6 (2026-12-21): AI 없이 시험 입력 만들기. 맨 아래 "AI 없이 시험 입력 만들기 (v1.6)" 참고.
 
@@ -392,3 +394,40 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 - 분석과 각 제안의 `engine`은 `{"tool": "mergeguard", "model": "targeted-v1"}`이다. AI가 만든 것이 아니다. `ai.summary`에 무엇을 보고 만들었는지 적고 `ai.changes`, `ai.interactions`는 빈 배열이다.
 - 제안은 `type: "input"`이고 `reason`에 만든 방법이 한 줄로 들어간다. 실행(`POST /api/analyses/{id}/proposals/{pid}/run`)과 판정은 다른 제안과 같다.
 - 직접 등록 프로젝트는 연결 파일의 `inputSchema`와 `exampleInput`에서 출발한다. 연결 파일이 준비되지 않았으면 409 `ADAPTER_NOT_READY`.
+
+# AI 연결과 GitHub 로그인 (v1.7)
+
+둘 다 선택이다. 바꾸는 요청(PUT, POST, DELETE)은 브라우저가 보냈다면 이 서버의 화면에서 온 것만 받는다(`403 FORBIDDEN_ORIGIN`). 키와 토큰은 어떤 응답에도 넣지 않는다.
+
+## AI 연결
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/ai` | `{connected, provider, title, model, baseUrl, keySet, providers[]}`. `providers[]`는 고를 수 있는 서비스(`id, title, baseUrl, defaultModel, keyRequired, keyPage`) |
+| `PUT /api/ai` | `{provider, model?, baseUrl?, apiKey?}`. `provider`는 `openrouter`, `anthropic`, `openai`, `gemini`, `local`, `compatible`. 키를 비우면 같은 서비스에 저장된 키를 그대로 쓴다. 주소는 `local`, `compatible`만 받고 https여야 한다(이 PC 안의 주소는 http 가능) |
+| `DELETE /api/ai` | 연결을 끊고 키 파일을 지운다 |
+| `POST /api/ai/test` | 연결한 서비스에 짧은 글 하나를 보내 본다. `{ok, provider, model}` |
+| `POST /api/ai/openrouter/login` | OpenRouter 로그인(OAuth PKCE)을 시작한다. `{url}`로 브라우저를 옮긴다 |
+| `GET /api/ai/openrouter/callback` | OpenRouter가 돌려보내는 주소. 코드를 키로 바꿔 저장하고 `/#/settings?ai=connected` 또는 `ai=failed`로 보낸다 |
+
+키는 데이터 폴더의 `ai.json`(권한 rw-------)에만 둔다.
+
+## 연결한 AI로 시험 입력 만들기
+
+`POST /api/analyses`에 `"engine": "connected"`(선택 `k` 1~20, 기본 5)를 넣으면 분석을 `in_progress`로 만들어 바로 돌려주고, 뒤에서 연결한 AI를 부른다. 보내는 것은 입력 형식, 예시 입력, 승인한 규칙, 두 브랜치의 변경(diff)이다. 변경이 30만 자를 넘으면 잘라 보내지 않고 실패(`DIFF_TOO_LARGE`)로 남긴다. 답이 오면 입력마다 형식 검사를 해 제안으로 붙이고 `done`이 된다(`engine.tool`은 서비스 id, `engine.model`은 모델 이름. `ai.changes`, `ai.interactions`는 빈 배열). 틀린 입력은 `check.status: invalid`로 남고 실행되지 않는다. AI가 실패하면 분석은 `failed`, `error.code`는 `AI_FAILED`다.
+
+새 오류: `409 AI_NOT_CONNECTED`(연결 없음), `502 AI_FAILED`(연결 시험 실패).
+
+제안을 실행한 기록의 `source`는 `<제안을 만든 도구>:<분석 id>/<제안 id>`다(`claude-code`, `mergeguard`, 또는 서비스 id).
+
+## GitHub 로그인
+
+기기 인증 방식이다. 앱 비밀 값을 쓰지 않는다.
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/github` | `{connected, login?, pending?: {userCode, verificationUri, expiresAt}, error?}` |
+| `POST /api/github/login` | 코드를 받아 `pending`에 넣어 돌려준다. 사용자가 `verificationUri`에서 코드를 넣고 허락하면 서버가 토큰을 받아 `connected`가 된다. 실패는 `502 GITHUB_LOGIN` |
+| `DELETE /api/github` | 기다리던 로그인을 취소하고 이 PC의 토큰을 지운다 |
+
+토큰은 데이터 폴더의 `github.json`(권한 rw-------)에만 두고, `POST /api/projects/import`와 `refresh`에서 저장소를 받을 때만 쓴다. 만료되는 토큰은 쓸 때 새로 받는다.
