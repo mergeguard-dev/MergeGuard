@@ -20,9 +20,9 @@ class AppConfig implements WebMvcConfigurer {
 
     @Bean
     RunnerLauncher processRunnerLauncher() {
-        return new ProcessRunnerLauncher(Path.of(props.runnerCommand() == null
+        return new ProcessRunnerLauncher(Install.script(Path.of(props.runnerCommand() == null
                 ? "../runner/build/install/mergeguard-run/bin/mergeguard-run" : props.runnerCommand())
-                .toAbsolutePath().normalize());
+                .toAbsolutePath().normalize(), ".bat", Install.WINDOWS));
     }
 
     @Bean
