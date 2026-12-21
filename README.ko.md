@@ -107,7 +107,7 @@ Claude Code 플러그인이 세 가지 명령을 제공합니다.
 | `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
 | `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
 
-설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다. 저장소가 비공개인 동안은 이 PC의 git이 저장소를 받을 수 있어야 합니다.
+설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다.
 
 ```text
 /plugin marketplace add mergeguard-dev/MergeGuard
@@ -161,7 +161,6 @@ GitHub Actions에서 쓰는 Action이 들어 있습니다. 대상 저장소에 �
 - 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
 - 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
 - MergeGuard는 마지막 릴리스의 묶음을 받아 설치합니다(`@main`으로 불러도 그렇습니다). `on: pull_request`로 돌립니다. `pull_request_target`에서는 쓸 수 없습니다.
-- 저장소가 비공개인 동안에는 다른 저장소에서 불러 쓸 수 없습니다.
 
 입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 

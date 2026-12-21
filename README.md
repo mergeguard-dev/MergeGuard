@@ -60,7 +60,7 @@ MergeGuard does not change the repository it checks.
 
 ## Quick start
 
-> **Status.** The repository is private until the public release planned for January 2027. The install commands below work once the release is public. Until then, install from a downloaded bundle as described in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
+> **Status.** Public preview. The first full release is planned for January 2027. Other ways to install, such as from a downloaded bundle, are in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
 
 You need Git 2.38 or newer. Docker is recommended, because each version then runs in its own container. Java 21 is downloaded into the install folder if you do not have it.
 
@@ -120,7 +120,7 @@ The repository needs two files: `mergeguard/adapter.json` (the requests to send 
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
 - `@main` installs the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 
-Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) (Korean). The action cannot be used from other repositories while this one is private.
+Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) (Korean).
 
 ## Bundled examples
 
@@ -169,7 +169,7 @@ Start MergeGuard first (`mergeguard start`), then type in Claude Code:
 /plugin install mergeguard@mergeguard
 ```
 
-`/mcp` should show `mergeguard` as connected. If the server runs on another address, set `MERGEGUARD_URL` before starting Claude Code. While this repository is private, your machine's git must be able to clone it. More in [plugin/mergeguard/README.md](plugin/mergeguard/README.md) (Korean).
+`/mcp` should show `mergeguard` as connected. If the server runs on another address, set `MERGEGUARD_URL` before starting Claude Code. More in [plugin/mergeguard/README.md](plugin/mergeguard/README.md) (Korean).
 
 ### The free local model
 
