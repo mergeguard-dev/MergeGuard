@@ -56,11 +56,12 @@ public class ThirdPartyNotices {
         for (Map.Entry<String, byte[]> jar : jars.entrySet()) {
             Found f = read(jar.getValue());
             if (f.license() == null) {
-                String known = CHECKED.get(jar.getKey().replaceFirst("-\\d[\\w.]*\\.jar$", ""));
-                if (known != null) {
-                    f = new Found(known, CHECKED_FROM, f.texts());
+                Checked known = CHECKED.get(jar.getKey());
+                String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar.getValue()));
+                if (known != null && known.sha256().equals(sha)) {
+                    f = new Found(known.license(), CHECKED_FROM, f.texts());
                 } else {
-                    missing.add(jar.getKey());
+                    missing.add(jar.getKey() + (known == null ? " (확인한 표에 없는 판)" : " (확인한 파일과 sha256이 다름: " + sha + ")"));
                 }
             }
             out.println(jar.getKey() + " | " + (f.license() == null ? "jar 안에 표시 없음" : f.license() + " (" + f.from() + ")"));
@@ -86,22 +87,26 @@ public class ThirdPartyNotices {
 
     /**
      * jar 안에 라이선스 표시가 없는 라이브러리. Maven Central에 올라온 각 라이브러리의 pom.xml(또는 그 상위 pom)의
-     * licenses 항목을 보고 적었다. 여기 없는 jar가 표시 없이 들어오면 묶음을 만들지 않으므로, 그때 pom을 확인하고 더한다.
+     * licenses 항목을 보고 적었다. 확인한 것은 그 판의 그 파일이므로 파일 이름(판 포함)과 sha256이 모두 같을 때만 쓴다.
+     * 판이 바뀌거나 파일이 달라지면 "표시 없음"으로 남아 묶음을 만들지 않는다. 그때 새 판의 pom을 확인하고 이 표를 고친다.
      */
+    record Checked(String sha256, String license) {
+    }
+
     static final String CHECKED_FROM = "Maven Central의 pom.xml에서 확인, 2026-12-21";
-    static final Map<String, String> CHECKED = Map.ofEntries(
-            Map.entry("jsonschema-generator", "The Apache License, Version 2.0"),
-            Map.entry("jsonschema-module-jackson", "The Apache License, Version 2.0"),
-            Map.entry("jsonschema-module-swagger-2", "The Apache License, Version 2.0"),
-            Map.entry("kotlin-reflect", "Apache-2.0"),
-            Map.entry("kotlin-stdlib", "Apache-2.0"),
-            Map.entry("kotlin-stdlib-jdk7", "Apache-2.0"),
-            Map.entry("kotlin-stdlib-jdk8", "Apache-2.0"),
-            Map.entry("okhttp", "The Apache Software License, Version 2.0"),
-            Map.entry("okio-jvm", "The Apache Software License, Version 2.0"),
-            Map.entry("opentelemetry-api", "The Apache License, Version 2.0"),
-            Map.entry("opentelemetry-common", "The Apache License, Version 2.0"),
-            Map.entry("opentelemetry-context", "The Apache License, Version 2.0"));
+    static final Map<String, Checked> CHECKED = Map.ofEntries(
+            Map.entry("jsonschema-generator-4.38.0.jar", new Checked("ade4aeb301db4028ac6bcba016c31405677e37aae6eebaf13c99de3fdb3531b4", "The Apache License, Version 2.0")),
+            Map.entry("jsonschema-module-jackson-4.38.0.jar", new Checked("36fbd3f1c27379c3ba8420ac2cb0b42411f7bc3b3df8bdd11d8d7e024a1c28ca", "The Apache License, Version 2.0")),
+            Map.entry("jsonschema-module-swagger-2-4.38.0.jar", new Checked("b76c0df657bcf88cca46d7ad540938552e10127a7c28d2136f62b631666997c1", "The Apache License, Version 2.0")),
+            Map.entry("kotlin-reflect-2.4.21.jar", new Checked("7c9e8bda3cafa85b65692065acd22578b2843292b4e4baa8361bdc9175746e88", "Apache-2.0")),
+            Map.entry("kotlin-stdlib-2.4.21.jar", new Checked("bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3", "Apache-2.0")),
+            Map.entry("kotlin-stdlib-jdk7-2.4.21.jar", new Checked("6fce867d4c24c92a8b64c966317d3ac1d4b787a00e1aa6d2b76b1cedd3a0c082", "Apache-2.0")),
+            Map.entry("kotlin-stdlib-jdk8-2.4.21.jar", new Checked("eb83cbc07ee68fcd5f229b2ed1d66c7a0175c56ac1dca1457cce4b1702004259", "Apache-2.0")),
+            Map.entry("okhttp-4.12.0.jar", new Checked("b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0", "The Apache Software License, Version 2.0")),
+            Map.entry("okio-jvm-3.6.0.jar", new Checked("67543f0736fc422ae927ed0e504b98bc5e269fda0d3500579337cb713da28412", "The Apache Software License, Version 2.0")),
+            Map.entry("opentelemetry-api-1.68.0.jar", new Checked("921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a", "The Apache License, Version 2.0")),
+            Map.entry("opentelemetry-common-1.68.0.jar", new Checked("c69addeb5de9c96c4ca036ed6935f21c12949032d2798698d76c5931f2b4bc2a", "The Apache License, Version 2.0")),
+            Map.entry("opentelemetry-context-1.68.0.jar", new Checked("9ca2a322fbe6736c610086e2fecec8d292daca6fd755bd5670f751bb373c2b70", "The Apache License, Version 2.0")));
 
     static final Pattern POM_LICENSES = Pattern.compile("<licenses>(.*?)</licenses>", Pattern.DOTALL);
     static final Pattern POM_NAME = Pattern.compile("<name>\\s*(.*?)\\s*</name>", Pattern.DOTALL);
