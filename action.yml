@@ -6,11 +6,11 @@ branding:
 
 inputs:
   branch-a:
-    description: 점검할 첫 브랜치 (예 feature/coupon)
-    required: true
+    description: 점검할 첫 브랜치. 빼면 PR에서는 그 PR의 브랜치
+    default: ""
   branch-b:
-    description: 점검할 둘째 브랜치 (예 main 또는 feature/point)
-    required: true
+    description: 점검할 둘째 브랜치. 빼면 PR에서는 합칠 대상 브랜치
+    default: ""
   project-dir:
     description: 점검할 저장소 폴더. 전체 이력으로 체크아웃되어 있어야 한다 (fetch-depth 0)
     default: "."
@@ -23,6 +23,9 @@ inputs:
   rules:
     description: 규칙 파일 경로. 저장소에 리뷰를 거쳐 올라온 규칙을 승인된 규칙으로 쓴다. 빼면 저장소의 mergeguard/rules.json
     default: ""
+  rules-from:
+    description: base 면 PR에서 합칠 대상 브랜치에 있는 규칙 파일을 쓴다(PR이 자기 규칙을 바꿔도 점검에는 쓰이지 않는다). checkout 이면 체크아웃된 파일을 그대로 쓴다
+    default: "base"
   input:
     description: 입력 파일 경로. 빼면 연결 파일의 exampleInput
     default: ""
@@ -32,6 +35,18 @@ inputs:
   fail-on-violation:
     description: 위반이나 Git 충돌이면 이 단계를 실패로 끝낼지
     default: "true"
+  comment:
+    description: PR이면 결과 요약을 그 PR의 댓글로 남길지. 같은 댓글을 고쳐 쓴다. 워크플로에 pull-requests write 권한이 있어야 한다
+    default: "true"
+  language:
+    description: 요약의 제목과 표 머리글 언어. ko 또는 en
+    default: "ko"
+  version:
+    description: 쓸 MergeGuard 판(예 0.10.0). 빼면 이 Action과 같은 판의 릴리스 묶음을 받고, 받지 못하면 소스에서 빌드한다. source 면 처음부터 소스에서 빌드한다
+    default: ""
+  token:
+    description: 릴리스 묶음을 받고 PR에 댓글을 남길 때 쓰는 토큰
+    default: ${{ github.token }}
   port:
     description: MergeGuard 서버 포트
     default: "8080"
@@ -43,19 +58,80 @@ outputs:
   exit-code:
     description: mergeguard check 의 종료 코드 (0 통과, 1 위반, 2 Git 충돌, 3 시작 못 함)
     value: ${{ steps.check.outputs.exit-code }}
+  run-id:
+    description: 점검의 실행 ID. 시작하지 못했으면 빈 값
+    value: ${{ steps.check.outputs.run-id }}
+  summary-file:
+    description: 요약(Markdown) 파일의 경로
+    value: ${{ steps.check.outputs.summary-file }}
+  installed-from:
+    description: release(릴리스 묶음) 또는 source(소스에서 빌드)
+    value: ${{ steps.install.outputs.from || 'source' }}
 
 runs:
   using: composite
   steps:
+    - name: 점검할 브랜치 정하기
+      id: refs
+      shell: bash
+      env:
+        A: ${{ inputs.branch-a }}
+        B: ${{ inputs.branch-b }}
+      run: |
+        set -euo pipefail
+        PR=""
+        case "$GITHUB_EVENT_NAME" in
+          pull_request|pull_request_target)
+            PR="$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")"
+            HEAD_REPO="$(jq -r '.pull_request.head.repo.full_name // ""' "$GITHUB_EVENT_PATH")"
+            B="${B:-$GITHUB_BASE_REF}"
+            if [ -z "$A" ]; then
+              # 포크에서 온 PR은 그 브랜치가 이 저장소에 없다. refs/pull/<번호>/head 를 pr-<번호> 라는 이름으로 받아 쓴다.
+              if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$GITHUB_HEAD_REF" != "$B" ]; then A="$GITHUB_HEAD_REF"; else A="pr-$PR"; fi
+            fi ;;
+        esac
+        if [ -z "$A" ] || [ -z "$B" ]; then
+          echo "::error::branch-a 와 branch-b 를 적어 주세요. PR에서 돌 때만 뺄 수 있습니다"; exit 1
+        fi
+        echo "a=$A" >> "$GITHUB_OUTPUT"
+        echo "b=$B" >> "$GITHUB_OUTPUT"
+        echo "pr=$PR" >> "$GITHUB_OUTPUT"
+
     - uses: actions/setup-java@v4
       with:
         distribution: temurin
         java-version: "21"
+
+    - name: MergeGuard 설치 (릴리스 묶음)
+      id: install
+      if: inputs.version != 'source'
+      shell: bash
+      env:
+        WANT: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -uo pipefail
+        V="${WANT#v}"
+        [ -n "$V" ] || V="$(tr -d '[:space:]' < "$GITHUB_ACTION_PATH/VERSION")"
+        export MERGEGUARD_PREFIX="$RUNNER_TEMP/mergeguard/share" MERGEGUARD_BIN="$RUNNER_TEMP/mergeguard/bin"
+        if bash "$GITHUB_ACTION_PATH/packaging/install.sh" --version "$V"; then
+          echo "from=release" >> "$GITHUB_OUTPUT"
+          echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
+        elif [ -n "$WANT" ]; then
+          echo "::error::MergeGuard $V 릴리스 묶음을 받지 못했습니다"; exit 1
+        else
+          # 아직 릴리스가 없는 판이거나(main의 최신 커밋), 이 토큰으로는 릴리스를 읽을 수 없는 경우다.
+          echo "::notice::MergeGuard $V 릴리스 묶음을 받지 못해 소스에서 빌드합니다(몇 분 더 걸립니다)"
+          echo "from=source" >> "$GITHUB_OUTPUT"
+        fi
+
     - uses: actions/setup-node@v4
+      if: steps.install.outputs.from != 'release'
       with:
         node-version: "22"
 
-    - name: MergeGuard 설치
+    - name: MergeGuard 설치 (소스에서 빌드)
+      if: steps.install.outputs.from != 'release'
       shell: bash
       run: |
         set -euo pipefail
@@ -65,19 +141,22 @@ runs:
         export MERGEGUARD_PREFIX="$RUNNER_TEMP/mergeguard/share" MERGEGUARD_BIN="$RUNNER_TEMP/mergeguard/bin"
         bash packaging/install.sh --from "build/dist/mergeguard-$V.tar.gz"
         echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
-        echo "MERGEGUARD_HOME=$RUNNER_TEMP/mergeguard/home" >> "$GITHUB_ENV"
-        echo "MERGEGUARD_URL=http://127.0.0.1:${{ inputs.port }}" >> "$GITHUB_ENV"
 
     - name: 브랜치 준비
       shell: bash
       working-directory: ${{ inputs.project-dir }}
       env:
-        REFS: ${{ inputs.branch-a }} ${{ inputs.branch-b }} ${{ inputs.fixed }}
+        REFS: ${{ steps.refs.outputs.a }} ${{ steps.refs.outputs.b }} ${{ inputs.fixed }}
+        PR: ${{ steps.refs.outputs.pr }}
       run: |
         set -euo pipefail
         # PR 체크아웃은 로컬 브랜치가 없다. 원격 브랜치가 있으면 같은 이름의 로컬 브랜치를 만든다.
         for ref in $REFS; do
           if git show-ref --verify --quiet "refs/heads/$ref"; then continue; fi
+          if [ -n "$PR" ] && [ "$ref" = "pr-$PR" ]; then
+            git fetch -q origin "+refs/pull/$PR/head:refs/heads/$ref" || { echo "::error::PR $PR 의 커밋을 받지 못했습니다"; exit 1; }
+            continue
+          fi
           git fetch -q origin "+refs/heads/$ref:refs/remotes/origin/$ref" 2>/dev/null || true
           if git show-ref --verify --quiet "refs/remotes/origin/$ref"; then
             git branch -q "$ref" "origin/$ref"
@@ -88,10 +167,15 @@ runs:
 
     - name: 서버 켜기
       shell: bash
+      env:
+        PORT: ${{ inputs.port }}
       run: |
         set -euo pipefail
+        echo "MERGEGUARD_HOME=$RUNNER_TEMP/mergeguard/home" >> "$GITHUB_ENV"
+        echo "MERGEGUARD_URL=http://127.0.0.1:$PORT" >> "$GITHUB_ENV"
+        export MERGEGUARD_HOME="$RUNNER_TEMP/mergeguard/home" MERGEGUARD_URL="http://127.0.0.1:$PORT"
         mkdir -p "$MERGEGUARD_HOME"
-        nohup mergeguard start --server.port=${{ inputs.port }} > "$RUNNER_TEMP/mergeguard-server.log" 2>&1 &
+        nohup mergeguard start "--server.port=$PORT" > "$RUNNER_TEMP/mergeguard-server.log" 2>&1 &
         for i in $(seq 1 60); do
           curl -sf "$MERGEGUARD_URL/api/system" >/dev/null && exit 0
           sleep 2
@@ -99,60 +183,140 @@ runs:
         echo "::error::MergeGuard 서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/mergeguard-server.log"; exit 1
 
     - name: 등록과 규칙 넣기
+      id: rules
       shell: bash
       env:
         ID: ${{ inputs.project-id }}
         DIR: ${{ inputs.project-dir }}
         ADAPTER: ${{ inputs.adapter }}
         RULES: ${{ inputs.rules }}
+        RULES_FROM: ${{ inputs.rules-from }}
+        B: ${{ steps.refs.outputs.b }}
+        PR: ${{ steps.refs.outputs.pr }}
+        LANG_: ${{ inputs.language }}
       run: |
         set -euo pipefail
-        DIR="$(cd "$DIR" && pwd)"
+        DIR="$(cd "$DIR" && pwd -P)"
         ARGS=("$ID" "$DIR")
         [ -z "$ADAPTER" ] || ARGS+=(--adapter "$(cd "$(dirname "$ADAPTER")" && pwd)/$(basename "$ADAPTER")")
         mergeguard register "${ARGS[@]}"
+
         RULES="${RULES:-$DIR/mergeguard/rules.json}"
-        [ -f "$RULES" ] || { echo "::error::규칙 파일이 없습니다: $RULES"; exit 1; }
-        RULES="$(cd "$(dirname "$RULES")" && pwd)/$(basename "$RULES")"
-        mergeguard draft-rule "$ID" "$RULES"
+        NAME="$(basename "$RULES")"
+        ABS=""
+        [ ! -d "$(dirname "$RULES")" ] || ABS="$(cd "$(dirname "$RULES")" && pwd -P)/$NAME"
+        USE="$ABS"; FROM="checkout"; CHANGED=""
+        # PR이 규칙 파일을 느슨하게 바꾸면 그 PR 스스로 점검을 통과할 수 있다. 그래서 PR에서는 합칠 대상 브랜치에 있는 규칙 파일로 점검한다.
+        # 대상 브랜치에 아직 규칙 파일이 없으면(규칙을 처음 넣는 PR) 체크아웃된 파일을 쓰고 그 사실을 알린다.
+        if [ -n "$PR" ] && [ "$RULES_FROM" = base ] && [ -n "$ABS" ] && [ "${ABS#"$DIR"/}" != "$ABS" ]; then
+          REL="${ABS#"$DIR"/}"
+          if git -C "$DIR" cat-file -e "$B:$REL" 2>/dev/null; then
+            USE="$RUNNER_TEMP/mergeguard-rules/$NAME"
+            mkdir -p "$(dirname "$USE")"
+            git -C "$DIR" show "$B:$REL" > "$USE"
+            FROM="$B@$(git -C "$DIR" rev-parse --short "$B")"
+            if [ ! -f "$ABS" ] || ! cmp -s "$ABS" "$USE"; then CHANGED=1; fi
+          else
+            echo "::warning::$B 브랜치에 $REL 이 없어 이 PR의 규칙 파일로 점검합니다. 규칙 파일을 사람이 읽고 합쳐 주세요"
+            FROM="pr"
+          fi
+        fi
+        if [ -z "$USE" ] || [ ! -f "$USE" ]; then echo "::error::규칙 파일이 없습니다: $RULES"; exit 1; fi
+        mergeguard draft-rule "$ID" "$USE"
         # 저장소에 리뷰를 거쳐 올라온 규칙 파일을 사람의 승인으로 본다. 누가 어떤 파일로 넣었는지 기록에 남긴다.
-        BODY="$(jq -cn --arg by "저장소의 규칙 파일 $(basename "$RULES") (GitHub Actions, ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7})" \
+        BODY="$(jq -cn --arg by "저장소의 규칙 파일 $NAME ($FROM, GitHub Actions, ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7})" \
           '{decision:"adopted", by:$by, via:"terminal", note:"CI에서 규칙 파일을 그대로 적용"}')"
-        for RID in $(jq -r 'if type=="array" then .[] else . end | .rule.id' "$RULES"); do
+        for RID in $(jq -r 'if type=="array" then .[] else . end | .rule.id' "$USE"); do
           curl -sf -X POST -H 'Content-Type: application/json' -d "$BODY" \
             "$MERGEGUARD_URL/api/projects/$ID/rules/$RID/decision" >/dev/null \
             || { echo "::error::규칙을 적용하지 못했습니다: $RID"; exit 1; }
         done
 
+        if [ "$LANG_" = en ]; then
+          case "$FROM" in
+            checkout) NOTE="rules \`$NAME\`" ;;
+            pr) NOTE="rules \`$NAME\` **from this PR** (the base branch has none yet)" ;;
+            *) NOTE="rules \`$NAME\` from \`${FROM%@*}\` (\`${FROM##*@}\`)"
+               [ -z "$CHANGED" ] || NOTE="$NOTE. **This PR changes the rule file; the check used the base branch version**" ;;
+          esac
+        else
+          case "$FROM" in
+            checkout) NOTE="규칙 파일 \`$NAME\`" ;;
+            pr) NOTE="규칙 파일 \`$NAME\` (**이 PR의 것**. 대상 브랜치에 아직 없음)" ;;
+            *) NOTE="규칙 파일 \`$NAME\` (\`${FROM%@*}\` 브랜치의 \`${FROM##*@}\`)"
+               [ -z "$CHANGED" ] || NOTE="$NOTE. **이 PR이 규칙 파일을 바꿨습니다. 점검에는 대상 브랜치의 규칙을 썼습니다**" ;;
+          esac
+        fi
+        { echo "note<<MG_EOF"; echo "$NOTE"; echo "MG_EOF"; } >> "$GITHUB_OUTPUT"
+
     - name: 점검
       id: check
       shell: bash
       env:
-        ID: ${{ inputs.project-id }}
-        A: ${{ inputs.branch-a }}
-        B: ${{ inputs.branch-b }}
+        MG_ID: ${{ inputs.project-id }}
+        MG_A: ${{ steps.refs.outputs.a }}
+        MG_B: ${{ steps.refs.outputs.b }}
+        MG_LANG: ${{ inputs.language }}
+        MG_RULES_NOTE: ${{ steps.rules.outputs.note }}
         INPUT: ${{ inputs.input }}
         FIXED: ${{ inputs.fixed }}
-        FAIL: ${{ inputs.fail-on-violation }}
       run: |
         set +e -uo pipefail   # 위반이면 check 가 1로 끝난다. 그 값을 읽어 판단해야 하므로 바로 멈추지 않는다
-        ARGS=("$ID" "$A" "$B")
+        ARGS=("$MG_ID" "$MG_A" "$MG_B")
         [ -z "$INPUT" ] || ARGS+=(--input "$(cd "$(dirname "$INPUT")" && pwd)/$(basename "$INPUT")")
         [ -z "$FIXED" ] || ARGS+=(--fixed "$FIXED")
-        mergeguard check "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/mergeguard-check.txt"
+        OUT="$RUNNER_TEMP/mergeguard-check.txt"
+        mergeguard check "${ARGS[@]}" 2>&1 | tee "$OUT"
         CODE=${PIPESTATUS[0]}
         case "$CODE" in 0) V=PASS ;; 1) V=VIOLATION ;; 2) V=TEXT_CONFLICT ;; *) V=ERROR ;; esac
-        echo "verdict=$V" >> "$GITHUB_OUTPUT"
-        echo "exit-code=$CODE" >> "$GITHUB_OUTPUT"
+        # 표를 만들려고 실행 기록을 서버에서 읽는다. 읽지 못해도 요약에는 점검 출력이 붙는다.
+        RID="$(grep -oE 'R[0-9]{8}-[0-9]{6}-[0-9a-f]{4}' "$OUT" | head -1)"
+        RUN="$RUNNER_TEMP/mergeguard-run.json"
+        rm -f "$RUN"
+        [ -z "$RID" ] || curl -sf "$MERGEGUARD_URL/api/runs/$RID" -o "$RUN" || rm -f "$RUN"
+        SUMMARY="$RUNNER_TEMP/mergeguard-summary.md"
+        export MG_VERSION="$(mergeguard version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*' | head -1)"
+        bash "$GITHUB_ACTION_PATH/packaging/action/summary.sh" "$V" "$OUT" "$RUN" > "$SUMMARY" \
+          || { echo "### MergeGuard: $MG_A + $MG_B → $V"; echo; echo '```text'; cat "$OUT"; echo '```'; } > "$SUMMARY"
+        cat "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
         {
-          echo "### MergeGuard: $A + $B → $V"
-          echo
-          echo '```text'
-          cat "$RUNNER_TEMP/mergeguard-check.txt"
-          echo '```'
-        } >> "$GITHUB_STEP_SUMMARY"
+          echo "verdict=$V"
+          echo "exit-code=$CODE"
+          echo "run-id=$RID"
+          echo "summary-file=$SUMMARY"
+        } >> "$GITHUB_OUTPUT"
         if [ "$V" = ERROR ]; then
-          echo "::error::점검을 끝내지 못했습니다"; tail -40 "$RUNNER_TEMP/mergeguard-server.log"; exit 1
+          echo "::group::서버 로그 (끝 40줄)"; tail -40 "$RUNNER_TEMP/mergeguard-server.log"; echo "::endgroup::"
+        fi
+        exit 0
+
+    - name: PR에 요약 남기기
+      if: inputs.comment == 'true' && steps.refs.outputs.pr != '' && steps.check.outputs.summary-file != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ steps.refs.outputs.pr }}
+        MARK: "<!-- mergeguard-check:${{ inputs.project-id }} -->"
+        SUMMARY: ${{ steps.check.outputs.summary-file }}
+      run: |
+        set -uo pipefail
+        # 같은 PR에 다시 돌면 댓글을 새로 달지 않고 전에 단 것을 고친다. 포크에서 온 PR처럼 쓰기 권한이 없으면 경고만 남긴다.
+        OLD="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+          --jq ".[] | select(.body | startswith(\"$MARK\")) | .id" 2>/dev/null | head -1)"
+        if [ -n "$OLD" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$OLD" -F "body=@$SUMMARY" >/dev/null
+        else
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$SUMMARY" >/dev/null
+        fi || echo "::warning::PR에 요약을 남기지 못했습니다. 워크플로에 'permissions: pull-requests: write' 가 있는지 확인하세요. 요약은 이 실행의 Summary에 있습니다"
+
+    - name: 판정
+      shell: bash
+      env:
+        V: ${{ steps.check.outputs.verdict }}
+        FAIL: ${{ inputs.fail-on-violation }}
+      run: |
+        if [ "$V" = ERROR ]; then
+          echo "::error::점검을 끝내지 못했습니다"; exit 1
         fi
         if [ "$V" != PASS ] && [ "$FAIL" = "true" ]; then
           echo "::error::지금 합치면 안 됩니다 ($V)"; exit 1
