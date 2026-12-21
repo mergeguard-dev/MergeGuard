@@ -233,6 +233,10 @@ class RealUseCliTest {
         assertEquals(0, cli(repo, "register"), out);
         assertEquals(3, cli(tmp, "check", "offline", "feature/coupon", "feature/point"), out);
         assertTrue(out.contains("서버에 연결할 수 없습니다"), out);
+        // 오류 아래에 그 코드의 안내가 붙는다. 서버가 꺼져 있으니 열리지 않을 화면 주소는 붙이지 않는다
+        assertTrue(out.contains("왜 생겼나: 터미널 명령이 MergeGuard 서버에 연결하지 못했습니다"), out);
+        assertTrue(out.contains("mergeguard start"), out);
+        assertFalse(out.contains("/#/help/errors/"), out);
         assertEquals(64, cli(tmp, "check", "offline", "feature/coupon"), out);
     }
 

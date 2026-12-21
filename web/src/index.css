@@ -722,3 +722,28 @@ input.text:hover { border-color: var(--ink-3); }
 .device-code { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
 .device-code-value { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: 0.12em; user-select: all; }
 .local-model { display: flex; flex-direction: column; gap: var(--s2); max-width: 46em; }
+
+/* 안내: 오류의 원인과 할 일, 첫 실행 단계. 기존 블록과 목록 모양을 그대로 쓴다 */
+.guide { display: flex; flex-direction: column; gap: var(--s4); max-width: 60em; }
+.guide-part { display: flex; flex-direction: column; gap: var(--s2); }
+.guide-part h3 { font-size: var(--fs-sm); color: var(--ink-3); font-weight: 600; }
+.guide-steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--s2); }
+.guide-os { font-size: var(--fs-sm); color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-sm, 4px); padding: 0 5px; white-space: nowrap; }
+.guide-others { font-size: var(--fs-sm); color: var(--ink-2); }
+.guide-others summary { cursor: pointer; }
+.guide-others ul { margin: var(--s2) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--s1); }
+.guide-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.guide-actions:empty { display: none; }
+.guide-seen { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--bad-soft); }
+.guide-seen strong { color: var(--bad); }
+.guide-seen ul { margin: 0; padding-left: 18px; }
+.guide-seen code { overflow-wrap: anywhere; }
+.guide-hint { color: var(--ink-2); max-width: 60em; }
+.guide-foot { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: var(--fs-sm); }
+.guide-list { display: flex; flex-direction: column; }
+.guide-list .fold summary { align-items: baseline; }
+.guide-list .fold summary .dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fail-next { display: flex; flex-direction: column; gap: var(--s2); }
+.error-guide .block-head code { color: var(--ink-3); }
+.guide-list .fold summary { flex-wrap: nowrap; }
+.guide-list .fold summary .fold-title { flex: none; }

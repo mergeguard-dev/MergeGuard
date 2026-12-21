@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ProjectDetail, ProjectRule, RuleSet, SetupState } from '../api/types'
 import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
+import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
+import { currentPath } from '../guides/guides'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
 
@@ -466,9 +468,11 @@ function AutoSetup({ id, branches, onDone, again }: { id: string; branches: stri
 function SetupResult({ s }: { s: SetupState }) {
   if (s.status === 'failed')
     return (
-      <p className="field-error" role="alert">
-        자동 준비를 끝내지 못했습니다. {s.error?.message}
-      </p>
+      <div className="fail-next" role="alert">
+        <p className="field-error">자동 준비를 끝내지 못했습니다. {s.error?.message}</p>
+        {s.error?.code && <GuideHint code={s.error.code} from={currentPath()} />}
+        <p>AI 없이도 이어 갈 수 있습니다. 아래에 나온 파일을 직접 채우면 같은 단계로 넘어갑니다.</p>
+      </div>
     )
   const refused = s.rules?.filter((r) => r.status === 'refused') ?? []
   const drafted = s.rules?.filter((r) => r.status === 'pending') ?? []

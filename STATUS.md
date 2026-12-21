@@ -748,6 +748,7 @@
 - 테스트 — runner +4(`ExecHostTest`), server +1(`InstallTest`).
 - 남은 것 — 윈도우에서 Docker 격리로 점검, 실제 윈도우 데스크톱에서 화면 확인, 윈도우에서 단위 테스트 전체. 평가 스냅샷 영향: runner의 빌드 명령 실행이 운영체제에 따라 달라지지만 macOS와 Linux에서는 그대로다.
 
+
 ### 2026-12-21 (배포 7: 앱 안의 자동 준비) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
 
 - 변경 파일 — server `AutoSetup.java`, `SetupSource.java`, `GitReader.java`, `AnalysisController.java`, `AppConfig.java`, `RunController.java`, 테스트 `AutoSetupTest`. web `ProjectScreen.tsx`, `components/Ai.tsx`, `api/*`, `index.css`, `home.test.tsx`. `server/API.md`, `docs/QUICKSTART.md`, `README.md`.
@@ -755,6 +756,14 @@
 - 테스트 — server +2(`AutoSetupTest`), web 82 → 84.
 - 남은 것 — Java 자동 받기, Docker가 없을 때의 동작, 시작할 때 브라우저 열기(PR 28에서 다룸).
 - 진짜 모델로 돌려 본 결과(GitHub Actions 50743659731, 50746691773, 무료 모델 `qwen2.5-coder:1.5b`) — 초안 맡기기, 형식 검사와 돌려보내기, 실제 빌드와 연결 시험, 잘못된 규칙 후보 거절, 실패했을 때 초안을 남기고 사람에게 넘기기까지 끝까지 돌았다. 이 모델은 연결 시험을 통과하는 연결 파일을 쓰지 못했다(문맥 16384에서 초안은 형식을 통과했지만 연결 시험 3번 실패, 기본 문맥에서는 첫 호출이 300초 한도를 넘김). 더 큰 모델이나 유료 모델로는 확인하지 못했다. 고칠 것: 응답 시간 한도를 넘겼을 때의 안내문이 연결 문제처럼 읽힌다.
+
+### 2026-12-21 (배포 9: 첫 실행 안내와 오류별 안내) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `guides.json`, `Guides.java`, `Cli.java`, `ServerApplication.java`, 테스트 `GuidesTest`, `RealUseCliTest`. web `guides/guides.ts`, `components/Guide.tsx`, `screens/GuideScreens.tsx`, `App.tsx`, `router.ts`, `components/ui.tsx`, `RunSetup.tsx`, `AnalysisScreen.tsx`, `ProjectScreen.tsx`, `RunCompare.tsx`, `index.css`, 테스트 `guides.test.tsx`. 문서 `README.md`, `docs/QUICKSTART.md`.
+- 한 것 — 처음 켜면 단계별 안내가 뜬다. 오류가 나면 그 코드의 원인, 할 일, 바로 가기가 있는 안내 화면으로 이어진다(85개 코드, 터미널 명령도 같은 안내). AI가 없거나 답하지 못해도 AI 없는 길로 이어 간다.
+- 테스트 — server +6(`GuidesTest`), web 86 → 100. 안내가 빠진 코드가 있으면 양쪽 테스트가 실패한다.
+- 남은 것 — 윈도우 브라우저에서 눈으로 보기. 시작 스크립트(Java 없음, Docker 꺼짐)의 문장을 같은 안내 파일에서 읽게 하기.
+- 덧붙임 — PR 28과 PR 27을 합치며 `WEAK_ISOLATION_NOT_CONFIRMED` 안내를 더했고(85개), 자동 준비의 연결 시험도 약한 격리 확인을 거치게 고쳤다(`AutoSetup.RunnerTrial`, `AppConfig`). server +1(`WeakIsolationTest`), web 102건.
 
 ### 2026-12-21 (통합 27차, PR 25·PR 24 검토 뒤 병합: 무료 모델 후속, 윈도우 지원, 맥 Docker 회귀) / Claude Code(Fable 5.2, 김수빈 결정 카드 "둘 다 병합", 조율 담당 전달) / 기준: main `1d283c2`
 
