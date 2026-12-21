@@ -35,15 +35,16 @@ public class OllamaRuntime {
     public record Asset(String url, String sha256, long bytes, String kind) {
     }
 
-    // 출처: https://github.com/ollama/ollama/releases/tag/v0.40.25 의 파일 목록과 GitHub가 보여 주는 sha256. 2026-12-22 확인.
+    // 출처: https://github.com/ollama/ollama/releases/tag/v0.40.25 의 파일 목록(바이트 수 그대로)과 GitHub가 보여 주는 sha256. 2026-12-22 확인.
+    // 크기는 어림값이 아니라 정확한 값이어야 한다. 받은 양이 이 값과 같아야 끝까지 받은 것으로 보고, 이어 받기도 이 값에서 멈춘다.
     static final String VERSION = "0.40.25";
     private static final String BASE = "https://github.com/ollama/ollama/releases/download/v" + VERSION + "/";
     private static final Asset WINDOWS_X64 = new Asset(BASE + "ollama-windows-amd64.zip",
-            "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1", 1_808_000_000L, "zip");
+            "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1", 1_808_745_969L, "zip");
     private static final Asset WINDOWS_ARM = new Asset(BASE + "ollama-windows-arm64.zip",
-            "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a", 466_000_000L, "zip");
+            "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a", 466_513_638L, "zip");
     private static final Asset MAC = new Asset(BASE + "ollama-darwin.tgz",
-            "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988", 196_000_000L, "tgz");
+            "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988", 195_338_844L, "tgz");
     /** 리눅스 파일은 zstd 압축이라 JDK만으로는 못 푼다. 이 PC에 zstd가 있을 때만 받는다(supported). */
     private static final Asset LINUX_X64 = new Asset(BASE + "ollama-linux-amd64.tar.zst",
             "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99", 1_756_992_961L, "tar.zst");
@@ -261,12 +262,18 @@ public class OllamaRuntime {
         HttpResponse<InputStream> r = http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
         boolean append = have > 0 && r.statusCode() == 206;
         try (InputStream in = r.body()) {
+            if (have > 0 && r.statusCode() == 416) {
+                // 이어 받을 데가 없다: 이미 끝까지 받은 파일이다. 맞는 파일인지는 받은 뒤의 sha256 확인이 가린다.
+                progress.accept(have, have);
+                return;
+            }
             if (r.statusCode() != 200 && !append) {
                 String m = "실행기를 받지 못했습니다(상태 " + r.statusCode() + ")";
                 throw r.statusCode() / 100 == 4 ? new Refused(m) : new IOException(m);
             }
             long done = append ? have : 0;
-            long total = asset.bytes();
+            // 끝은 서버가 알려 준 길이로 잡는다. 적어 둔 크기와 다르면 받은 뒤의 sha256 확인이 걸러 낸다.
+            long total = served(r, have, append);
             try (OutputStream out = append ? Files.newOutputStream(to, StandardOpenOption.APPEND)
                     : Files.newOutputStream(to, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
                 byte[] buf = new byte[1 << 16];
@@ -289,6 +296,23 @@ public class OllamaRuntime {
                 throw new IOException("실행기를 받다가 연결이 끊겼습니다(" + done / 1_000_000 + "MB / " + total / 1_000_000 + "MB)");
             }
         }
+    }
+
+    /** 서버가 알려 준 파일 전체 길이. 206이면 Content-Range의 "/전체", 200이면 Content-Length. 알려 주지 않으면 적어 둔 크기. */
+    private long served(HttpResponse<?> r, long have, boolean append) {
+        if (append) {
+            String range = r.headers().firstValue("Content-Range").orElse("");
+            int slash = range.lastIndexOf('/');
+            if (slash >= 0) {
+                try {
+                    return Long.parseLong(range.substring(slash + 1).strip());
+                } catch (NumberFormatException e) {
+                    return asset.bytes();
+                }
+            }
+            return r.headers().firstValueAsLong("Content-Length").stream().map(n -> n + have).findFirst().orElse(asset.bytes());
+        }
+        return r.headers().firstValueAsLong("Content-Length").orElse(asset.bytes());
     }
 
     /** 압축 안의 경로가 대상 폴더 밖을 가리키면 멈춘다. */
