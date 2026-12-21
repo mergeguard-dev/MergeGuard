@@ -50,7 +50,7 @@ jobs:
           (cd backend && ./gradlew -q test)
           (cd runner && ./gradlew -q test)
           (cd server && ./gradlew -q test)
-          (cd web && npm ci --silent && npm test --silent)
+          (cd web && npm ci --silent && npm run fixtures --silent && npm test --silent)
 
       - name: 묶음 만들기
         run: packaging/build-dist.sh "${{ steps.v.outputs.version }}"
