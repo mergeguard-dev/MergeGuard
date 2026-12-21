@@ -42,6 +42,9 @@ class OllamaRuntimeTest {
     byte[] archive;
     volatile boolean hasModel;
     volatile boolean pulled;
+    final java.util.List<String> ranges = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final java.util.concurrent.atomic.AtomicInteger cuts = new java.util.concurrent.atomic.AtomicInteger();
+    volatile boolean rangeOk = true;
 
     @BeforeEach
     void up() throws IOException {
@@ -49,8 +52,22 @@ class OllamaRuntimeTest {
         archive = zip(Map.of("ollama", "#!/bin/sh\necho \"$OLLAMA_HOST $1\" > '" + marker + "'\nexec sleep 300\n", "lib/readme.txt", "lib"));
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/release.zip", x -> {
-            x.sendResponseHeaders(200, archive.length);
-            x.getResponseBody().write(archive);
+            String range = x.getRequestHeaders().getFirst("Range");
+            ranges.add(range == null ? "" : range);
+            int from = range != null && rangeOk ? Integer.parseInt(range.replaceAll("\\D+", "")) : 0;
+            if (from > 0) {
+                x.getResponseHeaders().add("Content-Range", "bytes " + from + "-" + (archive.length - 1) + "/" + archive.length);
+            }
+            x.sendResponseHeaders(from > 0 ? 206 : 200, archive.length - from);
+            // cuts가 남아 있으면 절반쯤 보내고 연결을 끊는다
+            int end = cuts.getAndDecrement() > 0 ? from + (archive.length - from) / 2 : archive.length;
+            x.getResponseBody().write(archive, from, end - from);
+            x.getResponseBody().flush();
+            if (end < archive.length) {
+                // 약속한 길이보다 적게 보내고 끊는다
+                x.getResponseBody().close();
+                return;
+            }
             x.close();
         });
         // 실행기가 켜지기 전에는 Ollama가 없는 것처럼 답하지 않는다(503).
@@ -100,7 +117,9 @@ class OllamaRuntimeTest {
     }
 
     private OllamaRuntime runtime(String sha) {
-        return new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/release.zip", sha, archive.length, "zip"), "9.9.9", url());
+        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/release.zip", sha, archive.length, "zip"), "9.9.9", url());
+        rt.retryWait = java.time.Duration.ofMillis(10);
+        return rt;
     }
 
     @Test
@@ -126,6 +145,45 @@ class OllamaRuntimeTest {
         try (var s = Files.list(tmp.resolve("data/ollama"))) {
             assertEquals(0, s.count(), "받다 만 파일이나 풀다 만 폴더가 남지 않는다");
         }
+    }
+
+    @Test
+    void 받다가_끊기면_받은_데부터_이어_받는다() throws Exception {
+        cuts.set(2);
+        OllamaRuntime rt = runtime(sha(archive));
+        rt.install((a, b) -> { });
+        assertTrue(rt.installed());
+        assertEquals(3, ranges.size(), ranges.toString());
+        assertEquals("", ranges.get(0));
+        assertTrue(ranges.get(1).startsWith("bytes=") && ranges.get(2).startsWith("bytes="), ranges.toString());
+        try (var s = Files.list(tmp.resolve("data/ollama"))) {
+            assertTrue(s.noneMatch(f -> f.getFileName().toString().startsWith("download-")), "다 풀면 받은 파일을 지운다");
+        }
+    }
+
+    @Test
+    void 이번에_다_못_받으면_남겨_두고_다음에_누를_때_잇는다() throws Exception {
+        cuts.set(OllamaRuntime.DOWNLOAD_TRIES);
+        OllamaRuntime rt = runtime(sha(archive));
+        IOException e = assertThrows(IOException.class, () -> rt.install((a, b) -> { }));
+        assertTrue(e.getMessage().contains("이어서 받습니다"), e.getMessage());
+        Path part = tmp.resolve("data/ollama/download-9.9.9.part");
+        long kept = Files.size(part);
+        assertTrue(kept > 0 && kept < archive.length, "받은 데까지 남는다: " + kept);
+        ranges.clear();
+        rt.install((a, b) -> { });
+        assertTrue(rt.installed());
+        assertEquals(java.util.List.of("bytes=" + kept + "-"), ranges);
+    }
+
+    @Test
+    void 서버가_이어_받기를_받지_않으면_처음부터_받는다() throws Exception {
+        rangeOk = false;
+        cuts.set(1);
+        OllamaRuntime rt = runtime(sha(archive));
+        rt.install((a, b) -> { });
+        assertTrue(rt.installed());
+        assertEquals(2, ranges.size(), ranges.toString());
     }
 
     @Test
