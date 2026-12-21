@@ -80,7 +80,9 @@ export function createHttpApi(base = ''): MergeGuardApi {
     },
     getVersionLog: (id, v, name) => optionalText(`/api/runs/${encodeURIComponent(id)}/versions/${v}/log?name=${name}`),
     async listExamples() {
-      // 서버에는 예시 목록 API가 없으므로 웹에 같이 들어 있는 공개 예시 사본을 쓴다.
+      // 서버가 examples/ 의 공개 예시를 직접 준다. 예전 서버(목록 API가 없음)에서는 웹에 같이 들어 있는 사본을 쓴다.
+      const list = await optional<{ name: string; input: unknown }[]>('/api/examples').catch(() => null)
+      if (list && list.length) return list.map((e) => ({ name: e.name, load: async () => e.input }))
       return fixtureExamples()
     },
   }

@@ -36,6 +36,20 @@ cp -R plugin "$STAGE/plugin"
 cp docs/QUICKSTART.md packaging/INSTALL.md "$STAGE/docs/"
 cp README.md "$STAGE/"
 [ ! -f LICENSE ] || cp LICENSE "$STAGE/"
+
+# 예제 저장소. lab/ 의 스크립트로 임시 폴더에 만든 뒤 Git 묶음 파일로 담는다(커밋 날짜와 작성자가 고정이라 어디서 만들어도 같다).
+# 설치본은 처음 켤 때 이것을 풀어 "예제로 써 보기"에 등록한다(server 의 Examples.java). 받는 쪽에는 git 만 있으면 된다.
+echo "예제 저장소를 묶습니다..." >&2
+mkdir -p "$STAGE/lab"
+LABTMP="$(mktemp -d)"
+node -e 'for (const e of JSON.parse(require("fs").readFileSync("packaging/examples.json","utf8"))) console.log(e.id+" "+e.build)' | while read -r id build; do
+  bash "$build" "$LABTMP/$id" > /dev/null
+  git -C "$LABTMP/$id" bundle create -q "$STAGE/lab/$id.bundle" --all
+  git bundle verify -q "$STAGE/lab/$id.bundle"
+done
+rm -rf "${LABTMP:?}"
+node -e 'const l=JSON.parse(require("fs").readFileSync("packaging/examples.json","utf8")).map(({id,domain,title,pair})=>({id,domain,title,pair}));require("fs").writeFileSync(process.argv[1],JSON.stringify(l,null,2)+"\n")' "$STAGE/lab/examples.json"
+[ "$(ls "$STAGE/lab"/*.bundle | wc -l | tr -d ' ')" = "$(grep -c '"id"' "$STAGE/lab/examples.json")" ] || { echo "예제 묶음 수가 목록과 다릅니다" >&2; exit 1; }
 # 함께 들어가는 다른 사람의 라이브러리와 그 라이선스 고지. 실제로 묶음에 들어간 파일에서 읽어 만든다.
 # 라이선스 표시를 찾지 못한 것이 있으면 여기서 멈춘다(확인하지 않은 것을 넣지 않는다).
 echo "제3자 라이선스 고지를 만듭니다..." >&2

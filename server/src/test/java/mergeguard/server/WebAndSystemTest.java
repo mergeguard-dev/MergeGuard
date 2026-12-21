@@ -66,6 +66,22 @@ class WebAndSystemTest {
     }
 
     @Test
+    void 예시_입력을_서버가_직접_내보낸다() throws Exception {
+        HttpResponse<String> res = get("/api/examples");
+        assertEquals(200, res.statusCode());
+        JsonNode list = JsonMapper.builder().build().readTree(res.body());
+        java.util.List<String> names = new java.util.ArrayList<>();
+        list.forEach(e -> names.add(e.path("name").asString()));
+        // examples/ 폴더의 공개 예시 넷. 스키마 파일은 예시가 아니다.
+        assertEquals(java.util.List.of("booking-boundary", "booking-overlap", "notice-disjoint", "notice-overlap"), names);
+        for (JsonNode e : list) {
+            // 화면은 이름의 앞부분으로 그 프로젝트의 예시를 고른다. 입력의 domain과 맞아야 한다.
+            assertTrue(e.path("name").asString().startsWith(e.path("input").path("domain").asString() + "-"), e.toString());
+            assertEquals(e.path("name").asString(), e.path("input").path("caseId").asString(), e.toString());
+        }
+    }
+
+    @Test
     void 화면이_붙여_넣을_명령의_위치를_알려_준다() throws Exception {
         JsonNode s = JsonMapper.builder().build().readTree(get("/api/system").body());
         assertTrue(s.path("cli").asString().endsWith("/bin/mergeguard"), s.toString());

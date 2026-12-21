@@ -204,6 +204,15 @@ jobs:
           }
           $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
           if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
+          # 묶음에 든 예제 두 개가 처음 켤 때 풀려 "예제로 써 보기"에 나와야 한다(git만 쓴다).
+          $projects = Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/projects"
+          foreach ($id in 'notice-lab', 'booking-lab') {
+            $p = @($projects) | Where-Object { $_.id -eq $id }
+            if (-not $p) { Get-Content $first -Tail 20 -Encoding UTF8; throw "예제 $id 가 없습니다" }
+            if (-not $p.example -or -not $p.available) { throw "예제 $id 를 쓸 수 없습니다: example=$($p.example) available=$($p.available)" }
+            if (@($p.branches).Count -lt 4) { throw "예제 $id 의 브랜치가 모자랍니다: $($p.branches -join ', ')" }
+            Write-Host "예제 ${id}: 브랜치 $(@($p.branches).Count)개"
+          }
           # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다.
           exit 0
 
