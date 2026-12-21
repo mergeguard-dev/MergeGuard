@@ -10,6 +10,7 @@ export type Route =
   | { name: 'pair'; params: URLSearchParams }
   | { name: 'analysis'; id: string }
   | { name: 'project'; id: string }
+  | { name: 'settings'; params: URLSearchParams }
   | { name: 'notFound' }
 
 export function parseRoute(hash: string): Route {
@@ -21,6 +22,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'examples' && parts.length === 1) return { name: 'examples' }
   if (parts[0] === 'new') return { name: 'new', params }
   if (parts[0] === 'pair') return { name: 'pair', params }
+  if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings', params }
   if (parts[0] === 'analyses' && parts.length === 2) return { name: 'analysis', id: parts[1] }
   if (parts[0] === 'projects' && parts.length === 2) return { name: 'project', id: parts[1] }
   if (parts[0] === 'runs' && parts.length === 2) return { name: 'compare', runId: parts[1] }

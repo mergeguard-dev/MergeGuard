@@ -1162,3 +1162,32 @@
 - 증거 파일 또는 커밋 ID, 실행 ID — PR 9 병합 `bf1a560`, PR 13 병합 `f76301a`(수정 커밋 `05e28b4`), PR 12 병합 `08b99f7`(수정 커밋 `02c3986`). 조율 세션 전달로 적는 것: PR 4 병합 `236fe29`, PR 5 병합 `cff1194`(검토 커밋 `305bb6d`).
 - 다음 작업 — 디스크 여유가 돌아오면 `RunApiTest` 진행 상황 테스트만 20회 반복해 0실패인지 확인한다.
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 DEPLOY-03 AI 연결과 GitHub 로그인 김수빈(요청)
+
+- 해결하려던 문제 — 김수빈: "사용자가 가지고 있는 ai 아무거나 바로 연결되게 해도 되고", "바로 ai 연결 누르면 ai 로그인 창 뜨면서 로그인 하고 연결되게 가능?", "그러면 이 앱에서 로그인이 필요한건 ai 로그인, 깃허브 로그인 두개네?"(2026-12-21, 조율 담당이 원문을 붙여 전달). Claude Code가 없는 사람도 가진 AI로 변경의 뜻을 읽은 시험 상황을 받을 수 있어야 하고, 비공개 저장소를 주소만으로 가져올 수 있어야 한다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥.
+- 바꾼 것
+  1. server: `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`. `/api/ai*`(연결 저장, 시험, 끊기, OpenRouter OAuth PKCE 로그인), `POST /api/analyses`의 `engine: "connected"`, `/api/github*`(기기 인증), 로그인 토큰으로 저장소 받기. API 1.7.
+  2. web: 위쪽 메뉴 "연결"(AI 연결, GitHub 로그인), "병합 전 점검"의 "연결한 AI에게 맡기기", 분석 화면의 서비스 이름 표시.
+  3. 문서: `server/API.md` 1.7, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`(Cursor, VS Code, Gemini CLI, Codex).
+  4. 결함 수정: 내장 생성기 제안을 실행한 기록의 source가 `claude-code:`로 남던 것을 제안을 만든 도구 이름으로 적게 했다.
+- 근거로 읽은 공식 문서 — OpenRouter OAuth PKCE(`openrouter.ai/docs/guides/overview/auth/oauth`), Gemini의 OpenAI 호환 주소(`ai.google.dev/gemini-api/docs/openai`), GitHub 기기 인증(`docs.github.com`의 "Authorizing OAuth apps" device flow), Anthropic 호출은 공식 Java SDK 3.24.0.
+- 확인한 것
+  - 테스트: server 88건(+8, `ConnectTest`), web 80건(+4), 타입 검사 통과. 이 PC에서 실행했다. 바깥 서비스(OpenRouter, Anthropic, OpenAI 호환, GitHub)는 테스트 안의 가짜 서버가 답했고 유료 호출은 없다.
+  - 테스트가 보는 것: 키가 응답과 다시 읽은 설정에 나오지 않음, 키 파일 권한 rw-------, 다른 출처 요청 403, state가 틀리거나 다시 쓴 OpenRouter 코드 거절, AI가 낸 틀린 입력은 invalid로 남고 실행되지 않음, AI 실패 메시지에 키가 섞이지 않음, GitHub 토큰이 응답에 없음, 만료 시 새로 받기.
+  - 실제 화면(임시 서버 8096): "연결" 화면이 뜨고, "GitHub 로그인"을 누르면 GitHub가 실제 코드를 내줬다(등록한 OAuth 앱의 기기 인증이 켜져 있다는 뜻. 코드는 넣지 않고 취소했다). OpenRouter 로그인 주소가 열린다(HTTP 200). 틀린 state의 콜백은 실패 화면으로 돌아간다.
+  - `/mcp`가 Claude Code가 아닌 일반 요청에 답함. Codex CLI 0.165.0이 주소 설정을 streamable_http로 읽음(설정 파일은 바꾸지 않았다).
+  - 무작위 방식 비교(남은 것): booking-lab은 무작위 5개 중 1개 위반, 맞춘 방식도 5개 중 1개 위반으로 같다. shop-lab은 고친 뒤 4개 중 1개 위반(다섯째는 못 돌림). 앞서 notice-lab도 4 대 4였다. 공개 예제 셋 가운데 맞춘 방식이 무작위보다 낫다는 결과는 하나도 없다. shop-lab은 무작위 생성기가 없어 비교하지 못했다.
+- 확인하지 못한 것 — 실제 OpenRouter 로그인 끝까지(계정 필요), 실제 키로 한 AI 호출과 그 제안의 품질, Anthropic의 대체 모델(fallbacks) 경로가 실제 API에서 도는지, GitHub 로그인을 끝낸 뒤 비공개 저장소 받기, Cursor·VS Code·Gemini CLI에서의 실제 연결, Codex에서 도구를 실제로 부르기. 내장 무료 모델(2b)은 아직 없다.
+- 덧붙임(같은 날, 통합 작업의 검토를 받아 고친 것)
+  1. 저장된 키가 다른 주소로 나갈 수 있던 결함: 키를 비워 저장하면 같은 서비스의 키를 다시 썼는데, `compatible`과 `local`은 주소를 바꿀 수 있어 연결 시험 때 저장된 키가 새 주소로 나갈 수 있었다. 이제 서비스와 주소가 모두 같을 때만 다시 쓰고, 아니면 버린다.
+  2. 모든 요청에 Host 검사(`localhost`, `127.0.0.1`, `[::1]`만, 아니면 403 `FORBIDDEN_HOST`). 키와 토큰을 다루는 요청과 `engine: "connected"`는 Origin이 없어도 거절한다(화면에서만).
+  3. "이 PC의 모델"은 이 PC 안의 주소만 받게 하고 안내 문구를 그에 맞췄다. 다른 주소는 "OpenAI 호환 주소"로 연결한다.
+  4. GitHub 권한: 비공개 저장소를 받으려면 OAuth 앱에서는 `repo`가 필요하다(읽기 전용 범위가 없다). 그대로 두고 화면에 이유를 적었다. 읽기 전용으로 좁히려면 GitHub App(Contents 읽기)으로 바꿔야 한다. 하지 않았다.
+  5. 토큰 만료: 실제 로그인을 끝내 보지 않아 응답에 만료 시간이 오는지 확인하지 못했다. Client ID가 `Ov23li`로 시작해 OAuth 앱으로 보이고, OAuth 앱 토큰은 만료되지 않는 것으로 안다(추정). 코드는 만료 시간과 새로 받기용 토큰이 오면 쓰고, 안 오면 만료 없는 토큰으로 다룬다. 가짜 응답 테스트는 만료되는 쪽만 있다.
+  - 테스트: server 89건 통과(이 PC). Host 검사가 모든 요청에 걸리므로 127.0.0.1이나 localhost가 아닌 이름으로 서버를 열던 사용법은 막힌다(영향: 지금까지 문서에 그런 사용법은 없다).
+- 평가 스냅샷에 미치는 영향 — backend, runner, inputgen의 판정과 실행 코드는 바꾸지 않았다. server에서 바뀐 실행 관련 동작은 제안 실행 기록의 `source` 글자뿐이고(판정과 무관), 새 엔진은 `engine: "connected"`를 줄 때만 돈다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — GitHub OAuth 앱 등록과 Client ID 전달(김수빈). 그 밖은 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)

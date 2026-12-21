@@ -33,6 +33,8 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
   const [text, setText] = useState('')
   const [submitErr, setSubmitErr] = useState<Error | null>(null)
   const [analyses] = useAsync(() => api.listAnalyses().catch(() => null), [api])
+  const [ai] = useAsync(() => (api.getAi ? api.getAi().catch(() => null) : Promise.resolve(null)), [api])
+  const aiStatus = ai.state === 'ready' ? ai.data : null
   const [detail] = useAsync(() => (projectId ? api.getProject(projectId).catch(() => null) : Promise.resolve(null)), [api, projectId])
   const aiReady = analyses.state === 'ready' && analyses.data !== null
 
@@ -182,6 +184,15 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
       setSubmitErr(e as Error)
     }
   }
+  const askConnected = async () => {
+    setSubmitErr(null)
+    try {
+      const n = await api.createAnalysis({ projectId, a, b, engine: 'connected' })
+      navigate(`/analyses/${n.id}`)
+    } catch (e) {
+      setSubmitErr(e as Error)
+    }
+  }
   const chooseProject = (id: string) => {
     setProjectId(id)
     setA('')
@@ -323,13 +334,19 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
             <div className="ask-claude">
               <p>
                 <strong>어떤 상황을 시험할지 모르겠다면</strong>
-                두 브랜치의 변경을 읽어 시험할 상황을 만들어 줍니다. AI 없이도 되고, Claude Code가 있으면 변경의 뜻까지 읽어 제안합니다. 실행할지는
-                제안을 보고 정합니다.
+                두 브랜치의 변경을 읽어 시험할 상황을 만들어 줍니다. AI 없이도 되고, AI를 쓰면 변경의 뜻까지 읽어 제안합니다. 실행할지는 제안을 보고
+                정합니다.{' '}
+                {aiStatus && !aiStatus.connected && <a href={href('/settings')}>가진 AI 연결하기</a>}
               </p>
               <span className="ask-actions">
                 <ActionButton run={generate} busyLabel="만드는 중…" className="btn" disabled={!branchesReady}>
                   시험 상황 자동으로 만들기
                 </ActionButton>
+                {aiStatus?.connected && (
+                  <ActionButton run={askConnected} busyLabel="요청 중…" className="btn" disabled={!branchesReady} title="입력 형식, 승인한 규칙, 두 브랜치의 변경 내용을 연결한 AI 서비스로 보냅니다">
+                    연결한 AI에게 맡기기 ({aiStatus.title})
+                  </ActionButton>
+                )}
                 <ActionButton run={askClaude} busyLabel="요청 중…" className="btn" disabled={!branchesReady}>
                   Claude에게 변경 분석 맡기기
                 </ActionButton>

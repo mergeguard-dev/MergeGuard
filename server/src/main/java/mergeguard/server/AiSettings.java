@@ -1,0 +1,169 @@
+package mergeguard.server;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.http.HttpStatus;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 사용자가 연결한 AI 서비스 하나의 설정. 이 PC의 데이터 폴더 안 ai.json(소유자만 읽고 쓰기)에만 둔다.
+ * 키는 밖으로 내보내지 않는다: {@link #view()}에는 키가 있는지 여부만 들어간다.
+ */
+public class AiSettings {
+    /** @param apiKey 없을 수 있다(이 PC에서 도는 모델) */
+    public record Config(String provider, String baseUrl, String model, String apiKey) {
+        @Override
+        public String toString() {
+            return "Config[" + provider + ", " + baseUrl + ", " + model + ", key=" + (apiKey == null ? "none" : "set") + "]";
+        }
+    }
+
+    /**
+     * @param baseUrl      정해진 주소. null이면 사용자가 적는다
+     * @param defaultModel null이면 사용자가 적는다
+     * @param keyRequired  키가 꼭 있어야 하는지
+     */
+    public record Provider(String id, String title, String baseUrl, String defaultModel, boolean keyRequired, String keyPage) {
+    }
+
+    // 주소 출처: OpenRouter https://openrouter.ai/docs/guides/overview/auth/oauth ,
+    // Gemini https://ai.google.dev/gemini-api/docs/openai (OpenAI 호환 주소, 키는 Bearer). 2026-12-21 확인.
+    static final List<Provider> PROVIDERS = List.of(
+            new Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto", true, "https://openrouter.ai/keys"),
+            new Provider("anthropic", "Anthropic (Claude)", null, "claude-opus-5-5", true, "https://platform.claude.com/"),
+            new Provider("openai", "OpenAI", "https://api.openai.com/v1", null, true, "https://platform.openai.com/api-keys"),
+            new Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", null, true,
+                    "https://aistudio.google.com/apikey"),
+            new Provider("local", "이 PC에서 도는 모델 (Ollama 등)", "http://127.0.0.1:11434/v1", null, false, null),
+            new Provider("compatible", "OpenAI 호환 주소", null, null, false, null));
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final Path file;
+
+    public AiSettings(Path file) {
+        this.file = file;
+    }
+
+    static Provider provider(String id) {
+        return PROVIDERS.stream().filter(p -> p.id().equals(id)).findFirst()
+                .orElseThrow(() -> ApiException.badRequest("INVALID_REQUEST", "provider는 " + PROVIDERS.stream().map(Provider::id).toList() + " 중 하나"));
+    }
+
+    public synchronized Optional<Config> get() {
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode n = JSON.readTree(Files.readAllBytes(file));
+            return Optional.of(new Config(text(n, "provider"), text(n, "baseUrl"), text(n, "model"), text(n, "apiKey")));
+        } catch (IOException | RuntimeException e) {
+            // 내용은 키일 수 있으므로 오류에 싣지 않는다.
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "AI_SETTINGS_BROKEN", "AI 연결 설정 파일을 읽지 못했습니다. 연결을 끊고 다시 연결해 주세요");
+        }
+    }
+
+    public Config require() {
+        return get().orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "AI_NOT_CONNECTED", "연결된 AI가 없습니다. 설정에서 먼저 연결해 주세요"));
+    }
+
+    /** 화면에 보여 줄 상태. 키는 넣지 않는다. */
+    public Map<String, Object> view() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        Optional<Config> c = get();
+        m.put("connected", c.isPresent());
+        c.ifPresent(v -> {
+            m.put("provider", v.provider());
+            m.put("title", provider(v.provider()).title());
+            m.put("model", v.model());
+            m.put("baseUrl", v.baseUrl());
+            m.put("keySet", v.apiKey() != null);
+        });
+        m.put("providers", PROVIDERS);
+        return m;
+    }
+
+    /**
+     * @param apiKey 비어 있고 같은 서비스가 이미 연결돼 있으면 있던 키를 그대로 쓴다
+     */
+    public synchronized Config save(String providerId, String baseUrl, String model, String apiKey) {
+        Provider p = provider(providerId);
+        String url = p.baseUrl() != null && !p.id().equals("local") ? p.baseUrl() : blank(baseUrl) ? p.baseUrl() : baseUrl.strip();
+        if (p.id().equals("anthropic")) {
+            url = null;
+        } else {
+            url = checkUrl(url);
+        }
+        String m = blank(model) ? p.defaultModel() : model.strip();
+        if (m == null || m.length() > 100 || m.chars().anyMatch(ch -> ch <= ' ' || Character.isISOControl(ch))) {
+            throw ApiException.badRequest("INVALID_REQUEST", "모델 이름을 적어 주세요(100자 이하, 빈칸 없이)");
+        }
+        if (p.id().equals("local") && !isLocal(url)) {
+            throw ApiException.badRequest("INVALID_REQUEST", "\"이 PC의 모델\"은 localhost나 127.0.0.1 주소만 받습니다. 다른 주소는 \"OpenAI 호환 주소\"로 연결해 주세요");
+        }
+        // 저장된 키는 같은 서비스의 같은 주소로만 다시 쓴다. 주소가 바뀌면 키가 새 주소로 나가지 않게 다시 입력받는다.
+        String sameUrl = url;
+        String key = blank(apiKey)
+                ? get().filter(c -> c.provider().equals(p.id()) && java.util.Objects.equals(c.baseUrl(), sameUrl)).map(Config::apiKey).orElse(null)
+                : apiKey.strip();
+        if (key != null && (key.length() > 500 || key.chars().anyMatch(ch -> ch <= ' ' || ch > 126))) {
+            throw ApiException.badRequest("INVALID_REQUEST", "키 형식이 맞지 않습니다(빈칸이나 줄바꿈이 섞였는지 확인해 주세요)");
+        }
+        if (key == null && p.keyRequired()) {
+            throw ApiException.badRequest("INVALID_REQUEST", "키를 붙여 넣어 주세요");
+        }
+        Config c = new Config(p.id(), url, m, key);
+        ObjectNode n = JSON.createObjectNode().put("provider", c.provider()).put("baseUrl", c.baseUrl()).put("model", c.model()).put("apiKey", c.apiKey());
+        Secrets.write(file, JSON.writeValueAsBytes(n));
+        return c;
+    }
+
+    public synchronized void clear() {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 키를 평문으로 보내지 않도록 https만 받는다. 이 PC 안의 주소는 http도 된다. */
+    static String checkUrl(String url) {
+        try {
+            URI u = URI.create(url == null ? "" : url);
+            String host = u.getHost();
+            boolean local = host != null && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]"));
+            if (host == null || u.getUserInfo() != null || u.getQuery() != null || u.getFragment() != null
+                    || !("https".equals(u.getScheme()) || local && "http".equals(u.getScheme()))) {
+                throw new IllegalArgumentException();
+            }
+            String s = u.toString();
+            return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("INVALID_REQUEST", "주소는 https://로 시작해야 합니다(이 PC 안의 주소만 http://localhost 가능)");
+        }
+    }
+
+    private static boolean isLocal(String url) {
+        String h = URI.create(url).getHost();
+        return h != null && (h.equals("localhost") || h.equals("127.0.0.1") || h.equals("[::1]") || h.equals("::1"));
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static String text(JsonNode n, String f) {
+        JsonNode v = n.get(f);
+        return v != null && v.isString() ? v.asString() : null;
+    }
+}

@@ -8,6 +8,7 @@ import { RunCompare } from './screens/RunCompare'
 import { RunDetailScreen } from './screens/RunDetail'
 import { RunList } from './screens/RunList'
 import { RunSetup } from './screens/RunSetup'
+import { SettingsScreen } from './screens/SettingsScreen'
 import { Empty, Icon } from './components/ui'
 import { PairScreen } from './screens/booking'
 
@@ -43,6 +44,11 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
               <a className={route.name === 'new' ? 'active' : ''} aria-current={route.name === 'new' ? 'page' : undefined} href={href('/new')}>
                 병합 전 점검
               </a>
+              {api.mode === 'http' && (
+                <a className={route.name === 'settings' ? 'active' : ''} aria-current={route.name === 'settings' ? 'page' : undefined} href={href('/settings')}>
+                  연결
+                </a>
+              )}
             </nav>
             <div className="topbar-end">
               {api.mode === 'fixtures' && (
@@ -69,6 +75,7 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
           {route.name === 'pair' && <PairScreen params={route.params} />}
           {route.name === 'analysis' && <AnalysisScreen key={route.id} id={route.id} />}
           {route.name === 'project' && <ProjectScreen key={route.id} id={route.id} />}
+          {route.name === 'settings' && <SettingsScreen params={route.params} />}
           {route.name === 'notFound' && (
             <Empty title="없는 화면입니다">
               <a href={href('/')}>처음으로</a>

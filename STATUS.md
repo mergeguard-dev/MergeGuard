@@ -662,3 +662,9 @@
 - 하지 않은 것 — 20회 0실패 확인, 맥에서의 server 전체 테스트, 태그 경로(`publish`) 실행, 태그·Release·공개 전환, PR마다 테스트를 돌리는 워크플로(PR 6의 `ci.yml`로 이미 있어 만들지 않았다), 화면 점검, Docker 회귀.
 - 다음 한 가지 — 디스크 여유가 돌아오면 `RunApiTest` 진행 상황 테스트만 20회 반복해 0실패인지 확인한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (배포 3: AI 연결과 GitHub 로그인) / Claude Code(Fable 5.2, 조율 담당 전달 범위)
+
+- 변경 파일 — server `AiSettings`, `AiClient`, `AiAssist`, `ConnectController`, `GitHubLogin`, `SameOrigin`, `Secrets`, `AnalysisService`, `AnalysisController`, `RepoImporter`, `AppConfig`, `RunController`, `build.gradle.kts`, 테스트 `ConnectTest`. web `SettingsScreen`, `RunSetup`, `AnalysisScreen`, `App`, `router`, `api/*`, `components/Ai`, `index.css`, 테스트 2개. `server/API.md`, `docs/QUICKSTART.md`, `docs/MCP-CLIENTS.md`.
+- 테스트 — server 80 → 88, web 76 → 80. inputgen 44, backend, runner는 그대로.
+- 남은 것 — 실제 계정으로 OpenRouter 로그인과 GitHub 로그인을 끝까지 해 보기(김수빈), 내장 무료 모델, 데모 페이지, 8080을 새 판으로 바꾸기.

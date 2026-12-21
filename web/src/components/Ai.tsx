@@ -17,9 +17,12 @@ const DECISION = {
 } as const
 const VIA: Record<string, string> = { web: '웹에서', terminal: '터미널에서', run: '실행하면서' }
 
+/** 설정에서 연결한 AI 서비스의 이름 */
+const SERVICE: Record<string, string> = { openrouter: 'OpenRouter', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', local: '이 PC의 모델', compatible: '연결한 AI' }
+
 export function engineName(a: Analysis) {
   if (!a.engine) return 'Claude Code'
-  const tool = a.engine.tool === 'claude-code' ? 'Claude Code' : a.engine.tool === 'mergeguard' ? 'MergeGuard 내장 생성기' : a.engine.tool
+  const tool = a.engine.tool === 'claude-code' ? 'Claude Code' : a.engine.tool === 'mergeguard' ? 'MergeGuard 내장 생성기' : (SERVICE[a.engine.tool] ?? a.engine.tool)
   return a.engine.model ? `${tool} (${a.engine.model})` : tool
 }
 
