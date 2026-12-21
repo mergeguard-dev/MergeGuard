@@ -425,6 +425,13 @@ function AutoSetup({ id, branches, onDone, again }: { id: string; branches: stri
         </span>
         <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다" />
       </label>
+      <ul className="setup-know" aria-label="누르기 전에 알아 둘 것">
+        <li>
+          한 번 누르면 연결한 AI를 최대 {s?.maxAiCalls ?? 4}번 부릅니다.{' '}
+          {ai.data.provider === 'local' ? '지금 연결한 것은 이 PC의 모델이라 요금은 나가지 않습니다.' : '유료 서비스면 그만큼 요금이 나갈 수 있습니다.'}
+        </li>
+        <li>사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다. 믿을 수 있는 저장소에서만 누르세요.</li>
+      </ul>
       <div className="settings-row">
         <ActionButton className="btn btn-primary" busyLabel="시작하는 중…" run={start} disabled={!a || !b || a === b}>
           {again ? 'AI에게 다시 맡기기' : 'AI에게 준비 맡기기'}

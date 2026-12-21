@@ -453,7 +453,7 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 | 요청 | 설명 |
 |---|---|
-| `GET /api/projects/{id}/setup` | 마지막 자동 준비의 상태. 한 적이 없으면 `{"status": "idle"}`. 서버를 다시 켜면 지워진다 |
+| `GET /api/projects/{id}/setup` | 마지막 자동 준비의 상태. 한 적이 없으면 `status`가 `idle`. 어느 상태든 `maxAiCalls`(한 번 맡기면 AI를 부르는 최대 횟수, 지금 4)가 들어 있어 화면이 누르기 전에 알려 준다. 서버를 다시 켜면 지워진다 |
 | `POST /api/projects/{id}/setup` | 본문 `{"a": "<브랜치>", "b": "<브랜치>", "requirement": "<선택, 500자 이하>"}`. 바로 `running` 상태를 돌려주고 뒤에서 일한다. 화면에서 보낸 요청만 받는다(Origin 필수) |
 
 상태의 필드: `status`(`idle`, `running`, `done`, `failed`), `a`, `b`, `engine{tool, model}`, `log[{at, text}]`, `aiCalls`, `filesSent`, `charsSent`, `filesNotSent`, `trials[{branch, ok, output}]`(마지막 초안으로 한 연결 시험), `trialPassed`, `rules[{id, readable, status: "pending" | "refused", reason}]`, `error{code, message}`.

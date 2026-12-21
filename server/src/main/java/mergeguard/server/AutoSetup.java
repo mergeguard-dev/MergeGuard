@@ -137,14 +137,17 @@ public class AutoSetup {
         this.executor = executor;
     }
 
-    /** @return 마지막 자동 준비의 상태. 한 적이 없으면 {status: "idle"} */
+    /**
+     * @return 마지막 자동 준비의 상태. 한 적이 없으면 {status: "idle"}.
+     *         maxAiCalls는 한 번 맡겼을 때 AI를 부르는 최대 횟수다. 화면이 누르기 전에 알려 주는 데 쓴다.
+     */
     public JsonNode view(String projectId) {
         ObjectNode s = states.get(projectId);
         if (s == null) {
-            return JSON.createObjectNode().put("status", "idle");
+            return JSON.createObjectNode().put("status", "idle").put("maxAiCalls", MAX_CALLS);
         }
         synchronized (s) {
-            return s.deepCopy();
+            return s.deepCopy().put("maxAiCalls", MAX_CALLS);
         }
     }
 
