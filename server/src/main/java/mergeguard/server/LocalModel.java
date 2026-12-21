@@ -61,10 +61,6 @@ public class LocalModel {
         this.background = background;
     }
 
-    /**
-     * 화면에 보여 줄 상태. state는 not_running, no_model, installing, starting, pulling, ready 가운데 하나.
-     * runtime은 실행기를 직접 받아 켤 수 있는지: canInstall이 true면 not_running에서도 누름 한 번으로 끝까지 간다.
-     */
     /** 화면에서 고를 수 있는 무료 모델. 크기는 Ollama 라이브러리가 보여 주는 값(2026-12-22 확인), 라이선스는 모델 카드의 것이다. */
     record Choice(String model, long bytes, String license, boolean slow) {
     }
@@ -91,6 +87,10 @@ public class LocalModel {
         return model;
     }
 
+    /**
+     * 화면에 보여 줄 상태. state는 not_running, no_model, installing, starting, pulling, ready 가운데 하나.
+     * runtime은 실행기를 직접 받아 켤 수 있는지: canInstall이 true면 not_running에서도 누름 한 번으로 끝까지 간다.
+     */
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
         String current = current();
@@ -163,8 +163,11 @@ public class LocalModel {
             }
             long need = runtime.spaceNeeded() - MODEL_SPACE + space(target);
             if (!runtime.installed() && runtime.spaceFree() < need) {
-                throw new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NO_SPACE", "무료 모델을 받을 디스크 공간이 모자랍니다. "
-                        + gb(need) + "GB쯤 필요한데 " + gb(runtime.spaceFree()) + "GB가 남아 있습니다");
+                throw noRoom(need, runtime.spaceFree());
+            }
+            // 실행기는 있고 꺼져 있다. 켠 뒤 모델이 없으면 받으므로 지금 공간을 본다(이미 받아 둔 모델이면 조금 더 엄격할 뿐이다)
+            if (runtime.installed()) {
+                roomFor(target);
             }
             error = null;
             errorCode = null;
@@ -179,11 +182,33 @@ public class LocalModel {
             connect(target);
             return view();
         }
+        roomFor(target);
         pending = target;
         progress = new Progress("pulling", "받을 준비 중", 0, 0);
         background.execute(() -> pull(now, target));
         return view();
     }
+
+    /** 모델을 받기 전에 모델이 들어갈 폴더의 디스크를 본다. 모자라면 받지 않고 필요한 공간과 남은 공간을 알린다. */
+    private void roomFor(String target) {
+        long free = freeSpace.applyAsLong(modelsDir());
+        if (free > 0 && free < space(target)) {
+            throw noRoom(space(target), free);
+        }
+    }
+
+    private static ApiException noRoom(long need, long free) {
+        return new ApiException(HttpStatus.CONFLICT, "LOCAL_MODEL_NO_SPACE", "무료 모델을 받을 디스크 공간이 모자랍니다. "
+                + gb(need) + "GB쯤 필요한데 " + gb(free) + "GB가 남아 있습니다");
+    }
+
+    /** 모델이 들어가는 폴더: 직접 받은 실행기면 그 폴더, 따로 설치한 Ollama면 기본 위치(~/.ollama) */
+    private Path modelsDir() {
+        return runtime != null && runtime.installed() ? runtime.home() : Path.of(System.getProperty("user.home"), ".ollama");
+    }
+
+    /** 남은 공간을 재는 방법. 테스트에서만 바꾼다. 모르면 0을 돌려주고 그때는 막지 않는다 */
+    java.util.function.ToLongFunction<Path> freeSpace = LocalModel::free;
 
     private static String gb(long bytes) {
         return String.format(java.util.Locale.ROOT, "%.1f", bytes / 1e9);
@@ -392,7 +417,7 @@ public class LocalModel {
             if (diskFull(e)) {
                 Progress p = progress;
                 long left = p != null && p.total() > p.completed() ? p.total() - p.completed() : 0;
-                noSpace(free(runtime != null ? runtime.home() : Path.of(System.getProperty("user.home"), ".ollama")), left + space(model) / 2);
+                noSpace(freeSpace.applyAsLong(modelsDir()), left + space(model) / 2);
                 return;
             }
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
