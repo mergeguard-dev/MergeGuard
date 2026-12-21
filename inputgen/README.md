@@ -9,7 +9,7 @@ AI 제안 가져오기, 고정 시드 무작위 입력, 세 방식(EXISTING·RAN
 
 ```bash
 cd inputgen
-./gradlew test installDist          # 테스트 37건
+./gradlew test installDist          # 테스트 43건
 BIN=build/install/mergeguard-inputs/bin/mergeguard-inputs
 ```
 
@@ -21,6 +21,7 @@ BIN=build/install/mergeguard-inputs/bin/mergeguard-inputs
 |---|---|
 | `$BIN import --domain notice --k 5 --proposal ai.json --out dir` | Claude Code 제안(JSON 배열 하나)을 원소마다 검사한다. `dir/proposal.original.json`(받은 바이트 그대로), `dir/inputs/NN-caseId.json`(유효 입력 하나씩), `dir/import.json`(시도·유효·형식 오류·중복·예산 초과·부족 수와 원소별 사유)을 쓴다. 고치거나 다시 만들지 않는다. |
 | `$BIN generate --domain notice --k 5 --seed N` | 고정 시드 무작위 입력 K개를 같은 JSON 배열 형식으로 낸다. 같은 시드면 어느 PC에서나 같은 결과(`SplittableRandom`, JDK 명세로 알고리즘 고정). |
+| `$BIN generate --method targeted --domain notice --k 5 --seed N --repo 저장소 --a 브랜치 --b 브랜치` | AI 없이 겨냥한 입력 K개를 같은 형식으로 낸다(`targeted-v1`). 같은 시드의 무작위 입력 하나에서 출발해, 같은 종류의 목록 두 개를 겹치게 하거나 정수 둘(셋)을 맞닿게 한 후보를 먼저 만든다. `--repo`를 주면 두 브랜치의 변경에서 이름이 닿는 입력 항목과 적힌 숫자를 단서로 순서를 정한다. 실행 결과는 보지 않는다. 유효하지 않은 후보는 버리고 다음 후보를 쓴다(무작위 방식과 다른 점). |
 | `$BIN batch --case ID --repo 실험저장소 --a 브랜치 --b 브랜치 --domain notice --k 5 --seed N --proposal ai.json ...` | 브랜치 쌍 하나에 EXISTING·RANDOM·AI를 실행기로 돌리고 `--csv`(기본 `../records/runs.csv`)에 방식별 요약 한 줄씩 붙인다. 상세는 `--out`(기본 `batches/`)의 묶음 폴더. |
 | `$BIN check-csv --csv ../records/runs.csv` | 헤더, run_id 중복, 사례별 방식 줄 누락·중복, 개발 사본의 final_label 채움을 점검한다. 문제가 있으면 종료 코드 1. |
 | `$BIN score --csv 사본.csv` | 전체와 도메인별 결과를 낸다. 평가 담당자가 개발 폴더 **밖** 사본에 final_label을 붙인 뒤 쓰는 집계. 개발 중에는 쓰지 않는다. |

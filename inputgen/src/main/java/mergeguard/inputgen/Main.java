@@ -17,6 +17,8 @@ import java.util.Map;
  * <pre>
  * import    --domain notice|booking --k 5 --proposal ai.json --out dir
  * generate  --domain notice|booking --k 5 --seed 20261218 [--out random.json]
+ *           [--method targeted --repo 저장소 --a 브랜치 --b 브랜치 [--schema ../examples/input.schema.json]]
+ *           targeted는 AI 없이 두 브랜치의 변경을 읽어 겹침과 경계를 겨냥한다. --repo를 빼면 변경 단서 없이 만든다
  * batch     --case ID --repo 실험저장소 --a 브랜치 --b 브랜치 --domain notice --k 5 --seed N
  *           [--proposal ai.json --prompt ../prompts/generate.md --model 이름 --ai-generation-ms N]
  *           [--methods EXISTING,RANDOM,AI] [--runner ../runner/build/install/mergeguard-run/bin/mergeguard-run]
@@ -91,13 +93,40 @@ public final class Main {
     }
 
     private static void doGenerate(Map<String, String> o) throws IOException {
-        String json = RandomInputGenerator.generate(Domain.of(req(o, "domain")), Integer.parseInt(req(o, "k")),
-                Long.parseLong(req(o, "seed")));
+        Domain domain = Domain.of(req(o, "domain"));
+        int k = Integer.parseInt(req(o, "k"));
+        long seed = Long.parseLong(req(o, "seed"));
+        String json;
+        if ("targeted".equals(o.get("method"))) {
+            var schema = Json.MAPPER.readTree(Path.of(o.getOrDefault("schema", "../examples/input.schema.json")).toFile());
+            var base = Json.MAPPER.readTree(RandomInputGenerator.generate(domain, 1, seed)).get(0);
+            TargetedInputGenerator.Hints hints = !o.containsKey("repo") ? TargetedInputGenerator.Hints.NONE
+                    : DiffHints.from(gitDiff(o.get("repo"), req(o, "b"), req(o, "a")), gitDiff(o.get("repo"), req(o, "a"), req(o, "b")), base);
+            json = TargetedInputGenerator.generate(domain, schema, hints, k, seed);
+        } else {
+            json = RandomInputGenerator.generate(domain, k, seed);
+        }
         if (o.containsKey("out")) {
             Files.writeString(Path.of(o.get("out")), json, StandardCharsets.UTF_8);
         } else {
             OUT.print(json);
         }
+    }
+
+    /** 공통 조상에서 to까지의 변경(git diff from...to). */
+    private static String gitDiff(String repo, String from, String to) throws IOException {
+        Process p = new ProcessBuilder("git", "-C", repo, "diff", "-U0", "--no-color", "--no-ext-diff", from + "..." + to, "--")
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        try {
+            if (p.waitFor() != 0) {
+                throw new IOException("git diff 실패: " + from + "..." + to);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        }
+        return out;
     }
 
     private static void doBatch(Map<String, String> o) throws IOException {
