@@ -906,3 +906,12 @@
 - 평가 스냅샷 영향 — backend, runner, inputgen, prompts 변경 없음. `prompts/generate.md`와 `examples/input.schema.json`의 sha256이 평가조건.md의 값과 같은 것을 확인했다. 스냅샷 뒤에 바뀐 것은 inputgen의 겨냥 생성기 추가(무작위 경로는 그대로)와 runner의 윈도우 전용 분기다. 20건 평가는 다시 돌릴 필요가 없다고 판단했다.
 - 남은 것 — "AI 없이 만들기"의 사후 보조 측정(별도 평가 절차로, 아직 하지 않음). v0.10.0 태그와 맥·윈도우 새 설치 확인. 쇼핑, 재고 예제는 설치본에 없다. 윈도우 실제 PC와 윈도우 Docker 격리는 여전히 확인되지 않았다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (설치본 예제 풀기를 포트 열기 전으로, AUDIT-02) / Claude Code(Fable 5.2, 조율 담당 전달) / 기준: main `5e351f3`
+
+- 문제 — 설치본을 켠 직후 `/api/projects`가 빈 목록을 돌려줄 수 있었다. 예제 풀기(`Examples`)가 서버가 요청을 받기 시작한 뒤에 돌았기 때문이다(AUDIT-01에서 `ApplicationRunner`로 만든 탓). 통합 쪽이 release 워크플로의 bundle 검사에서 찾았다(실행 50820603715, `/api/system`이 뜨자마자 `/api/projects`를 물어 `[]`). 사용자도 처음 연 화면에서 빈 목록을 볼 수 있었다.
+- 한 것 — `Examples`를 `SmartInitializingSingleton`으로 바꿔 웹 서버가 포트를 열기 전에 예제 풀기를 끝낸다. 여기서 예외가 나도 서버는 켜지도록 잡는다. 켜지는 시간은 예제를 처음 푸는 한 번만 그만큼(git clone 두 번) 늘어난다.
+- 테스트(맥, `server`에서 `./gradlew --no-daemon test --tests ...`) — 새 `ExamplesStartupTest` 1건(가장 먼저 시작하는 생명주기 빈이 볼 때 이미 예제가 등록되어 있고, 첫 `/api/projects`에 예제가 나온다), `ExamplesTest` 5건, `WebAndSystemTest` 3건 통과. 새 테스트는 고치기 전 코드에서 실패하는 것을 확인했다(expected true but was false).
+- 확인하지 못한 것 — 설치 묶음으로 직접 켜서 본 것은 아니다. GitHub Actions의 bundle 검사가 본다.
+- 평가 스냅샷 영향 — 없음(server만 바뀜).
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)

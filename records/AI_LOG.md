@@ -1481,3 +1481,17 @@
 - 평가 스냅샷에 미치는 영향 — backend, runner, inputgen, prompts 변경 없음.
 - 증거 파일 또는 커밋 ID, 실행 ID — 점검한 main `f5460f2`의 자동 검사 50747125927. 근거 항목: STATUS.md AUDIT-01, records/DECISIONS.md AUDIT-01 두 항목.
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 AUDIT-02 설치본 예제 풀기를 포트 열기 전으로 김수빈(요청)
+
+- 해결하려던 문제와 기존 동작 — 설치본을 켠 직후 `/api/projects`가 빈 목록을 돌려줄 수 있었다. 예제 풀기가 서버가 요청을 받기 시작한 뒤에 돌았다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(Fable 5.2)
+- 주요 프롬프트 원문 또는 보관 위치와 제공 자료 요약 — 조율 담당 전달: "제품 쪽에서 예제 풀기를 포트가 열리기 전에 끝내도록 고친 PR을 새 브랜치로 올려 주세요." 근거로 받은 것은 실패한 실행 번호 50820603715.
+- AI가 제안한 기능·코드와 실제로 반영한 변경 내역 — `Examples`를 `ApplicationRunner`에서 `SmartInitializingSingleton`으로 바꿨다. 예외가 나도 서버가 켜지게 잡았다. 테스트 `ExamplesStartupTest`를 더했다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 아직 없음
+- 발생한 오류의 증상, 원인 확인 방법, 수정한 내용과 해결 여부 — 증상은 release 워크플로 bundle 검사의 간헐 실패(`/api/projects`가 `[]`). 원인은 AUDIT-01에서 예제 풀기를 서버가 다 켜진 뒤 도는 자리에 둔 것이다. 통합 쪽이 진단했고, 고치기 전 코드에서 새 테스트가 실패하는 것으로 확인했다. 고친 뒤 통과한다.
+- 변경 전후에 실행한 테스트 명령과 실제 결과, 확인하지 못한 내용 — `server`에서 `./gradlew --no-daemon test --tests 'mergeguard.server.ExamplesStartupTest' --tests 'mergeguard.server.ExamplesTest' --tests 'mergeguard.server.WebAndSystemTest'`: 9건 통과. 고치기 전 코드로는 `ExamplesStartupTest`가 실패. 설치 묶음으로 직접 켜 보지는 않았다.
+- 평가 스냅샷에 미치는 영향 — 없음.
+- 증거 파일 또는 커밋 ID, 실행 ID — 실패한 실행 50820603715. STATUS.md AUDIT-02.
+- 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
