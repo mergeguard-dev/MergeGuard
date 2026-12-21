@@ -221,7 +221,8 @@ jobs:
           }
           $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
           if ($page.Content -notmatch '(?i)<!doctype html') { throw '화면이 나오지 않습니다' }
-          # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다.
+          # 포트 값 확인에서 남은 종료 코드(64)가 이 단계의 결과가 되지 않게 한다. 이 줄이 없으면 위가 다 통과해도
+          # 단계가 오류 문구 없이 "exit code 1"로 실패한다(실행 50750674408의 원인, 50755576360에서 확인).
           exit 0
 
       - name: 등록, 규칙 적용, 점검
@@ -249,10 +250,12 @@ jobs:
           # 마지막 명령의 종료 코드(1)가 이 단계의 결과가 되지 않게 한다.
           exit 0
 
-      # 예전에 "서버 켜기" 단계에서 이 순서(켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜기)를 했을 때
-      # 오류 문구 없이 20초 만에 종료 코드 1로 끝난 적이 있다(실행 50750674408). 그때는 원인을 남기지 못했다.
-      # 같은 순서를 여기서 다시 하되, 하기 전에 무엇을 끄려는지 적고 오류를 잡아 보여 준다.
-      # 대상은 "서버 켜기"가 18079에 켜 둔 서버다. 점검에 쓴 18080 서버는 건드리지 않는다.
+      # 켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜도 되는지 본다. 대상은 "서버 켜기"가 18079에 켜 둔 서버다.
+      # 점검에 쓴 18080 서버는 건드리지 않는다.
+      # 예전에 "서버 켜기"가 오류 문구 없이 종료 코드 1로 끝난 적이 있어(실행 50750674408) 이 순서를 의심했는데,
+      # 원인은 이것이 아니었다(실행 50754628939에서 오류 없이 통과). 실제 원인은 포트 값 확인에서 mergeguard가
+      # 64로 끝난 뒤 그 종료 코드가 남아, 단계가 끝날 때 러너가 그것을 단계의 결과로 삼은 것이다
+      # (실행 50755576360에서 그것만으로 같은 증상이 나오는 것을 확인). 그래서 그런 단계는 끝에 exit 0을 적는다.
       - name: 서버를 끄고 같은 포트로 바로 다시 켜기
         shell: pwsh
         run: |
@@ -292,22 +295,6 @@ jobs:
             exit 1
           }
           exit 0
-
-      # 원인 확인용(확인 뒤 지운다): 예전 "서버 켜기"는 포트 값 확인에서 mergeguard가 64로 끝난 뒤
-      # 단계 끝에 exit를 적지 않았다. 그 남은 종료 코드만으로 단계가 실패하는지 본다.
-      - name: 남은 종료 코드만으로 단계가 실패하는지 보기
-        id: leftover
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          cmd /c "mergeguard start --server.port=0 > `"$env:RUNNER_TEMP\port2.log`" 2>&1"
-          Write-Host "mergeguard의 종료 코드: $LASTEXITCODE"
-          $page = Invoke-WebRequest -UseBasicParsing -Uri "$env:MERGEGUARD_URL/"
-          Write-Host "여기까지 오류 없이 왔다(화면 길이 $($page.Content.Length))"
-
-      - name: 위 단계의 결과 적기
-        shell: pwsh
-        run: Write-Host "남은 종료 코드만 있는 단계의 결과 = ${{ steps.leftover.outcome }}"
 
       - name: 실패하면 기록 보기
         if: failure()
