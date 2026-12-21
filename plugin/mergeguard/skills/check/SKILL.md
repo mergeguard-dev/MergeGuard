@@ -19,7 +19,7 @@ mergeguard MCP 도구로 진행한다. 판정은 네 버전 실행과 승인된 
 - 실행이 실패했거나 결과가 INCONCLUSIVE면 정상이라고 말하지 않는다.
 - 사용자 저장소의 파일과 브랜치를 직접 고치지 않는다. 수정안은 propose_fix로만 낸다.
 
-도구가 없거나 연결되지 않으면 서버가 꺼진 것이다. MergeGuard 폴더에서 `server/bin/mergeguard start`를 실행한 뒤 `/mcp`에서 mergeguard를 다시 연결하라고 알리고 멈춘다.
+도구가 없거나 연결되지 않으면 서버가 꺼진 것이다. `mergeguard start`(소스 폴더에서는 `server/bin/mergeguard start`)를 실행한 뒤 `/mcp`에서 mergeguard를 다시 연결하라고 알리고 멈춘다.
 
 ## 순서
 
@@ -39,5 +39,5 @@ mergeguard MCP 도구로 진행한다. 판정은 네 버전 실행과 승인된 
 그다음에 네 버전의 값 비교, 원인과 코드 위치, 수정안 diff 요약, 실행 ID, 사용자가 할 일을 짧게 쓴다. 할 일에는 화면에서 결정하거나 사람 터미널에서 실행할 명령을 적는다.
 
 ```
-server/bin/mergeguard approve <분석 ID> <제안 ID>
+mergeguard approve <분석 ID> <제안 ID>
 ```

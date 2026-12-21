@@ -16,7 +16,7 @@ allowed-tools: mcp__plugin_mergeguard_mergeguard__list_projects mcp__plugin_merg
 5. 승인 방법을 알리고 멈춘다. 승인은 사람만 한다. 대신 호출하지 않는다.
 
 ```
-server/bin/mergeguard approve-rule <프로젝트 ID> <규칙 ID>
+mergeguard approve-rule <프로젝트 ID> <규칙 ID>
 ```
 
 공지와 예약 예제 프로젝트는 규칙이 고정되어 있어 초안을 받지 않는다(RULES_FIXED).
