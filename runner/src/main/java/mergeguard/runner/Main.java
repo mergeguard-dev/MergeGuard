@@ -47,6 +47,13 @@ public final class Main {
                 positional.add(args[i]);
             }
         }
+        if (!knownIsolation(opt.get("isolation"))) {
+            new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), true,
+                    java.nio.charset.StandardCharsets.UTF_8)
+                    .println("알 수 없는 격리 방식입니다: " + opt.get("isolation") + " (docker 또는 process)");
+            System.exit(64);
+            return;
+        }
         if (args[0].equals("try")) {
             for (String k : List.of("repo", "ref", "input", "adapter")) {
                 if (!opt.containsKey(k)) {
@@ -135,6 +142,14 @@ public final class Main {
 
     private static Path path(String s) {
         return s == null ? null : Path.of(s);
+    }
+
+    /**
+     * 격리 방식은 docker와 process뿐이다. 아래 코드는 docker가 아니면 process(컨테이너 없이 이 PC의 프로세스)로 띄우므로,
+     * 모르는 값을 그대로 두면 약한 격리로 실행된다. 그래서 모르는 값은 실행 전에 거절한다. 값이 없으면 기본값 docker다.
+     */
+    static boolean knownIsolation(String value) {
+        return value == null || value.equals("docker") || value.equals("process");
     }
 
     private static Path existing(Path p) {

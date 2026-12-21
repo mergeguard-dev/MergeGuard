@@ -454,6 +454,20 @@ class RunApiTest {
         return m;
     }
 
+    @Test
+    void 약한_격리로_돌았던_실행은_Docker로_켠_서버에서_다시_실행하지_않는다() throws Exception {
+        // 실행기는 원래 실행의 기록에 적힌 격리 방식으로 다시 띄운다. 기록이 process인데 지금 서버가
+        // 약한 격리를 쓰지 않으면(이 테스트의 서버는 기본값 docker) 서버가 먼저 거절해야 한다.
+        fake.recordIsolation = "process";
+        String id = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        awaitFinished(id);
+        int before = fake.calls.size();
+
+        assertError(post("/api/runs/" + id + "/replay", null), 409, "WEAK_ISOLATION_NOT_CONFIRMED");
+        Thread.sleep(200);
+        assertEquals(before, fake.calls.size(), "거절한 다시 실행에 실행기가 불렸다");
+    }
+
     void assertError(Res r, int status, String code) {
         assertEquals(status, r.status, r.body);
         assertEquals(code, r.json.get("error").asString(), r.body);
