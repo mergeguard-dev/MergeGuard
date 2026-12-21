@@ -1,0 +1,15 @@
+[
+  {
+    "requirement": "어떤 순서로 주문, 취소, 확정을 해도 상품 재고는 처음 입고한 수량보다 많아질 수 없다",
+    "rule": {
+      "id": "STOCK_NOT_ABOVE_INITIAL",
+      "title": "재고는 입고 수량을 넘지 않는다",
+      "type": "each",
+      "table": "products",
+      "subject": ["id"],
+      "field": "stock",
+      "op": "<=",
+      "right": "$stock"
+    }
+  }
+]
