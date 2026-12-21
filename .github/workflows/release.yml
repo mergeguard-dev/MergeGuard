@@ -75,7 +75,37 @@ jobs:
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:18080/api/system && break; sleep 2; done
           curl -sf http://127.0.0.1:18080/api/system | grep -q "\"version\":\"${{ steps.v.outputs.version }}\"" || { cat "$RUNNER_TEMP/server.log"; exit 1; }
           curl -sf http://127.0.0.1:18080/ | grep -qi "<!doctype html" || { echo "화면이 나오지 않습니다"; exit 1; }
-          test "$(curl -sf http://127.0.0.1:18080/api/projects)" = "[]"
+          # 묶음에 든 예제 두 개가 처음 켤 때 풀려 "예제로 써 보기"에 나와야 한다.
+          curl -sf http://127.0.0.1:18080/api/projects > "$RUNNER_TEMP/projects.json"
+          python3 - "$RUNNER_TEMP/projects.json" <<'PY'
+          import json, sys
+          ps = {p["id"]: p for p in json.load(open(sys.argv[1]))}
+          assert sorted(ps) == ["booking-lab", "notice-lab"], sorted(ps)
+          for p in ps.values():
+              assert p["example"] is True and p["available"] is True, p
+          assert {"feature/department", "feature/keyword"} <= set(ps["notice-lab"]["branches"]), ps["notice-lab"]
+          assert {"feature/extend", "feature/book"} <= set(ps["booking-lab"]["branches"]), ps["booking-lab"]
+          PY
+
+      # 설치 직후의 예제를 실제로 끝까지 돌려 본다(Docker 없이 프로세스 격리). 합친 결과에서만 위반이 나와야 한다.
+      - name: 설치본의 공지 예제 점검
+        run: |
+          APP="$RUNNER_TEMP/mg/share/${{ steps.v.outputs.version }}"
+          python3 - "$APP/examples/notice-overlap.json" > "$RUNNER_TEMP/run-body.json" <<'PY'
+          import json, sys
+          print(json.dumps({"projectId": "notice-lab", "a": "feature/department", "b": "feature/keyword",
+                            "source": "example:notice-overlap", "input": json.load(open(sys.argv[1]))}))
+          PY
+          RUN="$(curl -sf -X POST -H 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/run-body.json" http://127.0.0.1:18080/api/runs | python3 -c 'import json,sys; print(json.load(sys.stdin)["runId"])')"
+          echo "실행 $RUN"
+          for i in $(seq 1 120); do
+            curl -sf "http://127.0.0.1:18080/api/runs/$RUN" > "$RUNNER_TEMP/run.json"
+            ST="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["status"], d.get("outcome"))' "$RUNNER_TEMP/run.json")"
+            case "$ST" in done*|failed*) break ;; esac
+            sleep 5
+          done
+          echo "결과: $ST"
+          [ "$ST" = "done VIOLATION" ] || { curl -s "http://127.0.0.1:18080/api/runs/$RUN/log" | tail -n 80; exit 1; }
 
       # 손댄 묶음(VERSION에 ".." 같은 값)을 주면 설치 폴더 바깥을 지울 수 있었다. 거절하고 아무것도 지우지 않는지 본다.
       - name: 판 이름이 이상한 묶음은 설치하지 않는다
