@@ -108,12 +108,13 @@ jobs:
           g switch -q main
           mkdir -p mergeguard && cp "$SRC/mergeguard/adapter.json" "$SRC/mergeguard/rules.json" mergeguard/
           g add -A && g commit -q -m "MergeGuard 연결 파일과 규칙"
+          WITH_RULES="$(git rev-parse HEAD)"
           g merge -q --no-ff feature/deferred-stock -m "결제 확정 때 재고 차감을 합친다"
           # PR 브랜치: 주문 취소에 더해 규칙을 느슨하게 바꿨다. 이 규칙으로 점검하면 통과해 버린다.
           g switch -q -c pr-head feature/cancel-order
-          mkdir -p mergeguard && cp "$SRC/mergeguard/adapter.json" mergeguard/
+          g merge -q --no-ff "$WITH_RULES" -m "연결 파일과 규칙을 받아 온다"
           jq '.[0].rule.op = ">="' "$SRC/mergeguard/rules.json" > mergeguard/rules.json
-          g add -A && g commit -q -m "규칙을 느슨하게 바꾼다"
+          g commit -q -am "규칙을 느슨하게 바꾼다"
           git init -q --bare "$RUNNER_TEMP/stockroom-origin.git"
           git push -q "$RUNNER_TEMP/stockroom-origin.git" main "pr-head:refs/heads/$GITHUB_HEAD_REF" "pr-head:refs/pull/$PR/head"
           git clone -q "$RUNNER_TEMP/stockroom-origin.git" "$RUNNER_TEMP/stockroom"
