@@ -74,6 +74,40 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # 손댄 묶음(VERSION에 ".." 같은 값)을 주면 설치 폴더의 상위 폴더를 지울 수 있었다. 거절하고 아무것도 지우지 않는지 본다.
+      - name: 판 이름이 이상한 묶음 만들기
+        shell: bash
+        run: |
+          for n in 1 2 3; do
+            E="$RUNNER_TEMP/evil$n"; mkdir -p "$E/mergeguard-evil/bin"
+            echo '@echo off' > "$E/mergeguard-evil/bin/mergeguard.cmd"
+          done
+          printf '..\n' > "$RUNNER_TEMP/evil1/mergeguard-evil/VERSION"
+          printf '.\n' > "$RUNNER_TEMP/evil2/mergeguard-evil/VERSION"
+          printf '0.9\n' > "$RUNNER_TEMP/evil3/mergeguard-evil/VERSION"
+          for n in 1 2 3; do tar -czf "$RUNNER_TEMP/evil$n.tar.gz" -C "$RUNNER_TEMP/evil$n" mergeguard-evil; done
+      - name: 판 이름이 이상한 묶음은 설치하지 않는다
+        shell: powershell
+        run: |
+          $w = "$env:RUNNER_TEMP\victim"
+          New-Item -ItemType Directory -Force -Path "$w\share\mergeguard\0.1.0" | Out-Null
+          'keep' | Out-File "$w\share\keep.txt"
+          'keep' | Out-File "$w\share\mergeguard\0.1.0\keep.txt"
+          $env:MERGEGUARD_PREFIX = "$w\share\mergeguard"
+          $env:MERGEGUARD_BIN = "$w\bin"
+          foreach ($n in 1, 2, 3) {
+            $ErrorActionPreference = 'Continue'
+            $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From "$env:RUNNER_TEMP\evil$n.tar.gz" -NoPath 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            if ($code -eq 0) { Write-Host $out; throw "손댄 묶음 $n 이 설치됐습니다" }
+            if (-not (Test-Path "$w\share\keep.txt") -or -not (Test-Path "$w\share\mergeguard\0.1.0\keep.txt")) { Write-Host $out; throw "손댄 묶음 $n 에서 있던 파일이 지워졌습니다" }
+            if (Test-Path "$w\bin\mergeguard.cmd") { throw "손댄 묶음 $n 이 명령 파일을 만들었습니다" }
+          }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -Version '..\x' -NoPath
+          if ($LASTEXITCODE -ne 64) { throw "이상한 -Version 을 거절하지 않았습니다: $LASTEXITCODE" }
+          exit 0
+
       - name: 명령 확인
         shell: cmd
         run: |
@@ -120,6 +154,7 @@ jobs:
             Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body -Uri "$env:MERGEGUARD_URL/api/projects/stockroom/rules/$($r.rule.id)/decision" | Out-Null
           }
           cmd /c "mergeguard doctor stockroom"
+          if ($LASTEXITCODE -ne 0) { throw "doctor가 준비가 덜 됐다고 합니다 ($LASTEXITCODE)" }
           cmd /c "mergeguard check stockroom feature/cancel-order feature/deferred-stock > `"$env:RUNNER_TEMP\check.txt`" 2>&1"
           $code = $LASTEXITCODE
           Get-Content -Encoding UTF8 "$env:RUNNER_TEMP\check.txt"
