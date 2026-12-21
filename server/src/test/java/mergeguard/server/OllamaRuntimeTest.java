@@ -1,0 +1,208 @@
+package mergeguard.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * 무료 모델의 실행기를 직접 받아 켜는 일. 진짜 Ollama는 받지 않는다: 가짜 릴리스 서버가 작은 zip을 주고,
+ * 그 안의 "ollama"는 켜졌다는 표시 파일만 만드는 스크립트다. 가짜 Ollama 주소는 그 표시가 생긴 뒤에야 답한다.
+ */
+class OllamaRuntimeTest {
+    @TempDir
+    Path tmp;
+    HttpServer server;
+    ExecutorService background;
+    byte[] archive;
+    volatile boolean hasModel;
+    volatile boolean pulled;
+
+    @BeforeEach
+    void up() throws IOException {
+        Path marker = tmp.resolve("started");
+        archive = zip(Map.of("ollama", "#!/bin/sh\necho \"$OLLAMA_HOST $1\" > '" + marker + "'\nexec sleep 300\n", "lib/readme.txt", "lib"));
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/release.zip", x -> {
+            x.sendResponseHeaders(200, archive.length);
+            x.getResponseBody().write(archive);
+            x.close();
+        });
+        // 실행기가 켜지기 전에는 Ollama가 없는 것처럼 답하지 않는다(503).
+        server.createContext("/api/tags", x -> {
+            byte[] b = ("{\"models\":[" + (hasModel ? "{\"name\":\"tiny:1\"}" : "") + "]}").getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(Files.exists(marker) ? 200 : 503, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        server.createContext("/api/pull", x -> {
+            x.getRequestBody().readAllBytes();
+            byte[] b = "{\"status\":\"pulling\",\"completed\":1,\"total\":2}\n{\"status\":\"success\"}\n".getBytes(StandardCharsets.UTF_8);
+            pulled = true;
+            hasModel = true;
+            x.sendResponseHeaders(200, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        server.start();
+        background = Executors.newCachedThreadPool();
+    }
+
+    @AfterEach
+    void down() {
+        server.stop(0);
+        background.shutdownNow();
+    }
+
+    private String url() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    private static byte[] zip(Map<String, String> files) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(out)) {
+            for (Map.Entry<String, String> f : files.entrySet()) {
+                z.putNextEntry(new ZipEntry(f.getKey()));
+                z.write(f.getValue().getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static String sha(byte[] b) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
+    }
+
+    private OllamaRuntime runtime(String sha) {
+        return new OllamaRuntime(tmp.resolve("data/ollama"), new OllamaRuntime.Asset(url() + "/release.zip", sha, archive.length, "zip"), "9.9.9", url());
+    }
+
+    @Test
+    void 운영체제에_맞는_파일을_고르고_리눅스는_직접_받지_않는다() {
+        assertTrue(OllamaRuntime.forPc("Windows 11", "amd64").url().endsWith("ollama-windows-amd64.zip"));
+        assertTrue(OllamaRuntime.forPc("Windows 11", "aarch64").url().endsWith("ollama-windows-arm64.zip"));
+        assertTrue(OllamaRuntime.forPc("Mac OS X", "aarch64").url().endsWith("ollama-darwin.tgz"));
+        assertNull(OllamaRuntime.forPc("Linux", "amd64"));
+        assertNull(OllamaRuntime.forPc("Windows 11", "x86"));
+        for (String[] pc : new String[][] {{"Windows 11", "amd64"}, {"Windows 11", "aarch64"}, {"Mac OS X", "x86_64"}}) {
+            OllamaRuntime.Asset a = OllamaRuntime.forPc(pc[0], pc[1]);
+            assertTrue(a.url().startsWith("https://github.com/ollama/ollama/releases/download/v" + OllamaRuntime.VERSION + "/"), a.url());
+            assertTrue(a.sha256().matches("[0-9a-f]{64}"), a.sha256());
+        }
+    }
+
+    @Test
+    void 받은_파일의_해시가_다르면_풀지_않고_지운다() throws Exception {
+        OllamaRuntime rt = runtime("0".repeat(64));
+        IOException e = assertThrows(IOException.class, () -> rt.install((a, b) -> { }));
+        assertTrue(e.getMessage().contains("sha256"), e.getMessage());
+        assertFalse(rt.installed());
+        try (var s = Files.list(tmp.resolve("data/ollama"))) {
+            assertEquals(0, s.count(), "받다 만 파일이나 풀다 만 폴더가 남지 않는다");
+        }
+    }
+
+    @Test
+    void 해시가_맞으면_풀어_두고_다시_받지_않는다() throws Exception {
+        OllamaRuntime rt = runtime(sha(archive));
+        long[] last = new long[2];
+        rt.install((a, b) -> {
+            last[0] = a;
+            last[1] = b;
+        });
+        assertTrue(rt.installed());
+        assertEquals(archive.length, last[0]);
+        assertEquals(archive.length, last[1]);
+        assertTrue(Files.isRegularFile(rt.home().resolve("lib/readme.txt")));
+        server.removeContext("/release.zip");
+        rt.install((a, b) -> { });
+        assertNotNull(rt.binary());
+    }
+
+    @Test
+    void 압축_안의_경로가_폴더_밖을_가리키면_멈춘다() throws Exception {
+        Path bad = tmp.resolve("bad.zip");
+        Files.write(bad, zip(Map.of("../outside.txt", "x")));
+        Path target = Files.createDirectories(tmp.resolve("target"));
+        assertThrows(IOException.class, () -> OllamaRuntime.unzip(bad, target));
+        assertFalse(Files.exists(tmp.resolve("outside.txt")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void 누름_한_번으로_실행기를_받아_켜고_모델을_받아_연결한다() throws Exception {
+        OllamaRuntime rt = runtime(sha(archive));
+        AiSettings settings = new AiSettings(tmp.resolve("data/ai.json"));
+        LocalModel local = new LocalModel(settings, url(), "tiny:1", background, rt);
+        try {
+            Map<String, Object> before = local.view();
+            assertEquals("not_running", before.get("state"));
+            assertEquals(Map.of("installed", false, "canInstall", true, "bytes", (long) archive.length), before.get("runtime"));
+
+            assertEquals("installing", local.setup(false).get("state"));
+            Map<String, Object> v = local.view();
+            for (int i = 0; i < 200 && !"ready".equals(v.get("state")); i++) {
+                Thread.sleep(100);
+                v = local.view();
+            }
+            assertEquals("ready", v.get("state"), String.valueOf(v));
+            assertNull(v.get("error"));
+            assertTrue(pulled, "모델도 받았다");
+            assertTrue(rt.running());
+            // 실행기는 이 PC 안의 주소로만 듣게 켠다.
+            assertEquals(server.getAddress().getHostString() + ":" + server.getAddress().getPort() + " serve", Files.readString(tmp.resolve("started")).strip());
+            AiSettings.Config c = settings.get().orElseThrow();
+            assertEquals("local", c.provider());
+            assertEquals("tiny:1", c.model());
+            assertNull(c.apiKey());
+        } finally {
+            local.close();
+        }
+        assertFalse(rt.running(), "서버를 끄면 직접 켠 실행기도 끈다");
+    }
+
+    @Test
+    void 실행기를_받을_수_없는_PC에서는_전처럼_Ollama를_켜_달라고_한다() {
+        OllamaRuntime none = new OllamaRuntime(tmp.resolve("data/ollama"), null, "9.9.9", url());
+        LocalModel local = new LocalModel(new AiSettings(tmp.resolve("data/ai.json")), url(), "tiny:1", background, none);
+        assertEquals(false, ((Map<?, ?>) local.view().get("runtime")).get("canInstall"));
+        ApiException e = assertThrows(ApiException.class, () -> local.setup(false));
+        assertEquals("LOCAL_MODEL_NOT_RUNNING", e.code());
+    }
+
+    @Test
+    void 디스크가_모자라면_받기_전에_알린다() {
+        OllamaRuntime huge = new OllamaRuntime(tmp.resolve("data/ollama"),
+                new OllamaRuntime.Asset(url() + "/release.zip", "0".repeat(64), Long.MAX_VALUE / 8, "zip"), "9.9.9", url());
+        LocalModel local = new LocalModel(new AiSettings(tmp.resolve("data/ai.json")), url(), "tiny:1", background, huge);
+        ApiException e = assertThrows(ApiException.class, () -> local.setup(false));
+        assertEquals("LOCAL_MODEL_NO_SPACE", e.code());
+        assertEquals("not_running", local.view().get("state"));
+    }
+}

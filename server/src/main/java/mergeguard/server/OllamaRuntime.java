@@ -1,0 +1,278 @@
+package mergeguard.server;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.FileStore;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * 무료 모델을 돌리는 실행기(Ollama)를 MergeGuard가 직접 받아 켠다. 사용자가 따로 설치하지 않아도 되게 하려는 것이다.
+ * 시스템에 설치하지 않는다: 공개 릴리스의 압축 파일을 데이터 폴더 아래에 풀어 두고 거기서 켠다. 폴더를 지우면 없어진다.
+ * 받는 파일은 판과 sha256을 코드에 적어 둔 것만 쓴다. 해시가 다르면 풀지 않는다.
+ */
+public class OllamaRuntime {
+    /** @param kind zip 또는 tgz */
+    public record Asset(String url, String sha256, long bytes, String kind) {
+    }
+
+    // 출처: https://github.com/ollama/ollama/releases/tag/v0.40.25 의 파일 목록과 GitHub가 보여 주는 sha256. 2026-12-22 확인.
+    static final String VERSION = "0.40.25";
+    private static final String BASE = "https://github.com/ollama/ollama/releases/download/v" + VERSION + "/";
+    private static final Asset WINDOWS_X64 = new Asset(BASE + "ollama-windows-amd64.zip",
+            "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1", 1_808_000_000L, "zip");
+    private static final Asset WINDOWS_ARM = new Asset(BASE + "ollama-windows-arm64.zip",
+            "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a", 466_000_000L, "zip");
+    private static final Asset MAC = new Asset(BASE + "ollama-darwin.tgz",
+            "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988", 196_000_000L, "tgz");
+
+    private final Path dir;
+    private final Asset asset;
+    private final String version;
+    private final String host;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private Process process;
+
+    /**
+     * @param dir       실행기를 둘 폴더(데이터 폴더 아래)
+     * @param asset     이 PC에서 받을 파일. 받을 것이 없는 PC면 null
+     * @param ollamaUrl 실행기가 들을 주소. 이 PC 안의 주소여야 한다
+     */
+    public OllamaRuntime(Path dir, Asset asset, String version, String ollamaUrl) {
+        this.dir = dir.toAbsolutePath().normalize();
+        this.asset = asset;
+        this.version = version;
+        URI u = URI.create(ollamaUrl);
+        this.host = u.getHost() + ":" + (u.getPort() < 0 ? 80 : u.getPort());
+    }
+
+    /** 이 PC의 운영체제와 CPU에 맞는 파일. 리눅스는 압축 형식(zstd)을 풀 도구가 JDK에 없어 직접 받지 않는다. */
+    static Asset forThisPc() {
+        return forPc(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
+    }
+
+    static Asset forPc(String osName, String osArch) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        String arch = osArch.toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) {
+            return arch.equals("aarch64") || arch.equals("arm64") ? WINDOWS_ARM : arch.equals("amd64") || arch.equals("x86_64") ? WINDOWS_X64 : null;
+        }
+        return os.startsWith("mac") ? MAC : null;
+    }
+
+    public boolean supported() {
+        return asset != null;
+    }
+
+    public long bytes() {
+        return asset == null ? 0 : asset.bytes();
+    }
+
+    public String version() {
+        return version;
+    }
+
+    public Path home() {
+        return dir.resolve(version);
+    }
+
+    public boolean installed() {
+        return binary() != null;
+    }
+
+    /** 받고 푸는 데 필요한 여유 공간. 압축 파일과 푼 것이 잠깐 함께 있다. */
+    public long spaceNeeded() {
+        return bytes() * 4 + 512L * 1024 * 1024;
+    }
+
+    public long spaceFree() {
+        try {
+            Path p = dir;
+            while (p != null && !Files.exists(p)) {
+                p = p.getParent();
+            }
+            FileStore s = Files.getFileStore(p == null ? Path.of(".").toAbsolutePath() : p);
+            return s.getUsableSpace();
+        } catch (IOException e) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    /** @return 푼 폴더 안의 ollama 실행 파일. 없으면 null */
+    Path binary() {
+        Path home = home();
+        if (!Files.isDirectory(home)) {
+            return null;
+        }
+        try (Stream<Path> s = Files.walk(home, 3)) {
+            return s.filter(Files::isRegularFile).filter(p -> {
+                String n = p.getFileName().toString();
+                return n.equals("ollama") || n.equals("ollama.exe");
+            }).min(Comparator.comparingInt(Path::getNameCount)).orElse(null);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 받아서 해시를 확인하고 푼다. 이미 있으면 아무것도 하지 않는다.
+     *
+     * @param progress (받은 바이트, 전체 바이트)
+     */
+    public synchronized void install(BiConsumer<Long, Long> progress) throws IOException, InterruptedException {
+        if (installed()) {
+            return;
+        }
+        if (asset == null) {
+            throw new IOException("이 PC에서는 실행기를 자동으로 받을 수 없습니다");
+        }
+        Files.createDirectories(dir);
+        Path archive = dir.resolve("download-" + version + ".part");
+        Path tmp = dir.resolve(version + ".tmp");
+        try {
+            download(archive, progress);
+            deleteTree(tmp);
+            Files.createDirectories(tmp);
+            if (asset.kind().equals("zip")) {
+                unzip(archive, tmp);
+            } else {
+                untar(archive, tmp);
+            }
+            deleteTree(home());
+            Files.move(tmp, home(), StandardCopyOption.ATOMIC_MOVE);
+            Path bin = binary();
+            if (bin == null) {
+                deleteTree(home());
+                throw new IOException("받은 파일 안에 ollama 실행 파일이 없습니다");
+            }
+            bin.toFile().setExecutable(true);
+        } finally {
+            Files.deleteIfExists(archive);
+            deleteTree(tmp);
+        }
+    }
+
+    private void download(Path to, BiConsumer<Long, Long> progress) throws IOException, InterruptedException {
+        HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(asset.url())).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        MessageDigest sha;
+        try {
+            sha = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        long total = r.headers().firstValueAsLong("Content-Length").orElse(asset.bytes());
+        try (InputStream in = r.body(); OutputStream out = Files.newOutputStream(to)) {
+            if (r.statusCode() != 200) {
+                throw new IOException("실행기를 받지 못했습니다(상태 " + r.statusCode() + ")");
+            }
+            byte[] buf = new byte[1 << 16];
+            long done = 0;
+            long told = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                sha.update(buf, 0, n);
+                out.write(buf, 0, n);
+                done += n;
+                if (done - told >= (1 << 20)) {
+                    told = done;
+                    progress.accept(done, total);
+                }
+            }
+            progress.accept(done, total);
+        }
+        String got = HexFormat.of().formatHex(sha.digest());
+        if (!got.equals(asset.sha256())) {
+            throw new IOException("받은 파일이 확인해 둔 것과 다릅니다(sha256 불일치). 풀지 않고 지웠습니다");
+        }
+    }
+
+    /** 압축 안의 경로가 대상 폴더 밖을 가리키면 멈춘다. */
+    static void unzip(Path archive, Path target) throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive))) {
+            ZipEntry e;
+            while ((e = zip.getNextEntry()) != null) {
+                Path out = target.resolve(e.getName()).normalize();
+                if (!out.startsWith(target)) {
+                    throw new IOException("압축 파일에 폴더 밖을 가리키는 경로가 있습니다: " + e.getName());
+                }
+                if (e.isDirectory()) {
+                    Files.createDirectories(out);
+                } else {
+                    Files.createDirectories(out.getParent());
+                    Files.copy(zip, out, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    private static void untar(Path archive, Path target) throws IOException, InterruptedException {
+        Process p = new ProcessBuilder("tar", "-xzf", archive.toString(), "-C", target.toString()).redirectErrorStream(true).start();
+        p.getOutputStream().close();
+        String text = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+        if (!p.waitFor(10, TimeUnit.MINUTES) || p.exitValue() != 0) {
+            p.destroyForcibly();
+            throw new IOException("압축을 풀지 못했습니다: " + (text.length() > 200 ? text.substring(0, 200) : text));
+        }
+    }
+
+    /** 받아 둔 실행기를 켠다. 이미 내가 켠 것이 살아 있으면 그대로 둔다. 켜진 것은 서버를 끌 때 함께 끈다. */
+    public synchronized void start() throws IOException {
+        if (process != null && process.isAlive()) {
+            return;
+        }
+        Path bin = binary();
+        if (bin == null) {
+            throw new IOException("실행기가 아직 없습니다");
+        }
+        Files.createDirectories(dir);
+        ProcessBuilder pb = new ProcessBuilder(List.of(bin.toString(), "serve")).directory(bin.getParent().toFile()).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(dir.resolve("ollama.log").toFile()));
+        pb.environment().put("OLLAMA_HOST", host);
+        process = pb.start();
+    }
+
+    /** 내가 켠 실행기만 끈다. 사용자가 따로 켠 Ollama는 건드리지 않는다. */
+    public synchronized void stop() {
+        if (process != null) {
+            process.descendants().forEach(ProcessHandle::destroy);
+            process.destroy();
+            process = null;
+        }
+    }
+
+    public synchronized boolean running() {
+        return process != null && process.isAlive();
+    }
+
+    private static void deleteTree(Path p) throws IOException {
+        if (!Files.exists(p)) {
+            return;
+        }
+        try (Stream<Path> s = Files.walk(p)) {
+            for (Path f : s.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(f);
+            }
+        }
+    }
+}

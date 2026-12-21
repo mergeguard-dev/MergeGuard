@@ -59,11 +59,23 @@ class AppConfig implements WebMvcConfigurer {
      *
      * @param model 받을 모델. 기본은 1GB 안팎의 코드용 모델
      */
-    @Bean
+    @Bean(destroyMethod = "close")
     LocalModel localModel(AiSettings settings,
             @org.springframework.beans.factory.annotation.Value("${mergeguard.ollama-url:http://127.0.0.1:11434}") String ollama,
-            @org.springframework.beans.factory.annotation.Value("${mergeguard.local-model:qwen2.5-coder:1.5b}") String model) {
-        return new LocalModel(settings, ollama, model, waiting);
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.local-model:qwen2.5-coder:1.5b}") String model,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.local-runtime:off}") String runtime) {
+        // 실행기를 직접 받아 켜는 것은 설치본에서만 켠다(application-dist.yml). 소스 폴더와 테스트에서는 내려받기가 시작되지 않는다.
+        OllamaRuntime rt = "auto".equals(runtime)
+                ? new OllamaRuntime(dataDir().resolve("ollama"), OllamaRuntime.forThisPc(), OllamaRuntime.VERSION, ollama) : null;
+        LocalModel local = new LocalModel(settings, ollama, model, waiting, rt);
+        waiting.execute(local::resume);
+        return local;
+    }
+
+    /** 이 PC에 Claude Code가 있는지 보는 것. 연결 화면의 안내에만 쓴다. */
+    @Bean
+    ClaudeCode claudeCode() {
+        return new ClaudeCode(Install.plugin(Install.app()));
     }
 
     /** @param anthropicBaseUrl 테스트에서만 채운다 */
