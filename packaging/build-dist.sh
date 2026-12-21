@@ -34,7 +34,7 @@ chmod +x "$STAGE/bin/mergeguard" "$STAGE/runner/bin/mergeguard-run"
 cp -R examples "$STAGE/examples"
 cp -R plugin "$STAGE/plugin"
 cp docs/QUICKSTART.md packaging/INSTALL.md "$STAGE/docs/"
-cp README.md "$STAGE/"
+cp README.md README.ko.md "$STAGE/"
 [ ! -f LICENSE ] || cp LICENSE "$STAGE/"
 
 # 예제 저장소. lab/ 의 스크립트로 임시 폴더에 만든 뒤 Git 묶음 파일로 담는다(커밋 날짜와 작성자가 고정이라 어디서 만들어도 같다).
