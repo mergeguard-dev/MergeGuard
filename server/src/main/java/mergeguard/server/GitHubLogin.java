@@ -48,6 +48,12 @@ public class GitHubLogin {
     private volatile Pending pending;
     private volatile String error;
     private int attempt;
+    /**
+     * 저장된 토큰 파일과 pending을 함께 바꾸거나 함께 읽을 때 잡는다. 이것이 없으면 토큰을 저장한 직후 잠깐
+     * "연결됨"과 "코드 입력을 기다리는 중"이 같이 보인다. 네트워크 호출은 이 잠금 안에서 하지 않는다.
+     * 순서는 언제나 this 다음에 state다.
+     */
+    private final Object state = new Object();
 
     /**
      * @param web github.com 주소(테스트에서는 가짜 서버)
@@ -64,12 +70,16 @@ public class GitHubLogin {
     /** 화면에 보여 줄 상태. 토큰은 넣지 않는다. */
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
-        JsonNode saved = read();
+        JsonNode saved;
+        Pending p;
+        synchronized (state) {
+            saved = read();
+            p = pending;
+        }
         m.put("connected", saved != null);
         if (saved != null) {
             m.put("login", saved.path("login").asString(null));
         }
-        Pending p = pending;
         if (p != null && Instant.now().isBefore(p.expiresAt())) {
             m.put("pending", Map.of("userCode", p.userCode(), "verificationUri", p.verificationUri(), "expiresAt", p.expiresAt().toString()));
         }
@@ -112,8 +122,18 @@ public class GitHubLogin {
                         "grant_type", "urn:ietf:params:oauth:grant-type:device_code"));
                 String err = text(t, "error");
                 if (err == null && text(t, "access_token") != null) {
-                    save(t, null);
-                    done(mine, null);
+                    // 계정 이름을 읽는 네트워크 호출은 잠금 밖에서 한다.
+                    byte[] token = prepare(t, null);
+                    synchronized (this) {
+                        if (attempt != mine) {
+                            return; // 기다리는 사이에 새로 시작했거나 로그아웃했다. 받은 토큰은 저장하지 않는다
+                        }
+                        synchronized (state) {
+                            Secrets.write(file, token);
+                            pending = null;
+                            error = null;
+                        }
+                    }
                     return;
                 }
                 if ("slow_down".equals(err)) {
@@ -142,12 +162,14 @@ public class GitHubLogin {
     /** 이 PC에서 토큰을 지운다. GitHub 쪽의 허락은 GitHub 설정에서 따로 거둘 수 있다. */
     public synchronized void logout() {
         attempt++;
-        pending = null;
-        error = null;
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        synchronized (state) {
+            pending = null;
+            error = null;
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
     }
 
@@ -171,14 +193,18 @@ public class GitHubLogin {
                 error = "GitHub 로그인이 만료됐습니다. 다시 로그인해 주세요";
                 return Optional.empty();
             }
-            save(t, text(s, "login"));
+            byte[] token = prepare(t, text(s, "login"));
+            synchronized (state) {
+                Secrets.write(file, token);
+            }
             return Optional.ofNullable(text(t, "access_token"));
         } catch (ApiException e) {
             return Optional.empty();
         }
     }
 
-    private void save(JsonNode t, String knownLogin) {
+    /** 저장할 내용을 만든다. 계정 이름을 모르면 GitHub에 물어본다(네트워크). 파일에 쓰는 것은 부르는 쪽이 한다. */
+    private byte[] prepare(JsonNode t, String knownLogin) {
         String access = text(t, "access_token");
         ObjectNode n = JSON.createObjectNode().put("accessToken", access);
         if (text(t, "refresh_token") != null) {
@@ -201,9 +227,7 @@ public class GitHubLogin {
             }
         }
         n.put("login", login);
-        synchronized (this) {
-            Secrets.write(file, JSON.writeValueAsBytes(n));
-        }
+        return JSON.writeValueAsBytes(n);
     }
 
     private JsonNode read() {
