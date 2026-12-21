@@ -1,0 +1,104 @@
+# AI 없이 화면만으로 처음부터 점검까지: 저장소 받기, 화면에서 연결 파일 쓰기, 연결 시험, 규칙 양식, 승인, 실제 점검.
+# 화면이 부르는 API를 화면의 Origin을 붙여 그대로 부른다(tools/e2e-noai.sh). 리눅스와 Docker 격리에서 돈다.
+#
+# - 예제 저장소(stockroom): 주문 취소와 결제 확정 때 재고 차감을 합치면 재고가 입고 수량을 넘는다. VIOLATION이어야 통과다.
+#   "https://github.com/mergeguard-lab/stockroom"을 받게 하고, git의 insteadOf로 이 러너에서 만든 사본을 받는다.
+# - 실제 공개 저장소(spring-projects/spring-petclinic): GitHub에서 진짜로 받아 뼈대 거절, 직접 쓴 연결 파일, main 연결 시험까지 한다.
+#   남의 저장소라 바뀔 수 있으므로 실패해도 PR을 막지 않고 결과만 남긴다.
+name: noai-e2e
+
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - "web/**"
+      - "runner/**"
+      - "backend/**"
+      - "packaging/**"
+      - "lab/stockroom-src/**"
+      - "lab/build-stockroom-lab.sh"
+      - "tools/e2e-noai.sh"
+      - "tools/e2e/**"
+      - ".github/workflows/noai-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "web/**"
+      - "runner/**"
+      - "packaging/**"
+      - "tools/e2e-noai.sh"
+      - ".github/workflows/noai-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noai-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: AI 없이 끝까지 (${{ matrix.repo }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.repo == 'petclinic' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [stockroom, petclinic]
+    env:
+      PORT: "8099"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: 소스에서 묶음을 만들어 설치
+        run: |
+          set -euo pipefail
+          V="$(tr -d '[:space:]' < VERSION)-e2e"
+          packaging/build-dist.sh "$V"
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mergeguard/share" MERGEGUARD_BIN="$RUNNER_TEMP/mergeguard/bin"
+          bash packaging/install.sh --from "build/dist/mergeguard-$V.tar.gz"
+          echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
+      - name: 예제 저장소를 GitHub 주소로 받게 하기
+        if: matrix.repo == 'stockroom'
+        run: |
+          set -euo pipefail
+          lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+          git config --global url."file://$RUNNER_TEMP/stockroom".insteadOf "https://github.com/mergeguard-lab/stockroom"
+      - name: 서버 켜기 (Docker 격리)
+        run: |
+          set -euo pipefail
+          docker info --format 'Docker {{.ServerVersion}} {{.OSType}}'
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
+          echo "MERGEGUARD_HOME=$MERGEGUARD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$MERGEGUARD_HOME"
+          nohup mergeguard start "--server.port=$PORT" --no-open > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf "http://127.0.0.1:$PORT/api/system" >/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/server.log"; exit 1
+      - name: AI 없이 끝까지 (stockroom)
+        if: matrix.repo == 'stockroom'
+        run: |
+          tools/e2e-noai.sh "http://127.0.0.1:$PORT" https://github.com/mergeguard-lab/stockroom \
+            lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
+            main feature/cancel-order feature/deferred-stock VIOLATION
+      - name: AI 없이 연결 시험까지 (petclinic)
+        if: matrix.repo == 'petclinic'
+        run: |
+          tools/e2e-noai.sh "http://127.0.0.1:$PORT" https://github.com/spring-projects/spring-petclinic \
+            tools/e2e/petclinic-adapter.json "" main "" "" ""
+      - name: 서버 로그
+        if: always()
+        run: |
+          echo "::group::서버 로그 (끝 200줄)"; tail -200 "$RUNNER_TEMP/server.log" || true; echo "::endgroup::"
+          ls "$MERGEGUARD_HOME/data/runs" 2>/dev/null | tail -3 || true
