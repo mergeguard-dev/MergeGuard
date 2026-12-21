@@ -9,6 +9,8 @@ MergeGuard는 두 브랜치를 실제로 합쳐서 돌려 보고, 병합본에�
 
 계명대학교 AI+X WINTER CHALLENGE 2027 · 장복이들
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 </div>
 
 ![공지 알림 예제의 점검 결과 화면. 합치면 학생 8명이 같은 알림을 2번 받는다](docs/images/result-notice.png)
@@ -201,3 +203,7 @@ Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/v
 `main`에는 직접 커밋하지 않습니다. `feature/server-repo-import`처럼 기능별 브랜치를 만들고 `feat(server): ...` 형식으로 커밋한 뒤 PR로 합칩니다. 자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
 
 진행 상황은 [STATUS.md](STATUS.md), Claude Code와 작업할 때의 기준은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+## 라이선스
+
+[MIT 라이선스](LICENSE)로 배포합니다. 저작권 표시와 라이선스 글을 함께 두면 누구나 쓰고, 고치고, 다시 배포할 수 있습니다. 보증은 없습니다.
