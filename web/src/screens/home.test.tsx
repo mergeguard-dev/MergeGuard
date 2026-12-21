@@ -105,6 +105,55 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(prep).getByText('위의 단계를 마치면 시작할 수 있습니다')).toBeInTheDocument()
   })
 
+  it('AI 없이 화면에서 연결 파일을 쓰고, 틀리면 틀린 곳을 보여 주고, 맞으면 직접 쓴 파일로 점검에 쓴다', async () => {
+    go('#/projects/order-service')
+    const calls: string[] = []
+    const skeleton = { ...mine, adapterState: { source: 'skeleton' as const }, checks: [{ name: 'adapter', ok: false, message: '뼈대 그대로' }], adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const human = { ...skeleton, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], adapterState: { source: 'human' as const }, checks: [{ name: 'adapter', ok: true, message: '연결 파일 정상' }] }
+    let text = '{"schemaVersion": 1, "steps": [], "observe": [{"name": "orders", "path": "/api/orders"}]}'
+    let tries = 0
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => skeleton,
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      getAdapter: async () => ({ text, adapterState: { source: tries > 1 ? 'human' : 'skeleton' } }),
+      saveAdapter: async (id, adapter) => {
+        tries++
+        calls.push(`save:${id}:${JSON.stringify(adapter)}`)
+        if (tries === 1) throw new ApiError(400, 'INVALID_ADAPTER', '연결 파일이 형식에 맞지 않아 저장하지 않았습니다', ['steps: 요청이 하나 이상 필요하다'])
+        text = JSON.stringify(adapter, null, 2)
+        return human
+      },
+    })
+    render(<App api={api} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    const box = (await within(prep).findByLabelText('연결 파일 (adapter.json)')) as HTMLTextAreaElement
+    expect(box.value).toContain('/api/orders')
+
+    // JSON 문법이 틀리면 서버에 보내지 않는다
+    const write = async (v: string) => {
+      await userEvent.clear(box)
+      await userEvent.click(box)
+      await userEvent.paste(v)
+    }
+    await write('{"steps":')
+    await userEvent.click(within(prep).getByRole('button', { name: '저장' }))
+    expect(await within(prep).findByText(/JSON 문법이 맞지 않습니다/)).toBeInTheDocument()
+    expect(calls.filter((c) => c.startsWith('save:'))).toEqual([])
+
+    // 서버가 거절하면 틀린 곳을 하나씩 보여 준다
+    await write('{"schemaVersion":1}')
+    await userEvent.click(within(prep).getByRole('button', { name: '저장' }))
+    expect(await within(prep).findByText('steps: 요청이 하나 이상 필요하다')).toBeInTheDocument()
+
+    // 맞으면 저장되고 직접 쓴 파일이 되어 점검 버튼이 열린다(규칙은 아직 없어 닫혀 있다)
+    await write('{"schemaVersion":1,"steps":[{"name":"create","method":"POST","path":"/api/orders","body":{"price":"$price"}}]}')
+    await userEvent.click(within(prep).getByRole('button', { name: '저장' }))
+    expect(await within(prep).findByText('직접 쓴 파일')).toBeInTheDocument()
+    expect(within(prep).getByText(/저장했습니다/)).toBeInTheDocument()
+    expect(calls.at(-1)).toBe('save:order-service:{"schemaVersion":1,"steps":[{"name":"create","method":"POST","path":"/api/orders","body":{"price":"$price"}}]}')
+  })
+
   it('AI를 연결했으면 화면에서 바로 준비를 맡기고, 끝나면 초안을 사람이 승인하게 한다', async () => {
     go('#/projects/order-service')
     const calls: string[] = []
