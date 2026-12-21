@@ -8,6 +8,15 @@
 # 바꿀 수 있는 것: MERGEGUARD_PREFIX(설치 폴더), MERGEGUARD_BIN(명령을 둘 폴더), MERGEGUARD_REPO(owner/name)
 # 지우려면 %LOCALAPPDATA%\MergeGuard 폴더를 지운다. 등록한 프로젝트와 기록은 %USERPROFILE%\.mergeguard 에 있다.
 param([string]$From = '', [string]$Version = '', [switch]$NoPath, [switch]$NoJava)
+# PowerShell 7 창에서 이 스크립트를 powershell(5.1)로 부르면 모듈 경로가 7의 것으로 넘어와 Get-FileHash 같은 기본 명령을 못 찾는다.
+# 5.1에서는 모듈 경로를 5.1의 기본값으로 되돌린다.
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    $env:PSModulePath = @(
+        (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules'),
+        (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules'),
+        (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules')
+    ) -join ';'
+}
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -155,9 +164,53 @@ try {
             }
         }
     }
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host 'Git이 필요합니다 (예: winget install Git.Git)' }
+    # Git이 이 창의 PATH에 없어도 찾는다. Git을 방금 설치한 창은 PATH가 아직 옛것이라 git 명령이 없다고 나온다.
+    # 돌려주는 값: 이미 PATH에 있으면 빈 문자열, 다른 곳에서 찾으면 git.exe가 든 폴더, 못 찾으면 $null.
+    function Find-GitDir {
+        if (Get-Command git -ErrorAction SilentlyContinue) { return '' }
+        # 자동 검사가 "못 찾은 경우"를 볼 때만 쓴다.
+        if ($env:MERGEGUARD_TEST_NO_GIT_SEARCH) { return $null }
+        $dirs = @()
+        # 새 터미널이 쓰게 될 PATH(레지스트리에 저장된 값)
+        foreach ($scope in 'User', 'Machine') {
+            $p = [Environment]::GetEnvironmentVariable('Path', $scope)
+            if ($p) { $dirs += ($p -split ';') }
+        }
+        # Git for Windows가 적어 두는 설치 위치
+        foreach ($key in 'HKLM:\SOFTWARE\GitForWindows', 'HKCU:\SOFTWARE\GitForWindows', 'HKLM:\SOFTWARE\WOW6432Node\GitForWindows') {
+            try {
+                $ip = (Get-ItemProperty -Path $key -ErrorAction Stop).InstallPath
+                if ($ip) { $dirs += (Join-Path $ip 'cmd') }
+            } catch { }
+        }
+        # 기본 설치 폴더
+        $bases = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)
+        if ($env:LOCALAPPDATA) { $bases += (Join-Path $env:LOCALAPPDATA 'Programs') }
+        foreach ($base in $bases) { if ($base) { $dirs += (Join-Path $base 'Git\cmd') } }
+        foreach ($d in $dirs) {
+            try {
+                $d = [Environment]::ExpandEnvironmentVariables("$d".Trim().Trim('"'))
+                if ($d -and [System.IO.Path]::IsPathRooted($d) -and (Test-Path -LiteralPath (Join-Path $d 'git.exe') -PathType Leaf)) { return $d }
+            } catch { }
+        }
+        return $null
+    }
+    $gitDir = Find-GitDir
+    if ($null -eq $gitDir) {
+        Write-Host 'Git을 찾지 못했습니다. MergeGuard는 설치했지만 Git이 없으면 켜지지 않습니다.'
+        Write-Host '  Git 설치: winget install Git.Git'
+        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이 mergeguard start 를 실행하면 됩니다.'
+    } elseif ($gitDir) {
+        Write-Host "Git을 찾았습니다: $gitDir (이 창의 PATH에는 아직 없지만 mergeguard가 직접 찾아 씁니다)"
+    }
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker Desktop이 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요' }
-    Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
+    if ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\')) {
+        Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
+    } else {
+        # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모른다.
+        Write-Host '시작: 새 터미널을 열고 mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
+        Write-Host "  이 창에서 바로 켜려면: `"$Bin\mergeguard.cmd`" start"
+    }
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
