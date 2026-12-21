@@ -51,6 +51,19 @@ need_java() {
   exit 1
 }
 
+# MergeGuard는 저장소와 예제를 읽을 때 git 명령을 쓴다. 없으면 켜지 않고 이유를 말한다.
+# 맥의 /usr/bin/git 은 개발 도구가 없어도 있는 껍데기라서, 개발 도구가 깔렸는지를 따로 본다(껍데기를 부르면 설치 창이 뜬다).
+need_git() {
+  local git_path
+  git_path="$(command -v git || true)"
+  if [ -n "$git_path" ]; then
+    if [ "$git_path" != /usr/bin/git ] || [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then return 0; fi
+  fi
+  echo "Git을 찾지 못해 실행하지 않았습니다. MergeGuard는 저장소와 예제를 읽을 때 Git을 씁니다." >&2
+  echo "Git을 설치한 뒤 같은 명령을 다시 실행하세요 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)" >&2
+  exit 1
+}
+
 # 서버가 켜지면 브라우저로 연다. 터미널에서 직접 켰을 때만.
 open_when_ready() {
   local url="$1" opener=""
@@ -73,6 +86,7 @@ case "${1:-}" in
   start)
     shift
     need_java
+    need_git
     PORT=8080
     for arg in "$@"; do case "$arg" in --server.port=*) PORT="${arg#--server.port=}" ;; esac; done
     # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.
@@ -135,6 +149,7 @@ case "${1:-}" in
     exec java -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
   init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     need_java
+    need_git
     mkdir -p "$DATA" && cd "$DATA"
     exec java -jar "$JAR" "$@" ;;
   help|--help|-h) usage ;;
