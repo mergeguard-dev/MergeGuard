@@ -3,8 +3,10 @@ package mergeguard.server;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
@@ -46,12 +48,20 @@ public class AiClient {
     /** 테스트에서 Anthropic 주소를 가짜 서버로 돌린다. 평소에는 null. */
     private final String anthropicBaseUrl;
 
+    /** 답을 기다리는 시간. 테스트에서만 짧게 준다. */
+    private final Duration timeout;
+
     public AiClient() {
         this(null);
     }
 
     AiClient(String anthropicBaseUrl) {
+        this(anthropicBaseUrl, TIMEOUT);
+    }
+
+    AiClient(String anthropicBaseUrl, Duration timeout) {
         this.anthropicBaseUrl = anthropicBaseUrl;
+        this.timeout = timeout;
     }
 
     public String complete(AiSettings.Config c, String system, String user) {
@@ -68,7 +78,7 @@ public class AiClient {
     }
 
     private String anthropic(AiSettings.Config c, String system, String user) {
-        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder().apiKey(c.apiKey()).timeout(TIMEOUT);
+        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder().apiKey(c.apiKey()).timeout(timeout);
         if (anthropicBaseUrl != null) {
             b.baseUrl(anthropicBaseUrl);
         }
@@ -113,7 +123,7 @@ public class AiClient {
         if (json && c.provider().equals("local")) {
             body.putObject("response_format").put("type", "json_object");
         }
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(c.baseUrl() + "/chat/completions")).timeout(TIMEOUT)
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(c.baseUrl() + "/chat/completions")).timeout(timeout)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
         if (c.apiKey() != null) {
             req.header("Authorization", "Bearer " + c.apiKey());
@@ -146,12 +156,26 @@ public class AiClient {
     private HttpResponse<String> send(AiSettings.Config c, HttpRequest req) {
         try {
             return http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (HttpConnectTimeoutException e) {
+            throw failed("AI 서비스에 닿지 못했습니다(" + URI.create(c.baseUrl()).getHost() + "). 주소와 네트워크를 확인해 주세요");
+        } catch (HttpTimeoutException e) {
+            // 연결은 됐는데 답이 제때 오지 않은 것이다. 연결 문제처럼 읽히면 사용자가 주소와 네트워크를 뒤지게 된다.
+            throw failed(slow(c));
         } catch (IOException e) {
             throw failed("AI 서비스에 닿지 못했습니다(" + URI.create(c.baseUrl()).getHost() + "). 주소와 네트워크를 확인해 주세요");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw failed("AI 요청이 중단됐습니다");
         }
+    }
+
+    private String slow(AiSettings.Config c) {
+        long s = timeout.toSeconds();
+        String waited = s >= 60 ? (s / 60) + "분" : Math.max(1, s) + "초";
+        String head = "AI에 연결은 됐지만 " + waited + " 안에 답이 오지 않아 기다리기를 그만두었습니다(" + URI.create(c.baseUrl()).getHost() + "). ";
+        return c.provider().equals("local")
+                ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 설정에서 다른 AI를 연결해 보세요"
+                : head + "잠시 뒤 다시 해 주세요";
     }
 
     private static ApiException failed(String message) {
