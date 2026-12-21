@@ -9,6 +9,7 @@ class Mergeguard < Formula
   homepage "https://github.com/mergeguard-dev/MergeGuard"
   url "https://github.com/mergeguard-dev/MergeGuard/releases/download/v0.9.0/mergeguard-0.9.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  license "MIT"
 
   depends_on "openjdk@21"
 
