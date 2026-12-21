@@ -1,0 +1,15 @@
+import { createRequire } from 'module';
+const require = createRequire('/home/user/repro/MergeGuard/web/');
+const { chromium } = require('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox','--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+const strip = t => t.replace(/\nS\d+(?=\n)/g,'');
+await p.goto('http://localhost:5173/#/runs/R20261218-105439-c0d8', { waitUntil: 'networkidle' });
+await p.waitForTimeout(2000);
+await p.locator('a,button', { hasText: '수정본 재검증' }).first().click();
+await p.waitForTimeout(3000);
+console.log('URL', p.url());
+console.log('INPUTS', await p.locator('input, select').evaluateAll(els => els.map(e => e.tagName+':'+(e.id||e.name)+':'+e.type+':'+e.value+':'+e.checked)));
+await p.screenshot({ path: '/home/user/repro-logs/shots/06-fixed-form.png', fullPage: true });
+console.log(strip(await p.locator('body').innerText()).slice(0,1500));
+await b.close();

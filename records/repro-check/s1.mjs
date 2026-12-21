@@ -1,0 +1,11 @@
+import { createRequire } from 'module';
+const require = createRequire('/home/user/repro/MergeGuard/web/');
+const { chromium } = require('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox','--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+p.on('console', m => { if (m.type()==='error') console.log('CONSOLE', m.text()); });
+await p.goto('http://localhost:5173/', { waitUntil: 'networkidle' });
+await p.screenshot({ path: '/home/user/repro-logs/shots/01-home.png', fullPage: true });
+console.log((await p.locator('body').innerText()).slice(0, 2500));
+console.log('BUTTONS', await p.locator('button, a, select, input').evaluateAll(els => els.map(e => e.tagName + ':' + (e.innerText||e.value||e.getAttribute('aria-label')||'').trim().slice(0,40))));
+await b.close();
