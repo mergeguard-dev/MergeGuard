@@ -1027,3 +1027,14 @@
 - 확인하지 못한 것 — 맥에는 PowerShell이 없어 직접 돌려 보지 못했다. 실제 윈도우 PC에서 고친 판으로 다시 해 보지 않았다. 맥과 리눅스의 `mergeguard`에는 Git이 없을 때의 확인을 넣지 않았다. 이 수정은 v0.10.0에 들어 있지 않다(다음 판에 들어간다).
 - 평가 스냅샷 영향 — 없음.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-22 (맥과 리눅스의 Git 확인, Docker 없는 예제 점검, Actions 시간, AUDIT-07) / Claude Code(Fable 5.2) / 기준: main `45ff7dd` 이후
+
+- 한 것 — 맥과 리눅스의 `mergeguard`가 `start`와 나머지 명령 전에 Git이 있는지 본다. 없으면 켜지 않고 이유와 설치 방법을 말한다(종료 코드 1). 윈도우는 AUDIT-06에서 같은 동작을 넣었다. 맥의 `/usr/bin/git` 껍데기는 `xcode-select -p`로 개발 도구가 깔렸는지를 본다. release 워크플로의 bundle 검사에 git이 없는 PATH로 설치본을 부르는 단계를 더했다.
+- 확인(맥) — 필요한 명령만 모은 폴더를 PATH로 주고 `mergeguard start`와 `doctor`를 불러 안내와 종료 코드 1을 봤다. `version`은 0으로 끝났다. GitHub Actions의 bundle 검사(리눅스)도 새 단계를 포함해 통과했다.
+- 따로 확인한 것 — Docker 없이 쓰는 길(윈도우 PC에서 Docker가 없을 때와 같은 길)로 예제 두 개가 되는지 맥에서 봤다. 릴리스 v0.10.0 묶음을 새 임시 폴더에 설치해 `mergeguard start --server.port=8093 --no-open --mergeguard.isolation=process`로 켜고 API로 점검했다. 실습실 예약(extend, book, booking-overlap)과 공지 알림(department, keyword, notice-overlap) 모두 `done VIOLATION`(실행 R20261221-160522-49f2, R20261221-160611-1a1d). 확인 뒤 끄고 지웠다.
+- 설치 묶음 크기 — v0.10.0 묶음 82MB 가운데 `lib/mergeguard-server.jar`가 88MB(압축 전)이고, 그 안의 `anthropic-java-core-3.24.0.jar` 하나가 56MB다. `AiClient`만 이 라이브러리를 쓴다. 줄이지는 않았다.
+- GitHub Actions — 2026-12-22 00:58 KST쯤부터 윈도우 작업이 시작되지 못한다. GitHub가 남긴 사유는 결제 실패 또는 지출 한도다(실행 50840302166의 주석). 이 PR의 윈도우 검사가 그래서 실패로 나온다(단계가 하나도 돌지 않았다). 결제와 한도는 김수빈이 확인해야 한다. 그때까지 수동 실행을 멈추고 맥에서 확인한다.
+- 확인하지 못한 것 — 개발 도구가 없는 맥(껍데기 git만 있는 상태). 이 PR의 윈도우 검사(위 사유).
+- 평가 스냅샷 영향 — 없음.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
