@@ -1003,3 +1003,25 @@
 - 실행 화면 또는 로그 경로 — `server/evidence/2026-12-21-server-mac-realuse8-final.log`. 근거 항목: STATUS.md 통합 20차(중단).
 - 증거 파일 또는 커밋 ID, 실행 ID — 새로 만든 실행 없음. 8080 PID 92415 그대로(점검 42건).
 - 검토 담당자 및 검토 일자 — 김수빈(검토 대기)
+
+## 2026-12-21 REALUSE-09 첫 화면을 실사용으로, GitHub 저장소 불러오기 김수빈(요청)
+
+- 해결하려던 문제 — 김수빈의 요청(2026-12-21 10:05 KST): "테스트용은 따로 버튼 눌러서 드가게 하고, default는 실사용 환경으로 해두자, 실사용할 땐 깃허브 레포지토리를 불러 오게 하는거지". 지금까지 첫 화면에는 예제 저장소와 그 기록이 섞여 나왔고, 내 저장소는 터미널이나 Claude Code로만 등록할 수 있었다.
+- 도구 및 확인 가능한 모델·버전 — Claude Code(세션 설정상 Claude Fable 5.2), 김수빈 맥(재시동 뒤 디스크 여유 5.0GB).
+- 바꾼 것
+  1. 서버 `RepoImporter.java`(신규), `AnalysisController.java`, `AppConfig.java`: `POST /api/projects/import`가 `https://github.com/소유자/저장소`를 `server/data/repos/<id>`로 받아 등록한다. 원격의 모든 브랜치를 로컬 브랜치로 만든다. `POST /api/projects/{id}/refresh`로 다시 받는다. 받을 때 훅과 하위 모듈, 로그인 창을 끈다. 연결 파일은 저장소에 있으면 그것을, 없으면 소스에서 찾은 주소로 뼈대를 `server/projects/<id>/adapter.json`에 만든다.
+  2. `ProjectRegistry.java`: Project에 `origin`, `example`. 설정에 적은 저장소와 `register --example`은 예제다. `CustomProjects.java`: 뼈대를 고치지 않았으면 등록 상태에서 "준비 안 됨"으로 알린다. `Cli.java`: `register --example`, 다시 등록해도 예제 표시와 받아 온 주소를 지우지 않는다. `AdapterScaffold.java`: `@GetMapping({ "/vets" })` 꼴도 찾는다.
+  3. 화면 `RunList.tsx`, `App.tsx`, `router.ts`, `RunSetup.tsx`, `ProjectScreen.tsx`, `index.css`, `api/*`: 첫 화면은 내 저장소와 그 기록만 보이고 주소 입력란이 있다. 예제는 "예제로 써 보기" 버튼(#/examples) 뒤에 있다. 점검 시작 화면은 내 저장소가 없을 때 예제를 대신 고르지 않는다. 받아 온 프로젝트 화면에 주소, 받아 둔 폴더, 연결 파일 위치와 "GitHub에서 다시 받기"가 있다.
+  4. `server/projects/shop-lab`, `stockroom`의 `project.json`에 `"example": true`를 적었다(이 PC의 등록 자료).
+  5. 문서: `docs/QUICKSTART.md` 3번, `server/API.md` v1.4, `server/README.md`.
+- 확인한 것
+  - 테스트: server 76(+5, `ImportTest`: 받아서 등록, 브랜치, 뼈대, 고친 파일 보존, 다시 받기, 주소 12가지 거절, 다른 사이트의 요청 거절, 실패 시 등록 안 함. 네트워크는 쓰지 않고 주소를 임시 저장소로 바꿔 받는다), web 73(+5, `home.test.tsx`), 타입 검사 통과. backend 114, runner 35, inputgen 37은 소스가 바뀌지 않아 다시 돌리지 않았다. 합계 335.
+  - 실제 GitHub에서 받기(8080 화면): `https://github.com/spring-projects/spring-petclinic`(Apache 2.0, 3be767b)을 넣고 Enter. 10초쯤 뒤 프로젝트 화면으로 갔고 브랜치 10개, 13MB. 이때는 `{ "/vets" }` 꼴을 못 찾아 "연결 파일 없음"으로 나왔고 그 뒤 2번의 수정을 했다. 받기만 했고 빌드하거나 실행하지 않았다. 확인 뒤 받은 폴더와 등록을 지웠다. 이 저장소는 12/19에 김수빈이 내려받기를 허락한 것과 같은 저장소다.
+  - 받아 온 배치로 점검까지(임시 서버 8093, 별도 데이터 폴더): library-service(Claude가 만든 합성 프로젝트, `records/realuse7`의 묶음)를 `data/repos` 아래에 받아 온 것과 같은 모양(브랜치 없는 작업 폴더, 로컬 브랜치 5개, origin 표시)으로 놓고 `check` 실행. R20261221-013236-0bfb, 41.5초, AVAILABLE_NOT_ABOVE_COPIES 위반 1건(합친 결과에서만). 규칙 승인은 임시 서버에 Claude가 REST로 했고 사람의 승인이 아니다.
+  - 화면: 첫 화면(저장소 없음, 저장소 1개), 예제 화면, 폭 390. REALUSE-08의 브랜치 B 간격 수정도 함께 보였다.
+- 확인하지 못한 것 — GitHub에서 받은 저장소 그대로 점검까지 가는 한 줄기(JSON API이고 기능 브랜치 두 개가 있는 공개 저장소가 필요하다. 위 두 확인을 이어 붙인 것으로 대신했다). 비공개 저장소 받기. 받는 데 오래 걸리는 큰 저장소. 뼈대를 사람이 채워 점검까지 가는 길. Docker 회귀(backend, runner 변경 없음).
+- 평가 스냅샷에 미치는 영향 — 없음. backend, runner, inputgen을 바꾸지 않았다.
+- 8080 — 재시동으로 내려가 있던 것을 이번 판으로 켰다. `server/bin/mergeguard start`, 세션과 분리, 로그 `server/evidence/2026-12-21-realuse9-8080.log`. 예제 4개는 "예제로 써 보기"에 있고 내 저장소는 비어 있다.
+- 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+- 사람이 실제로 확인한 요구사항 및 수정 내용 — 요청 문장(위). 그 밖은 아직 없음
+- 검토 담당자 및 검토 일자 — 검토 대기(김수빈)

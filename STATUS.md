@@ -529,3 +529,13 @@
 - 하지 못한 것 — web 테스트, 8097 분리 기동 확인, 8080 교체, 화면 점검 2건과 캡처, `mergeguard init` 확인, mg-sync의 DECISIONS.md와 additions 복사.
 - 다음에 할 때의 메모 — (1) `server/build/libs-next/mergeguard-server.jar`(4e443997…)는 01:58:21에 만들어졌고 `Cli.java`와 `index.css`는 01:58:33에 마지막으로 고쳐졌다. 이 jar가 최종 소스보다 12초 이를 수 있으니 8080 교체에는 현재 소스로 새로 빌드한 jar를 쓴다. (2) `mergeguard start --server.port=8097`을 그대로 부르면 bootJar가 켜져 있는 8080의 jar(`build/libs`)를 덮어쓴다. 8097 시험은 `MERGEGUARD_JAR=build/libs-next/mergeguard-server.jar`를 주어 bootJar를 건너뛰게 한다. 이 경우에도 `web/dist`는 새로 빌드된다(index.css가 dist보다 새것).
 - 사람이 확인할 판단 — 검토 대기(김수빈): 디스크 여유 확보, 그 뒤 이어서 진행할지.
+
+### 2026-12-21 (실사용 연결 9: 첫 화면 실사용, GitHub 저장소 불러오기) / Claude Code(Fable 5.2, 김수빈 요청)
+
+- 변경 파일 — server `RepoImporter.java`(신규), `AnalysisController.java`, `AppConfig.java`, `ProjectRegistry.java`, `RunController.java`, `CustomProjects.java`, `Cli.java`, `AdapterScaffold.java`, 테스트 `ImportTest.java`(신규 5), `RealUseCliTest`. web `screens/RunList.tsx`, `RunSetup.tsx`, `ProjectScreen.tsx`, `App.tsx`, `router.ts`, `api/types.ts`, `client.ts`, `http.ts`, `index.css`, 테스트 `home.test.tsx`(신규 5). 문서 `docs/QUICKSTART.md`, `server/API.md`(v1.4), `server/README.md`. backend, runner, inputgen, plugin 변경 없음.
+- 테스트 — 합계 325 → 335(server 76, web 73 실행해 통과. 나머지는 소스 변동 없어 다시 돌리지 않음). Docker 회귀는 돌리지 않았다(판정과 실행 변경 없음).
+- 8080 — 이번 판으로 켜져 있다(10:34 KST 시작, 세션과 분리). `web/dist`와 `server/build/libs` 모두 이번 판이다. `server/build/libs-next`의 jar는 같은 소스의 사본이다.
+- 이 PC의 자료 — `server/projects/shop-lab`, `stockroom`의 project.json에 `"example": true`를 더했다. 시험으로 받았던 spring-petclinic 폴더와 등록은 지웠다.
+- git — 이력은 건드리지 않았다(커밋, 브랜치 없음). GitHub 정리는 다른 작업이 맡는다.
+- 남은 것 — `submission/` 문서와 제출 묶음에는 REALUSE-08, 09가 없다.
+- 확인하지 못한 것 — GitHub에서 받은 저장소 그대로 점검까지, 비공개 저장소, 큰 저장소, 플러그인 슬래시 명령, Windows.
