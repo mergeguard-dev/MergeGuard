@@ -1,0 +1,28 @@
+Fri Dec 18 16:14:16 KST 2026
+$ run-dryrun.sh ../../MergeGuard-lab/notice-lab docker  (CSV=dryrun/runs-dryrun-mac.csv)
+== dry-01 겹치는 두 기능 (feature/department x feature/keyword)
+묶음 dryrun/batches/B20261218-071416-b215
+방식        판정               시도    실행    오류    중복    실패     최초재현ms  비고
+EXISTING  NEGATIVE          0     1     0     0     0          -  existing_tests=NEGATIVE; team_tests_only; smoke_input_sha256=6d8b1f6d422b
+RANDOM    POSITIVE          5     5     0     0     0      33985  existing_tests=NEGATIVE; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=POSITIVE; valid=5; first_positive_valid=1
+AI        POSITIVE          5     5     0     0     0      41079  existing_tests=NEGATIVE; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=4; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=POSITIVE; valid=5; first_positive_valid=1
+runs.csv에 3줄 추가: dryrun/runs-dryrun-mac.csv
+== dry-02 빌드 실패 브랜치 (feature/department x demo/keyword-broken)
+묶음 dryrun/batches/B20261218-072102-dd46
+방식        판정               시도    실행    오류    중복    실패     최초재현ms  비고
+EXISTING  INCONCLUSIVE      0     0     0     0     1          -  existing_tests=INCONCLUSIVE; outcome=INCONCLUSIVE; team_tests_only; smoke_input_sha256=6d8b1f6d422b
+RANDOM    INCONCLUSIVE      5     0     0     0     5          -  existing_tests=NOT_RUN; failures=random-01:outcome=INCONCLUSIVE random-02:outcome=INCONCLUSIVE random-03:outcome=INCONCLUSIVE random-04:outcome=INCONCLUSIVE random-05:outcome=INCONCLUSIVE; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none
+AI        INCONCLUSIVE      5     0     0     0     5          -  existing_tests=NOT_RUN; failures=ai-01:outcome=INCONCLUSIVE ai-02:outcome=INCONCLUSIVE ai-03:outcome=INCONCLUSIVE ai-04:outcome=INCONCLUSIVE ai-05:outcome=INCONCLUSIVE; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=3; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none
+runs.csv에 3줄 추가: dryrun/runs-dryrun-mac.csv
+== dry-03 텍스트 충돌 (demo/department-audit x demo/keyword-strip)
+묶음 dryrun/batches/B20261218-072624-7471
+방식        판정               시도    실행    오류    중복    실패     최초재현ms  비고
+EXISTING  INCONCLUSIVE      0     0     0     0     1          -  existing_tests=INCONCLUSIVE; outcome=TEXT_CONFLICT; team_tests_only; smoke_input_sha256=6d8b1f6d422b
+RANDOM    INCONCLUSIVE      5     0     0     0     5          -  existing_tests=NOT_RUN; failures=random-01:outcome=TEXT_CONFLICT random-02:outcome=TEXT_CONFLICT random-03:outcome=TEXT_CONFLICT random-04:outcome=TEXT_CONFLICT random-05:outcome=TEXT_CONFLICT; generator=random-v1; proposal_sha256=f3374ff8c795; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none
+AI        INCONCLUSIVE      5     0     0     0     5          -  existing_tests=NOT_RUN; failures=ai-01:outcome=TEXT_CONFLICT ai-02:outcome=TEXT_CONFLICT ai-03:outcome=TEXT_CONFLICT ai-04:outcome=TEXT_CONFLICT ai-05:outcome=TEXT_CONFLICT; model=claude-opus-5-5; ai_generation_ms=unrecorded; import_ms=3; proposal_sha256=5e86563295e7; equal_valid_m=5; equal_valid_prediction=INCONCLUSIVE; valid=5; first_positive_valid=none
+runs.csv에 3줄 추가: dryrun/runs-dryrun-mac.csv
+== runs.csv 점검
+점검 통과
+caffeinate -i sh  ../../MergeGuard-lab/notice-lab docker  918.38s user 100.83s system 138% cpu 12:13.86 total
+[exit 0]
+Fri Dec 18 16:26:29 KST 2026
