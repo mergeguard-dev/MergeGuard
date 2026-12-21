@@ -44,7 +44,7 @@ class RunController {
     @GetMapping("/system")
     Map<String, Object> system() {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("api", "1.4");
+        m.put("api", "1.5");
         m.put("import", true);
         m.put("cli", java.nio.file.Path.of("bin/mergeguard").toAbsolutePath().normalize().toString());
         m.put("plugin", java.nio.file.Path.of("../plugin").toAbsolutePath().normalize().toString());
