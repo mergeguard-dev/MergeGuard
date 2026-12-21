@@ -51,6 +51,50 @@ function Assert-Java {
     exit 1
 }
 
+# Git이 이 창의 PATH에 없어도 찾는다. Git을 방금 설치한 창은 PATH가 아직 옛것이라 git 명령이 없다고 나온다.
+# 돌려주는 값: 이미 PATH에 있으면 빈 문자열, 다른 곳에서 찾으면 git.exe가 든 폴더, 못 찾으면 $null.
+function Find-GitDir {
+    if (Get-Command git -ErrorAction SilentlyContinue) { return '' }
+    # 자동 검사가 "못 찾은 경우"를 볼 때만 쓴다.
+    if ($env:MERGEGUARD_TEST_NO_GIT_SEARCH) { return $null }
+    $dirs = @()
+    # 새 터미널이 쓰게 될 PATH(레지스트리에 저장된 값)
+    foreach ($scope in 'User', 'Machine') {
+        $p = [Environment]::GetEnvironmentVariable('Path', $scope)
+        if ($p) { $dirs += ($p -split ';') }
+    }
+    # Git for Windows가 적어 두는 설치 위치
+    foreach ($key in 'HKLM:\SOFTWARE\GitForWindows', 'HKCU:\SOFTWARE\GitForWindows', 'HKLM:\SOFTWARE\WOW6432Node\GitForWindows') {
+        try {
+            $ip = (Get-ItemProperty -Path $key -ErrorAction Stop).InstallPath
+            if ($ip) { $dirs += (Join-Path $ip 'cmd') }
+        } catch { }
+    }
+    # 기본 설치 폴더
+    $bases = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)
+    if ($env:LOCALAPPDATA) { $bases += (Join-Path $env:LOCALAPPDATA 'Programs') }
+    foreach ($base in $bases) { if ($base) { $dirs += (Join-Path $base 'Git\cmd') } }
+    foreach ($d in $dirs) {
+        try {
+            $d = [Environment]::ExpandEnvironmentVariables("$d".Trim().Trim('"'))
+            if ($d -and [System.IO.Path]::IsPathRooted($d) -and (Test-Path -LiteralPath (Join-Path $d 'git.exe') -PathType Leaf)) { return $d }
+        } catch { }
+    }
+    return $null
+}
+
+# Git을 찾아 이 실행의 PATH에 넣는다. 서버와 실행기가 git 명령을 이름으로 부르기 때문이다.
+function Assert-Git {
+    $dir = Find-GitDir
+    if ($null -eq $dir) {
+        [Console]::Error.WriteLine('Git을 찾지 못해 실행하지 않았습니다. MergeGuard는 저장소와 예제를 읽을 때 Git을 씁니다.')
+        [Console]::Error.WriteLine('Git을 설치한 뒤 같은 명령을 다시 실행하세요 (예: winget install Git.Git). 설치한 창에서 바로 다시 실행해도 됩니다.')
+        [Console]::Error.WriteLine('Git을 기본 위치가 아닌 곳에 설치했다면 새 터미널을 열어 다시 실행하세요.')
+        exit 1
+    }
+    if ($dir) { $env:Path = $dir + ';' + $env:Path }
+}
+
 function Invoke-Jar([string[]]$JarArgs) {
     New-Item -ItemType Directory -Force -Path $Data | Out-Null
     Set-Location $Data
@@ -72,6 +116,7 @@ switch -Regex ($cmd) {
     }
     '^start$' {
         Assert-Java
+        Assert-Git
         $port = 8080
         foreach ($a in $rest) {
             if ($a -like '--server.port=*') {
@@ -155,6 +200,7 @@ switch -Regex ($cmd) {
     }
     '^(init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)$' {
         Assert-Java
+        Assert-Git
         Invoke-Jar (@($cmd) + $rest)
     }
     '^(help|--help|-h)$' { Show-Usage; exit 0 }

@@ -93,6 +93,19 @@ jobs:
           PY
 
       # 설치 직후의 예제를 실제로 끝까지 돌려 본다(Docker 없이 프로세스 격리). 합친 결과에서만 위반이 나와야 한다.
+      # git 명령이 없는 PATH로 불러 본다. 필요한 다른 명령만 모은 폴더를 PATH로 준다.
+      - name: Git이 없으면 켜지 않고 알린다
+        run: |
+          T="$RUNNER_TEMP/nogit"; mkdir -p "$T"
+          for c in bash cat sed dirname readlink head uname java; do ln -s "$(command -v "$c")" "$T/$c"; done
+          set +e
+          out="$(PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18099 --no-open 2>&1)"
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" = 1 ] || { echo "Git이 없는데 종료 코드가 1이 아닙니다: $code"; exit 1; }
+          echo "$out" | grep -q "Git을 찾지 못해 실행하지 않았습니다" || { echo "Git이 없다는 안내가 없습니다"; exit 1; }
+
       - name: 설치본의 공지 예제 점검
         run: |
           APP="$RUNNER_TEMP/mg/share/${{ steps.v.outputs.version }}"
