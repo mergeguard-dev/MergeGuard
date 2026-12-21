@@ -602,3 +602,8 @@
 - 남은 문제와 미실행 검증 — 위 "하지 않은 것" 전부. 안내서와 다른 곳 5가지는 고치지 않았다(submission/ 문서와 QUICKSTART는 통합 담당이 고치지 않는다). 20건 평가는 스냅샷 기준 결과 그대로다.
 - 다음 한 가지 — 안내서 9번의 `init` 실행 위치 문장(위 1번)을 고칠지 김수빈이 정한다.
 - 채택·수정·기각·검토 대기 — 검토 대기(김수빈)
+
+### 2026-12-21 (실사용 연결 10b: 빈 뼈대 "작성 필요") / Claude Code(Fable 5.2)
+
+- 변경 파일 — server `CustomProjects.java`, 테스트 `RealUseCliTest`, `ImportTest`. 브랜치 `fix/server-empty-skeleton`.
+- 테스트 — server 77건 통과. 합계는 338 그대로(테스트 수는 늘지 않고 단언만 더함).
