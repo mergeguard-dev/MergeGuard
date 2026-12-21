@@ -127,6 +127,8 @@ public class AutoSetup {
     private final Trial trial;
     private final Executor executor;
     private final Map<String, ObjectNode> states = new ConcurrentHashMap<>();
+    /** 사람이 화면에서 누른 연결 시험(AI를 부르지 않는다). 프로젝트마다 마지막 한 번 */
+    private final Map<String, ObjectNode> trials = new ConcurrentHashMap<>();
 
     public AutoSetup(AiSettings settings, AiClient client, ProjectRegistry projects, CustomProjects custom, Trial trial, Executor executor) {
         this.settings = settings;
@@ -185,14 +187,73 @@ public class AutoSetup {
         s.putArray("rules");
         synchronized (states) {
             ObjectNode old = states.get(projectId);
-            if (old != null && "running".equals(old.path("status").asString())) {
-                throw new ApiException(HttpStatus.CONFLICT, "SETUP_RUNNING", "이 프로젝트의 자동 준비가 이미 진행 중입니다");
+            ObjectNode tried = trials.get(projectId);
+            if ((old != null && "running".equals(old.path("status").asString())) || (tried != null && "running".equals(tried.path("status").asString()))) {
+                throw new ApiException(HttpStatus.CONFLICT, "SETUP_RUNNING", "이 프로젝트의 자동 준비나 연결 시험이 이미 진행 중입니다");
             }
             states.put(projectId, s);
         }
         String req = requirement == null || requirement.isBlank() ? null : requirement.strip();
         executor.execute(() -> work(s, p, c, a, b, req));
         return view(projectId);
+    }
+
+    /** 마지막 연결 시험의 상태. 한 적이 없으면 {status: "idle"}. */
+    public JsonNode trialView(String projectId) {
+        ObjectNode t = trials.get(projectId);
+        if (t == null) {
+            return JSON.createObjectNode().put("status", "idle");
+        }
+        synchronized (t) {
+            return t.deepCopy();
+        }
+    }
+
+    /**
+     * 지금 연결 파일로 한 브랜치를 빌드해 띄우고 예시 입력을 보내 본다. AI를 부르지 않는다. 바로 돌려주고, 화면은 {@link #trialView}를 다시 읽는다.
+     * 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 화면에서 누른 것만 받는다(컨트롤러가 막는다).
+     */
+    public JsonNode startTrial(String projectId, String branch) {
+        trial.ready();
+        ProjectRegistry.Project p = projects.find(projectId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_PROJECT", "등록되지 않은 프로젝트입니다"));
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
+        }
+        if (branch == null || !projects.branches(p).contains(branch)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNKNOWN_BRANCH", "그 이름의 브랜치가 이 프로젝트에 없습니다: " + branch);
+        }
+        ParseResult<Adapter> a = custom.adapter(p);
+        if (!a.ok()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADAPTER", "연결 파일이 형식에 맞지 않아 시험하지 않았습니다", a.errors());
+        }
+        if (a.value().exampleInput() == null || CustomProjects.emptySkeleton(p.dir().resolve("adapter.json"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", "연결 파일이 아직 내용 없는 뼈대라 시험할 수 없습니다. 요청 본문과 예시 입력을 먼저 채우세요");
+        }
+        ObjectNode t = JSON.createObjectNode().put("status", "running").put("projectId", projectId).put("branch", branch)
+                .put("startedAt", Instant.now().toString());
+        synchronized (states) {
+            ObjectNode setup = states.get(projectId);
+            ObjectNode old = trials.get(projectId);
+            if ((setup != null && "running".equals(setup.path("status").asString())) || (old != null && "running".equals(old.path("status").asString()))) {
+                throw new ApiException(HttpStatus.CONFLICT, "SETUP_RUNNING", "이 프로젝트의 자동 준비나 연결 시험이 이미 진행 중입니다");
+            }
+            trials.put(projectId, t);
+        }
+        executor.execute(() -> {
+            Trial.Result r;
+            try {
+                r = trial.run(p, branch);
+            } catch (RuntimeException e) {
+                r = new Trial.Result(false, "연결 시험을 하지 못했습니다: " + e.getMessage());
+            }
+            synchronized (t) {
+                t.put("status", r.ok() ? "passed" : "failed");
+                t.put("output", tail(r.output() == null ? "" : r.output(), FEEDBACK_CHARS));
+                t.put("finishedAt", Instant.now().toString());
+            }
+        });
+        return trialView(projectId);
     }
 
     private void work(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, String a, String b, String requirement) {

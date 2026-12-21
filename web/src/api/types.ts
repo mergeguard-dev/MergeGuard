@@ -416,3 +416,13 @@ export interface RuleSet {
   ruleVersion: string | null
   rules: ProjectRule[]
 }
+
+/** 화면에서 누른 연결 시험의 상태 (API v1.9). AI를 부르지 않는다 */
+export interface TrialState {
+  status: 'idle' | 'running' | 'passed' | 'failed'
+  branch?: string
+  startedAt?: string
+  finishedAt?: string
+  /** 실행기가 쓴 글의 끝부분: 요청별 응답, 관측한 행, 실패 이유 */
+  output?: string
+}
