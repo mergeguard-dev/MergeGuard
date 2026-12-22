@@ -151,7 +151,16 @@ switch -Regex ($cmd) {
     }
     '^start$' {
         Assert-Java
-        Assert-Git
+        # Git이 없어도 서버는 켠다. 화면과 설정, AI 연결은 쓸 수 있고, 저장소를 불러오거나 점검할 때 화면이 Git을 설치하라고 안내한다.
+        $gitDir = Find-GitDir
+        if ($null -eq $gitDir) {
+            [Console]::Error.WriteLine('Git을 찾지 못했습니다. 화면과 설정은 열리지만 저장소를 불러오거나 점검하려면 Git이 필요합니다.')
+            [Console]::Error.WriteLine('Git을 설치한 뒤 MergeGuard를 다시 시작하세요 (예: winget install Git.Git). 설치한 창에서 바로 다시 켜도 됩니다.')
+            $env:MERGEGUARD_GIT_MISSING = '1'
+        } else {
+            if ($gitDir) { $env:Path = $gitDir + ';' + $env:Path }
+            $env:MERGEGUARD_GIT_MISSING = $null
+        }
         $port = 8080
         foreach ($a in $rest) {
             if ($a -like '--server.port=*') {

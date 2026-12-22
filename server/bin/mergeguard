@@ -71,10 +71,10 @@ case "${1:-}" in
     [ -n "${MERGEGUARD_JAR:-}" ] || ./gradlew -q bootJar
     build_web
     echo "켜지면 브라우저에서 http://127.0.0.1:$PORT 를 엽니다. 끄려면 Ctrl+C" >&2
-    exec java -jar "$JAR" "$@" ;;
+    exec java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar "$JAR" "$@" ;;
   list|init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     [ -f "$JAR" ] || ./gradlew -q bootJar
     [ "$1" != try ] || [ -x ../runner/build/install/mergeguard-run/bin/mergeguard-run ] || (cd ../runner && ./gradlew -q installDist)
-    exec java -jar "$JAR" "$@" ;;
+    exec java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar "$JAR" "$@" ;;
   *) sed -n '3,13p' "bin/$(basename "$SELF")" | sed 's/^# *//'; exit 64 ;;
 esac
