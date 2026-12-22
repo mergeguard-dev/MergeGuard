@@ -473,12 +473,80 @@ final class Cli {
             out.println("자세히: " + link);
             return 3;
         }
+        return report(out, run, fixed, link, server);
+    }
+
+    private static final List<String> TESTED = List.of("BASE", "A", "B", "MERGED");
+
+    private static String testCount(JsonNode t) {
+        return t.path("tests").isNumber() ? t.path("tests").asInt() + "개 중 " + t.path("failed").asInt() + "개 실패" : "실패";
+    }
+
+    /** 갈라지기 전과 두 브랜치의 팀 테스트는 통과했는데 합친 결과에서만 실패했는가 */
+    static boolean mergedOnlyTestFailure(JsonNode rec) {
+        JsonNode e = rec.path("executions");
+        return "FAILED".equals(e.path("MERGED").path("teamTests").path("status").asString())
+                && List.of("BASE", "A", "B").stream().allMatch(v -> "PASSED".equals(e.path(v).path("teamTests").path("status").asString()));
+    }
+
+    /**
+     * 팀 테스트 실패 알림. 팀 테스트는 판정에 쓰지 않으므로 종료 코드는 바꾸지 않고, 결과 아래에 따로 알린다.
+     * 실패한 버전이 없으면 null.
+     */
+    static String teamTestWarning(JsonNode rec) {
+        JsonNode e = rec.path("executions");
+        List<String> failed = TESTED.stream().filter(v -> "FAILED".equals(e.path(v).path("teamTests").path("status").asString())).toList();
+        if (failed.isEmpty()) {
+            return null;
+        }
+        if (mergedOnlyTestFailure(rec)) {
+            return "합친 결과에서만 팀 테스트가 실패했습니다(" + testCount(e.path("MERGED").path("teamTests")) + "). 갈라지기 전과 두 브랜치에서는 "
+                    + "통과했으므로 합쳐서 생긴 문제일 수 있습니다. 합친 결과의 빌드 로그에서 실패한 테스트를 확인하세요. 팀 테스트는 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.";
+        }
+        return "팀 테스트가 실패한 버전이 있습니다: " + String.join(", ", failed) + ". 팀 테스트는 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.";
+    }
+
+    private static final java.util.regex.Pattern VERSIONED = java.util.regex.Pattern.compile("^(BASE|A|B|MERGED|FIXED):(.*)$", java.util.regex.Pattern.DOTALL);
+
+    /**
+     * 판정하지 못한 이유를 겹치지 않게 줄로 묶는다. 같은 이유가 여러 버전에서 나오면 한 줄로 합친다.
+     * 안내가 있는 코드는 codes에 담아 돌려준다.
+     */
+    static List<String> reasonLines(JsonNode reasons, List<String> codes) {
+        Map<String, List<String>> groups = new java.util.LinkedHashMap<>();
+        for (JsonNode r : reasons) {
+            java.util.regex.Matcher m = VERSIONED.matcher(r.asString());
+            String text = m.matches() ? m.group(2) : r.asString();
+            List<String> versions = groups.computeIfAbsent(text, k -> new ArrayList<>());
+            if (m.matches() && !versions.contains(m.group(1))) {
+                versions.add(m.group(1));
+            }
+            for (String part : text.split("[:( ]")) {
+                if (Guides.find(part) != null) {
+                    if (!codes.contains(part)) {
+                        codes.add(part);
+                    }
+                    break;
+                }
+            }
+        }
+        List<String> lines = new ArrayList<>();
+        groups.forEach((text, versions) -> lines.add(versions.isEmpty() ? text
+                : (versions.containsAll(TESTED) ? "네 버전 모두" : String.join(", ", versions)) + ": " + text));
+        return lines;
+    }
+
+    /** 끝난 점검의 결과를 적고 종료 코드를 정한다. */
+    static int report(PrintStream out, JsonNode run, String fixed, String link, String server) {
         JsonNode rec = run.path("record").isObject() ? run.path("record") : run;
         rec.path("executions").forEachEntry((v, e) -> out.println("  " + String.format("%-7s", v) + e.path("status").asString()
+                + ("FAILED".equals(e.path("teamTests").path("status").asString()) ? "  팀 테스트 " + testCount(e.path("teamTests")) : "")
                 + (e.path("detail").isString() ? "  " + e.path("detail").asString() : "")));
         String outcome = run.path("outcome").asString("");
         switch (outcome) {
-            case "PASS" -> out.println("결과: 문제 없음. 이 입력에서는 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
+            case "PASS" -> out.println(mergedOnlyTestFailure(rec)
+                    ? "결과: 규칙 위반 없음, 확인 필요. 이 입력에서 규칙은 지켰지만 합친 결과에서만 팀 테스트가 실패했습니다."
+                    : "결과: 문제 없음. 이 입력에서는 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
             case "VIOLATION" -> {
                 out.println("결과: 규칙 위반 " + run.path("violationCount").asInt() + "건. 지금 합치면 안 됩니다.");
                 int shown = 0;
@@ -494,8 +562,19 @@ final class Cli {
                 }
             }
             case "TEXT_CONFLICT" -> out.println("결과: Git 충돌. 먼저 충돌을 풀어야 점검할 수 있습니다.");
-            default -> out.println("결과: 판정 보류(" + outcome + "). 빌드나 실행이 끝까지 되지 않았습니다. 문제 없음이 아닙니다. "
-                    + run.path("reasons"));
+            default -> {
+                out.println("결과: 판정 보류(" + outcome + "). 네 버전을 비교하지 못했습니다. 문제 없음이 아닙니다.");
+                List<String> codes = new ArrayList<>();
+                reasonLines(run.path("reasons"), codes).forEach(l -> out.println("  이유: " + l));
+                if (rec.path("environmentError").isString()) {
+                    out.println("  실제 이유: " + rec.path("environmentError").asString());
+                }
+                codes.forEach(c -> Guides.print(out, c, server));
+            }
+        }
+        String testWarning = teamTestWarning(rec);
+        if (testWarning != null) {
+            out.println("주의: " + testWarning);
         }
         if (fixed != null && outcome.equals("VIOLATION")) {
             int open = 0;
