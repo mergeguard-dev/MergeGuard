@@ -250,6 +250,33 @@ public class RunService {
         return store.list().stream().limit(Math.max(1, Math.min(limit, 500))).map(this::summary).toList();
     }
 
+    /**
+     * 끝난 점검 기록을 지운다. 되돌릴 수 없다.
+     * 대기 중이거나 실행 중이면 거절하고, 다른 기록(다시 돌린 점검, AI 작업)이 이 기록을 가리키면 그것부터 지우게 한다.
+     */
+    public void delete(String runId) {
+        synchronized (store) {
+            RunJob job = get(runId);
+            if (job.status() == RunStatus.QUEUED || job.status() == RunStatus.RUNNING) {
+                throw new ApiException(HttpStatus.CONFLICT, "RUN_NOT_FINISHED", "아직 끝나지 않은 점검은 지울 수 없습니다: " + runId);
+            }
+            List<String> children = store.list().stream().filter(j -> runId.equals(j.parentRunId())).map(RunJob::runId).toList();
+            if (!children.isEmpty()) {
+                throw new ApiException(HttpStatus.CONFLICT, "RUN_IN_USE",
+                        "이 점검을 다시 돌린 기록이 있어 지우지 않았습니다. 먼저 지울 기록: " + String.join(", ", children));
+            }
+            Optional<String> analysis = analyses.mentions(runId);
+            if (analysis.isPresent()) {
+                throw new ApiException(HttpStatus.CONFLICT, "RUN_IN_USE", "변경 분석 " + analysis.get() + "이(가) 이 점검을 근거로 쓰고 있어 지우지 않았습니다");
+            }
+            try {
+                store.delete(runId);
+            } catch (IOException e) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "RUN_DELETE_FAILED", "기록 폴더를 지우지 못했습니다: " + e.getMessage());
+            }
+        }
+    }
+
     public RunJob get(String runId) {
         return store.find(runId).orElseThrow(() -> ApiException.runNotFound(runId));
     }

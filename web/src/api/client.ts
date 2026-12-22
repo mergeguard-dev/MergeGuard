@@ -24,6 +24,8 @@ export interface MergeGuardApi {
   getRun(runId: string): Promise<RunDetail>
   createRun(req: CreateRunRequest): Promise<RunDetail>
   replay(runId: string): Promise<RunDetail>
+  /** 끝난 점검 기록을 지운다. 되돌릴 수 없다. 없으면 이 서버(또는 고정 기록 모드)는 지원하지 않는다 */
+  deleteRun?(runId: string): Promise<void>
   /** 고정된 입력 파일의 원래 바이트 */
   getInputText(runId: string): Promise<string>
   inputDownloadUrl(runId: string): string

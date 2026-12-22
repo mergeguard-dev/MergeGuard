@@ -475,6 +475,57 @@ class RunApiTest {
         assertTrue(r.json.get("details").isArray());
     }
 
+    // ---------- 기록 지우기 ----------
+
+    /** 화면이 보내는 것처럼 Origin을 붙인 DELETE. screen이 false면 스크립트처럼 Origin 없이 보낸다 */
+    Res delete(String path, boolean screen) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path)).DELETE();
+        if (screen) {
+            b.header("Origin", base());
+        }
+        return send(b.build());
+    }
+
+    @Test
+    void 끝난_점검_기록은_화면에서_지울_수_있고_다시_돌린_기록이_있으면_그것부터_지운다() throws Exception {
+        String parent = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        awaitFinished(parent);
+        String child = post("/api/runs/" + parent + "/replay", null).json.get("runId").asString();
+        awaitFinished(child);
+        Path dir = TMP.resolve("data").resolve("runs").resolve(parent);
+        assertTrue(Files.isDirectory(dir), dir.toString());
+
+        // 스크립트나 AI 도구는 지우지 못한다
+        assertError(delete("/api/runs/" + parent, false), 403, "FORBIDDEN_ORIGIN");
+        // 다시 돌린 기록이 원래 점검을 가리키는 동안에는 지우지 않는다
+        Res inUse = delete("/api/runs/" + parent, true);
+        assertError(inUse, 409, "RUN_IN_USE");
+        assertTrue(inUse.body.contains(child), inUse.body);
+        assertEquals(200, get("/api/runs/" + parent).status);
+
+        assertEquals(204, delete("/api/runs/" + child, true).status);
+        assertEquals(204, delete("/api/runs/" + parent, true).status);
+        assertError(get("/api/runs/" + parent), 404, "RUN_NOT_FOUND");
+        assertFalse(Files.exists(dir), "기록 폴더까지 지운다");
+        assertFalse(get("/api/runs?limit=500").body.contains(parent));
+        assertError(delete("/api/runs/" + parent, true), 404, "RUN_NOT_FOUND");
+    }
+
+    @Test
+    void 아직_끝나지_않은_점검은_지우지_않는다() throws Exception {
+        fake.mode = FakeRunner.Mode.BLOCK;
+        fake.release = new CountDownLatch(1);
+        try {
+            String id = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+            assertError(delete("/api/runs/" + id, true), 409, "RUN_NOT_FINISHED");
+            fake.release.countDown();
+            awaitFinished(id);
+            assertEquals(204, delete("/api/runs/" + id, true).status);
+        } finally {
+            fake.release.countDown();
+        }
+    }
+
     record Res(int status, byte[] bytes, String body, JsonNode json, java.net.http.HttpHeaders headers) {
     }
 

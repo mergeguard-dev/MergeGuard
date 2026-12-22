@@ -85,6 +85,16 @@ public final class AnalysisStore {
         return Optional.ofNullable(links.get(runId));
     }
 
+    /** 이 실행을 가리키는 분석이 있는가(제안으로 돌린 실행이거나, 수정안이 고치려는 실행). 있으면 그 분석의 id */
+    public Optional<String> mentions(String runId) {
+        Link l = links.get(runId);
+        if (l != null) {
+            return Optional.of(l.analysisId());
+        }
+        String quoted = "\"" + runId + "\"";
+        return all.values().stream().filter(a -> a.toString().contains(quoted)).map(a -> a.get("id").asString()).findFirst();
+    }
+
     Path dir(String id) {
         if (!ID.matcher(id).matches()) {
             throw new IllegalArgumentException(id);

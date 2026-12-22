@@ -487,6 +487,10 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 .history > li + li { border-top: 1px solid var(--line); }
 .hist-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 280px) 160px; align-items: baseline; gap: var(--s3); padding: 8px var(--s4); text-decoration: none; }
 .hist-row:hover { background: var(--sunken); }
+.hist-line { display: flex; flex-wrap: wrap; align-items: baseline; }
+.hist-line > .hist-row { flex: 1 1 0; min-width: 0; }
+.hist-line > .delete-run { padding-right: var(--s4); font-size: var(--fs-sm); }
+.delete-run .error-box, .delete-run [role='alert'] { flex-basis: 100%; }
 .hist-row.is-child { padding-block: 5px; padding-left: 28px; grid-template-columns: 158px minmax(0, 1fr) minmax(0, 280px) 160px; color: var(--ink-2); }
 .hist-row.is-child > :first-child { padding-left: var(--s3); border-left: 2px solid var(--line-strong); }
 .hist-branches, .hist-case { display: flex; flex-wrap: wrap; gap: 0 var(--s3); min-width: 0; }

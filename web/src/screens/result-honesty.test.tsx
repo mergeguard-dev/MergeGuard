@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
+import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { nextStep, storyOf, teamTestWarning } from '../model/story'
@@ -128,5 +130,39 @@ describe('끝내지 못한 점검을 다시 돌렸을 때', () => {
     go('#/runs/T-CHILD2')
     render(<App api={fakeApi({ 'T-CHILD2': child })} />)
     expect(await screen.findByText('원래 점검과 다른 점이 있습니다')).toBeInTheDocument()
+  })
+})
+
+describe('점검 기록 지우기', () => {
+  beforeEach(() => go(''))
+
+  it('결과 화면에서 한 번 더 물은 뒤 지우고 첫 화면으로 돌아간다', async () => {
+    const deleted: string[] = []
+    go(`#/runs/${pass}`)
+    render(<App api={fakeApi({}, [], { deleteRun: async (id) => void deleted.push(id) })} />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: `${pass} 기록 지우기` }))
+    expect(deleted).toEqual([])
+    expect(screen.getByText('이 점검의 기록과 로그를 지웁니다. 되돌릴 수 없습니다.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '지우기' }))
+    expect(deleted).toEqual([pass])
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+  })
+
+  it('서버가 거절하면 이유를 보여 주고 기록은 그대로 둔다', async () => {
+    go(`#/runs/${pass}`)
+    render(<App api={fakeApi({}, [], { deleteRun: async () => Promise.reject(new ApiError(409, 'RUN_IN_USE', '이 점검을 다시 돌린 기록이 있어 지우지 않았습니다. 먼저 지울 기록: R1')) })} />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: `${pass} 기록 지우기` }))
+    await user.click(screen.getByRole('button', { name: '지우기' }))
+    expect(await screen.findByText('기록을 지우지 못했습니다')).toBeInTheDocument()
+    expect(window.location.hash).toBe(`#/runs/${pass}`)
+  })
+
+  it('지우기를 지원하지 않는 서버에서는 단추가 없다', async () => {
+    go(`#/runs/${pass}`)
+    render(<App api={fakeApi()} />)
+    await screen.findByText('실행 근거')
+    expect(screen.queryByRole('button', { name: /기록 지우기/ })).not.toBeInTheDocument()
   })
 })
