@@ -1,6 +1,6 @@
 # MergeGuard 실행 서버 API (v1.10)
 
-v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
+v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`)와 시작 전 분석 지우기(`DELETE /api/analyses/{id}`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
 
 v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기, 연결 시험, 규칙 넣기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
@@ -536,3 +536,7 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - 409 `RUN_IN_USE`: 이 점검을 다시 돌린 기록(`parentRunId`가 이 점검)이 있거나, 변경 분석이 이 점검을 가리킨다. 다시 돌린 기록은 그것부터 지우면 된다(오류 문장에 번호가 나온다). 분석이 가리키는 점검은 지울 수 없다.
 - 404 `RUN_NOT_FOUND`, 500 `RUN_DELETE_FAILED`(폴더를 지우지 못함).
 - 화면: 결과 화면 위쪽의 "기록 지우기", 첫 화면 이력 줄의 "지우기". 둘 다 한 번 더 묻는다.
+
+### 시작 전 분석 지우기
+
+`DELETE /api/analyses/{id}` → `204`. Claude Code 실행을 기다리는 분석(`requested`)과 제안 없이 실패한 분석(`failed`, 제안 0개)을 지운다. 화면에서 보낸 것만 받는다(403 `FORBIDDEN_ORIGIN`). 진행 중이거나 제안이 있는 분석은 409 `ANALYSIS_NOT_CANCELLABLE`. 지운 뒤 Claude Code가 그 id로 이어받으려 하면 `ANALYSIS_NOT_FOUND`다.

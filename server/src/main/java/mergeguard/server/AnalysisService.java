@@ -564,6 +564,23 @@ public class AnalysisService {
         return view(store.get(id));
     }
 
+    /**
+     * 시작되지 않은 분석(Claude Code 실행을 기다리는 것)과 제안 없이 실패한 분석을 지운다.
+     * 제안이 하나라도 있는 분석은 사람의 결정과 실행 기록이 걸려 있으므로 지우지 않는다.
+     */
+    public void cancel(String id) {
+        synchronized (store) {
+            ObjectNode a = store.get(id);
+            String status = a.path("status").asString();
+            boolean empty = a.path("proposals").isEmpty();
+            if (!("requested".equals(status) || "failed".equals(status) && empty)) {
+                throw new ApiException(HttpStatus.CONFLICT, "ANALYSIS_NOT_CANCELLABLE",
+                        "시작 전이거나 제안 없이 실패한 분석만 지울 수 있습니다(지금 상태: " + status + ", 제안 " + a.path("proposals").size() + "개)");
+            }
+            store.delete(id);
+        }
+    }
+
     public List<ObjectNode> list(int limit) {
         return store.list(limit).stream().map(AnalysisService::view).toList();
     }

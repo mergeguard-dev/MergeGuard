@@ -71,6 +71,24 @@ public final class AnalysisStore {
         return a.deepCopy();
     }
 
+    /** 분석 기록 폴더를 지운다. 지워도 되는 상태인지는 부르는 쪽이 본다. */
+    public synchronized void delete(String id) {
+        Path dir = dir(id);
+        try {
+            if (Files.isDirectory(dir)) {
+                try (Stream<Path> walk = Files.walk(dir)) {
+                    for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+                        Files.delete(p);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        all.remove(id);
+        links.values().removeIf(l -> l.analysisId().equals(id));
+    }
+
     public boolean exists(String id) {
         return all.containsKey(id);
     }
