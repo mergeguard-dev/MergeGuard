@@ -52,6 +52,10 @@ $Version = $Version -replace '^v', ''
 # 판 이름은 폴더 이름과 받는 주소에 그대로 쓰인다. 숫자.숫자.숫자 꼴(뒤에 -dev.12 같은 꼬리)만 받는다.
 # ".." 이나 "." 같은 값이 통과하면 설치 폴더의 바깥을 지우거나 덮어쓸 수 있다.
 $VersionRe = '\A[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z'
+# 릴리스에 올린 install.ps1에는 릴리스 때 그 판이 적힌다(release.yml). 그러면 최신 판을 찾으러 GitHub에 묻지 않는다.
+# 저장소의 이 파일에는 자리표시만 있어서, 아래에서 최신 판을 찾는다.
+$Embedded = '@MERGEGUARD_RELEASE_VERSION@'
+if (-not $Version -and -not $From -and $Embedded -match $VersionRe) { $Version = $Embedded }
 if ($Version -and ($Version -notmatch $VersionRe)) { [Console]::Error.WriteLine("판 이름이 이상합니다: $Version (예: 0.9.0)"); exit 64 }
 
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("mergeguard-install-" + [System.Guid]::NewGuid().ToString('N'))
@@ -59,14 +63,37 @@ New-Item -ItemType Directory -Force -Path $Tmp | Out-Null
 try {
     if (-not $From) {
         if (-not $Version) {
-            # 최신 릴리스 주소는 .../releases/latest 가 .../releases/tag/v<판> 으로 넘겨 준다.
+            # 세 가지로 차례로 찾는다. 하나가 막혀도(윈도우 PowerShell 5.1의 넘겨주기 처리, 프록시, API 한도) 다음 것으로 간다.
+            $why = @()
+            # 1) .../releases/latest 가 넘겨 주는 주소(Location)를 넘겨 가지 않고 읽는다.
             try {
-                $r = Invoke-WebRequest -UseBasicParsing -Method Head -Uri "https://github.com/$Repo/releases/latest"
-                $u = $r.BaseResponse.ResponseUri
-                if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
-                if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] }
-            } catch { }
-            if (-not $Version) { throw '최신 판을 찾지 못했습니다. -Version 으로 판을 적거나 -From 으로 받은 묶음을 주세요' }
+                $q = [System.Net.HttpWebRequest]::Create("https://github.com/$Repo/releases/latest")
+                $q.Method = 'HEAD'; $q.AllowAutoRedirect = $false; $q.UserAgent = 'mergeguard-install'; $q.Timeout = 30000
+                $res = $q.GetResponse()
+                try { $loc = $res.Headers['Location'] } finally { $res.Close() }
+                if ("$loc" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] } else { $why += "releases/latest: Location=$loc" }
+            } catch { $why += "releases/latest: $($_.Exception.Message)" }
+            # 2) GitHub API의 최신 릴리스
+            if (-not $Version) {
+                try {
+                    $j = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'mergeguard-install'; 'Accept' = 'application/vnd.github+json' }
+                    $t = "$($j.tag_name)" -replace '^v', ''
+                    if ($t -match $VersionRe) { $Version = $t } else { $why += "api: tag_name=$($j.tag_name)" }
+                } catch { $why += "api: $($_.Exception.Message)" }
+            }
+            # 3) 넘겨 간 뒤의 주소
+            if (-not $Version) {
+                try {
+                    $r = Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest" -UserAgent 'mergeguard-install'
+                    $u = $r.BaseResponse.ResponseUri
+                    if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
+                    if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] } else { $why += "redirect: $u" }
+                } catch { $why += "redirect: $($_.Exception.Message)" }
+            }
+            if (-not $Version) {
+                throw ("최신 판을 찾지 못했습니다. -Version 으로 판을 적거나(예: -Version 0.11.1) -From 으로 받은 묶음을 주세요.`n" + ($why -join "`n"))
+            }
+            Write-Host "최신 판: $Version"
         }
         $File = "mergeguard-$Version.tar.gz"
         $Url = "https://github.com/$Repo/releases/download/v$Version"

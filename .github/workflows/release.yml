@@ -297,5 +297,8 @@ jobs:
           VERSION: ${{ needs.bundle.outputs.version }}
         run: |
           cp packaging/install.sh packaging/install.ps1 build/dist/
+          # 릴리스의 install.ps1에는 이 판을 적어 둔다. 그러면 설치할 때 최신 판을 찾으러 GitHub에 묻지 않는다(윈도우 PowerShell 5.1에서 찾기가 실패한 적이 있다)
+          sed -i "s/@MERGEGUARD_RELEASE_VERSION@/$VERSION/" build/dist/install.ps1
+          grep -q "^\\$Embedded = '$VERSION'" build/dist/install.ps1 || { echo "::error::install.ps1에 판을 적지 못했습니다"; exit 1; }
           gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh build/dist/install.ps1 \
             --title "MergeGuard $VERSION" --generate-notes

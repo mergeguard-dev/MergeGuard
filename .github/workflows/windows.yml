@@ -161,6 +161,23 @@ jobs:
           if ($LASTEXITCODE -ne 64) { throw "a bad -Version was not refused: $LASTEXITCODE" }
           exit 0
 
+      # 판을 적지 않고 설치하면 GitHub에서 최신 판을 찾아 받는다. 실제 윈도우 10 PC(PowerShell 5.1)에서 이 찾기가 실패한 적이 있다(2026-12-22).
+      # 저장소의 install.ps1에는 판이 적혀 있지 않으므로 이 단계가 찾기를 그대로 돌린다. 받는 것은 지금 올라 있는 최신 릴리스다.
+      - name: 판을 적지 않으면 최신 판을 찾아 설치한다 (PowerShell 5.1)
+        shell: powershell
+        run: |
+          $w = "$env:RUNNER_TEMP\latest"
+          $env:MERGEGUARD_PREFIX = "$w\share"
+          $env:MERGEGUARD_BIN = "$w\bin"
+          $env:MERGEGUARD_JDK_ARCHIVE = "$env:USERPROFILE\mergeguard-jdk-cache\jdk.zip"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -NoPath -NoStart
+          if ($LASTEXITCODE -ne 0) { throw "install without -Version failed: $LASTEXITCODE" }
+          $v = Get-ChildItem -LiteralPath "$w\share" -Directory | Where-Object { $_.Name -match '^[0-9]+\.[0-9]+\.[0-9]+' } | Select-Object -First 1
+          if (-not $v) { throw 'no version folder was installed' }
+          Write-Host "installed latest release: $($v.Name)"
+          cmd /c "`"$w\bin\mergeguard.cmd`" version"
+          if ($LASTEXITCODE -ne 0) { throw 'the installed command does not run' }
+
       - name: 명령 확인
         shell: cmd
         run: |
