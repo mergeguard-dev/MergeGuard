@@ -96,17 +96,30 @@ jobs:
 
       # 설치 직후의 예제를 실제로 끝까지 돌려 본다(Docker 없이 프로세스 격리). 합친 결과에서만 위반이 나와야 한다.
       # git 명령이 없는 PATH로 불러 본다. 필요한 다른 명령만 모은 폴더를 PATH로 준다.
-      - name: Git이 없으면 켜지 않고 알린다
+      # start는 Git 없이 켜지고 서버가 Git이 없다고 알리며, 저장소를 바로 읽는 명령(try)은 켜지 않고 알린다.
+      - name: Git이 없으면 start는 켜고 알리며, try는 켜지 않는다
         run: |
           T="$RUNNER_TEMP/nogit"; mkdir -p "$T"
-          for c in bash cat sed dirname readlink head uname java; do ln -s "$(command -v "$c")" "$T/$c"; done
+          for c in bash cat sed dirname readlink head uname java mkdir; do ln -s "$(command -v "$c")" "$T/$c"; done
           set +e
-          out="$(PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18099 --no-open 2>&1)"
+          out="$(PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" try 2>&1)"
           code=$?
           set -e
           echo "$out"
-          [ "$code" = 1 ] || { echo "Git이 없는데 종료 코드가 1이 아닙니다: $code"; exit 1; }
+          [ "$code" = 1 ] || { echo "Git이 없는데 try의 종료 코드가 1이 아닙니다: $code"; exit 1; }
           echo "$out" | grep -q "Git을 찾지 못해 실행하지 않았습니다" || { echo "Git이 없다는 안내가 없습니다"; exit 1; }
+          log="$RUNNER_TEMP/nogit-start.log"
+          PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18099 --no-open --mergeguard.isolation=process > "$log" 2>&1 &
+          pid=$!
+          trap 'kill $pid 2>/dev/null || true; pkill -f "server.port=18099" || true' EXIT
+          for _ in $(seq 1 90); do curl -fs -o /dev/null http://127.0.0.1:18099/api/system && break; sleep 1; done
+          sys="$(curl -fsS http://127.0.0.1:18099/api/system)" || { cat "$log"; exit 1; }
+          echo "$sys"
+          echo "$sys" | python3 -c 'import json,sys; assert json.load(sys.stdin)["git"] is False'
+          grep -q "Git을 찾지 못했습니다" "$log" || { cat "$log"; echo "start가 Git이 없다고 알리지 않았습니다"; exit 1; }
+          res="$(curl -s -o "$RUNNER_TEMP/imp.json" -w '%{http_code}' -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:18099' -d '{"url":"https://github.com/mergeguard-dev/MergeGuard"}' http://127.0.0.1:18099/api/projects/import)"
+          cat "$RUNNER_TEMP/imp.json"; echo
+          [ "$res" = 409 ] && grep -q GIT_MISSING "$RUNNER_TEMP/imp.json" || { echo "불러오기가 GIT_MISSING으로 거절되지 않았습니다: $res"; exit 1; }
 
       - name: 설치본의 공지 예제 점검
         run: |

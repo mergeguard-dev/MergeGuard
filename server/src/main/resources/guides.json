@@ -421,6 +421,30 @@
    ]
   },
   {
+   "code": "GIT_MISSING",
+   "kind": "api",
+   "cause": "이 PC에서 Git을 찾지 못했습니다. MergeGuard는 화면과 설정, AI 연결은 Git 없이도 열리지만, 저장소를 불러오고 두 브랜치를 합쳐 점검할 때는 Git을 씁니다.",
+   "steps": [
+    "아래에서 이 PC에 맞는 방법으로 Git을 설치합니다.",
+    "MergeGuard를 끄고(켠 창에서 Ctrl+C) mergeguard start 로 다시 켭니다. 설치한 그 창에서 바로 다시 켜도 됩니다."
+   ],
+   "stepsByOs": {
+    "windows": [
+     "PowerShell이나 명령 프롬프트에서 winget install Git.Git 을 실행합니다. winget이 없으면 git-scm.com/download/win 에서 받아 설치합니다."
+    ],
+    "mac": [
+     "터미널에서 xcode-select --install 을 실행하고, 뜨는 창에서 설치를 누릅니다."
+    ],
+    "linux": [
+     "배포판의 git 꾸러미를 설치합니다(예: sudo apt install git)."
+    ]
+   },
+   "action": {
+    "label": "Git 받기",
+    "href": "https://git-scm.com/downloads"
+   }
+  },
+  {
    "code": "INVALID_REQUEST",
    "kind": "api",
    "cause": "요청에 든 값이 맞지 않습니다. 화면이 오래된 상태이거나 값을 잘못 넣었을 때 생깁니다.",

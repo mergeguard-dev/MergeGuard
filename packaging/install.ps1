@@ -261,9 +261,9 @@ try {
         $gitDir = Find-GitDir
     }
     if ($null -eq $gitDir) {
-        Write-Host 'Git을 찾지 못했습니다. MergeGuard는 설치했지만 Git이 없으면 켜지지 않습니다.'
+        Write-Host 'Git을 찾지 못했습니다. MergeGuard는 켜지고 화면과 설정도 열리지만, 저장소를 불러오거나 점검하려면 Git이 필요합니다.'
         Write-Host '  Git 설치: winget install Git.Git   (또는 https://git-scm.com/download/win)'
-        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이, 이 창에서 바로 mergeguard start 를 실행하면 됩니다(새 창을 열 필요 없음).'
+        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이 MergeGuard를 다시 켜면 됩니다(새 창을 열 필요 없음).'
     } elseif ($gitDir) {
         Write-Host "Git을 찾았습니다: $gitDir (이 창의 PATH에는 아직 없지만 mergeguard가 직접 찾아 씁니다)"
     }
@@ -273,7 +273,8 @@ try {
         Write-Host '  Enter: 켜기만 하고 점검은 막아 둡니다. 나중에 화면 위 알림에서 확인할 수 있습니다.'
         Write-Host '  컨테이너로 격리하려면: winget install Docker.DockerDesktop 로 설치하고 Docker Desktop을 켠 뒤 MergeGuard를 다시 시작하세요.'
     }
-    $startNow = (-not $NoStart) -and ($null -ne $gitDir) -and (Ask-Yes '지금 MergeGuard를 켤까요? (브라우저가 열립니다. 끌 때는 이 창에서 Ctrl+C)')
+    # Git이 없어도 켠다. 화면이 Git이 필요하다고 알린다
+    $startNow = (-not $NoStart) -and (Ask-Yes '지금 MergeGuard를 켤까요? (브라우저가 열립니다. 끌 때는 이 창에서 Ctrl+C)')
     if ($startNow) {
         # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모를 수 있다. 만든 명령 파일을 직접 부른다.
         Write-Host '다음부터는 새 터미널을 열고 mergeguard start 로 켭니다.'
