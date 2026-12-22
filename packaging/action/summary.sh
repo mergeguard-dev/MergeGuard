@@ -23,10 +23,24 @@ t() { # t <ko> <en>
   if [ "$LANG_" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
 }
 
+# 앱의 결과 화면과 같은 기준이다. 통과여도 이 둘 가운데 하나면 "문제 없음"이라고 하지 않는다. 판정과 종료 코드는 그대로다.
+#   1. 팀 테스트가 합친 결과에서만 실패했다
+#   2. 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했다. 규칙이 이미 합친 결과에서만 생긴 위반으로 잡았거나, 사람이 정상적인 거절로 확인한 것은 뺀다
+JQ_REFUSED='(.violations // [] | map(select(.classification == "MERGE_ONLY") | .rule)) as $caught
+  | [(.record.failedAfterMerge // [])[] | select((.expectedBy // []) == []) | select(any((.rules // [])[]; IN($caught[])) | not)]'
+TESTS_BROKE=""; REFUSED=0
+if [ -n "$HAVE_RUN" ]; then
+  if jq -e '(.record.executions // {}) as $e | $e.MERGED.teamTests.status == "FAILED" and all("BASE","A","B"; $e[.].teamTests.status == "PASSED")' "$RUN" >/dev/null; then TESTS_BROKE=1; fi
+  REFUSED="$(jq "$JQ_REFUSED | length" "$RUN")"
+fi
+
 COUNT=0
 [ -z "$HAVE_RUN" ] || COUNT="$(jq -r '.violationCount // 0' "$RUN")"
 case "$VERDICT" in
-  PASS) HEAD="✅ $(t '이 입력에서는 합쳐도 규칙을 지킵니다' 'The merged result keeps every rule for this input')" ;;
+  PASS)
+    if [ -n "$TESTS_BROKE" ]; then HEAD="⚠️ $(t '규칙 위반은 없지만 확인이 필요합니다. 합친 결과에서만 프로젝트의 테스트가 실패했습니다' 'No rule violation, but check needed. The project tests fail only in the merged result')"
+    elif [ "$REFUSED" -gt 0 ]; then HEAD="⚠️ $(t '규칙 위반은 없지만 확인이 필요합니다. 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했습니다' 'No rule violation, but check needed. A request that worked on a branch does not succeed in the merged result')"
+    else HEAD="✅ $(t '이 입력에서는 합쳐도 규칙을 지킵니다' 'The merged result keeps every rule for this input')"; fi ;;
   VIOLATION) HEAD="❌ $(t "지금 합치면 안 됩니다. 규칙 위반 ${COUNT}건" "Do not merge yet. ${COUNT} rule violation(s)")" ;;
   TEXT_CONFLICT) HEAD="⚠️ $(t 'Git 충돌입니다. 충돌을 먼저 풀어야 점검할 수 있습니다' 'Git conflict. Resolve it first, then the check can run')" ;;
   *) HEAD="⚠️ $(t '점검을 끝내지 못했습니다. 문제 없음이 아닙니다' 'The check did not finish. This is not a pass')" ;;
@@ -86,6 +100,31 @@ if [ -n "$HAVE_RUN" ]; then
     [ "$MORE" -le 0 ] || echo "| … | $(t "나머지 ${MORE}건은 아래 출력에" "${MORE} more in the output below") | | | |"
     echo
   fi
+  if [ "$REFUSED" -gt 0 ]; then
+    if [ "$LANG_" = en ]; then
+      echo "| Request that worked on a branch | BASE | A | B | MERGED |"
+    else
+      echo "| 브랜치에서 되던 요청 | BASE | A | B | 합친 결과 |"
+    fi
+    echo "|---|---|---|---|---|"
+    jq -r '
+      def cell: tostring | gsub("\\|"; "\\|") | gsub("[\\r\\n]+"; " ");
+      '"$JQ_REFUSED"'[]
+      | "| \(.step | cell) | \(.before.BASE // "-") | \(.before.A // "-") | \(.before.B // "-") | **\(.merged | cell)** |"
+    ' "$RUN"
+    echo
+    echo "$(t '합쳐서 생긴 문제일 수 있습니다. 성공해야 하는 요청이면 규칙(succeeds)으로 정하고, 정상적인 거절이면 아래 점검 출력에 있는 대로 확인해 둡니다. 이 알림은 판정을 바꾸지 않습니다.' 'The merge may have caused this. If the request must succeed, add a succeeds rule. If the refusal is expected, record that as described in the check output below. This notice does not change the verdict.')"
+    echo
+  fi
+  jq -r --arg lang "$LANG_" '
+    def cell: tostring | gsub("[\\r\\n]+"; " ");
+    def changed: (.changed // []) | if . == [] then ""
+      elif $lang == "en" then ". **The code has changed since this was confirmed** (new commits on \(map("`\(cell)`") | join(", "))). Check that the reason still holds"
+      else ". **확인한 뒤 코드가 바뀌었습니다**(새 커밋: \(map("`\(cell)`") | join(", "))). 거절된 이유가 그대로인지 확인하세요" end;
+    (.record.failedAfterMerge // [])[] | . as $m | (.expectedBy // [])[]
+    | if $lang == "en" then "Refused only in the merged result, recorded as expected: \($m.step | cell) (\($m.merged)), \(.title | cell) (`\(.id)`)\(changed)\n"
+      else "합친 결과에서만 거절됐고 정상으로 확인해 둔 요청: \($m.step | cell) (\($m.merged)), \(.title | cell) (`\(.id)`)\(changed)\n" end
+  ' "$RUN"
   if [ "$VERDICT" = TEXT_CONFLICT ] && jq -e '(.record.merge.conflictFiles // []) | length > 0' "$RUN" >/dev/null; then
     echo "$(t '충돌한 파일' 'Conflicting files'):"
     jq -r '.record.merge.conflictFiles[0:30][] | "- `\(.)`"' "$RUN"
