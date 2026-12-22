@@ -204,7 +204,11 @@ public class AiClient {
         }
     }
 
-    static final int LOCAL_MAX_TOKENS = 6000;
+    /**
+     * 이 PC의 모델 답의 길이 끝. 예시 답(EXAMPLE)이 1000토큰쯤이라 3000이면 넉넉하다. 그래픽 카드 없는 PC에서 1.5b가 초당 10토큰 남짓이라
+     * 6000이면 되풀이에 빠진 답 하나가 기다리는 시간(5분)을 넘길 수 있다(추정. 2026-12-22 측정에서 첫 요청부터 5분을 넘긴 경우가 있었다). 끊긴 답은 형식 오류로 돌려보낸다.
+     */
+    static final int LOCAL_MAX_TOKENS = 3000;
 
     private String compatible(AiSettings.Config c, String system, String user, JsonNode schema) {
         ObjectNode body = JSON.createObjectNode().put("model", c.model());
@@ -249,7 +253,9 @@ public class AiClient {
             throw failed("AI 서비스의 사용 한도에 걸렸습니다(429). 잠시 뒤 다시 해 주세요");
         }
         if (res.statusCode() / 100 != 2) {
-            throw failed("AI 서비스가 오류를 돌려주었습니다(상태 " + res.statusCode() + "): " + scrub(res.body(), c));
+            String message = "AI 서비스가 오류를 돌려주었습니다(상태 " + res.statusCode() + "): " + scrub(res.body(), c);
+            // Ollama는 같은 글자를 되풀이하는 답을 도중에 끊고 500을 돌려준다. 모델의 답이 망가진 것이라 다시 물을 만하다
+            throw res.body().contains("repeat limit") ? new Repeated(message) : failed(message);
         }
         try {
             JsonNode content = JSON.readTree(res.body()).path("choices").path(0).path("message").path("content");
@@ -282,6 +288,13 @@ public class AiClient {
         return c.provider().equals("local")
                 ? head + "이 PC의 모델은 긴 요청에 시간이 오래 걸립니다. 다른 프로그램을 닫고 다시 해 보거나, 더 기다리려면 MERGEGUARD_AI_TIMEOUT=20m 처럼 기다릴 시간을 늘려 켜거나, 설정에서 다른 AI를 연결해 보세요"
                 : head + "잠시 뒤 다시 해 주세요";
+    }
+
+    /** 모델이 같은 글자를 되풀이해 답이 도중에 끊겼다. 서비스 고장이 아니라 그 답만 망가진 것이다 */
+    static final class Repeated extends ApiException {
+        Repeated(String message) {
+            super(HttpStatus.BAD_GATEWAY, "AI_FAILED", message);
+        }
     }
 
     private static ApiException failed(String message) {

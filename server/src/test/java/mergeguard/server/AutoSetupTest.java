@@ -378,12 +378,18 @@ class AutoSetupTest {
         assertEquals(AutoSetup.MAX_CALLS, ASKED.size(), "정한 횟수까지만 AI를 부른다");
 
         // 형식에 맞는 초안을 끝내 못 받으면 실패로 남고 뼈대는 그대로다.
+        // 첫 답은 길이 끝에서 끊긴 JSON이다. 거기서 끝내지 않고 온전한 답을 다시 달라고 한다.
         String third = imported();
+        ANSWERS.add("{\"adapter\": {\"schemaVersion\"");
         ANSWERS.add("{\"adapter\": {\"schemaVersion\": 1}}");
+        ASKED.clear();
         call("POST", "/api/projects/" + third + "/setup", ask, true, 200);
         s = waitEnd(third);
         assertEquals("failed", s.path("status").asString(), s.toString());
         assertEquals("AI_FAILED", s.path("error").path("code").asString());
+        assertTrue(s.path("error").path("message").asString().contains("형식에 맞는 연결 파일을 쓰지 못했습니다"), s.toString());
+        assertEquals(AutoSetup.MAX_CALLS, ASKED.size(), "끊긴 답 뒤에도 정한 횟수까지 다시 묻는다");
+        assertTrue(ASKED.get(1).contains("not one complete JSON object"), ASKED.get(1));
         assertEquals("skeleton", call("GET", "/api/projects/" + third, null, false, 200).path("adapterState").path("source").asString());
     }
 }

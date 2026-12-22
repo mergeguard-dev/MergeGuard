@@ -63,9 +63,14 @@ public class CustomProjects {
             return new InputValidator.Checked(null, null, c.errors());
         }
         List<String> errors = new ArrayList<>();
-        for (Error e : SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-                .getSchema(a.inputSchema()).validate(c.value().values())) {
-            errors.add("values" + e);
+        try {
+            for (Error e : SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                    .getSchema(a.inputSchema()).validate(c.value().values())) {
+                errors.add("values" + e);
+            }
+        } catch (RuntimeException e) {
+            // AI가 쓴 inputSchema가 JSON Schema로 읽히지 않으면(없는 $ref 등) 검사기가 예외를 던진다. 자동 준비 전체를 멈추지 않고 고칠 거리로 돌려준다
+            errors.add("inputSchema: JSON Schema로 읽을 수 없다(" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage().lines().findFirst().orElse("")) + ")");
         }
         if (errors.isEmpty()) {
             errors.addAll(a.calls(c.value().values()).errors());

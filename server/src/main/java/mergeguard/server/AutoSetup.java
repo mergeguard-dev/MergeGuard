@@ -89,7 +89,8 @@ public class AutoSetup {
             accounts that the code itself creates; never invent real credentials.
             - "observe": tables to read after the steps. {"name": "orders", "path": "/api/orders"}. The response must be \
             an array of rows; if it is wrapped, add "rowsAt": "content". One row is one subject. Only GET endpoints that \
-            return state as it is.
+            return state as it is. Observe paths and readyPath are sent as written: no {placeholders}; use list \
+            endpoints such as /api/orders.
             - "inputSchema": JSON Schema of the test input values. Keep ranges narrow (counts, patterns, maxima), set \
             "additionalProperties": false and "required".
             - "exampleInput": {"caseId": "example", "domain": "custom", "values": {...}}. The values must validate \
@@ -293,7 +294,11 @@ public class AutoSetup {
      * <ul>
      * <li>어느 단계도 저장하지 않는 값(예: {saved.token})을 쓰는 머리글과, 실행기가 정하는 머리글(Content-Type 등)은 뺀다.</li>
      * <li>accept에서 404와 4xx가 아닌 코드를 뺀다(404는 받지 않는다. 일부 버전에만 있는 주소는 feature로 가른다).</li>
-     * <li>/로 시작하지 않는 readyPath와 필드 이름 꼴이 아닌 rowsAt은 뺀다(없으면 기본값을 쓴다).</li>
+     * <li>save 값과 rowsAt을 JSONPath처럼 쓴 것($.data.id, $.content[*])은 필드 이름 꼴(data.id, content)로 고친다. 고쳐도 꼴이 아닌 rowsAt은 뺀다.</li>
+     * <li>/로 시작하지 않거나 자리표시({id})가 있는 readyPath는 뺀다(없으면 첫 관측 주소를 쓴다). 자리표시가 있는 관측 주소는, 다른 관측 주소가 남으면 뺀다.
+     * 이 주소들은 채우지 않고 그대로 보내므로 실행할 때 깨진다.</li>
+     * <li>features에 없는 기능을 가리키는 단계의 feature는 뺀다(모델이 "GET" 같은 이름을 지어낸다).</li>
+     * <li>/를 빠뜨린 단계·관측 주소와 readyPath(api/orders)에는 앞에 /를 붙인다.</li>
      * <li>feature가 없는 단계의 주소가 어느 기능의 whenText 주소 꼴(예 /api/orders/{id}/cancel)과 맞으면 그 기능을 붙인다.
      * 붙이지 않으면 그 기능이 없는 버전에서 404로 실패한다.</li>
      * </ul>
@@ -309,9 +314,24 @@ public class AutoSetup {
         }
         ObjectNode copy = (ObjectNode) adapter.deepCopy();
         java.util.Set<String> saved = new java.util.HashSet<>();
+        java.util.Set<String> features = new java.util.HashSet<>();
+        copy.path("features").forEach(f -> features.add(f.path("name").asString("")));
         for (JsonNode step : copy.path("steps")) {
             if (step.path("save").isObject()) {
                 saved.addAll(step.path("save").propertyNames());
+                ObjectNode save = (ObjectNode) step.get("save");
+                for (String n : List.copyOf(save.propertyNames())) {
+                    String v = save.path(n).asString("");
+                    String plain = fieldPath(v);
+                    if (!plain.equals(v) && ROWS_AT.matcher(plain).matches()) {
+                        save.put(n, plain);
+                        fixed.add("단계 \"" + step.path("name").asString("?") + "\"의 save." + n + " \"" + v + "\"을(를) \"" + plain + "\"(으)로 고침(필드 이름 꼴로 씀)");
+                    }
+                }
+            }
+            if (step.isObject() && step.path("feature").isString() && !features.contains(step.path("feature").asString())) {
+                fixed.add("단계 \"" + step.path("name").asString("?") + "\"의 feature " + step.path("feature").asString() + " 뺌(features에 없는 기능. 모든 버전에서 보냄)");
+                ((ObjectNode) step).remove("feature");
             }
             if (step.isObject() && step.path("accept").isArray()) {
                 tools.jackson.databind.node.ArrayNode kept = JSON.createArrayNode();
@@ -369,17 +389,95 @@ public class AutoSetup {
                 }
             }
         }
+        for (JsonNode step : copy.path("steps")) {
+            slash(step, "단계 \"" + step.path("name").asString("?") + "\"", fixed);
+        }
+        for (JsonNode o : copy.path("observe")) {
+            slash(o, "관측 " + o.path("name").asString("?"), fixed);
+        }
+        String ready = copy.path("readyPath").asString("");
+        if (copy.path("readyPath").isString() && RELATIVE.matcher(ready).matches()) {
+            copy.put("readyPath", "/" + ready);
+            fixed.add("readyPath \"" + ready + "\" 앞에 / 붙임(앱 안의 경로)");
+        }
         if (copy.has("readyPath") && !copy.path("readyPath").asString("").startsWith("/")) {
             fixed.add("readyPath " + copy.path("readyPath") + " 뺌(앱 안의 경로가 아님. 첫 observe 주소를 씀)");
             copy.remove("readyPath");
+        } else if (copy.path("readyPath").asString("").contains("{")) {
+            fixed.add("readyPath " + copy.path("readyPath") + " 뺌(자리표시는 채우지 않고 보내 주소가 깨짐. 첫 observe 주소를 씀)");
+            copy.remove("readyPath");
+        }
+        if (copy.path("observe").isArray()) {
+            tools.jackson.databind.node.ArrayNode observe = (tools.jackson.databind.node.ArrayNode) copy.get("observe");
+            boolean someFixed = false;
+            for (JsonNode o : observe) {
+                someFixed |= !o.path("path").asString("{").contains("{");
+            }
+            for (int i = observe.size() - 1; someFixed && i >= 0; i--) {
+                JsonNode o = observe.get(i);
+                if (o.path("path").asString("").contains("{")) {
+                    fixed.add("관측 " + o.path("name").asString("?") + " " + o.path("path") + " 뺌(자리표시는 채우지 않고 보내 주소가 깨짐. 다른 관측 주소가 남음)");
+                    observe.remove(i);
+                }
+            }
         }
         for (JsonNode o : copy.path("observe")) {
             if (o.isObject() && o.has("rowsAt") && !ROWS_AT.matcher(o.path("rowsAt").asString("")).matches()) {
-                fixed.add("표 " + o.path("name").asString("?") + "의 rowsAt " + o.path("rowsAt") + " 뺌(필드 이름 꼴이 아님)");
-                ((ObjectNode) o).remove("rowsAt");
+                String v = o.path("rowsAt").asString("");
+                String plain = fieldPath(v);
+                if (ROWS_AT.matcher(plain).matches()) {
+                    fixed.add("표 " + o.path("name").asString("?") + "의 rowsAt \"" + v + "\"을(를) \"" + plain + "\"(으)로 고침(필드 이름 꼴로 씀)");
+                    ((ObjectNode) o).put("rowsAt", plain);
+                } else {
+                    fixed.add("표 " + o.path("name").asString("?") + "의 rowsAt " + o.path("rowsAt") + " 뺌(필드 이름 꼴이 아님)");
+                    ((ObjectNode) o).remove("rowsAt");
+                }
             }
         }
         return copy;
+    }
+
+    /**
+     * 연결 시험 출력에서 AI에게 돌려줄 부분. 시험 요약과, 앱 로그에서는 오류와 경고 줄만 남긴다.
+     * 앱 로그의 시작 그림(Spring 배너)과 INFO 줄은 고치는 데 쓸모가 없고, 요청을 길게 만들어 작은 모델의 답을 몇 분씩 늦춘다(2026-12-22 측정).
+     */
+    private static final java.util.regex.Pattern LOG_WORTH = java.util.regex.Pattern.compile("\\b(?:ERROR|WARN)\\b|Exception|^Caused by|^\\tat ");
+
+    static String trialFeedback(String output) {
+        int log = output.indexOf("--- 앱 로그 끝부분 ---");
+        if (log < 0) {
+            return output;
+        }
+        StringBuilder out = new StringBuilder(output.substring(0, log).strip());
+        List<String> worth = output.substring(log).lines()
+                .filter(l -> LOG_WORTH.matcher(l).find())
+                .limit(15).toList();
+        if (!worth.isEmpty()) {
+            out.append("\nApp log (errors and warnings only):\n").append(String.join("\n", worth));
+        }
+        return out.toString();
+    }
+
+    /** /를 빠뜨린 앱 안의 경로(api/orders). 주소(http://…)나 빈칸이 든 글은 아니다 */
+    private static final java.util.regex.Pattern RELATIVE = java.util.regex.Pattern.compile("^[A-Za-z0-9_][A-Za-z0-9/_.{}-]*$");
+
+    private static void slash(JsonNode n, String what, List<String> fixed) {
+        String path = n.path("path").asString("");
+        if (n.isObject() && n.path("path").isString() && RELATIVE.matcher(path).matches()) {
+            ((ObjectNode) n).put("path", "/" + path);
+            fixed.add(what + "의 주소 \"" + path + "\" 앞에 / 붙임(앱 안의 경로)");
+        }
+    }
+
+    /** JSONPath처럼 쓴 필드 경로($.data.items[*], $content)를 필드 이름 꼴(data.items)로 바꾼다. 꼴이 맞는지는 부르는 쪽이 본다 */
+    static String fieldPath(String v) {
+        String p = v.trim();
+        if (p.startsWith("$.")) {
+            p = p.substring(2);
+        } else if (p.startsWith("$")) {
+            p = p.substring(1);
+        }
+        return p.replaceAll("\\[(\\*|0)]$", "");
     }
 
     private void work(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, String a, String b, String requirement) {
@@ -403,7 +501,21 @@ public class AutoSetup {
                 synchronized (s) {
                     s.put("aiCalls", call);
                 }
-                answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
+                try {
+                    answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
+                } catch (ApiException e) {
+                    if (!(e instanceof AiClient.Repeated) && !AiAssist.isUnreadable(e)) {
+                        throw e;
+                    }
+                    if (call == MAX_CALLS) {
+                        throw e;
+                    }
+                    // 답 길이의 끝에서 끊기거나 JSON을 망친 답. 작은 모델은 다시 물으면 온전한 답을 쓰는 일이 많아 여기서 끝내지 않는다(2026-12-22 측정)
+                    log(s, "AI의 답이 온전한 JSON이 아니어서 다시 요청합니다");
+                    feedback = "Your previous reply was not one complete JSON object (it may have been cut off at the length limit). "
+                            + "Reply again with one complete JSON object only. Keep it short: only the steps the scenario needs.";
+                    continue;
+                }
                 List<String> fixed = new java.util.ArrayList<>();
                 JsonNode adapter = repair(answer.path("adapter"), fixed);
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
@@ -435,7 +547,7 @@ public class AutoSetup {
                         s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
                     }
                     if (!r.ok()) {
-                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(r.output(), FEEDBACK_CHARS / 2)).append("\n\n");
+                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
                     }
                 }
                 passed = failed.isEmpty();
@@ -501,9 +613,12 @@ public class AutoSetup {
                     .append(requirement).append("\n</requirement>\n\n");
         }
         b.append(src.text());
-        if (last != null && feedback != null) {
-            b.append("\n<previous_adapter>\n").append(last.toPrettyString()).append("\n</previous_adapter>\n\n<problem>\n")
-                    .append(ends(feedback, FEEDBACK_CHARS + 500)).append("\n</problem>\nReply with the complete corrected JSON object.");
+        if (feedback != null) {
+            // 첫 답이 끊겨 읽은 초안이 없으면(last == null) 문제만 알린다
+            if (last != null) {
+                b.append("\n<previous_adapter>\n").append(last.toPrettyString()).append("\n</previous_adapter>\n");
+            }
+            b.append("\n<problem>\n").append(ends(feedback, FEEDBACK_CHARS + 500)).append("\n</problem>\nReply with the complete corrected JSON object.");
         }
         return b.toString();
     }

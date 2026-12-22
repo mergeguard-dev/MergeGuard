@@ -107,7 +107,8 @@ say(f"LIVE-RESULT 상태={state.get('status')} 걸린 시간={took}초 AI 호출
     f"보낸 파일={state.get('filesSent')} 보낸 글자={state.get('charsSent')} 못 보낸 파일={state.get('filesNotSent')}")
 say(f"LIVE-RESULT 연결 시험 통과={state.get('trialPassed')} 연결 파일 상태={source} 오류={error.get('code')} {error.get('message', '')}")
 for t in state.get("trials", []):
-    say(f"LIVE-RESULT 시험 {t.get('branch')} 통과={t.get('ok')}")
+    said = next((l.strip() for l in (t.get("output") or "").splitlines() if l.strip().startswith("결과:")), "")
+    say(f"LIVE-RESULT 시험 {t.get('branch')} 통과={t.get('ok')} {said[:400]}")
 for r in state.get("rules", []):
     say(f"LIVE-RESULT 규칙 후보 {r.get('status')} {r.get('id', '')} {r.get('readable', '')} {r.get('reason', '')}")
 if not state.get("rules"):

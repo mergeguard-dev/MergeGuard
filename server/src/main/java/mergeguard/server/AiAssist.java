@@ -109,13 +109,20 @@ public class AiAssist {
         int from = text.indexOf('{');
         int to = text.lastIndexOf('}');
         if (from < 0 || to <= from) {
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. " + RETRY);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", NOT_JSON + RETRY);
         }
         try {
             return JSON.readTree(text.substring(from, to + 1));
         } catch (RuntimeException e) {
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI의 답이 약속한 형식(JSON)이 아니었습니다. " + RETRY);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_FAILED", NOT_JSON + RETRY);
         }
+    }
+
+    private static final String NOT_JSON = "AI의 답이 약속한 형식(JSON)이 아니었습니다. ";
+
+    /** parse가 던진, 답을 JSON으로 읽지 못한 실패인지. 다시 물을 만한 실패와 연결·대기 시간 실패를 가른다 */
+    static boolean isUnreadable(ApiException e) {
+        return e.getMessage() != null && e.getMessage().startsWith(NOT_JSON);
     }
 
     private static String clip(String s) {

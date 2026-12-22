@@ -131,9 +131,9 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         if (r.has("artifact") && (artifact == null || !ARTIFACT.matcher(artifact).matches())) {
             err.add("artifact: 프로젝트 안의 .jar 상대 경로여야 한다 (예 build/libs/app.jar)");
         }
-        String featuresPath = r.has("featuresPath") ? path(r, "featuresPath", "", err) : null;
-        String reset = r.has("resetPath") ? path(r, "resetPath", "", err) : null;
-        String ready = r.has("readyPath") ? path(r, "readyPath", "", err) : null;
+        String featuresPath = r.has("featuresPath") ? fixedPath(r, "featuresPath", "", err) : null;
+        String reset = r.has("resetPath") ? fixedPath(r, "resetPath", "", err) : null;
+        String ready = r.has("readyPath") ? fixedPath(r, "readyPath", "", err) : null;
         checkRefs(r.get("resetBody"), "resetBody", err);
         if (r.has("resetBody") && reset == null) {
             err.add("resetBody: resetPath가 있을 때만 쓴다");
@@ -301,7 +301,7 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
             if (name == null || !NAME.matcher(name).matches() || !tables.add(name)) {
                 err.add(at + "name: 겹치지 않는 영문 이름");
             }
-            observe.add(new Observe(name, path(o, "path", at, err), rowsAt));
+            observe.add(new Observe(name, fixedPath(o, "path", at, err), rowsAt));
         }
         if (observe.isEmpty()) {
             err.add("observe: 관측 주소가 하나 이상 필요하다");
@@ -453,6 +453,18 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
             err.add(at + ": 잘못된 입력 참조 " + t.asString());
         }
         t.forEach(x -> checkRefs(x, at, err));
+    }
+
+    /**
+     * 자리표시를 채우지 않고 그대로 보내는 주소(관측, 준비 확인, 초기화, 기능 묻기). 단계 주소만 입력과 저장한 값으로 채운다.
+     * 여기에 {id} 같은 자리표시가 있으면 형식 검사는 지나도 실행할 때 주소가 깨지므로 미리 막는다.
+     */
+    private static String fixedPath(JsonNode n, String field, String at, List<String> err) {
+        String p = path(n, field, at, err);
+        if (p != null && PATH.matcher(p).matches() && PLACEHOLDER.matcher(p).find()) {
+            err.add(at + field + ": 이 주소에는 자리표시({...})를 쓸 수 없다. 채우지 않고 그대로 보낸다. 목록을 돌려주는 고정 주소(예 /api/orders)를 쓴다");
+        }
+        return p;
     }
 
     private static String path(JsonNode n, String field, String at, List<String> err) {
