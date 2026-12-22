@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import mergeguard.custom.Adapter;
 import mergeguard.custom.CustomObservation;
 import tools.jackson.databind.JsonNode;
@@ -27,11 +29,18 @@ public final class HttpProbe {
      * @param featuresPath null이면 앱에 묻지 않고 features(소스 파일로 정한 기능)를 그대로 쓴다
      * @param resetPath    null이면 초기화 요청을 보내지 않는다
      * @param readyPath    featuresPath가 없을 때 앱이 켜졌는지 물어볼 주소
+     * @param mustSucceed  사람이 승인한 "요청이 성공해야 함" 규칙이 보는 단계. 거절(404를 뺀 4xx)돼도 멈추지 않고 요청마다 응답을 남긴다
      * @param headers      모든 요청에 붙일 헤더. {saved.이름}은 앞 단계가 저장한 값으로 바뀌고, 아직 없으면 그 헤더를 뺀다
      */
     public record Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
             List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
-            Map<String, String> headers) {
+            Map<String, String> headers, List<String> mustSucceed) {
+        public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
+                List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
+                Map<String, String> headers) {
+            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, headers, List.of());
+        }
+
         public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
                 List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath) {
             this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, Map.of());
@@ -45,9 +54,27 @@ public final class HttpProbe {
         }
     }
 
-    /** responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED. */
+    /** 예상하지 못한 응답을 받아 관측을 멈춘 요청. */
+    public record Unexpected(String step, int status) {
+    }
+
+    /**
+     * responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED.
+     * statuses: mustSucceed 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
+     * 뒤의 둘은 있을 때만 기록 파일에 적는다.
+     */
     public record Result(String status, String detail, List<String> features, Map<String, String> responses,
-            Map<String, List<JsonNode>> tables, List<String> steps) implements ProbeResult {
+            Map<String, List<JsonNode>> tables, List<String> steps,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, List<Integer>> statuses,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Unexpected unexpected) implements ProbeResult {
+        public Result {
+            statuses = statuses == null ? Map.of() : statuses;
+        }
+
+        Result(String status, String detail, List<String> features, Map<String, String> responses,
+                Map<String, List<JsonNode>> tables, List<String> steps) {
+            this(status, detail, features, responses, tables, steps, Map.of(), null);
+        }
     }
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
@@ -62,6 +89,34 @@ public final class HttpProbe {
     }
 
     public static Result run(String base, Input in) {
+        Map<String, List<Integer>> statuses = new LinkedHashMap<>();
+        Result r = run(base, in, statuses);
+        String detail = r.detail();
+        if (!"OK".equals(r.status())) {
+            // 거절된 요청이 돌려줬어야 할 값이 없어 뒤에서 멈추는 일이 많다. 먼저 있었던 거절을 원인 후보로 함께 알린다.
+            for (Map.Entry<String, List<Integer>> e : statuses.entrySet()) {
+                List<Integer> refused = e.getValue().stream().filter(s -> s / 100 != 2).distinct().toList();
+                if (!refused.isEmpty()) {
+                    detail += ". 앞서 성공해야 하는 단계 \"" + e.getKey() + "\"이(가) 거절됐다(응답 " + refused.get(0) + ")";
+                }
+            }
+        }
+        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected());
+    }
+
+    /** 거절을 뜻하는 응답. 404와 5xx는 거절이 아니라 고장이나 없는 주소일 수 있어 넣지 않는다(accept와 같은 범위). */
+    private static boolean refusal(int status) {
+        return status / 100 == 4 && status != 404;
+    }
+
+    private static String hint(int status) {
+        return refusal(status) ? ". 성공해야 하는 요청이면 규칙(요청이 성공해야 함, succeeds)으로 정한다. 거절돼도 되는 요청일 때만 연결 파일의 accept에 적는다"
+                : status == 404 ? ". 일부 버전에만 있는 주소면 연결 파일의 features와 이 단계의 feature로 그 버전에서만 부른다"
+                : "";
+    }
+
+    private static Result run(String base, Input in, Map<String, List<Integer>> statuses) {
+        List<String> mustSucceed = in.mustSucceed() == null ? List.of() : in.mustSucceed();
         // 세션 쿠키로 로그인하는 앱도 이어서 부를 수 있게 쿠키를 기억한다(이 실행 안에서만).
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .cookieHandler(new java.net.CookieManager()).build();
@@ -129,9 +184,13 @@ public final class HttpProbe {
                 }
                 int s = r.statusCode();
                 steps.add(c.method() + " " + c.path() + " -> " + s);
-                if (s / 100 != 2 && !c.accept().contains(s)) {
-                    return failed("단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
-                            + ". 정상적인 거절이면 연결 파일의 accept에 적는다", features, steps);
+                boolean watched = mustSucceed.contains(c.step());
+                if (s / 100 != 2 && !c.accept().contains(s) && !(watched && refusal(s))) {
+                    return new Result("PROBE_FAILED", "단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
+                            + hint(s), features, Map.of(), Map.of(), steps, Map.of(), new Unexpected(c.step(), s));
+                }
+                if (watched) {
+                    statuses.computeIfAbsent(c.step(), k -> new ArrayList<>()).add(s);
                 }
                 if (s / 100 == 2 && c.save() != null && !c.save().isEmpty()) {
                     JsonNode json;

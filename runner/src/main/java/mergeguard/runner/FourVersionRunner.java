@@ -243,6 +243,7 @@ final class FourVersionRunner {
             record.put("executions", executions);
 
             // 6. 판정은 기존 모듈이 한다.
+            record.putAll(domain.notes());
             return finish(started, domain.judge());
         } finally {
             record.put("sourceRepoUnchanged", before.equals(GitWorkspace.snapshot(repo)));
@@ -354,6 +355,7 @@ final class FourVersionRunner {
         }
         if (!"OK".equals(probe.status())) {
             // 예기치 않은 API 누락·서버 오류는 기능 미지원으로 보지 않는다.
+            domain.incomplete(v, probe);
             fail(v, rec, ObservationStatus.ENVIRONMENT_ERROR, "PROBE_FAILED: " + probe.detail());
             return;
         }

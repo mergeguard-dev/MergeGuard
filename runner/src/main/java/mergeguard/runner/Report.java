@@ -102,6 +102,14 @@ final class Report {
         if (!fixedOnly.isEmpty()) {
             sb.append("  FIXED에서 새로 생긴 위반 ").append(fixedOnly).append('\n');
         }
+        for (Map<String, Object> m : (List<Map<String, Object>>) rec.getOrDefault("failedAfterMerge", List.of())) {
+            // 규칙이 이미 합친 결과에서만 생긴 위반으로 잡은 요청은 되풀이하지 않는다
+            if (findings.stream().anyMatch(f -> "MERGE_ONLY".equals(f.get("classification")) && ((List<?>) m.get("rules")).contains(f.get("rule")))) {
+                continue;
+            }
+            sb.append("  주의 요청 \"").append(m.get("step")).append("\": 합치기 전 ").append(m.get("before")).append(", 합친 결과 ")
+                    .append(m.get("merged")).append("  (알림일 뿐 판정에는 쓰지 않음)\n");
+        }
         if (rec.get("comparedToParent") != null) {
             sb.append("재실행 비교 ").append(rec.get("comparedToParent")).append('\n');
         }

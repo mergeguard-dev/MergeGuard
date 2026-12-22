@@ -37,6 +37,8 @@ final class CustomDomain extends Domain {
     private List<Adapter.Call> calls = List.of();
     private JsonNode resetBody;
     private final Map<Version, CustomObservation> observations = new EnumMap<>(Version.class);
+    /** 버전별로 단계가 받은 응답(상태 코드). 관측이 중간에 멈춘 버전도 알게 된 만큼 남긴다. 알림에만 쓴다. */
+    private final Map<Version, Map<String, String>> answers = new EnumMap<>(Version.class);
     /** 소스 파일로 정한 버전별 기능. 앱에 묻는 연결(featuresPath)에서는 비어 있다. */
     private final Map<Version, List<String>> detected = new EnumMap<>(Version.class);
 
@@ -275,7 +277,8 @@ final class CustomDomain extends Domain {
     ProbeCall probeCall(int readySeconds, Version v) {
         List<String> features = adapter.fileFeatures() ? detected.getOrDefault(v, List.of()) : null;
         HttpProbe.Input in = new HttpProbe.Input(readySeconds, adapter.featuresPath(), adapter.resetPath(), resetBody,
-                calls, adapter.observe(), features, adapter.readyProbePath(), adapter.headers());
+                calls, adapter.observe(), features, adapter.readyProbePath(), adapter.headers(),
+                rules.stream().filter(r -> r.type() == Rule.Type.succeeds).map(Rule::step).distinct().toList());
         return new ProbeCall(HttpProbe.class.getName(), in, HttpProbe.Result.class, url -> HttpProbe.run(url, in),
                 adapter.profile() == null ? List.of() : List.of("--spring.profiles.active=" + adapter.profile()),
                 adapter.env(), adapter.services());
@@ -284,7 +287,8 @@ final class CustomDomain extends Domain {
     @Override
     Observed accept(Version v, ProbeResult result) {
         HttpProbe.Result p = (HttpProbe.Result) result;
-        observations.put(v, new CustomObservation(ObservationStatus.OK, List.copyOf(p.features()), p.responses(), p.tables()));
+        observations.put(v, new CustomObservation(ObservationStatus.OK, List.copyOf(p.features()), p.responses(), p.tables(), p.statuses()));
+        answers.put(v, p.responses());
         List<String> lines = new ArrayList<>();
         p.responses().forEach((k, r) -> lines.add("response\t" + k + "\t" + r));
         Map<String, Integer> rows = new LinkedHashMap<>();
@@ -296,6 +300,60 @@ final class CustomDomain extends Domain {
         summary.put("responses", p.responses());
         summary.put("rowCounts", rows);
         return new Observed(sha256Lines(lines), summary);
+    }
+
+    @Override
+    void incomplete(Version v, ProbeResult result) {
+        HttpProbe.Result p = (HttpProbe.Result) result;
+        Map<String, String> known = new LinkedHashMap<>();
+        p.statuses().forEach((step, list) -> known.put(step, String.join(",", list.stream().map(String::valueOf).distinct().toList())));
+        if (p.unexpected() != null) {
+            known.merge(p.unexpected().step(), String.valueOf(p.unexpected().status()), (old, now) -> old + "," + now);
+        }
+        answers.put(v, known);
+    }
+
+    /**
+     * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 규칙이 없거나 accept에 적어 둔 거절이라 판정에 나오지 않아도 알린다.
+     * 판정은 바꾸지 않는다(재고가 먼저 동나는 것처럼 정상일 수도 있다). BASE에서 되던 요청을 한 브랜치가 혼자 막은 것은 뺀다.
+     */
+    @Override
+    Map<String, Object> notes() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        Map<String, String> merged = answers.getOrDefault(Version.MERGED, Map.of());
+        for (Adapter.Step s : adapter.steps()) {
+            if (!refused(merged.get(s.name()))) {
+                continue;
+            }
+            Map<String, String> before = new LinkedHashMap<>();
+            for (Version v : List.of(Version.BASE, Version.A, Version.B)) {
+                String r = answers.getOrDefault(v, Map.of()).get(s.name());
+                if (r != null) {
+                    before.put(v.name(), r);
+                }
+            }
+            boolean worked = succeeded(before.get("A")) || succeeded(before.get("B"));
+            boolean oneBranch = succeeded(before.get("BASE")) && (refused(before.get("A")) || refused(before.get("B")));
+            if (!worked || oneBranch) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("step", s.name());
+            m.put("before", before);
+            m.put("merged", merged.get(s.name()));
+            m.put("rules", rules.stream().filter(r -> r.type() == Rule.Type.succeeds && r.step().equals(s.name())).map(Rule::id).toList());
+            out.add(m);
+        }
+        return out.isEmpty() ? Map.of() : Map.of("failedAfterMerge", out);
+    }
+
+    private static boolean succeeded(String response) {
+        return response != null && !CustomObservation.SKIPPED.equals(response) && !refused(response);
+    }
+
+    private static boolean refused(String response) {
+        return response != null && !CustomObservation.SKIPPED.equals(response)
+                && Stream.of(response.split(",")).anyMatch(c -> !c.startsWith("2"));
     }
 
     @Override
