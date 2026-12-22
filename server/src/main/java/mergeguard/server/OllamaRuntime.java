@@ -405,6 +405,8 @@ public class OllamaRuntime {
         Files.createDirectories(dir);
         ProcessBuilder pb = new ProcessBuilder(List.of(bin.toString(), "serve")).directory(bin.getParent().toFile()).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(dir.resolve("ollama.log").toFile()));
+        // 받아 온 실행기에도 서버를 켤 때 준 AI 키를 넘기지 않는다
+        ChildEnv.scrub(pb);
         pb.environment().put("OLLAMA_HOST", host);
         process = pb.start();
     }
