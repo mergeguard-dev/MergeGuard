@@ -166,7 +166,24 @@ function lastWord(path: string): string {
   return clean ? clean.slice(0, 28) : 'x'
 }
 
-export const endpointKey = (e: { method?: unknown; path?: unknown }) => `${String(e.method)} ${String(e.path)}`
+/** 주소의 자리표시 이름은 달라도 같은 주소다({id}와 {orderId}) */
+export const endpointKey = (e: { method?: unknown; path?: unknown }) => `${String(e.method)} ${String(e.path).replace(/\{[^}]*\}/g, '{}')}`
+
+/**
+ * id라는 이름은 주소마다 다른 것을 가리킨다(상품의 id, 주문의 id). 한 입력 값으로 묶이지 않게 주소의 자원 이름을 붙인다:
+ * /api/products의 id와 /api/orders의 productId는 productId로 이어지고, /api/orders/{id}/cancel의 id는 orderId가 된다.
+ */
+export function idName(path: string): string {
+  let word = ''
+  for (const seg of path.split('/')) {
+    if (seg.startsWith('{')) break
+    if (seg) word = seg
+  }
+  const clean = word.replace(/[^A-Za-z0-9]/g, '')
+  const one = clean.endsWith('ies') ? clean.slice(0, -3) + 'y' : clean.endsWith('s') && !clean.endsWith('ss') ? clean.slice(0, -1) : clean
+  return /^[A-Za-z]/.test(one) ? `${one.charAt(0).toLowerCase()}${one.slice(1)}Id` : 'id'
+}
+const inputNameFor = (field: string, path: string) => (field === 'id' ? idName(path) : field)
 
 /** 이미 연결 파일에 들어 있는 주소인지(요청 또는 읽을 표) */
 export function used(doc: Doc, e: ScannedEndpoint): boolean {
@@ -176,16 +193,10 @@ export function used(doc: Doc, e: ScannedEndpoint): boolean {
 /** 결과를 읽을 표로 쓸 수 있는 주소: 자리표시 없는 GET */
 export const canObserve = (e: ScannedEndpoint) => e.method === 'GET' && !e.path.includes('{')
 
-/**
- * 찾은 주소를 보낼 요청으로 넣는다. 본문 칸은 요청 타입의 필드로, 주소의 {이름}과 본문의 값은 입력 값으로 이어 주고 예시도 채운다.
- * 일부 브랜치에만 있는 주소면 그 버전에서만 보내도록 기능 구분을 함께 넣는다.
- */
-export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
-  const steps = stepsOf(doc)
-  const names = new Set(steps.map((s) => String(s.name)))
-  const have = new Map(inputsOf(doc).map((i) => [i.name, i.kind]))
-  const step: Record<string, unknown> = { name: unique(`${e.method.toLowerCase()}_${lastWord(e.path)}`, names), method: e.method, path: e.path }
+/** 본문의 필드를 같은 이름의 입력 값에 잇는다. 입력이 없으면 예시와 함께 만든다 */
+function wiring(doc: Doc) {
   let d = doc
+  const have = new Map(inputsOf(doc).map((i) => [i.name, i.kind]))
   const wire = (field: string, kind: InputKind): string => {
     // 같은 이름의 입력이 이미 있고 종류가 같으면 함께 쓴다. 다르면 겹치지 않는 이름을 새로 만든다
     let name = validName(field) ? field : 'value'
@@ -196,14 +207,56 @@ export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
     }
     return name
   }
-  for (const m of e.path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)) if (!RESERVED.has(m[1]) && !have.has(m[1])) wire(m[1], 'string')
+  return { wire, has: (n: string) => have.has(n), doc: () => d }
+}
+function bodyOf(e: ScannedEndpoint, wire: (field: string, kind: InputKind) => string): Record<string, unknown> {
+  const body: Record<string, unknown> = {}
+  for (const f of e.body) body[f.name] = '$' + wire(inputNameFor(f.name, e.path), f.kind in KIND_LABEL ? (f.kind as InputKind) : 'string')
+  return body
+}
+/** 주소의 {이름}을 입력 값에 잇고, 이은 이름으로 바꾼 주소를 돌려준다. 이미 입력 값을 가리키는 자리표시는 그대로 둔다 */
+function wirePath(path: string, w: ReturnType<typeof wiring>): string {
+  return path.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (all, name: string) => {
+    if (RESERVED.has(name) || w.has(name)) return all
+    return `{${w.wire(inputNameFor(name, path), 'string')}}`
+  })
+}
+
+const emptyBody = (b: unknown) => b === undefined || (isObj(b) && Object.keys(b).length === 0)
+
+/** 본문이 비어 있는데, 찾은 주소에서 본문 필드를 읽어 낸 요청 수. 자동 뼈대의 요청이 이렇다 */
+export function fillable(doc: Doc, found: ScannedEndpoint[]): number {
+  return stepsOf(doc).filter((s) => emptyBody(s.body) && found.some((e) => endpointKey(e) === endpointKey(s) && e.body.length > 0)).length
+}
+
+/** 비어 있는 본문을 찾은 필드로 채우고, 주소의 {이름}과 함께 입력 값으로 잇는다. 이미 적어 둔 본문은 건드리지 않는다 */
+export function fillBodies(doc: Doc, found: ScannedEndpoint[]): Doc {
+  const w = wiring(doc)
+  const steps = stepsOf(doc).map((s) => {
+    const e = found.find((x) => endpointKey(x) === endpointKey(s) && x.body.length > 0)
+    if (!e || !emptyBody(s.body)) return s
+    return { ...s, path: wirePath(String(s.path), w), body: bodyOf(e, w.wire) }
+  })
+  return { ...w.doc(), steps }
+}
+
+/**
+ * 찾은 주소를 보낼 요청으로 넣는다. 본문 칸은 요청 타입의 필드로, 주소의 {이름}과 본문의 값은 입력 값으로 이어 주고 예시도 채운다.
+ * 일부 브랜치에만 있는 주소면 그 버전에서만 보내도록 기능 구분을 함께 넣는다.
+ */
+export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
+  const steps = stepsOf(doc)
+  const names = new Set(steps.map((s) => String(s.name)))
+  const step: Record<string, unknown> = { name: unique(`${e.method.toLowerCase()}_${lastWord(e.path)}`, names), method: e.method, path: e.path }
+  const w = wiring(doc)
+  const wire = w.wire
+  step.path = wirePath(e.path, w)
   if (e.body.length > 0) {
-    const body: Record<string, unknown> = {}
-    for (const f of e.body) body[f.name] = `$${wire(f.name, f.kind in KIND_LABEL ? (f.kind as InputKind) : 'string')}`
-    step.body = body
+    step.body = bodyOf(e, wire)
   } else if (e.method !== 'GET' && e.method !== 'DELETE') {
     step.body = {}
   }
+  const d = w.doc()
   let features = featuresOf(d)
   if (e.feature && typeof d.featuresPath !== 'string') {
     const same = features.find((f) => f.whenFile === e.feature!.whenFile && (f.whenText ?? null) === e.feature!.whenText)

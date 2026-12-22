@@ -75,12 +75,12 @@ describe('AI 없이 양식으로 연결 파일 쓰기', () => {
     expect(saved[0]).toEqual({
       schemaVersion: 1,
       steps: [
-        { name: 'post_products', method: 'POST', path: '/api/products', body: { id: '$id', stock: '$stock' } },
-        { name: 'post_cancel', method: 'POST', path: '/api/products/{id}/cancel', body: { quantity: '$quantity' }, feature: 'CANCEL', accept: [409] },
+        { name: 'post_products', method: 'POST', path: '/api/products', body: { id: '$productId', stock: '$stock' } },
+        { name: 'post_cancel', method: 'POST', path: '/api/products/{productId}/cancel', body: { quantity: '$quantity' }, feature: 'CANCEL', accept: [409] },
       ],
       observe: [{ name: 'products', path: '/api/products' }],
-      inputSchema: { type: 'object', required: ['id', 'stock', 'quantity'], additionalProperties: false, properties: { id: { type: 'string' }, stock: { type: 'integer' }, quantity: { type: 'integer' } } },
-      exampleInput: { caseId: 'example', domain: 'custom', values: { id: '1', stock: 5, quantity: 1 } },
+      inputSchema: { type: 'object', required: ['productId', 'stock', 'quantity'], additionalProperties: false, properties: { productId: { type: 'string' }, stock: { type: 'integer' }, quantity: { type: 'integer' } } },
+      exampleInput: { caseId: 'example', domain: 'custom', values: { productId: '1', stock: 5, quantity: 1 } },
       features: [{ name: 'CANCEL', whenFile: 'src/main/java/shop/ProductController.java', whenText: '/{id}/cancel' }],
     })
   })
