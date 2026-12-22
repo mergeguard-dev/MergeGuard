@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
-import type { ProjectDetail, ProjectRule, RuleSet, SetupState, TrialState } from '../api/types'
-import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
+import { useState } from 'react'
+import type { ProjectDetail, ProjectRule, RuleSet, TrialState } from '../api/types'
+import { CommandLine } from '../components/Ai'
+import { ActionButton, Badge, Empty, ErrorBox, Loading } from '../components/ui'
 import { CiExport } from '../components/CiExport'
-import { GuideHint } from '../components/Guide'
-import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
-import { currentPath } from '../guides/guides'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
+import { AdapterEditor, AdapterSummary, AutoSetup, TrialBox } from './ProjectAdapter'
+import { RuleForm, RuleRow, draftSource, openRuleForm } from './ProjectRules'
 
 /** 서버 등록 점검 항목(API.md checks[].name)의 화면 이름 */
 const CHECK_LABEL: Record<string, string> = { repo: '저장소', gradle: '빌드 도구', adapter: '연결 파일', features: '기능 구분', services: '함께 띄울 서비스', exampleInput: '예시 입력', rules: '규칙' }
@@ -18,6 +18,14 @@ export function ProjectScreen({ id }: { id: string }) {
   const [detail] = useAsync(() => api.getProject(id), [api, id])
   const [loaded] = useAsync(() => api.getRules(id), [api, id])
   const [changed, setChanged] = useState<RuleSet | null>(null)
+  // 고치는 중인 규칙. 아래 양식에 그 내용을 채워 연다
+  const [editing, setEditing] = useState<ProjectRule | null>(null)
+  // 마지막 연결 시험. 규칙 양식이 관측한 필드 이름을 고르게 한다
+  const [trial, setTrial] = useState<TrialState | null>(null)
+  const startEdit = (r: ProjectRule) => {
+    setEditing(r)
+    window.setTimeout(openRuleForm, 0)
+  }
   // 규칙을 승인하거나 거절하면 등록 상태(승인된 규칙 유무)도 달라진다. 화면을 비우지 않고 뒤에서 다시 읽어 바꾼다
   const [fresh, setFresh] = useState<ProjectDetail | null>(null)
   const onRules = (s: RuleSet) => {
@@ -45,6 +53,10 @@ export function ProjectScreen({ id }: { id: string }) {
     )
   const rules = changed ?? (loaded.state === 'ready' ? loaded.data : null)
   const d = fresh?.id === id ? fresh : detail.state === 'ready' ? detail.data : null
+  // 직접 등록한 프로젝트는 연결 파일과 승인한 규칙이 있어야 점검할 수 있다. 예제는 언제나 된다
+  const adapterOk = d?.checks?.find((c) => c.name === 'adapter')?.ok ?? false
+  const approvedCount = rules?.rules.filter((r) => r.decision.status === 'adopted').length ?? 0
+  const notReady = !d?.adapterState ? null : !adapterOk ? '아래 1단계의 연결 파일을 먼저 마쳐야 합니다' : approvedCount === 0 && rules ? '아래 2단계에서 규칙을 하나 이상 승인해야 합니다' : null
   return (
     <div className="page">
       <div className="page-head">
@@ -62,11 +74,23 @@ export function ProjectScreen({ id }: { id: string }) {
           </div>
           <h1>{p.title}</h1>
         </div>
-        <a className="btn btn-primary" href={href(`/new?project=${p.id}`)}>
-          병합 전 점검
-        </a>
+        {notReady ? (
+          // 준비가 안 됐으면 눌러서 가 봐야 못 한다는 것을 안다. 미리 끄고 이유를 적는다
+          <span className="head-action">
+            <button type="button" className="btn btn-primary" disabled aria-describedby="not-ready-why">
+              병합 전 점검
+            </button>
+            <small id="not-ready-why" className="dim">
+              {notReady}
+            </small>
+          </span>
+        ) : (
+          <a className="btn btn-primary" href={href(`/new?project=${p.id}`)}>
+            병합 전 점검
+          </a>
+        )}
       </div>
-      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} branches={p.branches} onChange={setFresh} onSetupDone={onSetupDone} />}
+      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} branches={p.branches} onChange={setFresh} onSetupDone={onSetupDone} onTrial={setTrial} />}
       {d?.checks && d.checks.length > 0 && (
         <section className="block">
           <h2>등록 상태</h2>
@@ -88,11 +112,22 @@ export function ProjectScreen({ id }: { id: string }) {
         {rules && !rules.editable && <p>이 프로젝트의 규칙은 판정 모듈에 고정되어 있습니다. 점검 결과의 실행 근거에서 규칙별 기대와 실제를 볼 수 있습니다.</p>}
         {rules?.editable && (
           <>
-            <p className="block-detail">초안은 Claude가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다.</p>
-            {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} />)}
+            <p className="block-detail">초안은 AI가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다. 승인한 뒤에도 승인을 취소하거나 고치거나 지울 수 있습니다.</p>
+            {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} onEdit={d?.adapterState && (d.observe?.length ?? 0) > 0 ? startEdit : undefined} />)}
             {d?.adapterState && (d.observe?.length ?? 0) > 0 && (
               <div id="rule-form">
-                <RuleForm id={id} tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())} taken={rules.rules.map((r) => r.id)} open={rules.rules.length === 0} onAdded={onRules} />
+                <RuleForm
+                  key={editing ? `edit:${editing.id}:${editing.createdAt}` : 'new'}
+                  id={id}
+                  tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())}
+                  taken={rules.rules.map((r) => r.id)}
+                  open={rules.rules.length === 0}
+                  onAdded={onRules}
+                  editing={editing}
+                  onCancelEdit={() => setEditing(null)}
+                  observed={trial?.status === 'passed' ? trial.observed : undefined}
+                  observedOn={trial?.branch}
+                />
               </div>
             )}
             {d?.adapterState && rules.rules.some((r) => r.decision.status === 'adopted') && <CiExport id={id} local={!p.origin} />}
@@ -123,6 +158,7 @@ function Prepare({
   branches,
   onChange,
   onSetupDone,
+  onTrial,
 }: {
   id: string
   d: ProjectDetail
@@ -131,6 +167,7 @@ function Prepare({
   branches: string[]
   onChange: (d: ProjectDetail) => void
   onSetupDone: () => void
+  onTrial?: (t: TrialState) => void
 }) {
   const api = useApi()
   const [err, setErr] = useState<Error | null>(null)
@@ -176,7 +213,7 @@ function Prepare({
               )}
             </div>
           )}
-          {!needsDraft && <TrialBox id={id} branches={branches} />}
+          {!needsDraft && <TrialBox id={id} branches={branches} onTrial={onTrial} />}
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
               <p className="ai-note">
@@ -266,208 +303,6 @@ function Prepare({
   )
 }
 
-/** 지금 연결 파일로 한 브랜치를 빌드해 띄우고 예시 입력을 보내 본다. AI를 부르지 않는다 */
-function TrialBox({ id, branches }: { id: string; branches: string[] }) {
-  const api = useApi()
-  const work = branches.filter((x) => !TRUNK.includes(x))
-  const [branch, setBranch] = useState(work[0] ?? branches[0] ?? '')
-  const [t, setT] = useState<TrialState | null>(null)
-  const [error, setError] = useState<Error | null>(null)
-  useEffect(() => {
-    if (!api.getTrial) return
-    let on = true
-    void api.getTrial(id).then((x) => on && x && setT(x), () => {})
-    return () => {
-      on = false
-    }
-  }, [api, id])
-  const running = t?.status === 'running'
-  useEffect(() => {
-    if (!running || !api.getTrial) return
-    const timer = window.setInterval(() => {
-      void api.getTrial!(id).then((x) => x && setT(x), () => {})
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [running, api, id])
-  if (!api.getTrial || !api.startTrial) return null
-  const start = async () => {
-    setError(null)
-    try {
-      setT(await api.startTrial!(id, branch))
-    } catch (e) {
-      setError(e as Error)
-    }
-  }
-  return (
-    <div className="prep-body trial-box">
-      <p>
-        <strong>연결 시험</strong> 한 브랜치를 이 PC에서 빌드해 띄우고 예시 입력을 보내 봅니다. AI는 부르지 않습니다. 저장소의 빌드와 앱이 이 PC에서 돌기 때문에 믿을 수 있는 저장소에서만 누르세요. 처음에는 의존성을 받느라 몇 분 걸립니다.
-      </p>
-      <div className="proposal-actions">
-        <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="연결 시험 브랜치" disabled={running}>
-          {branches.map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
-        </select>
-        <ActionButton run={start} busyLabel="시작하는 중…" className="btn" disabled={running || !branch}>
-          이 브랜치로 연결 시험
-        </ActionButton>
-        {running && <Badge tone="busy">{t?.branch}에서 시험하는 중</Badge>}
-        {t?.status === 'passed' && <Badge tone="ok">{t.branch}에서 연결 시험 통과</Badge>}
-        {t?.status === 'failed' && <Badge tone="warn">{t.branch}에서 연결 시험 실패</Badge>}
-      </div>
-      {t?.status === 'failed' && <p className="dim">아래 출력에서 어느 요청이 몇 번 응답을 받았는지 보고 연결 파일을 고친 뒤 다시 시험합니다.</p>}
-      {(t?.status === 'passed' || t?.status === 'failed') && t.output && (
-        <details className="fold" open={t.status === 'failed'}>
-          <summary>
-            <span className="fold-title">실행기 출력</span>
-          </summary>
-          <pre className="setup-out">{t.output}</pre>
-        </details>
-      )}
-      {error && <ErrorBox error={error} title="연결 시험을 시작하지 못했습니다" />}
-    </div>
-  )
-}
-
-/** 아래의 규칙 양식을 펼치고 그리로 옮겨 간다. 준비 단계와 양식이 멀리 떨어져 있어 처음 쓰는 사람이 찾지 못한다 */
-function openRuleForm() {
-  const box = document.getElementById('rule-form')
-  const fold = box?.querySelector('details')
-  if (fold) fold.open = true
-  box?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  box?.querySelector<HTMLInputElement>('input[aria-label="지켜야 할 것"]')?.focus({ preventScroll: true })
-}
-
-/** AI 없이 화면에서 연결 파일을 쓰고 고친다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 쓴다 */
-function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean; onSaved: (d: ProjectDetail) => void }) {
-  const api = useApi()
-  const [text, setText] = useState<string | null>(null)
-  const [err, setErr] = useState<Error | null>(null)
-  const [saved, setSaved] = useState(false)
-  useEffect(() => {
-    let live = true
-    api.getAdapter?.(id).then(
-      (r) => live && setText(r.text ?? ''),
-      (e: Error) => live && setErr(e),
-    )
-    return () => {
-      live = false
-    }
-  }, [api, id])
-  if (!api.getAdapter || !api.saveAdapter) return null
-  const save = async () => {
-    setErr(null)
-    setSaved(false)
-    let value: unknown
-    try {
-      value = JSON.parse(text ?? '')
-    } catch (e) {
-      setErr(new Error(`JSON 문법이 맞지 않습니다. ${(e as Error).message}`))
-      return
-    }
-    try {
-      onSaved(await api.saveAdapter!(id, value))
-      setSaved(true)
-      const fresh = await api.getAdapter!(id)
-      setText(fresh.text ?? '')
-    } catch (e) {
-      setErr(e as Error)
-    }
-  }
-  return (
-    <Fold title="화면에서 직접 쓰기" hint="AI 없이 연결 파일을 고칩니다" open={open || saved || !!err}>
-      <p>
-        아래 내용을 채우고 저장합니다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 씁니다. 형식이 틀리면 저장하지 않고 틀린 곳을 알려 드립니다.
-      </p>
-      <ul className="dim">
-        <li>
-          <code>steps</code>: 순서대로 보낼 요청. <code>name</code>, <code>method</code>, <code>path</code>, <code>body</code>. 본문의 <code>"$price"</code>는 입력의 price 값으로 바뀝니다.
-        </li>
-        <li>
-          <code>observe</code>: 결과로 읽을 표 이름과 GET 주소. 응답은 행의 배열이어야 합니다.
-        </li>
-        <li>
-          <code>inputSchema</code>: 입력 값(<code>values</code>)마다 종류와 범위. <code>exampleInput</code>: 모든 요청이 한 번은 나가는 예시 입력.
-        </li>
-        <li>다른 항목과 자세한 뜻은 docs/QUICKSTART.md의 "저장소 연결" 표에 있습니다.</li>
-      </ul>
-      {text === null && !err ? (
-        <Loading what="연결 파일을 읽는 중" />
-      ) : (
-        <textarea
-          className="json-editor"
-          aria-label="연결 파일 (adapter.json)"
-          spellCheck={false}
-          rows={18}
-          value={text ?? ''}
-          onChange={(e) => {
-            setText(e.target.value)
-            setSaved(false)
-          }}
-        />
-      )}
-      <div className="proposal-actions">
-        <ActionButton run={save} busyLabel="저장 중…" className="btn btn-primary" disabled={text === null}>
-          저장
-        </ActionButton>
-        {saved && <span className="dim">저장했습니다. 직접 쓴 파일로 점검에 씁니다.</span>}
-      </div>
-      {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
-    </Fold>
-  )
-}
-
-function AdapterSummary({ d }: { d: ProjectDetail }) {
-  return (
-    <div className="adapter-sum">
-      {d.steps && d.steps.length > 0 && (
-        <div>
-          <h3>보낼 요청</h3>
-          <ol>
-            {d.steps.map((s) => (
-              <li key={s}>
-                <code>{s}</code>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-      {d.observe && d.observe.length > 0 && (
-        <div>
-          <h3>결과로 읽을 표</h3>
-          <ul>
-            {d.observe.map((s) => (
-              <li key={s}>
-                <code>{s}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {d.features && d.features.length > 0 && (
-        <div>
-          <h3>기능 구분</h3>
-          <ul>
-            {d.features.map((s) => (
-              <li key={s}>
-                <code>{s}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {d.exampleInput != null && (
-        <Fold title="예시 입력">
-          <pre className="pre">{JSON.stringify(d.exampleInput, null, 2)}</pre>
-        </Fold>
-      )}
-    </div>
-  )
-}
-
 /** GitHub에서 받아 온 프로젝트: 어디서 왔는지, 이 PC의 어디에 있는지, 새로 받기 */
 function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: ProjectDetail | null; onDone: () => void }) {
   const api = useApi()
@@ -520,387 +355,6 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
       {done && <p className="hint">다시 받았습니다.</p>}
       {err && <ErrorBox error={err} title="받지 못했습니다" />}
     </section>
-  )
-}
-
-/** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
-const TRUNK = ['main', 'master', 'develop', 'dev', 'trunk']
-
-/**
- * 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 서버가 소스를 읽어 AI에 보내고, 두 브랜치를 실제로 띄워 시험하고,
- * 실패하면 AI에게 고치게 한다. 승인은 하지 않는다. again이면 이미 초안이 있는 상태라 결과를 먼저 보여 주고 다시 맡기기는 접어 둔다.
- */
-function AutoSetup({ id, branches, onDone, again }: { id: string; branches: string[]; onDone: () => void; again?: boolean }) {
-  const api = useApi()
-  const supported = !!api.getSetup && !!api.startSetup && !!api.getAi
-  const [ai] = useAsync(() => (api.getAi ? api.getAi() : Promise.resolve(null)), [api])
-  const [s, setS] = useState<SetupState | null>(null)
-  const work = branches.filter((x) => !TRUNK.includes(x))
-  const [a, setA] = useState(work[0] ?? '')
-  const [b, setB] = useState(work[1] ?? '')
-  const [requirement, setRequirement] = useState('')
-  const [error, setError] = useState<Error | null>(null)
-  useEffect(() => {
-    if (!api.getSetup) return
-    let on = true
-    void api.getSetup(id).then((x) => on && x && setS(x), () => {})
-    return () => {
-      on = false
-    }
-  }, [api, id])
-  const running = s?.status === 'running'
-  useEffect(() => {
-    if (!running || !api.getSetup) return
-    const t = window.setInterval(() => {
-      void api.getSetup!(id).then((x) => {
-        if (!x) return
-        setS(x)
-        if (x.status !== 'running') onDone()
-      }, () => {})
-    }, 2000)
-    return () => window.clearInterval(t)
-    // onDone은 부모가 매번 새로 만든다. 진행 중일 때만 주기를 건다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, api, id])
-  if (!supported || ai.state !== 'ready' || !ai.data) return null
-  const start = async () => {
-    setError(null)
-    try {
-      const x = await api.startSetup!(id, a, b, requirement.trim() || undefined)
-      setS(x)
-      if (x.status !== 'running') onDone()
-    } catch (e) {
-      setError(e as Error)
-    }
-  }
-  const engine = ai.data.connected ? `${serviceName(ai.data.provider ?? '')}${ai.data.model ? `, ${ai.data.model}` : ''}` : null
-  const last = s?.log?.[s.log.length - 1]?.text
-  const form = (
-    <div className="setup-form">
-      <div className="setup-pick">
-        <label>
-          <span>브랜치 A</span>
-          <select value={a} onChange={(e) => setA(e.target.value)} aria-label="자동 준비 브랜치 A">
-            <option value="">고르기</option>
-            {branches.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>브랜치 B</span>
-          <select value={b} onChange={(e) => setB(e.target.value)} aria-label="자동 준비 브랜치 B">
-            <option value="">고르기</option>
-            {branches.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="setup-req">
-        <span>
-          지켜야 할 것 <small>적지 않아도 됩니다</small>
-        </span>
-        <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 쿠폰과 포인트를 함께 써도 결제 금액은 음수가 되면 안 된다" />
-      </label>
-      <ul className="setup-know" aria-label="누르기 전에 알아 둘 것">
-        <li>
-          한 번 누르면 연결한 AI를 최대 {s?.maxAiCalls ?? 4}번 부릅니다.{' '}
-          {ai.data.provider === 'local' ? '지금 연결한 것은 이 PC의 모델이라 요금은 나가지 않습니다.' : '유료 서비스면 그만큼 요금이 나갈 수 있습니다.'}
-        </li>
-        <li>사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다. 믿을 수 있는 저장소에서만 누르세요.</li>
-      </ul>
-      <div className="settings-row">
-        <ActionButton className="btn btn-primary" busyLabel="시작하는 중…" run={start} disabled={!a || !b || a === b}>
-          {again ? 'AI에게 다시 맡기기' : 'AI에게 준비 맡기기'}
-        </ActionButton>
-        {a && b && a === b && <span className="field-error">서로 다른 브랜치를 골라 주세요</span>}
-      </div>
-      <p className="field-help">
-        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 설정의 비밀 값은 가립니다)를 연결한 AI({engine})에 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
-      </p>
-      {error && <ErrorBox error={error} title="시작하지 못했습니다" />}
-    </div>
-  )
-  return (
-    <div className="setup">
-      {!again && <strong>앱에서 바로 준비하기</strong>}
-      {!ai.data.connected && (
-        <p>
-          AI를 연결해 두면 이 화면에서 버튼 하나로 연결 파일 초안과 규칙 후보를 받을 수 있습니다. <a href={href('/settings')}>AI 연결하기</a>
-        </p>
-      )}
-      {running && (
-        <p role="status">
-          <span className="spinner" aria-hidden /> {last ?? '준비하는 중'}
-          <span className="dim"> {s?.a} 와 {s?.b}</span>
-        </p>
-      )}
-      {!running && s && s.status !== 'idle' && <SetupResult s={s} />}
-      {ai.data.connected && !running && (again ? <Fold title="AI에게 다시 맡기기" hint="지금 초안을 새 초안으로 바꿉니다">{form}</Fold> : form)}
-    </div>
-  )
-}
-
-/** 마지막 자동 준비가 어떻게 끝났는지: 연결 시험 결과와 규칙 후보 */
-function SetupResult({ s }: { s: SetupState }) {
-  if (s.status === 'failed')
-    return (
-      <div className="fail-next" role="alert">
-        <p className="field-error">자동 준비를 끝내지 못했습니다. {s.error?.message}</p>
-        {s.error?.code && <GuideHint code={s.error.code} from={currentPath()} />}
-        <p>AI 없이도 이어 갈 수 있습니다. 아래에 나온 파일을 직접 채우면 같은 단계로 넘어갑니다.</p>
-      </div>
-    )
-  const refused = s.rules?.filter((r) => r.status === 'refused') ?? []
-  const drafted = s.rules?.filter((r) => r.status === 'pending') ?? []
-  return (
-    <div className="setup-result">
-      <p>
-        <Badge tone={s.trialPassed ? 'ok' : 'warn'}>{s.trialPassed ? '연결 시험 통과' : '연결 시험 실패'}</Badge>{' '}
-        {s.trialPassed
-          ? `${s.a} 와 ${s.b} 를 실제로 띄워 예시 입력을 보냈고 요청과 관측이 모두 동작했습니다.`
-          : '초안은 썼지만 실제로 띄워 보니 동작하지 않았습니다. 아래 출력을 보고 다시 맡기거나 연결 파일을 직접 고쳐 주세요.'}
-        {s.filesSent != null && (
-          <span className="ai-basis">
-            AI에 보낸 소스 파일 {s.filesSent}개{s.filesNotSent ? `, 보내지 않은 파일 ${s.filesNotSent}개` : ''}, AI 호출 {s.aiCalls ?? 0}번
-          </span>
-        )}
-      </p>
-      {s.trials?.map((t) => (
-        <Fold key={t.branch} title={`${t.branch} 시험 출력`} hint={t.ok ? '통과' : '실패'} open={!t.ok}>
-          <pre className="setup-out">{t.output}</pre>
-        </Fold>
-      ))}
-      {drafted.length > 0 && <p>규칙 후보 {drafted.length}개를 초안으로 넣었습니다. 2단계에서 읽고 승인해 주세요.</p>}
-      {refused.map((r, i) => (
-        <p key={i} className="dim">
-          규칙 후보 {r.id ?? ''} 은(는) 연결 파일과 맞지 않아 넣지 않았습니다: {r.reason}
-        </p>
-      ))}
-    </div>
-  )
-}
-
-function draftSource(by: { tool: string; model?: string | null }): string {
-  if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
-  if (by.tool === 'screen') return '직접 작성(화면에서 넣음)'
-  if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
-  const tool = serviceName(by.tool)
-  return by.model ? `${tool} (${by.model})` : tool
-}
-
-type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap'
-const RULE_KINDS: { kind: RuleKind; label: string; hint: string }[] = [
-  { kind: 'each', label: '각 행의 값 비교', hint: '표의 모든 행에서 한 필드가 조건을 지켜야 합니다. 예: 결제 금액은 0 이상' },
-  { kind: 'unique', label: '중복 없음', hint: '고른 필드 조합이 표에 한 번만 나와야 합니다. 예: 같은 학생에게 같은 공지는 한 번' },
-  { kind: 'group', label: '묶어서 개수·합계 비교', hint: '같은 값끼리 묶은 행 수나 합계가 조건을 지켜야 합니다. 예: 방마다 예약은 3건 이하' },
-  { kind: 'perInput', label: '입력의 대상마다 행 수 비교', hint: '입력에 적은 대상마다 일치하는 행 수가 조건을 지켜야 합니다. 예: 신청한 학생마다 알림 1건' },
-  { kind: 'noOverlap', label: '구간 겹침 없음', hint: '같은 대상의 시작~끝 구간이 서로 겹치면 안 됩니다(맞닿는 것은 허용). 예: 한 방의 예약 시간' },
-]
-const OPS: { op: string; label: string }[] = [
-  { op: '>=', label: '이상 (>=)' },
-  { op: '<=', label: '이하 (<=)' },
-  { op: '==', label: '같음 (==)' },
-  { op: '!=', label: '다름 (!=)' },
-  { op: '>', label: '초과 (>)' },
-  { op: '<', label: '미만 (<)' },
-]
-const list = (t: string) =>
-  t
-    .split(',')
-    .map((x) => x.trim())
-    .filter(Boolean)
-/** 비교할 값: 숫자면 숫자, "$이름"이면 입력 값, 나머지는 글자 그대로 */
-const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Number(t.trim())) ? Number(t.trim()) : t.trim())
-
-/** AI 없이 양식으로 규칙을 쓴다. 넣으면 초안이 되고, 서버가 만든 문장을 읽어 보고 승인한다 */
-function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tables: string[]; taken: string[]; open: boolean; onAdded: (s: RuleSet) => void }) {
-  const api = useApi()
-  const [kind, setKind] = useState<RuleKind>('each')
-  const [requirement, setRequirement] = useState('')
-  const [ruleId, setRuleId] = useState('')
-  const [table, setTable] = useState(tables[0] ?? '')
-  const [f, setF] = useState<Record<string, string>>({ op: '>=', aggregate: 'count' })
-  const [err, setErr] = useState<Error | null>(null)
-  const [added, setAdded] = useState<string | null>(null)
-  if (!api.draftRule) return null
-  const set = (k: string) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const v = (k: string) => (f[k] ?? '').trim()
-  const auto = `RULE_${taken.length + 1}`
-  const build = (): Record<string, unknown> => {
-    const id2 = ruleId.trim() || (taken.includes(auto) ? `RULE_${Date.now() % 100000}` : auto)
-    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, table }
-    switch (kind) {
-      case 'each':
-        return { ...base, subject: list(v('subject')), field: v('field'), op: v('op'), right: rightValue(v('right')) }
-      case 'unique':
-        return { ...base, by: list(v('by')) }
-      case 'group':
-        return { ...base, by: list(v('by')), aggregate: v('aggregate'), ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
-      case 'perInput':
-        return { ...base, values: v('values'), ...(v('itemField') ? { itemField: v('itemField') } : {}), field: v('field'), op: v('op'), right: rightValue(v('right')) }
-      case 'noOverlap':
-        return { ...base, by: list(v('by')), subject: list(v('subject')), start: v('start'), end: v('end') }
-    }
-  }
-  const save = async () => {
-    setErr(null)
-    setAdded(null)
-    try {
-      const rule = build()
-      onAdded(await api.draftRule!(id, requirement.trim(), rule))
-      setAdded(String(rule.id))
-      setRequirement('')
-      setRuleId('')
-    } catch (e) {
-      setErr(e as Error)
-    }
-  }
-  const field = (k: string, label: string, help: string, placeholder = '') => (
-    <label className="rule-field" key={k}>
-      <span>{label}</span>
-      <input type="text" value={f[k] ?? ''} onChange={set(k)} placeholder={placeholder} aria-label={label} />
-      <small className="dim">{help}</small>
-    </label>
-  )
-  const compare = (
-    <>
-      <label className="rule-field">
-        <span>조건</span>
-        <select value={f.op} onChange={set('op')} aria-label="조건">
-          {OPS.map((o) => (
-            <option key={o.op} value={o.op}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {field('right', '비교할 값', '숫자, 글자, 또는 입력 값("$이름")', '0')}
-    </>
-  )
-  return (
-    <Fold title="양식으로 규칙 쓰기" hint="AI 없이 종류를 고르고 칸을 채웁니다" open={open || !!added || !!err}>
-      <div className="rule-form">
-        <label className="rule-field">
-          <span>지켜야 할 것</span>
-          <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 결제 금액은 음수가 될 수 없다" aria-label="지켜야 할 것" />
-          <small className="dim">한 문장으로 적습니다. 규칙의 제목이 됩니다.</small>
-        </label>
-        <label className="rule-field">
-          <span>종류</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as RuleKind)} aria-label="규칙 종류">
-            {RULE_KINDS.map((k) => (
-              <option key={k.kind} value={k.kind}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-          <small className="dim">{RULE_KINDS.find((k) => k.kind === kind)?.hint}</small>
-        </label>
-        <label className="rule-field">
-          <span>표</span>
-          <select value={table} onChange={(e) => setTable(e.target.value)} aria-label="볼 표">
-            {tables.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <small className="dim">연결 파일 observe의 표입니다. 필드 이름은 연결 시험 출력의 행에서 볼 수 있습니다.</small>
-        </label>
-        {kind === 'each' && (
-          <>
-            {field('subject', '행을 구분하는 필드', '쉼표로 여러 개. 위반 행을 가리킬 때 씁니다', 'id')}
-            {field('field', '확인할 필드', '그 행에서 조건을 볼 필드', 'payable')}
-            {compare}
-          </>
-        )}
-        {kind === 'unique' && field('by', '겹치면 안 되는 필드', '쉼표로 여러 개. 이 조합이 한 번만 나와야 합니다', 'studentId, noticeId')}
-        {kind === 'group' && (
-          <>
-            {field('by', '묶을 필드', '쉼표로 여러 개', 'roomId')}
-            <label className="rule-field">
-              <span>셀 것</span>
-              <select value={f.aggregate} onChange={set('aggregate')} aria-label="셀 것">
-                <option value="count">행 수</option>
-                <option value="sum">필드 합계</option>
-              </select>
-            </label>
-            {v('aggregate') === 'sum' && field('field', '더할 필드', '합계를 낼 숫자 필드', 'amount')}
-            {compare}
-          </>
-        )}
-        {kind === 'perInput' && (
-          <>
-            {field('values', '입력의 대상 목록', '입력 값 이름을 "$이름"으로', '$students')}
-            {field('itemField', '대상에서 꺼낼 필드', '대상이 객체일 때만. 비워도 됩니다', 'id')}
-            {field('field', '표에서 맞춰 볼 필드', '대상과 같은 값이 든 표의 필드', 'studentId')}
-            {compare}
-          </>
-        )}
-        {kind === 'noOverlap' && (
-          <>
-            {field('by', '같은 대상으로 볼 필드', '쉼표로 여러 개. 이 값이 같은 행끼리 봅니다', 'roomId')}
-            {field('subject', '행을 구분하는 필드', '쉼표로 여러 개', 'id')}
-            {field('start', '시작 필드', '구간의 시작', 'start')}
-            {field('end', '끝 필드', '구간의 끝', 'end')}
-          </>
-        )}
-        <label className="rule-field">
-          <span>규칙 id</span>
-          <input type="text" value={ruleId} onChange={(e) => setRuleId(e.target.value.toUpperCase())} placeholder={auto} aria-label="규칙 id" />
-          <small className="dim">대문자, 숫자, _만. 비우면 {auto}</small>
-        </label>
-      </div>
-      <div className="proposal-actions">
-        <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || !table}>
-          규칙 초안 넣기
-        </ActionButton>
-        {added && <span className="dim">{added}를 넣었습니다. 위 목록에서 문장을 읽어 보고 승인하세요.</span>}
-      </div>
-      {err && <ErrorBox error={err} title="규칙을 넣지 못했습니다" />}
-    </Fold>
-  )
-}
-
-function RuleRow({ projectId, r, onChange }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void }) {
-  const api = useApi()
-  const [err, setErr] = useState<Error | null>(null)
-  const decide = (d: 'adopted' | 'rejected') => async () => {
-    setErr(null)
-    await api.decideRule(projectId, r.id, d).then(onChange, setErr)
-  }
-  return (
-    <article className="proposal">
-      <header>
-        <h3>{r.requirement}</h3>
-        <DecisionLine d={r.decision} />
-      </header>
-      <p className="dim">검사 방법: {r.readable}</p>
-      {r.draftedBy && <p className="dim">초안: {draftSource(r.draftedBy)}</p>}
-      {r.draftedBy?.inferred && (
-        <p className="ai-note">
-          <span className="ai-tag">AI가 제안한 후보</span> 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안했습니다. 이 프로젝트가 정말 지켜야 하는 것인지 확인하고 승인하세요.
-          {r.draftedBy.basis && <span className="ai-basis">근거: {r.draftedBy.basis}</span>}
-        </p>
-      )}
-      {r.decision.status === 'pending' && (
-        <div className="proposal-actions">
-          <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">
-            규칙 승인
-          </ActionButton>
-          <ActionButton run={decide('rejected')} busyLabel="저장 중…">
-            거절
-          </ActionButton>
-        </div>
-      )}
-      {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
-    </article>
   )
 }
 

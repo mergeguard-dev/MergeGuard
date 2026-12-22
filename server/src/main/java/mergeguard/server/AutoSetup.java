@@ -274,11 +274,64 @@ public class AutoSetup {
             }
             synchronized (t) {
                 t.put("status", r.ok() ? "passed" : "failed");
-                t.put("output", tail(r.output() == null ? "" : r.output(), FEEDBACK_CHARS));
+                String output = withoutJvmNotes(r.output() == null ? "" : r.output());
+                t.put("output", tail(output, FEEDBACK_CHARS));
+                t.set("observed", observed(output));
                 t.put("finishedAt", Instant.now().toString());
             }
         });
         return trialView(projectId);
+    }
+
+    /** JVM이 켜질 때 쓰는 줄("Picked up JAVA_TOOL_OPTIONS: …"). 실행기 출력의 앞머리를 채워 정작 볼 줄을 밀어낸다 */
+    static String withoutJvmNotes(String output) {
+        return output.lines().filter(l -> !l.startsWith("Picked up ") && !l.startsWith("OpenJDK 64-Bit Server VM warning"))
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    private static final java.util.regex.Pattern OBSERVED = java.util.regex.Pattern.compile("^  관측   ([A-Za-z][A-Za-z0-9_]*) (\\d+)행$");
+
+    /**
+     * 실행기가 쓴 글에서 관측한 표를 읽는다: "  관측   orders 2행" 다음에 오는 행(JSON, 실행기는 표마다 앞의 몇 행만 쓴다).
+     * 화면은 이것을 표로 보여 주고, 규칙 양식은 필드 이름을 여기서 고르게 한다. 읽지 못한 줄은 건너뛴다.
+     *
+     * @return [{"table", "count", "fields": [...], "rows": [...]}]
+     */
+    static tools.jackson.databind.node.ArrayNode observed(String output) {
+        tools.jackson.databind.node.ArrayNode out = JSON.createArrayNode();
+        ObjectNode now = null;
+        for (String line : output.lines().toList()) {
+            java.util.regex.Matcher m = OBSERVED.matcher(line);
+            if (m.matches()) {
+                now = out.addObject().put("table", m.group(1)).put("count", Integer.parseInt(m.group(2)));
+                now.putArray("fields");
+                now.putArray("rows");
+                continue;
+            }
+            if (now != null && line.startsWith("         {")) {
+                try {
+                    JsonNode row = JSON.readTree(line.strip());
+                    if (row.isObject()) {
+                        ((tools.jackson.databind.node.ArrayNode) now.get("rows")).add(row);
+                        tools.jackson.databind.node.ArrayNode fields = (tools.jackson.databind.node.ArrayNode) now.get("fields");
+                        for (String f : row.propertyNames()) {
+                            boolean seen = false;
+                            for (JsonNode x : fields) {
+                                seen |= x.asString().equals(f);
+                            }
+                            if (!seen) {
+                                fields.add(f);
+                            }
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    // 행이 아닌 줄이다
+                }
+            } else if (!line.startsWith("         ")) {
+                now = null;
+            }
+        }
+        return out;
     }
 
     private static final java.util.regex.Pattern SAVED_NAME = java.util.regex.Pattern.compile("\\{saved\\.([A-Za-z][A-Za-z0-9_]*)");

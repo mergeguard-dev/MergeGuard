@@ -221,6 +221,58 @@ class AiFlowTest {
     }
 
     @Test
+    void 승인한_규칙도_결정을_취소하고_고치고_지울_수_있다() throws Exception {
+        assertFalse(tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).error);
+        String rules = "/api/projects/" + project + "/rules";
+        String one = rules + "/PAYABLE_NOT_NEGATIVE";
+        assertError(decide(one + "/decision", "{\"decision\":\"pending\"}"), 409, "NOT_DECIDED");
+        assertEquals(200, decide(one + "/decision", "{\"decision\":\"adopted\",\"by\":\"테스트\"}").status);
+
+        // 결정 취소: 초안으로 돌아가 판정에서 빠지고, 승인했던 기록은 남는다
+        assertError(post(one + "/decision", "{\"decision\":\"pending\"}"), 403, "APPROVAL_NOT_FROM_PERSON");
+        Res reopened = decide(one + "/decision", "{\"decision\":\"pending\"}");
+        assertEquals(200, reopened.status, reopened.body);
+        JsonNode r = reopened.json.path("rules").get(0);
+        assertEquals("pending", r.path("decision").path("status").asString());
+        assertEquals("reopened", r.path("history").get(0).path("event").asString());
+        assertEquals("adopted", r.path("history").get(0).path("decision").path("status").asString());
+        assertEquals("테스트", r.path("history").get(0).path("decision").path("by").asString());
+        assertTrue(reopened.json.path("ruleVersion").isNull());
+        assertEquals(200, decide(one + "/decision", "{\"decision\":\"adopted\"}").status);
+
+        // 고쳐서 다시 넣기: 화면에서 replace를 켠 것만. 승인했던 규칙은 초안으로 돌아가고 예전 내용이 기록에 남는다
+        String fixed = "{\"requirement\":\"결제 금액은 1원 이상\",\"replace\":true,\"rule\":" + RULE.substring(RULE.indexOf("\"rule\":") + 7, RULE.length() - 1).replace("\"right\":0", "\"right\":1") + "}";
+        assertError(decide(rules, fixed.replace("\"replace\":true,", "")), 409, "RULE_EXISTS");
+        assertError(post(rules, fixed), 403, "FORBIDDEN_ORIGIN");
+        Res replaced = decide(rules, fixed);
+        assertEquals(200, replaced.status, replaced.body);
+        assertEquals(1, replaced.json.path("rules").size());
+        r = replaced.json.path("rules").get(0);
+        assertEquals("pending", r.path("decision").path("status").asString());
+        assertEquals(1, r.path("rule").path("right").asInt());
+        assertEquals("screen", r.path("draftedBy").path("tool").asString());
+        assertEquals(2, r.path("history").size());
+        assertEquals("replaced", r.path("history").get(1).path("event").asString());
+        assertEquals(0, r.path("history").get(1).path("rule").path("right").asInt());
+        // AI가 같은 id로 다시 넣어도 사람이 넣은 초안을 바꾸지 못한다
+        assertEquals("refused", tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).json().path("rules").get(0).path("status").asString());
+
+        // 지우기: 승인과 같은 문을 지난다. 지운 규칙은 판정에서 빠지고 기록 파일에 남는다
+        assertEquals(200, decide(one + "/decision", "{\"decision\":\"adopted\"}").status);
+        assertError(send(HttpRequest.newBuilder(URI.create(base() + one)).DELETE().build()), 403, "APPROVAL_NOT_FROM_PERSON");
+        Res gone = send(HttpRequest.newBuilder(URI.create(base() + one)).header("Origin", base()).DELETE().build());
+        assertEquals(200, gone.status, gone.body);
+        assertEquals(0, gone.json.path("rules").size());
+        assertTrue(gone.json.path("ruleVersion").isNull());
+        assertError(send(HttpRequest.newBuilder(URI.create(base() + one)).header("Origin", base()).DELETE().build()), 404, "RULE_NOT_FOUND");
+        JsonNode removed = JSON.readTree(TMP.resolve("projects").resolve(project).resolve("rules-removed.json").toFile());
+        assertEquals("adopted", removed.get(0).path("decision").path("status").asString());
+        assertTrue(removed.get(0).path("removedAt").isString());
+        // 지운 id로 다시 넣을 수 있다
+        assertEquals("pending", tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).json().path("rules").get(0).path("status").asString());
+    }
+
+    @Test
     void 승인은_화면이나_사람이_연_터미널만_할_수_있고_AI는_할_수_없다() throws Exception {
         assertFalse(tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s]}".formatted(project, RULE)).error);
         String path = "/api/projects/" + project + "/rules/PAYABLE_NOT_NEGATIVE/decision";

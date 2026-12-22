@@ -318,6 +318,15 @@ public class CustomProjects {
 
     /** 초안 추가. 승인 전에는 판정에 쓰이지 않는다. 같은 id의 초안이 이미 있으면 거절된 것만 바꿀 수 있다. */
     public synchronized ObjectNode draft(ProjectRegistry.Project p, String requirement, JsonNode rule, JsonNode draftedBy) {
+        return draft(p, requirement, rule, draftedBy, false);
+    }
+
+    /**
+     * @param replace 사람이 화면에서 규칙을 고쳐 다시 넣는 경우. 같은 id의 규칙이 어떤 상태든 새 초안으로 바꾼다.
+     *     승인했던 규칙도 초안으로 돌아가므로 다시 읽고 승인해야 판정에 쓰인다. 예전 내용과 결정은 history에 남긴다.
+     *     AI(MCP)와 터미널의 초안 넣기는 이 값을 켜지 않는다. 사람이 승인한 규칙을 AI가 바꿔 끼울 수 없어야 한다.
+     */
+    public synchronized ObjectNode draft(ProjectRegistry.Project p, String requirement, JsonNode rule, JsonNode draftedBy, boolean replace) {
         if (!p.custom()) {
             throw new ApiException(HttpStatus.CONFLICT, "RULES_FIXED", "공지·예약 규칙은 판정 모듈에 고정되어 있습니다");
         }
@@ -335,10 +344,17 @@ public class CustomProjects {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RULE", "규칙 초안이 형식에 맞지 않습니다", errors);
         }
         ArrayNode rules = read(p);
+        ArrayNode history = null;
+        int at = -1;
         for (int i = 0; i < rules.size(); i++) {
             if (rules.get(i).path("id").asString().equals(r.value().id())) {
-                if (!"rejected".equals(rules.get(i).path("decision").path("status").asString())) {
-                    throw new ApiException(HttpStatus.CONFLICT, "RULE_EXISTS", "같은 id의 규칙이 이미 있습니다: " + r.value().id());
+                if (!replace && !"rejected".equals(rules.get(i).path("decision").path("status").asString())) {
+                    throw new ApiException(HttpStatus.CONFLICT, "RULE_EXISTS", "같은 id의 규칙이 이미 있습니다: " + r.value().id()
+                            + ". 화면의 규칙 목록에서 그 규칙을 고치거나 지울 수 있습니다");
+                }
+                if (replace) {
+                    history = past(rules.get(i), "replaced");
+                    at = i;
                 }
                 rules.remove(i);
                 break;
@@ -347,7 +363,8 @@ public class CustomProjects {
         if (rules.size() >= MAX_RULES) {
             throw new ApiException(HttpStatus.CONFLICT, "TOO_MANY_RULES", "규칙은 " + MAX_RULES + "개까지입니다");
         }
-        ObjectNode n = rules.addObject();
+        // 고친 규칙은 목록의 같은 자리에 둔다
+        ObjectNode n = at >= 0 ? rules.insertObject(at) : rules.addObject();
         n.put("id", r.value().id());
         n.put("requirement", requirement);
         n.put("readable", r.value().readable());
@@ -355,8 +372,89 @@ public class CustomProjects {
         n.set("draftedBy", draftedBy);
         n.put("createdAt", Instant.now().toString());
         n.set("decision", AnalysisStore.pending());
+        if (history != null) {
+            n.set("history", history);
+        }
         write(p, rules);
         return n;
+    }
+
+    /** 지나간 일을 남길 수 있는 만큼. 넘으면 오래된 것부터 버린다 */
+    private static final int MAX_HISTORY = 20;
+
+    /**
+     * 규칙 항목의 지난 기록에 지금 상태를 한 줄 더한 것. 결정을 취소하거나 고쳐 넣어도 누가 언제 무엇을 승인했었는지는 남는다.
+     * 판정은 decision만 보므로 기록은 판정에 쓰이지 않는다.
+     */
+    private static ArrayNode past(JsonNode entry, String event) {
+        ArrayNode history = JSON.createArrayNode();
+        entry.path("history").forEach(history::add);
+        ObjectNode h = history.addObject();
+        h.put("event", event);
+        h.put("at", Instant.now().toString());
+        h.set("decision", entry.path("decision"));
+        h.put("requirement", entry.path("requirement").asString(null));
+        h.put("readable", entry.path("readable").asString(null));
+        h.set("rule", entry.path("rule"));
+        while (history.size() > MAX_HISTORY) {
+            history.remove(0);
+        }
+        return history;
+    }
+
+    /**
+     * 승인이나 거절을 취소해 초안으로 되돌린다. 잘못 승인한 규칙을 판정에서 빼는 길이다. 취소한 결정은 history에 남긴다.
+     */
+    public synchronized void reopen(ProjectRegistry.Project p, String ruleId) {
+        ArrayNode rules = read(p);
+        for (JsonNode r : rules) {
+            if (r.path("id").asString().equals(ruleId)) {
+                if ("pending".equals(r.path("decision").path("status").asString())) {
+                    throw new ApiException(HttpStatus.CONFLICT, "NOT_DECIDED", "아직 결정하지 않은 초안입니다: " + ruleId);
+                }
+                ArrayNode history = past(r, "reopened");
+                ((ObjectNode) r).set("decision", AnalysisStore.pending());
+                ((ObjectNode) r).set("history", history);
+                write(p, rules);
+                return;
+            }
+        }
+        throw new ApiException(HttpStatus.NOT_FOUND, "RULE_NOT_FOUND", "규칙 없음: " + ruleId);
+    }
+
+    /**
+     * 규칙을 목록에서 지운다. 어떤 상태든 지울 수 있다. 지운 규칙은 판정에 쓰이지 않고, 내용과 결정 기록은
+     * 프로젝트 폴더의 rules-removed.json에 남긴다(판정도 화면도 읽지 않는 기록용 파일).
+     */
+    public synchronized void remove(ProjectRegistry.Project p, String ruleId) {
+        ArrayNode rules = read(p);
+        for (int i = 0; i < rules.size(); i++) {
+            if (rules.get(i).path("id").asString().equals(ruleId)) {
+                ObjectNode gone = (ObjectNode) rules.remove(i);
+                gone.put("removedAt", Instant.now().toString());
+                try {
+                    Path file = p.dir().resolve("rules-removed.json");
+                    ArrayNode removed = JSON.createArrayNode();
+                    if (Files.isRegularFile(file)) {
+                        try {
+                            JSON.readTree(file.toFile()).forEach(removed::add);
+                        } catch (RuntimeException e) {
+                            // 기록 파일이 깨졌으면 새로 쓴다. 지우기 자체는 막지 않는다
+                        }
+                    }
+                    removed.add(gone);
+                    while (removed.size() > MAX_RULES) {
+                        removed.remove(0);
+                    }
+                    replace(file, PRETTY.writeValueAsBytes(removed));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                write(p, rules);
+                return;
+            }
+        }
+        throw new ApiException(HttpStatus.NOT_FOUND, "RULE_NOT_FOUND", "규칙 없음: " + ruleId);
     }
 
     public synchronized void decide(ProjectRegistry.Project p, String ruleId, Decision d) {
@@ -364,7 +462,8 @@ public class CustomProjects {
         for (JsonNode r : rules) {
             if (r.path("id").asString().equals(ruleId)) {
                 if (!"pending".equals(r.path("decision").path("status").asString())) {
-                    throw new ApiException(HttpStatus.CONFLICT, "ALREADY_DECIDED", "이미 결정한 규칙입니다: " + ruleId);
+                    throw new ApiException(HttpStatus.CONFLICT, "ALREADY_DECIDED", "이미 결정한 규칙입니다: " + ruleId
+                            + ". 바꾸려면 화면의 규칙 목록에서 결정을 취소하거나, 고쳐서 다시 넣거나, 지웁니다");
                 }
                 ((ObjectNode) r).set("decision", d.toJson());
                 write(p, rules);

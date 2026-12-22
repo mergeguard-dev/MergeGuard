@@ -127,8 +127,8 @@ All variables are in [.env.example](../.env.example). A connection made on the C
 ## 4. No AI (screen forms)
 
 1. After you load a repository, "점검 준비" ("Prepare the check") on the project screen lists what is left, in order.
-2. Connection file: fill in the table in step 1's **화면에서 직접 쓰기** ("Write it here") and press **저장** ("Save"). Format errors are listed one by one. **이 브랜치로 연결 시험** ("Try on this branch") starts one branch for real.
-3. Rules: choose them in **양식으로 규칙 쓰기** ("Rule form").
+2. Connection file: step 1's **화면에서 직접 쓰기** ("Write it here") is a form. Pick the requests to send and the tables to read from "저장소에서 찾은 주소" ("Addresses found in the repository"); the body fields and input values are filled in with them. Adjust the example values and press **저장** ("Save"). Format errors are listed one by one. **이 브랜치로 연결 시험** ("Try on this branch") starts one branch for real and shows the tables it read.
+3. Rules: choose them in **양식으로 규칙 쓰기** ("Rule form"). Field names can be picked from what the connection trial saw, and a name that is not there is flagged before you submit. After approving you can still fix a rule with **승인 취소** ("Undo approval"), **고치기** ("Edit") or **지우기** ("Delete").
 4. Check: **두 브랜치 골라 점검** ("Pick two branches and check"). "Generate test situations" reads only the diff and the input format, without AI.
 
 ## 5. The GitHub Action in your repository

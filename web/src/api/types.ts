@@ -429,6 +429,10 @@ export interface ProjectRule {
   draftedBy: { tool: string; model: string | null; inferred?: boolean; basis?: string } | null
   createdAt: string | null
   decision: Decision
+  /** 규칙 내용 그대로. 화면의 "고치기"가 양식에 다시 채운다 */
+  rule?: Record<string, unknown> | null
+  /** 취소한 결정과 고치기 전 내용 (API v1.10). 판정에는 쓰이지 않는다 */
+  history?: { event: 'reopened' | 'replaced' | string; at: string; decision?: Decision; requirement?: string | null; readable?: string | null }[]
 }
 
 export interface RuleSet {
@@ -446,6 +450,15 @@ export interface TrialState {
   finishedAt?: string
   /** 실행기가 쓴 글의 끝부분: 요청별 응답, 관측한 행, 실패 이유 */
   output?: string
+  /** 관측한 표 (API v1.10). rows는 표마다 앞의 몇 행뿐이고 count가 전체 행 수다 */
+  observed?: ObservedTable[]
+}
+
+export interface ObservedTable {
+  table: string
+  count: number
+  fields: string[]
+  rows: Record<string, unknown>[]
 }
 
 /** GitHub Action이 읽는 저장소 파일. path는 저장소 최상위에서 본 경로 */

@@ -114,7 +114,7 @@ When something fails, the error shows one line of cause and a "해결 방법 보
 
 ### Three steps to prepare a check
 
-A loaded repository is prepared in order: connection file, rules, check. The connection file lists the requests to send to all four versions and where to read the results. Rules are drafted by Claude or written by a person, and **only rules a person approved** are used for the verdict.
+A loaded repository is prepared in order: connection file, rules, check. The connection file lists the requests to send to all four versions and where to read the results. Rules are drafted by Claude or written by a person, and **only rules a person approved** are used for the verdict. After approving or rejecting a rule you can still undo the decision ("승인 취소", "Undo approval"), edit it and submit it again ("고치기", "Edit"), or delete it ("지우기", "Delete") from the rule list. An edited rule goes back to a draft, so it must be approved again before it is used.
 
 If an AI is connected, "AI에게 준비 맡기기" ("Let AI prepare") on this screen returns a connection-file draft and rule candidates in one click. The server reads the source and hands it to the connected AI, starts both branches to try the draft, and asks the AI to fix it if the try fails. One click calls the AI up to 4 times, so a paid service may charge that much, and the app from that repository runs on your machine with an AI draft that no person has read yet. Both points are written right above the button. Press it only on repositories you trust. No plugin or terminal is needed: your job is to read and approve the drafts. Preparing with Claude Code, or writing everything yourself, still works.
 
@@ -154,7 +154,7 @@ You can use MergeGuard with no AI at all. The options are below; **[docs/AI-SETU
 
 | Option | What it is |
 |---|---|
-| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen and try it with "이 브랜치로 연결 시험" ("Try on this branch"). Add rules with the "양식으로 규칙 쓰기" ("Rule form") form. "시험 상황 자동으로 만들기" ("Generate test situations") reads only the diff and the input format. It cannot read what the code means, so it gives no causes and no fixes |
+| No AI | Write the connection file with the "화면에서 직접 쓰기" ("Write it here") form on the project screen. Pick from the API addresses found on every branch and the body fields, input format and example input are filled in with them; only items the form does not cover are written as JSON. Try it with "이 브랜치로 연결 시험" ("Try on this branch"), which shows the tables it read. Add rules with the "양식으로 규칙 쓰기" ("Rule form") form, picking field names from what the trial saw. "시험 상황 자동으로 만들기" ("Generate test situations") reads only the diff and the input format. It cannot read what the code means, so it gives no causes and no fixes |
 | Claude Code | The plugin commands below. No separate paid API calls: they run inside Claude Code |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
 | Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "연결한 AI에게 맡기기" ("Ask the connected AI") on the check screen proposes test situations |

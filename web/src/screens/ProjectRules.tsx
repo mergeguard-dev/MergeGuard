@@ -1,0 +1,365 @@
+import { useState } from 'react'
+import type { ObservedTable, ProjectRule, RuleSet } from '../api/types'
+import { DecisionLine, serviceName } from '../components/Ai'
+import { ActionButton, ErrorBox, Fold } from '../components/ui'
+import { useApi } from '../hooks'
+
+/** 프로젝트 화면의 규칙 부분: 양식으로 쓰기, 초안 목록과 승인 */
+
+/** 아래의 규칙 양식을 펼치고 그리로 옮겨 간다. 준비 단계와 양식이 멀리 떨어져 있어 처음 쓰는 사람이 찾지 못한다 */
+export function openRuleForm() {
+  const box = document.getElementById('rule-form')
+  const fold = box?.querySelector('details')
+  if (fold) fold.open = true
+  box?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  box?.querySelector<HTMLInputElement>('input[aria-label="지켜야 할 것"]')?.focus({ preventScroll: true })
+}
+
+/** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
+export function draftSource(by: { tool: string; model?: string | null }): string {
+  if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
+  if (by.tool === 'screen') return '직접 작성(화면에서 넣음)'
+  if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
+  const tool = serviceName(by.tool)
+  return by.model ? `${tool} (${by.model})` : tool
+}
+
+type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap'
+const RULE_KINDS: { kind: RuleKind; label: string; hint: string }[] = [
+  { kind: 'each', label: '각 행의 값 비교', hint: '표의 모든 행에서 한 필드가 조건을 지켜야 합니다. 예: 결제 금액은 0 이상' },
+  { kind: 'unique', label: '중복 없음', hint: '고른 필드 조합이 표에 한 번만 나와야 합니다. 예: 같은 학생에게 같은 공지는 한 번' },
+  { kind: 'group', label: '묶어서 개수·합계 비교', hint: '같은 값끼리 묶은 행 수나 합계가 조건을 지켜야 합니다. 예: 방마다 예약은 3건 이하' },
+  { kind: 'perInput', label: '입력의 대상마다 행 수 비교', hint: '입력에 적은 대상마다 일치하는 행 수가 조건을 지켜야 합니다. 예: 신청한 학생마다 알림 1건' },
+  { kind: 'noOverlap', label: '구간 겹침 없음', hint: '같은 대상의 시작~끝 구간이 서로 겹치면 안 됩니다(맞닿는 것은 허용). 예: 한 방의 예약 시간' },
+]
+const OPS: { op: string; label: string }[] = [
+  { op: '>=', label: '이상 (>=)' },
+  { op: '<=', label: '이하 (<=)' },
+  { op: '==', label: '같음 (==)' },
+  { op: '!=', label: '다름 (!=)' },
+  { op: '>', label: '초과 (>)' },
+  { op: '<', label: '미만 (<)' },
+]
+const list = (t: string) =>
+  t
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+/** 비교할 값: 숫자면 숫자, "$이름"이면 입력 값, 나머지는 글자 그대로 */
+const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Number(t.trim())) ? Number(t.trim()) : t.trim())
+
+/** 규칙 내용을 양식의 칸으로 되돌린다. 양식이 모르는 종류면 null(양식으로 고칠 수 없다) */
+export function ruleToForm(rule: Record<string, unknown> | null | undefined): { kind: RuleKind; table: string; f: Record<string, string> } | null {
+  if (!rule || !RULE_KINDS.some((k) => k.kind === rule.type)) return null
+  const f: Record<string, string> = { op: '>=', aggregate: 'count' }
+  for (const k of ['field', 'op', 'aggregate', 'values', 'itemField', 'start', 'end']) if (typeof rule[k] === 'string') f[k] = rule[k] as string
+  for (const k of ['subject', 'by']) if (Array.isArray(rule[k])) f[k] = (rule[k] as unknown[]).join(', ')
+  if (rule.right !== undefined && rule.right !== null) f.right = String(rule.right)
+  return { kind: rule.type as RuleKind, table: typeof rule.table === 'string' ? rule.table : '', f }
+}
+
+/**
+ * AI 없이 양식으로 규칙을 쓴다. 넣으면 초안이 되고, 서버가 만든 문장을 읽어 보고 승인한다.
+ * editing이 있으면 그 규칙을 고치는 중이다. 같은 id의 새 초안으로 바꿔 넣고, 승인했던 규칙도 다시 승인해야 한다.
+ */
+export function RuleForm({
+  id,
+  tables,
+  taken,
+  open,
+  onAdded,
+  editing,
+  onCancelEdit,
+  observed,
+  observedOn,
+}: {
+  id: string
+  tables: string[]
+  taken: string[]
+  open: boolean
+  onAdded: (s: RuleSet) => void
+  editing?: ProjectRule | null
+  onCancelEdit?: () => void
+  /** 마지막으로 통과한 연결 시험에서 관측한 표. 필드 이름을 여기서 고르게 한다 */
+  observed?: ObservedTable[]
+  observedOn?: string
+}) {
+  const api = useApi()
+  const from = editing ? ruleToForm(editing.rule) : null
+  const [kind, setKind] = useState<RuleKind>(from?.kind ?? 'each')
+  const [requirement, setRequirement] = useState(editing?.requirement ?? '')
+  const [ruleId, setRuleId] = useState(editing?.id ?? '')
+  const [table, setTable] = useState(from?.table || (tables[0] ?? ''))
+  const [f, setF] = useState<Record<string, string>>(from?.f ?? { op: '>=', aggregate: 'count' })
+  const [err, setErr] = useState<Error | null>(null)
+  const [added, setAdded] = useState<string | null>(null)
+  if (!api.draftRule) return null
+  const set = (k: string) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const v = (k: string) => (f[k] ?? '').trim()
+  const auto = `RULE_${taken.length + 1}`
+  const build = (): Record<string, unknown> => {
+    const id2 = ruleId.trim() || (taken.includes(auto) ? `RULE_${Date.now() % 100000}` : auto)
+    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, table }
+    switch (kind) {
+      case 'each':
+        return { ...base, subject: list(v('subject')), field: v('field'), op: v('op'), right: rightValue(v('right')) }
+      case 'unique':
+        return { ...base, by: list(v('by')) }
+      case 'group':
+        return { ...base, by: list(v('by')), aggregate: v('aggregate'), ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
+      case 'perInput':
+        return { ...base, values: v('values'), ...(v('itemField') ? { itemField: v('itemField') } : {}), field: v('field'), op: v('op'), right: rightValue(v('right')) }
+      case 'noOverlap':
+        return { ...base, by: list(v('by')), subject: list(v('subject')), start: v('start'), end: v('end') }
+    }
+  }
+  const save = async () => {
+    setErr(null)
+    setAdded(null)
+    try {
+      const rule = build()
+      onAdded(await api.draftRule!(id, requirement.trim(), rule, editing ? true : undefined))
+      setAdded(String(rule.id))
+      if (editing) {
+        onCancelEdit?.()
+        return
+      }
+      setRequirement('')
+      setRuleId('')
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
+  // 표의 필드를 적는 칸. 나머지 칸(비교할 값, 입력의 대상)은 표의 필드가 아니다
+  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'] }
+  const seen = observed?.find((o) => o.table === table)
+  const known = seen && seen.fields.length > 0 ? seen.fields : null
+  const unknown = known ? [...new Set(TABLE_FIELDS[kind].flatMap((k) => list(v(k))))].filter((name) => !known.includes(name)) : []
+  const fieldList = `rule-fields-${id}`
+  const field = (k: string, label: string, help: string, placeholder = '') => (
+    <label className="rule-field" key={k}>
+      <span>{label}</span>
+      <input type="text" value={f[k] ?? ''} onChange={set(k)} placeholder={placeholder} aria-label={label} list={known && TABLE_FIELDS[kind].includes(k) ? fieldList : undefined} />
+      <small className="dim">{help}</small>
+    </label>
+  )
+  const compare = (
+    <>
+      <label className="rule-field">
+        <span>조건</span>
+        <select value={f.op} onChange={set('op')} aria-label="조건">
+          {OPS.map((o) => (
+            <option key={o.op} value={o.op}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {field('right', '비교할 값', '숫자, 글자, 또는 입력 값("$이름")', '0')}
+    </>
+  )
+  return (
+    <Fold title={editing ? `규칙 ${editing.id} 고치기` : '양식으로 규칙 쓰기'} hint={editing ? '고쳐 넣으면 초안이 됩니다' : 'AI 없이 종류를 고르고 칸을 채웁니다'} open={open || !!editing || !!added || !!err}>
+      {editing && (
+        <p className="ai-note" role="status">
+          <strong>{editing.id}</strong>를 고치는 중입니다. 다시 넣으면 지금 규칙이 이 내용의 초안으로 바뀝니다.
+          {editing.decision.status === 'adopted' && ' 승인했던 규칙이라 다시 읽고 승인하기 전까지는 판정에 쓰이지 않습니다.'} 고치기 전 내용은 기록에 남습니다.
+        </p>
+      )}
+      <div className="rule-form">
+        <label className="rule-field">
+          <span>지켜야 할 것</span>
+          <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 결제 금액은 음수가 될 수 없다" aria-label="지켜야 할 것" />
+          <small className="dim">한 문장으로 적습니다. 규칙의 제목이 됩니다.</small>
+        </label>
+        <label className="rule-field">
+          <span>종류</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value as RuleKind)} aria-label="규칙 종류">
+            {RULE_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          <small className="dim">{RULE_KINDS.find((k) => k.kind === kind)?.hint}</small>
+        </label>
+        <label className="rule-field">
+          <span>표</span>
+          <select value={table} onChange={(e) => setTable(e.target.value)} aria-label="볼 표">
+            {tables.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <small className="dim">
+            {known
+              ? `연결 시험(${observedOn ?? '마지막'})에서 본 필드: ${known.join(', ')}`
+              : '결과로 읽을 표입니다. 위 1단계의 연결 시험을 통과시키면 이 표의 필드 이름을 여기서 고를 수 있습니다.'}
+          </small>
+        </label>
+        {known && (
+          <datalist id={fieldList}>
+            {known.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        )}
+        {kind === 'each' && (
+          <>
+            {field('subject', '행을 구분하는 필드', '쉼표로 여러 개. 위반 행을 가리킬 때 씁니다', 'id')}
+            {field('field', '확인할 필드', '그 행에서 조건을 볼 필드', 'payable')}
+            {compare}
+          </>
+        )}
+        {kind === 'unique' && field('by', '겹치면 안 되는 필드', '쉼표로 여러 개. 이 조합이 한 번만 나와야 합니다', 'studentId, noticeId')}
+        {kind === 'group' && (
+          <>
+            {field('by', '묶을 필드', '쉼표로 여러 개', 'roomId')}
+            <label className="rule-field">
+              <span>셀 것</span>
+              <select value={f.aggregate} onChange={set('aggregate')} aria-label="셀 것">
+                <option value="count">행 수</option>
+                <option value="sum">필드 합계</option>
+              </select>
+            </label>
+            {v('aggregate') === 'sum' && field('field', '더할 필드', '합계를 낼 숫자 필드', 'amount')}
+            {compare}
+          </>
+        )}
+        {kind === 'perInput' && (
+          <>
+            {field('values', '입력의 대상 목록', '입력 값 이름을 "$이름"으로', '$students')}
+            {field('itemField', '대상에서 꺼낼 필드', '대상이 객체일 때만. 비워도 됩니다', 'id')}
+            {field('field', '표에서 맞춰 볼 필드', '대상과 같은 값이 든 표의 필드', 'studentId')}
+            {compare}
+          </>
+        )}
+        {kind === 'noOverlap' && (
+          <>
+            {field('by', '같은 대상으로 볼 필드', '쉼표로 여러 개. 이 값이 같은 행끼리 봅니다', 'roomId')}
+            {field('subject', '행을 구분하는 필드', '쉼표로 여러 개', 'id')}
+            {field('start', '시작 필드', '구간의 시작', 'start')}
+            {field('end', '끝 필드', '구간의 끝', 'end')}
+          </>
+        )}
+        <label className="rule-field">
+          <span>규칙 id</span>
+          <input type="text" value={ruleId} onChange={(e) => setRuleId(e.target.value.toUpperCase())} placeholder={auto} aria-label="규칙 id" disabled={!!editing} />
+          <small className="dim">{editing ? '고치는 동안에는 id를 바꾸지 않습니다. 다른 id로 쓰려면 지우고 새로 넣습니다.' : `대문자, 숫자, _만. 비우면 ${auto}`}</small>
+        </label>
+      </div>
+      {unknown.length > 0 && (
+        <p className="af-warn" role="alert">
+          연결 시험에서 본 <code>{table}</code> 표에는 <code>{unknown.join(', ')}</code> 필드가 없습니다. 있는 필드: {known!.join(', ')}. 다른 브랜치에서만 생기는 필드가 아니라면 오타입니다. 없는 필드를 가리키는 규칙을 승인하면 점검이 판단 보류로
+          끝납니다.
+        </p>
+      )}
+      <div className="proposal-actions">
+        <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || !table}>
+          {editing ? '고친 규칙 다시 넣기' : '규칙 초안 넣기'}
+        </ActionButton>
+        {editing && (
+          <button type="button" className="btn" onClick={onCancelEdit}>
+            고치기 그만두기
+          </button>
+        )}
+        {added && <span className="dim">{added}를 넣었습니다. 위 목록에서 문장을 읽어 보고 승인하세요.</span>}
+      </div>
+      {err && <ErrorBox error={err} title="규칙을 넣지 못했습니다" />}
+    </Fold>
+  )
+}
+
+const HISTORY_EVENT: Record<string, string> = { reopened: '결정을 취소함', replaced: '고쳐서 다시 넣음' }
+const STATUS_WORD: Record<string, string> = { adopted: '승인', rejected: '거절', pending: '초안' }
+
+/**
+ * 규칙 하나. 초안은 승인하거나 거절하고, 이미 결정한 규칙도 결정을 취소하거나 고치거나 지울 수 있다.
+ * 오타 난 규칙을 승인하면 그 프로젝트의 점검이 모두 판단 보류가 되므로 되돌릴 길이 화면에 있어야 한다.
+ */
+export function RuleRow({ projectId, r, onChange, onEdit }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void; onEdit?: (r: ProjectRule) => void }) {
+  const api = useApi()
+  const [err, setErr] = useState<Error | null>(null)
+  const [asking, setAsking] = useState(false)
+  const decide = (d: 'adopted' | 'rejected' | 'pending') => async () => {
+    setErr(null)
+    await api.decideRule(projectId, r.id, d).then(onChange, setErr)
+  }
+  const remove = async () => {
+    setErr(null)
+    await api.removeRule!(projectId, r.id).then(onChange, setErr)
+  }
+  const status = r.decision.status
+  const canEdit = !!onEdit && !!api.draftRule && !!ruleToForm(r.rule)
+  return (
+    <article className="proposal" aria-label={`규칙 ${r.id}`}>
+      <header>
+        <h3>{r.requirement}</h3>
+        <DecisionLine d={r.decision} />
+      </header>
+      <p className="dim">
+        검사 방법: {r.readable} <code className="rule-id">{r.id}</code>
+      </p>
+      {r.draftedBy && <p className="dim">초안: {draftSource(r.draftedBy)}</p>}
+      {r.draftedBy?.inferred && (
+        <p className="ai-note">
+          <span className="ai-tag">AI가 제안한 후보</span> 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안했습니다. 이 프로젝트가 정말 지켜야 하는 것인지 확인하고 승인하세요.
+          {r.draftedBy.basis && <span className="ai-basis">근거: {r.draftedBy.basis}</span>}
+        </p>
+      )}
+      <div className="proposal-actions">
+        {status === 'pending' ? (
+          <>
+            <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">
+              규칙 승인
+            </ActionButton>
+            <ActionButton run={decide('rejected')} busyLabel="저장 중…">
+              거절
+            </ActionButton>
+          </>
+        ) : (
+          <ActionButton run={decide('pending')} busyLabel="저장 중…" className="btn btn-sm">
+            {status === 'adopted' ? '승인 취소' : '거절 취소'}
+          </ActionButton>
+        )}
+        {canEdit && (
+          <button type="button" className="btn btn-sm" onClick={() => onEdit!(r)}>
+            고치기
+          </button>
+        )}
+        {api.removeRule &&
+          (asking ? (
+            <span className="confirm" role="group" aria-label={`${r.id} 지우기 확인`}>
+              <span>{status === 'adopted' ? '지우면 이 규칙은 판정에서 빠집니다. 지울까요?' : '이 규칙을 지울까요?'}</span>
+              <ActionButton run={remove} busyLabel="지우는 중…" className="btn btn-sm btn-danger">
+                지우기 확인
+              </ActionButton>
+              <button type="button" className="btn btn-sm" onClick={() => setAsking(false)}>
+                그만두기
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={() => setAsking(true)}>
+              지우기
+            </button>
+          ))}
+      </div>
+      {status !== 'pending' && <p className="dim">{status === 'adopted' ? '잘못 승인했으면 승인 취소로 초안으로 되돌리거나, 고쳐서 다시 넣거나, 지울 수 있습니다.' : '거절한 규칙은 판정에 쓰이지 않습니다.'}</p>}
+      {(r.history?.length ?? 0) > 0 && (
+        <Fold title={`지난 기록 ${r.history!.length}건`} hint="취소한 결정과 고치기 전 내용">
+          <ul className="rule-history">
+            {r.history!.map((h, i) => (
+              <li key={i}>
+                {new Date(h.at).toLocaleString('ko-KR')} {HISTORY_EVENT[h.event] ?? h.event}. 그 전 상태: {STATUS_WORD[h.decision?.status ?? 'pending'] ?? h.decision?.status}
+                {h.decision?.by ? ` (${h.decision.by})` : ''}
+                {h.readable ? `, 검사 방법: ${h.readable}` : ''}
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      )}
+      {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
+    </article>
+  )
+}

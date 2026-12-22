@@ -73,8 +73,12 @@ await step('2. 저장소 주소를 넣어 불러온다', async () => {
 })
 
 await step('3. 화면에서 연결 파일을 쓰고 저장한다', async () => {
+  // 양식이 먼저 나오고, 준비해 둔 연결 파일 글은 그 아래 접힌 JSON 글상자에 넣는다
   const editor = page.getByLabel('연결 파일 (adapter.json)')
-  if (!(await editor.isVisible())) await page.getByText('화면에서 직접 쓰기').click()
+  const json = page.getByText('JSON으로 직접 고치기')
+  if (!(await json.isVisible())) await page.getByText('화면에서 직접 쓰기').click()
+  await page.getByRole('region', { name: '보낼 요청' }).waitFor()
+  if (!(await editor.isVisible())) await json.click()
   await editor.waitFor()
   await shot('연결-파일-뼈대')
   await editor.fill(adapterText)
