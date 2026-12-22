@@ -145,7 +145,7 @@ AI **proposes**. It never judges.
 - The verdict comes from a checker that is independent of the AI and applies the approved rules.
 - Approving a rule or accepting a proposal is done by a person, on the screen or in the terminal.
 
-You can use MergeGuard with no AI at all. The options:
+You can use MergeGuard with no AI at all. The options are below; **[docs/AI-SETUP.md](docs/AI-SETUP.md) walks through each one step by step**, from creating a key to disconnecting it.
 
 | Option | What it is |
 |---|---|

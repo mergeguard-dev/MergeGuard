@@ -43,7 +43,7 @@ export MERGEGUARD_AI_MAX_TOKENS=16000           # 선택. 답 하나의 길이(�
 mergeguard start
 ```
 
-변수는 [.env.example](../.env.example)에 있다.
+변수는 [.env.example](../.env.example)에, 길마다 처음부터의 순서는 [AI-SETUP.ko.md](AI-SETUP.ko.md)에 있다.
 
 ## 2. Claude Code에 플러그인 설치
 
