@@ -1,0 +1,45 @@
+# README에 적은 윈도우 설치 세 줄을 그대로, 지금 올라 있는 최신 릴리스로 돌려 본다.
+# 실제 윈도우 10 PC(PowerShell 5.1, 관리자 창, C:\Windows\System32)에서 두 줄이 "최신 판을 찾지 못했습니다"로 멈춘 적이 있다(2026-12-22).
+# 그 PC처럼 윈도우에 기본으로 있는 PowerShell 5.1로, System32 폴더에서 돌린다. 릴리스를 올린 뒤(release.yml이 부른다)와 밤마다 돈다.
+name: install-latest-windows
+
+on:
+  # 릴리스를 올린 뒤 release.yml이 부른다
+  workflow_call:
+  schedule:
+    - cron: "30 18 * * *" # 매일 03:30 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  one-liner:
+    name: README의 세 줄로 최신 릴리스 설치 (PowerShell 5.1, System32)
+    if: github.repository == 'mergeguard-dev/MergeGuard'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # 윈도우 PowerShell 5.1은 BOM 없는 스크립트의 한글을 깨뜨리므로 이 단계 안의 글은 영문으로만 쓴다.
+      - name: Install with the three README lines from System32
+        shell: powershell
+        run: |
+          Set-Location "$env:WINDIR\System32"
+          $PSVersionTable.PSVersion | Out-String | Write-Host
+          # The three lines exactly as the README shows them. CI is set, so the installer asks nothing.
+          irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile "$env:TEMP\mergeguard-install.ps1"
+          powershell -ExecutionPolicy Bypass -File "$env:TEMP\mergeguard-install.ps1"
+          $code = $LASTEXITCODE
+          $env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"
+          if ($code -ne 0) { throw "the README install failed: $code" }
+          if (Test-Path -LiteralPath "$env:WINDIR\System32\install.ps1") { throw 'the README lines left install.ps1 in System32' }
+          # The same window must now know the command, as a person would type it.
+          $found = Get-Command mergeguard -ErrorAction SilentlyContinue
+          if (-not $found) { throw 'mergeguard is not recognized in the same window after the README lines' }
+          Write-Host "mergeguard resolves to $($found.Source)"
+          mergeguard version
+          if ($LASTEXITCODE -ne 0) { throw 'mergeguard version failed in the same window' }
+          $cmd = Join-Path $env:LOCALAPPDATA 'MergeGuard\bin\mergeguard.cmd'
+          if (-not (Test-Path -LiteralPath $cmd)) { throw "no command at $cmd" }
+          cmd /c "`"$cmd`" version"
+          if ($LASTEXITCODE -ne 0) { throw 'the installed command does not run' }
