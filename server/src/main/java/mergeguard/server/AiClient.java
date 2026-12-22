@@ -25,6 +25,9 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public class AiClient {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AiClient.class);
+    /** Anthropic 답 하나의 길이 끝(생각 포함). 요청 하나의 비용 상한이 된다. mergeguard.anthropic-max-tokens로 바꾼다 */
+    private int anthropicMaxTokens = 16000;
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
     /** 거절 시 서버 쪽 대체 모델 응답(fallbacks)을 켤 수 있는 모델. */
     private static final Set<String> FALLBACK_MODELS = Set.of("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
@@ -117,8 +120,17 @@ public class AiClient {
     /** 한도, 서버 오류, 끊긴 연결은 잠깐 뒤에 다시 보낸다. 공식 SDK의 기본값(두 번)과 같다. */
     private static final int RETRIES = 2;
 
+    /** @param n 1024 이상 128000 이하 */
+    AiClient anthropicMaxTokens(int n) {
+        if (n < 1024 || n > 128_000) {
+            throw new IllegalArgumentException("mergeguard.anthropic-max-tokens는 1024 이상 128000 이하로 적어 주세요");
+        }
+        anthropicMaxTokens = n;
+        return this;
+    }
+
     private String anthropic(AiSettings.Config c, String system, String user) {
-        ObjectNode body = JSON.createObjectNode().put("model", c.model()).put("max_tokens", 16000).put("system", system);
+        ObjectNode body = JSON.createObjectNode().put("model", c.model()).put("max_tokens", anthropicMaxTokens).put("system", system);
         body.putArray("messages").addObject().put("role", "user").put("content", user);
         HttpResponse<String> res = null;
         if (FALLBACK_MODELS.contains(c.model())) {
@@ -150,6 +162,11 @@ public class AiClient {
         if (!json.path("content").isArray()) {
             throw failed("AI 서비스의 답을 읽지 못했습니다(형식이 다름)");
         }
+        // 쓴 양을 남긴다(비용 확인용). 키나 내용은 싣지 않는다
+        JsonNode usage = json.path("usage");
+        LOG.info("AI 사용량 provider=anthropic model={} input_tokens={} output_tokens={} cache_read_input_tokens={} stop_reason={}",
+                json.path("model").asString(c.model()), usage.path("input_tokens").asLong(0), usage.path("output_tokens").asLong(0),
+                usage.path("cache_read_input_tokens").asLong(0), json.path("stop_reason").asString(""));
         if ("refusal".equals(json.path("stop_reason").asString(""))) {
             throw failed("AI가 이 요청에 답하기를 거절했습니다");
         }

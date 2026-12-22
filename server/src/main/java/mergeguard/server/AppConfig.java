@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -48,8 +49,10 @@ class AppConfig implements WebMvcConfigurer {
     private final ExecutorService waiting = Executors.newVirtualThreadPerTaskExecutor();
 
     @Bean
-    AiSettings aiSettings() {
-        return new AiSettings(dataDir().resolve("ai.json"));
+    AiSettings aiSettings(@Value("${mergeguard.ai-api-key:}") String key, @Value("${mergeguard.ai-provider:anthropic}") String provider,
+            @Value("${mergeguard.ai-model:}") String model) {
+        // 환경 변수 MERGEGUARD_AI_API_KEY 등으로 켜면 화면에서 연결하지 않아도 그 AI를 쓴다(CI, 서버에 띄울 때). 화면에서 연결하면 그쪽이 먼저다
+        return new AiSettings(dataDir().resolve("ai.json"), AiSettings.fromEnv(provider, model, key));
     }
 
     /**
@@ -82,8 +85,9 @@ class AppConfig implements WebMvcConfigurer {
      */
     @Bean
     AiClient aiClient(@org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-base-url:}") String anthropicBaseUrl,
-            @org.springframework.beans.factory.annotation.Value("${mergeguard.ai-timeout:5m}") String timeout) {
-        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl, AiClient.timeout(timeout));
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.ai-timeout:5m}") String timeout,
+            @org.springframework.beans.factory.annotation.Value("${mergeguard.anthropic-max-tokens:16000}") int maxTokens) {
+        return new AiClient(anthropicBaseUrl.isBlank() ? null : anthropicBaseUrl, AiClient.timeout(timeout)).anthropicMaxTokens(maxTokens);
     }
 
     /** 자동 준비와 화면의 연결 시험은 설치된 실행기(터미널의 mergeguard try와 같은 것)로 한다. 윈도우에서는 점검과 같이 .bat을 부른다. */

@@ -193,6 +193,12 @@ MergeGuard starts and stops the Ollama it downloaded:
 
 If another AI is already connected, MergeGuard asks before switching.
 
+### Connect an AI with environment variables
+
+On a server or in CI, where nobody clicks the Connect screen, set `MERGEGUARD_AI_API_KEY` (and optionally `MERGEGUARD_AI_PROVIDER`, `MERGEGUARD_AI_MODEL`) before `mergeguard start`. The provider defaults to `anthropic`, and `MERGEGUARD_ANTHROPIC_MAX_TOKENS` caps the length, and so the cost, of each Claude answer. A connection made on the Connect screen takes precedence. All variables are listed in [.env.example](.env.example). The key is never shown on screen or written to logs; each Claude call logs only its token counts.
+
+The `screen-e2e-claude` workflow uses this to run the whole AI path on the real screen with the Claude API, nightly and on manual runs only. It reads the repository secret `AI_API_KEY` and skips when the secret is not set.
+
 ## Scope and limits
 
 - Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings).

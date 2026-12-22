@@ -50,9 +50,40 @@ public class AiSettings {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final Path file;
+    /** 환경 변수로 준 연결. 화면에서 연결한 것(ai.json)이 없을 때만 쓴다. null이면 없음 */
+    private final Config fromEnv;
 
     public AiSettings(Path file) {
+        this(file, null);
+    }
+
+    public AiSettings(Path file, Config fromEnv) {
         this.file = file;
+        this.fromEnv = fromEnv;
+    }
+
+    /**
+     * 환경 변수(MERGEGUARD_AI_API_KEY, MERGEGUARD_AI_PROVIDER, MERGEGUARD_AI_MODEL)로 준 연결. 키가 비어 있으면 null.
+     * 키가 필요한 서비스(anthropic, openai, openrouter, gemini)만 받는다. 키는 어디에도 적지 않는다.
+     */
+    static Config fromEnv(String providerId, String model, String key) {
+        if (blank(key)) {
+            return null;
+        }
+        Provider p = provider(blank(providerId) ? "anthropic" : providerId.strip());
+        if (!p.keyRequired() || p.baseUrl() == null && !p.id().equals("anthropic")) {
+            throw new IllegalStateException("MERGEGUARD_AI_PROVIDER는 anthropic, openai, openrouter, gemini 가운데 하나여야 합니다");
+        }
+        String m = blank(model) ? p.defaultModel() : model.strip();
+        if (m == null) {
+            throw new IllegalStateException(p.id() + "는 모델을 정해야 합니다. MERGEGUARD_AI_MODEL을 적어 주세요");
+        }
+        String k = key.strip();
+        if (k.length() > 500 || k.chars().anyMatch(ch -> ch <= ' ' || ch > 126)) {
+            // 키의 내용은 싣지 않는다
+            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 형식이 맞지 않습니다(빈칸이나 줄바꿈이 섞였는지 확인해 주세요)");
+        }
+        return new Config(p.id(), p.id().equals("anthropic") ? null : p.baseUrl(), m, k);
     }
 
     static Provider provider(String id) {
@@ -62,7 +93,7 @@ public class AiSettings {
 
     public synchronized Optional<Config> get() {
         if (!Files.isRegularFile(file)) {
-            return Optional.empty();
+            return Optional.ofNullable(fromEnv);
         }
         try {
             JsonNode n = JSON.readTree(Files.readAllBytes(file));
@@ -88,6 +119,8 @@ public class AiSettings {
             m.put("model", v.model());
             m.put("baseUrl", v.baseUrl());
             m.put("keySet", v.apiKey() != null);
+            // 환경 변수로 준 연결이면 화면에서 끊어도 다시 켜면 돌아온다
+            m.put("fromEnv", fromEnv != null && !Files.isRegularFile(file));
         });
         m.put("providers", PROVIDERS);
         return m;

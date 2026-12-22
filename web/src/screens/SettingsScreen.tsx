@@ -93,6 +93,9 @@ function AiPanel({ back }: { back: string | null }) {
         <h2 id="h-ai">AI 연결</h2>
         {status.connected ? <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge> : <Badge tone="muted">AI 없이 쓰는 중</Badge>}
       </div>
+      {status.fromEnv && (
+        <p className="field-help">서버를 켤 때 준 환경 변수(MERGEGUARD_AI_API_KEY)로 연결돼 있습니다. 아래에서 다른 AI를 연결하면 그쪽을 먼저 씁니다.</p>
+      )}
       <p className="settings-lead">
         아래에서 하나를 고르면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 고르지 않아도 점검과 시험 상황 자동 만들기는 그대로
         됩니다.

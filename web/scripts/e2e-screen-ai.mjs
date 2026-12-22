@@ -3,6 +3,8 @@
 // 순서: 연결 화면에서 "무료 모델 설치하고 연결" 한 번 → 저장소 불러오기 → "AI에게 준비 맡기기"
 //       → AI가 쓴 연결 파일 초안을 읽고 승인 → AI가 낸 규칙 후보를 읽고 승인 → 두 브랜치 골라 점검 → 결과.
 // 작은 모델이라 초안의 품질은 합격 조건이 아니라 기록할 대상이다(auto-setup-live와 같다).
+// E2E_AI=env면 서버를 켤 때 환경 변수(MERGEGUARD_AI_API_KEY)로 이미 연결된 AI(Claude API 등)를 쓴다(CI의 screen-e2e-claude).
+//   키는 이 스크립트에 들어오지 않는다. 연결 화면에 연결된 것만 확인하고 찍는다.
 //   - 화면이 멈추거나, 버튼이 없거나, 오류 상자가 뜨거나, 승인 전에 초안이 점검에 쓰이면 실패(종료 코드 1).
 //   - 모델이 쓸 만한 초안을 못 써 자동 준비가 AI_FAILED로 끝나면 그 화면을 찍고 기록한 뒤 0으로 끝낸다.
 //   - 연결 시험을 통과한 초안이면 승인해 실제 점검까지 가고, 판정은 무엇이든 기록한다.
@@ -61,7 +63,19 @@ const pickBranch = async (id, name) => {
 }
 const project = () => page.getByRole('heading', { name: '점검 준비' }).locator('xpath=ancestor::section[1]')
 
-await step('1. 연결 화면에서 무료 모델을 버튼 하나로 설치하고 연결한다', async () => {
+const viaEnv = process.env.E2E_AI === 'env'
+const who = viaEnv ? '연결한 AI' : '작은 모델'
+
+if (viaEnv) {
+  await step('1. 서버를 켤 때 준 환경 변수로 AI가 연결돼 있다', async () => {
+    await page.goto(base + '/#/settings')
+    const badge = page.getByText(/^연결됨: /).first()
+    await badge.waitFor({ timeout: 30_000 })
+    await page.getByText(/환경 변수\(MERGEGUARD_AI_API_KEY\)로 연결돼 있습니다/).waitFor({ timeout: 10_000 })
+    note(`AI 연결: ${await badge.innerText()}`)
+    await shot('AI-연결됨')
+  })
+} else await step('1. 연결 화면에서 무료 모델을 버튼 하나로 설치하고 연결한다', async () => {
   await page.goto(base + '/#/settings')
   const one = page.getByRole('button', { name: '무료 모델 설치하고 연결' })
   await one.waitFor({ timeout: 30_000 })
@@ -116,7 +130,7 @@ if (outcome === 'failed') {
     await page.getByText('AI 없이도 이어 갈 수 있습니다').waitFor()
     await page.getByText('화면에서 직접 쓰기').first().waitFor()
   })
-  note('결과: 모델이 쓸 만한 초안을 쓰지 못해 점검까지 가지 않음(작은 모델의 한계로 기록)')
+  note(`결과: 모델이 쓸 만한 초안을 쓰지 못해 점검까지 가지 않음(${who}의 한계로 기록)`)
   await finish(0)
 }
 
@@ -143,7 +157,7 @@ const rules = await step('5. AI가 낸 규칙 후보를 읽고 승인한다', as
 })
 
 if (outcome !== 'passed' || rules === 0) {
-  note(`결과: ${outcome !== 'passed' ? '초안이 연결 시험을 통과하지 못해' : '규칙 후보가 없어'} 점검까지 가지 않음(작은 모델의 한계로 기록)`)
+  note(`결과: ${outcome !== 'passed' ? '초안이 연결 시험을 통과하지 못해' : '규칙 후보가 없어'} 점검까지 가지 않음(${who}의 한계로 기록)`)
   await finish(0)
 }
 
@@ -169,5 +183,5 @@ await step(`6. 두 브랜치(${branchA}, ${branchB})를 골라 점검하고 결�
   note(`판정 화면 첫 줄: ${text.split('\n').filter((l) => l.trim()).slice(2, 5).join(' / ')}`)
 })
 
-note('결과: 무료 모델로 초안을 받고 사람이 승인해 점검까지 끝남')
+note(`결과: ${viaEnv ? '연결한 AI' : '무료 모델'}로 초안을 받고 사람이 승인해 점검까지 끝남`)
 await finish(0)
