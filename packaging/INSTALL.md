@@ -1,6 +1,8 @@
 # MergeGuard 설치
 
-소스를 빌드하지 않고, 만들어 둔 실행 묶음을 받아 쓰는 방법이다.
+[English](INSTALL.en.md) | 한국어
+
+소스를 빌드하지 않고, 만들어 둔 실행 묶음을 받아 쓰는 방법이다. 실행 묶음은 [Releases](https://github.com/mergeguard-dev/MergeGuard/releases)에 판마다 올라와 있다.
 
 ## 필요한 것
 
@@ -13,19 +15,26 @@ Node는 필요 없다. 화면은 묶음에 빌드되어 들어 있다.
 
 ## 설치
 
-Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.sh`를 받은 뒤:
+macOS와 Linux에서는 한 줄로 최신 판을 받아 설치한다. Windows는 아래 "Windows에서"를 본다.
 
 ```bash
-bash install.sh --from mergeguard-<판>.tar.gz
+curl -fsSL https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.sh | bash
 ```
 
-저장소를 볼 수 있는 GitHub 로그인(`gh auth login`)이 되어 있으면 받는 것까지 한 번에 한다:
+설치 스크립트는 묶음을 `~/.local/share/mergeguard/<판>`에 풀고 `~/.local/bin/mergeguard`를 건다. 관리자 권한을 쓰지 않는다. 받은 묶음은 옆의 `.sha256`과 대조하고, 다르면 설치하지 않는다.
 
-```bash
-bash install.sh
-```
+다르게 설치하는 방법:
 
-설치 스크립트는 묶음을 `~/.local/share/mergeguard/<판>`에 풀고 `~/.local/bin/mergeguard`를 건다. 관리자 권한을 쓰지 않는다.
+- **판을 골라 설치.** `install.sh`를 받아 두고 `bash install.sh --version 0.11.0`처럼 판을 적는다.
+- **받아 둔 묶음으로 설치(네트워크 없이).** Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.sh`를 받은 뒤:
+
+  ```bash
+  bash install.sh --from mergeguard-<판>.tar.gz
+  ```
+
+- **최신 판을 찾지 못한다고 나올 때.** 사내 프록시처럼 GitHub의 최신 판 주소가 막힌 곳이다. 위 두 방법 가운데 하나를 쓴다.
+
+설치 폴더 안 `docs/`에 이 문서와 [QUICKSTART](../docs/QUICKSTART.md)(내 프로젝트에 쓰는 순서), AI 연결 안내(`AI-SETUP`), GitHub Action 안내가 함께 들어 있다.
 
 ## 시작
 
@@ -78,7 +87,14 @@ PowerShell이나 명령 프롬프트(cmd)에서 한다. Git이 필요하다(예:
 
 Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
 
-Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
+PowerShell에서 설치 스크립트를 받아 돌리면 최신 판을 설치한다.
+
+```powershell
+irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+받아 둔 묶음으로 설치하려면 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.gz
@@ -107,4 +123,4 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 
 ## Homebrew (준비 중)
 
-`packaging/homebrew/mergeguard.rb`에 포뮬러 초안이 있다. 저장소를 공개하고 Release를 만든 뒤 tap 저장소에 올리면 `brew install mergeguard-dev/tap/mergeguard`로 설치할 수 있다. 아직 올리지 않았으므로 지금은 위의 설치 스크립트를 쓴다.
+`packaging/homebrew/mergeguard.rb`에 포뮬러 초안이 있다. 저장소와 Releases는 공개되어 있지만(2026-12-22) tap 저장소를 아직 만들지 않았다. tap에 포뮬러를 올리면 `brew install mergeguard-dev/tap/mergeguard`로 설치할 수 있게 된다. 그때까지는 위의 설치 스크립트를 쓴다.
