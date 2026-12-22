@@ -103,7 +103,9 @@ Paste a GitHub repository URL on the first screen and MergeGuard clones it to th
 
 ![The first screen: load a GitHub repository by URL](docs/images/home.png)
 
-On the first start a step-by-step guide (`#/start`) comes up once. It walks through GitHub sign-in (only for private repositories), connecting an AI (optional), loading a repository, approving the connection file and rules, and the first check. It shows how far you are and where to click next. You can open it again from "도움말" ("Help") in the top menu.
+On the first start a step-by-step guide (`#/start`) comes up once. It walks through GitHub sign-in (only for private repositories), connecting an AI (optional), loading a repository, approving the connection file and rules, and the first check. It shows how far you are and where to click next. You can open it again from "도움말" ("Help") in the top menu. The Help screen (`#/help`) starts with the concepts (what the connection file is, the five kinds of rule, which repositories work, how to read a result) and common questions, with the per-error guides folded below.
+
+The top bar has a language switch (한 / EN). It follows your browser language the first time and remembers your choice. English currently covers the menu, the getting-started guide and Help; the other screens and the error guides are still in Korean.
 
 When something fails, the error shows one line of cause and a "해결 방법 보기" ("How to fix") link to that error's guide (`#/help/errors/<code>`). The guide says why it happened, what to do (for macOS, Windows and Linux), and offers a shortcut button. Terminal commands print the same guide under the error. Guides are fixed text, so they show without AI and even when the server is off. If no AI is connected, or it does not answer, MergeGuard does not stop: it continues on the path that needs no AI.
 
@@ -256,7 +258,7 @@ Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/G
 - The server accepts requests from this machine only (`localhost`, `127.0.0.1`). Requests that other sites send through your browser are refused, and requests that handle keys or tokens are accepted only from the MergeGuard screen.
 - AI keys and GitHub tokens are stored only in files on this machine. They are never written to responses, records or logs.
 - Evaluation answer data, secrets and submission documents are not kept in this repository.
-- The screens, the command output and most documents are in Korean for now. This README and the action's PR comment (`language: en`) are also in English.
+- Most screens, the command output and most documents are in Korean for now. In English: this README, the menu, getting-started guide and Help screen (language switch in the top bar), and the action's PR comment (`language: en`).
 
 ## Build from source and tests
 
