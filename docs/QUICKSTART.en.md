@@ -240,7 +240,7 @@ For other tools that use MCP, such as Cursor, VS Code (Copilot), Gemini CLI and 
 
 1. On "병합 전 점검" (Check before merge), pick two branches.
 2. Press "시험 상황 자동으로 만들기" (Build test situations automatically). The server reads the two branches' changes and the input format and first builds situations where both touch the same subject and where values meet at a boundary. No AI is used, and the screen says so.
-3. Read the situations one by one and run them.
+3. Read the situations and run them. Press "이 상황으로 점검" (Check this situation) on each, or hand them all over at once with "아직 점검하지 않은 상황 N개 모두 점검" (Check all N situations not yet checked). They then run one after another, and a table on the same screen collects the result of each (violation, no problem, in progress).
 
 This path cannot read what the code means, so it gives no explanation of the cause and no fix. If you connected an AI (see "Connecting an AI" below), "연결한 AI에게 맡기기" (Hand it to the connected AI) appears on the same screen.
 
