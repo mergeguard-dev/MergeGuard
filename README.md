@@ -238,7 +238,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # the common ancestor is needed
-      - uses: mergeguard-dev/MergeGuard@v0.11.1
+      - uses: mergeguard-dev/MergeGuard@v0.12.0
         with:
           language: en     # language of the summary comment: en (default) or ko
 ```
@@ -249,7 +249,7 @@ The repository needs two files: `mergeguard/adapter.json` (the requests to send 
 - The rules come from the base branch, so a PR cannot loosen its own rules to pass.
 - A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
-- Pin a release tag such as `@v0.11.1`. A moving `@v0` tag follows the newest 0.x release, starting with 0.11.1. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
+- Pin a release tag such as `@v0.12.0`. A moving `@v0` tag follows the newest 0.x release, starting with 0.11.1. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 
 Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](docs/GITHUB-ACTION.en.md).
 
