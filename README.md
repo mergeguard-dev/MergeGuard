@@ -88,13 +88,13 @@ $env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"
 
 The third line lets this same window run `mergeguard start` right away; new windows pick up the PATH change on their own. The script is saved to your temp folder, so running from an administrator window (which opens in `C:\Windows\System32`) leaves nothing there.
 
-On Windows you can keep using the same window even if you just installed Git. Other ways to install, such as from a downloaded bundle, and what was and was not verified on Windows, are in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
+On Windows you can keep using the same window even if you just installed Git. Other ways to install, such as from a downloaded bundle, and what was and was not verified on Windows, are in [packaging/INSTALL.en.md](packaging/INSTALL.en.md).
 
 **Homebrew** is planned (`brew install mergeguard-dev/tap/mergeguard`). The formula draft is in [packaging/homebrew](packaging/homebrew), and the tap does not exist yet.
 
 `mergeguard start` opens `http://127.0.0.1:8080` in your browser. Click **예제로 써 보기** ("try an example") on the first screen to run a check on one of the two bundled example repositories right after installing. Nothing else needs to be set up.
 
-To check your own Spring Boot project, paste its GitHub URL on the first screen and follow the three steps (connection file, rules, check). The walkthrough, plugin setup, and settings for apps that need a login or a database are in [docs/QUICKSTART.md](docs/QUICKSTART.md) (Korean).
+To check your own Spring Boot project, paste its GitHub URL on the first screen and follow the three steps (connection file, rules, check). The walkthrough, plugin setup, and settings for apps that need a login or a database are in [docs/QUICKSTART.en.md](docs/QUICKSTART.en.md).
 
 **If Docker is off**, MergeGuard can run the app under check as a process on your machine instead of in a container ("weak isolation"). In weak isolation the app reaches your network and your files directly, and its resource use is not limited. **Use it only on repositories you trust.** Check code from others, or code you do not know, with Docker on. MergeGuard asks once whether weak isolation is OK: in the terminal when you run `mergeguard start`, or, if you did not answer there, in the notice at the top of the screen. Until you confirm, no check is accepted and no app is started. The answer is remembered on this machine (`~/.mergeguard/data/weak-isolation.json`) and can be undone with "확인 취소" ("cancel confirmation") on the screen. When started from a script or CI rather than a terminal, MergeGuard does not ask and does not switch to weak isolation. There it uses weak isolation only if you pass the option yourself, as in `mergeguard start --mergeguard.isolation=process`.
 
@@ -140,7 +140,7 @@ On the first start the installed build unpacks the notice-alert and lab-booking 
 
 ![Result screen of the notice example: after the merge, 8 students receive the same notice twice](docs/images/result-notice.png)
 
-The installed build contains the notice and booking examples. The shop and stockroom examples are created outside the product folder with the scripts in [lab/](lab) and then registered (see "예시로 먼저 해 보기" in [docs/QUICKSTART.md](docs/QUICKSTART.md), Korean).
+The installed build contains the notice and booking examples. The shop and stockroom examples are created outside the product folder with the scripts in [lab/](lab) and then registered (see "Try it with an example first" in [docs/QUICKSTART.en.md](docs/QUICKSTART.en.md)).
 
 ## Where AI fits
 
@@ -249,7 +249,7 @@ The repository needs two files: `mergeguard/adapter.json` (the requests to send 
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
 - `@main` installs the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 
-Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) (Korean).
+Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](docs/GITHUB-ACTION.en.md).
 
 ## Scope and limits
 
@@ -261,7 +261,7 @@ Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/G
 - The server accepts requests from this machine only (`localhost`, `127.0.0.1`). Requests that other sites send through your browser are refused, and requests that handle keys or tokens are accepted only from the MergeGuard screen.
 - AI keys and GitHub tokens are stored only in files on this machine. They are never written to responses, records or logs.
 - Evaluation answer data, secrets and submission documents are not kept in this repository.
-- Most screens, the command output and most documents are in Korean for now. In English: this README, the menu, getting-started guide and Help screen (language switch in the top bar), and the action's PR comment (`language: en`).
+- Most screens and the command output are in Korean for now. In English: this README, the install, quick start, AI setup and GitHub Action guides, the menu, getting-started guide and Help screen (language switch in the top bar), and the action's PR comment (`language: en`). The other documents are Korean only.
 
 ## Build from source and tests
 

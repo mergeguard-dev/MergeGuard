@@ -1,0 +1,373 @@
+# Using MergeGuard on your own project
+
+English | [한국어](QUICKSTART.md)
+
+This is the order for finding, together with Claude Code, errors that only appear when two feature branches are combined, before you merge them. The first connection takes some time. After that, one line, `/mergeguard:check`, is enough.
+
+Most screens and the command output are still in Korean. Button and screen names below are given in Korean with a translation the first time they appear.
+
+## What you need
+
+- Java 21, Git 2.38 or later, and Docker (running). For AI, either Claude Code or one AI connected on the "연결" (Connections) screen is enough, and with neither you can still check by writing the connection file yourself. Node 20 or later is needed only the first time the screens are built from source.
+- A repository to test: **a Spring Boot project (Gradle Wrapper or Maven)**. Register a folder cloned on this computer, or import it on the screen with an `https://github.com/…` address (section 3). Other remote addresses are not accepted. **You do not have to add any MergeGuard code to the repository.**
+- The app runs inside a container with no outside network. For an app that needs a database, list the database container in the connection file so it starts alongside (section 3). An app that cannot start without an outside API (mail, payments and so on) needs a fake implementation in a test profile. The build runs outside the container, on this computer, with the repository's own build tool (for Maven the repository's `mvnw`, or this computer's `mvn` if there is none).
+
+## 1. Start the server
+
+```bash
+server/bin/mergeguard start
+```
+
+If you use the installed copy ([packaging/INSTALL.en.md](../packaging/INSTALL.en.md)), read `server/bin/mergeguard` in this document as `mergeguard`. Nothing is built, and data lives in `~/.mergeguard` instead of under `server/`.
+
+This builds the runner, the server and the screens, starts them, and the screens appear when you open `http://127.0.0.1:8080` in a browser. You do not start the screens separately. If Docker or the port has a problem, it tells you why. Leave this terminal running.
+
+If another program uses 8080, start on another port. Then also set `MERGEGUARD_URL` so that `mergeguard` commands in other terminals and Claude Code know the address.
+
+```bash
+server/bin/mergeguard start --server.port=8081
+```
+
+```bash
+export MERGEGUARD_URL=http://127.0.0.1:8081
+```
+
+To use it from any folder, add one line to your shell settings (`~/.zshrc` and so on). From here on this document just says `mergeguard`.
+
+```bash
+alias mergeguard="<MergeGuard folder>/server/bin/mergeguard"
+```
+
+To use AI without the screens (servers, CI), give the key as an environment variable before starting. The service is chosen by the shape of the key (`sk-ant-…` is Claude, `sk-proj-…` is OpenAI); for any other shape you must set `MERGEGUARD_AI_PROVIDER` or it does not turn on. A connection made on the "연결" screen takes priority. The key is never passed to the build or run of the app under check.
+
+```bash
+export MERGEGUARD_AI_API_KEY=...                # a Claude or OpenAI key
+export MERGEGUARD_AI_MODEL=claude-haiku-5-5     # optional. Empty means the service's default model
+export MERGEGUARD_AI_MAX_TOKENS=16000           # optional. Upper limit on the length (cost) of one answer
+mergeguard start
+```
+
+The variables are listed in [.env.example](../.env.example), and each path from the very beginning is in [AI-SETUP.md](AI-SETUP.md).
+
+## 2. Install the plugin in Claude Code
+
+After starting the server, type this in Claude Code. Expanding "프로젝트 추가" (Add project) on the screen gives you the command with this computer's path filled in.
+
+```text
+/plugin marketplace add <MergeGuard folder>/plugin
+/plugin install mergeguard@mergeguard-local
+```
+
+You can also install straight from the GitHub repository. The `.claude-plugin/marketplace.json` at the top of the repository is the listing. These two lines were actually installed with Claude Code 2.1.353 on 2026-12-22.
+
+```text
+/plugin marketplace add mergeguard-dev/MergeGuard
+/plugin install mergeguard@mergeguard
+```
+
+You are set when `/mcp` shows mergeguard as connected. If you started the server later, reconnect from `/mcp`. To try it once without installing: `claude --plugin-dir <MergeGuard folder>/plugin/mergeguard`.
+
+## 3. Connect a repository
+
+### Import a GitHub repository on the screen
+
+Start the server, put `https://github.com/owner/repository` into "GitHub 저장소 주소" (GitHub repository address) on the first screen and press "불러오기" (Import). The server clones it to `server/data/repos/<id>` on this computer (`~/.mergeguard/data/repos/<id>` in the installed copy), registers it, and lets you pick from every branch on the remote. The repository is never changed or pushed anywhere.
+
+- Only addresses of the form `https://github.com/…` are accepted. Clone repositories from elsewhere yourself and register them with `mergeguard register` below.
+- A private repository is fetched if this computer's git has a saved login, or if you logged in to GitHub on the "연결" screen (see "Private repositories: GitHub login" below). The screens have no field for a token or password.
+- After the import, "점검 준비" (Prepare to check) on the project screen shows what is left, in order: connection file, rules, check. Paste the command shown there into Claude Code (`/mergeguard:setup <id>`) and Claude reads the source and the two branches, drafts the connection file, starts one branch to test it, and suggests rule candidates. Drafts and candidates are marked "AI 초안" (AI draft) and "AI가 제안한 후보" (suggested by AI) on the screen and are used for checks only after a person reads and approves them. On this path the AI work is done by your own Claude Code. The server calls an AI only when you connected one on "연결" and handed it the work yourself on the screen.
+- You do not need Claude Code. If you connected an AI on "연결", hand it the work on the screen. The plugin (section 2) is not needed on this path.
+  1. In "앱에서 바로 준비하기" (Prepare right in the app) under "점검 준비", pick two branches. If you write what must hold in one sentence, that sentence becomes the requirement of the first rule.
+  2. Press "AI에게 준비 맡기기" (Let AI prepare). The server reads the source and asks the connected AI for a connection-file draft, really builds and starts both branches on this computer to test it, and on failure gives the output back to the AI to fix. It also returns up to three rule candidates.
+  3. Read and approve the draft and the candidates. They are used for checks only once approved.
+  - Two things to know before pressing (also written right above the button): the AI is called up to four times, and a paid service may charge for each. The test starts that repository's app from an AI draft no person has read yet, so press it only on a repository you trust.
+  - What goes to the AI: the source files the two branches changed, the controllers and the classes they name, `application*.yml` and `.properties` (values whose names contain password, secret, token, key and the like are masked as `***`), and the build files. At most 150,000 characters in total; files beyond that are not sent. With a model on this computer nothing leaves it.
+  - The connection test runs that repository's build and its own tests on this computer (see the `runTests` note below), once per branch and again after every fix.
+  - A connection file that a person wrote or approved is never overwritten. A small model may fail to write a connection file in the right format; that ends as a failure and the skeleton stays as it was.
+- If the repository has `mergeguard/adapter.json`, that file is used. If not, the JSON API addresses are found in the source and a skeleton is created at `server/projects/<id>/adapter.json`. The skeleton has empty request bodies and example input, so it cannot check anything as is, and the project screen says so. To fill it in without AI, open "화면에서 직접 쓰기" (Write it on the screen) in step 1 of the project screen, edit it using the table below, and press "저장" (Save). If the format is wrong it is not saved and each wrong place is listed. Once saved it counts as a file you wrote and is used for checks without a separate approval. After saving, "이 브랜치로 연결 시험" (Test the connection with this branch) in the same place really starts one branch and sends the example input (no AI is called; the repository's build runs on this computer). You can also edit that file in an editor, or open Claude Code in the cloned folder and use `/mergeguard:setup`. Edits show up on the project screen right away.
+- When new branches or commits are pushed, press "GitHub에서 다시 받기" (Fetch from GitHub again) on the project screen. If you edited files in the cloned folder, it stops instead of overwriting them.
+- Fetching runs no code. Builds and runs happen when you start a connection test or a check (see the `runTests` note below).
+
+The first screen shows only your own repositories. Examples are behind the "예제로 써 보기" (Try an example) button. The installed copy unpacks the notice-alert and lab-booking examples on first start; in the source folder you see the lab repositories you built with the `lab/` scripts.
+
+### Register a repository that is on this computer
+
+Open Claude Code in your repository and type `/mergeguard:setup`. Claude reads the API and the two branches, writes the connection file, registers the project, and really starts one branch to confirm the connection. You can also write it yourself.
+
+If you start without Claude Code, first create a skeleton in the repository folder. It finds the JSON API addresses in the source (`@GetMapping` and the like in `@RestController`), writes `mergeguard/adapter.json`, and tells you what to edit. It reads the source as text only and does not build or run anything, and it does not overwrite an existing file. The skeleton's request bodies and example input are empty; fill them in using the table below.
+
+```bash
+mergeguard init
+```
+
+### The connection file `adapter.json`
+
+It lists the requests sent identically to all four versions and the addresses the result is read from. Only the API the app already has is used. Keep it at `mergeguard/adapter.json` inside the repository, or outside the repository and point to it with `--adapter` when registering. A full example is `lab/stockroom-src/mergeguard/adapter.json` (a stock and order service with no MergeGuard code at all).
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | 1 |
+| `features[]` | A feature name and a source file that exists only in versions that have the feature. `{"name":"CANCEL","whenFile":"src/main/java/…/CancelController.java"}`. Whether each version has the feature is decided by whether this file exists |
+| `features[].whenText` | For a feature that adds a method or address to an existing file instead of a new file. The feature counts as present only in versions where that file contains this text. `{"name":"LOST","whenFile":"src/main/java/…/LoanController.java","whenText":"/{id}/lost"}` |
+| `steps[]` | Requests to send, in order: `name`, `method`, `path`, `body`. With `feature`, the request is sent only to versions that have that feature |
+| `steps[].forEach` | Name an input array such as `"$orders"` to send once per item. Use `"$item.id"`, or `{item.id}` in a path |
+| `steps[].accept` | 4xx codes to treat as a normal refusal (not 404). 2xx is always normal and 5xx is always a run failure |
+| `observe[]` | An observation table name and the GET address to read. The response must be an array of rows. If it is wrapped, as in `{"content":[…]}`, give the array's place with `rowsAt: "content"`. One row is one subject; values are numbers, strings or booleans |
+| `inputSchema` | JSON Schema of the input `values`. Inputs produced by AI are validated with it too |
+| `exampleInput` | An example input, used for registration and the connection test |
+| `readyPath` | GET address used to see whether the app is up. Without it the first observe address is used (it waits for a 2xx) |
+| `profile` | Spring profile to activate (optional) |
+| `runTests` | `false` skips the project's own tests in the build. The default is to run them. The build and those tests run on this computer with the repository's build tool, not in the container. If the tests pull Docker images (Testcontainers and the like) or reach outside services, that really happens, so set `false` if you do not want it |
+| `buildSeconds` | Build time limit for one version (60 to 1800 seconds) |
+| `buildParallel` | Number of versions built together (1 to 4, default 2). Requests and observations always run one version at a time. Use 1 if memory is short |
+| `artifact` | Path of the runnable jar. Without it, one is looked for in the top-level `build/libs` or `target`. If none is there (multi-module repositories), module folders two levels down are searched, and if there are several, the one jar packaged by Spring Boot is used when there is exactly one. If it cannot decide, the connection test lists the jars it found |
+| `headers` | Headers added to every request. Values saved by an earlier step can be used, as in `{"Authorization": "Bearer {saved.token}"}` |
+| `steps[].save` | Values taken from the response JSON and kept. `{"token": "data.accessToken"}`. Later steps use them in a path as `{saved.token}`, in a body as `"$saved.token"`, and in headers |
+| `steps[].saveKey` | The key for saving separately per item in a repeated step. `"saveKey": "$item.ref"`. Later, pick one by key: `{saved.orderId[item]}`, `"$saved.orderId[item.ref]"` |
+| `steps[].headers` | Headers added to that request only |
+| `env` | Environment variables for starting the app. `{"DB_URL": "jdbc:postgresql://db:5432/app"}` |
+| `services[]` | Containers started with the app. `{"name": "db", "image": "postgres:16-alpine", "port": 5432, "env": {…}}` |
+
+Every version starts empty in a new container, so no reset address is needed. Seed data that the app inserts on startup goes into all four versions alike.
+
+**APIs where the server creates the ID.** When creating an order makes the server choose a number that later requests must use, put a name of your own (`ref`) in the input and save the number per name with `saveKey`.
+
+```json
+{"name": "order", "method": "POST", "path": "/api/orders", "forEach": "$orders",
+ "body": {"qty": "$item.qty"}, "save": {"orderId": "id"}, "saveKey": "$item.ref"},
+{"name": "cancel", "method": "POST", "path": "/api/orders/{saved.orderId[item]}/cancel", "forEach": "$cancels"}
+```
+
+With the input `{"orders": [{"ref": "A", "qty": 1}, {"ref": "B", "qty": 2}], "cancels": ["B"]}`, the cancel request goes to the number order B received. Numbers may differ between versions. Rules are judged on the values in the observed tables, so using the number itself as a rule's `subject` can make comparison across versions go wrong. Use a value the input decides, such as a product code, as the subject.
+
+**APIs that need a login.** Put the login request first, take the token with `save`, and use it in `headers`. Requests before the login go without that header. For apps that log in with a session cookie, cookies are carried along automatically, so the login step is all you write. Saved values are not kept in run records. Use test-only accounts and passwords (the connection file is copied into run records as is). A full example is `lab/stockroom-src/mergeguard/adapter-auth-db.json`.
+
+```json
+"steps": [
+  {"name": "로그인", "method": "POST", "path": "/login",
+   "body": {"user": "tester", "password": "test-only"}, "save": {"token": "data.accessToken"}}
+],
+"headers": {"Authorization": "Bearer {saved.token}"}
+```
+
+**Apps that need a database to start.** List a database image in `services` and each version gets a new database container on the same dedicated network as the app. That network cannot reach the outside. The app connects using `name` as the host name, and you pass connection details in `env`. With `port`, the app starts only after that port is open. MergeGuard does not download images. If one is missing, run `docker pull <image>` yourself. Up to three services, with Docker isolation only. Every version starts with an empty database, so the app must create its schema on startup (Flyway, `schema.sql` and so on).
+
+```json
+"env": {"DB_URL": "jdbc:postgresql://db:5432/app", "DB_USER": "app", "DB_PASSWORD": "test-only"},
+"services": [{"name": "db", "image": "postgres:16-alpine", "port": 5432,
+              "env": {"POSTGRES_DB": "app", "POSTGRES_USER": "app", "POSTGRES_PASSWORD": "test-only"}}]
+```
+
+**Keeping connection code inside the app (optional).** If features are hard to tell apart by file, or no API exposes the values to observe, put a controller that is active only in the `mergeguard` profile on the common ancestor and set `featuresPath` (answering `{"features":["COUPON"]}`), `resetPath` and `resetBody`. `features[]` and `featuresPath` cannot be used together. An example is `lab/shop-lab-src/`.
+
+### Register and test the connection
+
+Run this in the repository folder. The ID comes from the folder name; to choose another, write `mergeguard register <ID> <folder>`.
+
+```bash
+mergeguard register
+```
+
+If the connection file is outside the repository, add `--adapter <path>` the first time. After editing the file, register again with the same command. `mergeguard doctor <ID>` tells you what is missing.
+
+Before running four versions, build and start a single branch and send the example input to see whether the connection is right. It takes about 30 seconds.
+
+```bash
+mergeguard try <ID> feature/cancel-order
+```
+
+You get the response code of every request, the observed rows, and the build and run times. On failure it shows which request was stopped by which response, and the end of the log.
+
+## 4. Set the rules
+
+```text
+/mergeguard:rules my-shop Even with a coupon and points together, the amount to pay must not go below 0
+```
+
+Claude drafts the rule, and only what a person reads and approves is used for verdicts. Approve on the screen or in a terminal you opened yourself. To write a rule yourself, make a file and submit it as a draft (approval is separate in the same way).
+
+To write one on the screen without AI, open "양식으로 규칙 쓰기" (Write a rule with the form) under "지켜야 할 규칙" (Rules to keep) on the project screen. Write what must hold in one sentence, choose the kind (compare a value in every row, no duplicates, compare a count or sum per group, compare rows per input item, no overlapping ranges) and the table, fill in the fields for that kind, and press "규칙 초안 넣기" (Add rule draft). The list then shows a "검사 방법" (How it is checked) sentence that the server produced by reading the rule. Read whether that sentence matches what you meant, then approve. The field names you can use are in the rows of the connection test output. Items the form lacks, such as `whenFeature`, go in through a file as below.
+
+```json
+{"requirement": "쿠폰과 포인트를 함께 써도 결제 금액은 0원보다 작아지면 안 된다",
+ "rule": {"id": "PAYABLE_NOT_NEGATIVE", "title": "결제 금액은 음수가 될 수 없다", "type": "each",
+          "table": "orders", "subject": ["id"], "field": "payable", "op": ">=", "right": 0}}
+```
+
+```bash
+mergeguard draft-rule my-shop rule.json
+```
+
+```bash
+mergeguard approve-rule my-shop PAYABLE_NOT_NEGATIVE
+```
+
+| Kind | Example |
+|---|---|
+| `unique` | A student never gets the same notice twice |
+| `each` | Every order's amount to pay is 0 or more. The right-hand value can be an input value such as `"$stock"` |
+| `group` | The sum of reserved quantity per product is at most the stock |
+| `perInput` | Every order in the input has exactly one payment record |
+| `noOverlap` | Booking times for the same room do not overlap |
+
+Requirements these five cannot express (comparing several tables, change over time and so on) cannot be judged yet.
+
+## 5. Check before merging
+
+There are three ways to check. On each, it is the runner that really runs the four versions and gives the verdict, and one run usually takes one to three minutes.
+
+### With Claude Code
+
+```text
+/mergeguard:check feature/coupon feature/point
+```
+
+1. Claude reads the two changes and proposes inputs to test.
+2. It runs the four versions and explains the result and the cause.
+3. If a fix is proposed, read the diff and decide. Adopt it in a terminal you opened yourself.
+
+   ```bash
+   mergeguard approve <analysis ID> <proposal ID>
+   ```
+
+4. Adopting creates a new `mergeguard/fix-…` branch. Tell Claude you adopted it and it verifies again with the same input. Existing branches are not changed. Merging and pushing are yours to do.
+
+For other tools that use MCP, such as Cursor, VS Code (Copilot), Gemini CLI and Codex, see [Using MergeGuard from other AI tools](MCP-CLIENTS.md) (Korean).
+
+### On the screen (works without AI)
+
+1. On "병합 전 점검" (Check before merge), pick two branches.
+2. Press "시험 상황 자동으로 만들기" (Build test situations automatically). The server reads the two branches' changes and the input format and first builds situations where both touch the same subject and where values meet at a boundary. No AI is used, and the screen says so.
+3. Read the situations one by one and run them.
+
+This path cannot read what the code means, so it gives no explanation of the cause and no fix. If you connected an AI (see "Connecting an AI" below), "연결한 AI에게 맡기기" (Hand it to the connected AI) appears on the same screen.
+
+### In a terminal
+
+The server must be running. Without an input, the example input of the connection file is used.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --input case.json
+```
+
+The exit code gives the result, so you can use it in scripts.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | No problem |
+| 1 | Rule violation |
+| 2 | Git conflict |
+| 3 | Inconclusive, or could not start |
+
+If a violation came out and you made a fixed branch, run it together with the same input. Exit code 0 if every violation is gone, 1 if any remains or a new one appears.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --input case.json --fixed fix/coupon-point
+```
+
+## Connecting an AI (optional)
+
+Every step above can be finished without AI. Once connected, an AI drafts the connection file, rule candidates and test inputs for you. Each path from the very beginning (creating a key through disconnecting) is in [AI-SETUP.md](AI-SETUP.md); this section only has what you need to choose.
+
+Open "연결" at the top of the screen. From the top it shows these, in this order.
+
+| Path | When | What you do |
+|---|---|---|
+| 무료 모델 설치하고 연결 (Install the free model and connect) | You have no AI | One button. No account or key, and your changes do not leave this computer |
+| Claude Code로 쓰기 (Use with Claude Code) | You use or can use Claude Code | It checks whether Claude Code is on this computer and shows the steps (or the install and login steps if not). MergeGuard never takes or uses your Claude login |
+| OpenRouter 계정으로 로그인 (Log in with an OpenRouter account) | You have an OpenRouter account | Press "로그인해서 연결" (Log in and connect); you go through the login page and come back |
+| 고급: API 키로 직접 연결 (Advanced: connect with an API key) | You have an Anthropic (Claude), OpenAI or Gemini key, or use another address that accepts the OpenAI format | Expand it and enter the key |
+
+What changes after connecting:
+
+- "연결한 AI에게 맡기기" appears on "병합 전 점검". Pressing it sends the input format, the approved rules and the two branches' changes to that service, and the charge goes to your account there. With the free model on this computer nothing leaves it.
+- Inputs made by the AI are validated and attached as proposals. Wrong ones are shown with the reason and are not run.
+- The key is stored only in this computer's data folder (`ai.json`, readable by the owner only) and is never shown on the screen again.
+- If another AI is already connected, you are asked before switching. Switching deletes the existing connection and its saved key. Switching between free models on this computer deletes no key, so it does not ask.
+
+### Using the free model
+
+1. Press "무료 모델 설치하고 연결" on "연결".
+2. On a computer without Ollama, the installed copy downloads the Ollama release file (about 1.8 GB on Windows, 0.2 GB on macOS, 1.8 GB on Linux) into `data/ollama` in the work folder, unpacks it, and starts it listening only on an address inside this computer. It is not installed system-wide, and the file is used only if its version and sha256 match what is written in the code.
+3. The model `qwen2.5-coder:1.5b` (986 MB, Apache 2.0 license) is downloaded and connected.
+
+- Linux needs `zstd` to unpack (`sudo apt install zstd` and the like). On Linux without zstd, or when started from the source folder, install and start [Ollama](https://ollama.com/download) yourself and then press the button.
+- Under "받을 모델" (Model to download) on the connection screen you can choose the larger `qwen2.5-coder:7b` (about 4.7 GB, Apache 2.0 license).
+- To use some other model you download yourself, set its name in `MERGEGUARD_LOCAL_MODEL` when starting the server. Checking the license is up to you.
+- An AI request waits five minutes by default. To wait longer, set a duration in `MERGEGUARD_AI_TIMEOUT` (for example `20m`, `90s`) or start with `mergeguard start --mergeguard.ai-timeout=20m`. Always give a unit (ms, s, m, h) and a value between one second and two hours. Otherwise the server does not start and says why.
+- Even after you stop waiting, the model on this computer (Ollama) finishes computing that request, so it may be busy for a while.
+
+### Limits of the free model, and what was measured
+
+It is a small model and its proposals are clumsy. **Do not trust its explanations; decide whether to run by looking at the input values only.** If you need proper proposals, connect a large service or use Claude Code.
+
+| Model | Size and license | What was measured |
+|---|---|---|
+| `qwen2.5-coder:1.5b` (default) | 986 MB, Apache 2.0 | Five runs on the same example gave 0 to 2 proposals in a usable format per run, and never an input where the two changes collide. Explanations came out in English and made up content not in the changes. It uses about 1.2 GB of memory while running (value shown by Ollama; one measurement on Linux without a GPU) |
+| `qwen2.5-coder:3b` | 1.9 GB, non-commercial research (Qwen Research License) | Better at the format but likewise produced no colliding input and was about twice as slow. Not downloaded by default because of its license |
+| `qwen2.5-coder:7b` | about 4.7 GB, Apache 2.0 | Slower than the small model: on Linux without a graphics card one request took more than five minutes |
+
+## Private repositories: GitHub login
+
+Not needed for public repositories, or if this computer's git is already logged in.
+
+1. Press the GitHub login on "연결".
+2. Enter the code shown on the screen at github.com/login/device and allow it.
+3. When you return to the screen, the login is done.
+
+The token is stored only on this computer and is used only to fetch and refresh repositories.
+
+## Try it with an example first
+
+```bash
+lab/build-shop-lab.sh ../MergeGuard-lab/shop-lab
+```
+
+```bash
+server/bin/mergeguard register shop-lab ../MergeGuard-lab/shop-lab --adapter lab/shop-lab-src/mergeguard/adapter.json --example
+```
+
+With `--example` it appears under "예제로 써 보기" on the screen. Without it, it appears among your own repositories.
+
+It is a small shop where the coupon and points features each pass their own tests, but together they can make the amount to pay negative.
+
+Both commands work while the server is running. The server re-reads the project list on every request, so it shows up without a restart. Registration remembers the repository's absolute path. If you moved the MergeGuard folder, or fetched it on another computer, and the screen shows "사용할 수 없음" (unavailable), run the `register` above again (if the repository is no longer at the old path, the path is replaced with the new one).
+
+## What AI and people each do
+
+| What AI does | What the machine verifies | What a person does |
+|---|---|---|
+| Summarize the changes and where they meet | That quoted code exists in that commit | |
+| Propose inputs | Schema, duplicates, the run and the verdict | Adopt, edit or reject |
+| Explain the cause | That observed counts equal the record | |
+| Propose a fix | Re-verification with the same input | Review the diff and adopt |
+| Draft rules | Table and field format | Approve that it matches the requirement |
+
+AI acts inside the Claude Code you opened, or the server calls the service you connected on "연결" only when you press "연결한 AI에게 맡기기". Without a connection the server calls no model. "시험 상황 자동으로 만들기" builds inputs by a fixed method, not with AI. Either way the runner does the running and the judging, and a person decides whether to run.
+
+## Limits to know
+
+- A result with no violation means there was no problem for the inputs that were tried. It does not guarantee safety.
+- The build (Gradle, Maven) runs directly on this computer. Register only repositories you trust. AI fixes can change only files under `src/main` and `src/test`, but test code runs during the build, so read the diff before adopting.
+- The server listens only on this computer and has no login. Other programs on the same computer can call the decision API. The plugin has no decision tool, but that is not an enforcement mechanism.
+- Only one run executes at a time.
+
+## When you are stuck
+
+When an error occurs, the screen shows a one-line cause and "해결 방법 보기" (How to fix) right there. It takes you to that error's guide: why it happened, what to do, and a shortcut button. All error guides are collected under "오류가 났을 때 할 일" (What to do about an error) on the "도움말" (Help) screen (`#/help`), which also explains the concepts and answers common questions, and the terminal commands print the same guide under an error. The getting-started steps are at `#/start`. The table below collects what you often meet when using Claude Code and the connection file.
+
+| What you see | What to do |
+|---|---|
+| Claude cannot find the mergeguard tools | Start the server and reconnect from `/mcp` |
+| The project shows "사용할 수 없음" (unavailable) | Check the registered path with `server/bin/mergeguard doctor <id>`. Create the repository or run `register` again. No server restart is needed |
+| `NO_APPROVED_RULES` | Approve a rule in section 4 |
+| `BRANCH_MOVED` | Commits were added after the analysis. Run `/mergeguard:check` anew |
+| `BUILD_FAILED` | Look at build.log on the run screen. See whether `./gradlew bootJar test` (`mvn package` for Maven) works in the repository. Try a single branch first with `mergeguard try` |
+| 404 or 5xx in the connection test | Match the addresses and bodies in `steps` to that branch's controllers. Put `feature` on requests for features that branch does not have |
+| The "기능 구분" (feature detection) check says it needs attention | The path in `features[].whenFile` exists on no branch, or the text in `whenText` is in that file on no branch. Check for a typo |
+| A 404 because the address exists only in some versions | 404 cannot go in `accept`. Put `feature` on that step and tell the versions apart in `features` (with `whenText` if there is no new file) |
+| An unknown Docker image is pulled during the connection test | The repository's own tests pulled it (Testcontainers and the like). `"runTests": false` in the connection file skips the tests |
+| A request or observation gets 401 or 403 | Look at `save` and `headers` of the login step. Make sure the login step was not skipped in that version |
+| A message that a service image is missing | Run `docker pull <image>` yourself |
+| `ENVIRONMENT_ERROR`, `TIMEOUT` | Look at app.log. If a database was started alongside, also look at service-<name>.log on the run screen. If the message says the feature list differs from what was expected, look at `features`. Check that the app is not looking for an outside database or network |
+| `TEXT_CONFLICT` | It is a Git conflict. Resolve the conflict first, then test |

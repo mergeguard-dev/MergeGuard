@@ -44,6 +44,7 @@ Conventional Commits 형식을 쓴다. 설명은 한국어나 영어 어느 쪽�
 2. `main` 으로 가는 PR 을 연다.
 3. 해당 영역의 검증 스크립트나 테스트가 통과한 것을 PR 에 적는다.
 4. 바꾼 내용 때문에 `README.md`에서 달라져야 할 부분(기능 설명, 필요한 것, 설치와 사용 순서, 범위와 주의)이 있으면 같은 PR 에서 함께 고친다. 고칠 것이 없으면 그대로 둔다. README는 영어 `README.md`와 한국어 `README.ko.md` 둘이다. 한쪽을 고치면 다른 쪽도 같은 내용으로 고친다.
+   영어판이 따로 있는 문서도 같다. `packaging/INSTALL.md`, `docs/QUICKSTART.md`, `docs/GITHUB-ACTION.md`를 고치면 옆의 `.en.md`를, `docs/AI-SETUP.ko.md`를 고치면 `docs/AI-SETUP.md`를 같은 PR에서 함께 고친다.
 5. 병합 커밋을 남기는 방식(merge commit)으로 합친다. 기능 단위가 이력에 보이게 하기 위해서다.
 
 ## 올리지 않는 것

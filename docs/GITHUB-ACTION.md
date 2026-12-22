@@ -1,5 +1,7 @@
 # GitHub Actions에서 MergeGuard 돌리기
 
+[English](GITHUB-ACTION.en.md) | 한국어
+
 PR이 올라오면 그 브랜치와 합칠 대상 브랜치를 MergeGuard로 점검하는 방법이다. 합친 결과에서만 규칙이 깨지면 그 단계가 실패하고, PR에 요약 댓글이 남는다.
 
 ## 저장소에 둘 파일

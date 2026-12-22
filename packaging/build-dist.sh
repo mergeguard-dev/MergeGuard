@@ -33,7 +33,10 @@ cp packaging/mergeguard.cmd packaging/mergeguard.ps1 "$STAGE/bin/"   # 윈도우
 chmod +x "$STAGE/bin/mergeguard" "$STAGE/runner/bin/mergeguard-run"
 cp -R examples "$STAGE/examples"
 cp -R plugin "$STAGE/plugin"
-cp docs/QUICKSTART.md packaging/INSTALL.md "$STAGE/docs/"
+# 설치본만 받은 사람이 읽을 문서. 화면과 명령의 안내가 가리키는 문서(QUICKSTART, INSTALL, AI-SETUP)는 빠지면 안 된다.
+cp docs/QUICKSTART.md docs/QUICKSTART.en.md packaging/INSTALL.md packaging/INSTALL.en.md "$STAGE/docs/"
+cp docs/AI-SETUP.md docs/AI-SETUP.ko.md docs/MCP-CLIENTS.md docs/PRIVACY.md "$STAGE/docs/"
+cp docs/GITHUB-ACTION.md docs/GITHUB-ACTION.en.md "$STAGE/docs/"
 cp README.md README.ko.md "$STAGE/"
 [ ! -f LICENSE ] || cp LICENSE "$STAGE/"
 
