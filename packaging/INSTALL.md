@@ -76,7 +76,7 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 PowerShell이나 명령 프롬프트(cmd)에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
 
-Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
+Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알린다. `mergeguard start`는 Git이 없어도 켜진다. 화면, 설정, AI 연결은 쓸 수 있고, 화면 위에 "Git이 필요합니다"가 뜨며, 저장소를 불러오거나 점검하면 같은 안내(GIT_MISSING)로 막힌다. Git을 설치한 뒤 MergeGuard를 다시 켜면 된다. `try`, `check`처럼 저장소를 바로 읽는 명령은 Git이 없으면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
