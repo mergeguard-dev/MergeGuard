@@ -77,6 +77,20 @@ public final class RunStore {
         jobs.put(job.runId(), job);
     }
 
+    /** 끝난 실행의 기록 폴더를 통째로 지운다. 진행 중인지, 다른 기록이 가리키는지는 부르는 쪽이 먼저 본다. */
+    public synchronized void delete(String runId) throws IOException {
+        Path dir = dir(runId);
+        if (Files.isDirectory(dir)) {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(p);
+                }
+            }
+        }
+        jobs.remove(runId);
+        records.remove(runId);
+    }
+
     public boolean exists(String runId) {
         return jobs.containsKey(runId) || Files.exists(root.resolve(runId));
     }

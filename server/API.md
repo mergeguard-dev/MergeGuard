@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.9)
+# MergeGuard 실행 서버 API (v1.10)
+
+v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
 
 v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기, 연결 시험, 규칙 넣기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
@@ -525,3 +527,12 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 
 - `GET /api/projects/{id}/adapter/scan` → `{"branches": [읽은 브랜치], "truncated": false, "endpoints": [{"method", "path", "file", "branches": [이 주소가 있는 브랜치], "body": [{"name", "kind"}], "feature": {"whenFile", "whenText"} | null}]}`. 저장소의 모든 로컬 브랜치(20개까지, 넘으면 `truncated`)에서 JSON API 주소를 찾는다. git으로 각 브랜치 끝의 소스를 글자로만 읽고 체크아웃, 빌드, 실행은 하지 않는다. `body`는 `@RequestBody` 타입의 필드(record, 클래스의 인스턴스 필드, 코틀린 data class)이고 `kind`는 `integer`, `number`, `boolean`, `string`, `array`, `object` 가운데 하나다. 읽지 못하면 빈 목록이다. `feature`는 일부 브랜치에만 있는 주소에 붙는 기능 구분 제안으로, 그 주소가 없는 브랜치에 그 파일이 없으면 `whenFile`만, 있으면 주소 표시의 글자를 `whenText`로 함께 준다. 연결 파일을 쓰지 않는 예제 프로젝트는 409 `ADAPTER_FIXED`.
 - `GET /api/projects/{id}/trial`의 응답에 `observed`: `[{"table", "count", "fields": [필드 이름], "rows": [행]}]`. 연결 시험이 읽은 표다. `rows`는 실행기가 알려 준 앞의 몇 행(지금은 3행까지)이고 `count`가 전체 행 수다. `output`에서는 JVM이 켜질 때 쓰는 줄(`Picked up …`)을 뺀다.
+## 점검 기록 지우기 (v1.10)
+
+`DELETE /api/runs/{runId}` → `204`. 끝난 점검(`done`, `failed`)의 기록 폴더(입력 사본, 실행기 기록, 로그)를 통째로 지운다. 되돌릴 수 없다.
+
+- 이 서버의 화면에서 보낸 것만 받는다. `Origin`이 없는 요청(스크립트, AI 도구)은 403 `FORBIDDEN_ORIGIN`이다.
+- 409 `RUN_NOT_FINISHED`: 대기 중이거나 실행 중인 점검.
+- 409 `RUN_IN_USE`: 이 점검을 다시 돌린 기록(`parentRunId`가 이 점검)이 있거나, 변경 분석이 이 점검을 가리킨다. 다시 돌린 기록은 그것부터 지우면 된다(오류 문장에 번호가 나온다). 분석이 가리키는 점검은 지울 수 없다.
+- 404 `RUN_NOT_FOUND`, 500 `RUN_DELETE_FAILED`(폴더를 지우지 못함).
+- 화면: 결과 화면 위쪽의 "기록 지우기", 첫 화면 이력 줄의 "지우기". 둘 다 한 번 더 묻는다.

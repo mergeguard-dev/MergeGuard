@@ -15,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,7 +50,7 @@ class RunController {
     @GetMapping("/system")
     Map<String, Object> system() {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("api", "1.9");
+        m.put("api", "1.10");
         m.put("import", true);
         java.nio.file.Path app = Install.app();
         m.put("version", Install.version(app));
@@ -117,6 +118,14 @@ class RunController {
     @GetMapping("/runs/{runId}")
     Map<String, Object> get(@PathVariable String runId) {
         return runs.detail(runs.get(runId));
+    }
+
+    /** 끝난 점검 기록을 지운다. 되돌릴 수 없으므로 사람이 화면에서 누른 것만 받는다(스크립트나 AI 도구는 지우지 못한다). */
+    @DeleteMapping("/runs/{runId}")
+    ResponseEntity<Void> delete(@PathVariable String runId, HttpServletRequest req) {
+        origin.screenOnly(req);
+        runs.delete(runId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/runs/{runId}/replay")
