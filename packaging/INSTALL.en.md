@@ -9,7 +9,7 @@ Most screens and the command output are still in Korean. Button names below are 
 ## What you need
 
 - macOS, Linux, or Windows 10 or later (for Windows see "On Windows" below)
-- git. Without it `mergeguard start` does not start and tells you how to install it.
+- git. MergeGuard starts without it, but importing and checking repositories need it, and the screen tells you how to install it.
 - Java 21 or later. If you do not have it, the install script downloads one (see "Java").
 - Docker. Each version runs isolated in a container during a check. MergeGuard still starts without it (see "Without Docker").
 
@@ -83,19 +83,21 @@ Other things to know:
 
 - Registered projects and run records live in `~/.mergeguard`. Change it with `MERGEGUARD_HOME`.
 - `mergeguard version` shows the installed version and both folders.
+- `mergeguard status` shows whether MergeGuard is running and at which address, and `mergeguard stop` stops the running server (also one started in another window). A running server writes its process number and port to `data/server.json` in the work folder and removes the file when it stops. `mergeguard list` shows the registered projects.
 - The Claude Code plugin is in `plugin/mergeguard` in the install folder. "점검 준비" (Prepare to check) on the screen shows the command to paste.
 
 ## On Windows
 
 Use PowerShell or the command prompt (cmd). Git is required (for example `winget install Git.Git`). If Java 21 or later is missing, the install script downloads it (see "Java").
 
-You can install Git before or after running the install script. If you run the script yourself in a terminal and Git is missing, it asks whether to install Git now with winget. It installs only if you type `y` or `예`; pressing Enter alone does not install (winget itself asks about its terms and administrator rights). If you decline, or it cannot ask (scripts, CI), MergeGuard is installed, you are told Git is missing, and `mergeguard start` refuses to start with the reason until it finds Git. A window where Git was just installed has the old PATH and does not know the `git` command, but the install script and `mergeguard` also look at the PATH a new terminal would get and at Git's default install folders (such as `C:\Program Files\Git\cmd`), so you do not have to open a new window. If Git is installed somewhere unusual and is still not found, open a new terminal.
+You can install Git before or after running the install script. If you run the script yourself in a terminal and Git is missing, it asks whether to install Git now with winget. It installs only if you type `y` or `예`; pressing Enter alone does not install (winget itself asks about its terms and administrator rights). If you decline, or it cannot ask (scripts, CI), MergeGuard is installed and you are told Git is missing. `mergeguard start` still starts without Git: the screens, settings and AI connection work, "Git이 필요합니다" (Git is required) appears at the top of the screen, and importing or checking a repository is refused with the same guide (GIT_MISSING). Install Git and restart MergeGuard. Commands that read a repository directly, such as `try` and `check`, do not run without Git and say why. A window where Git was just installed has the old PATH and does not know the `git` command, but the install script and `mergeguard` also look at the PATH a new terminal would get and at Git's default install folders (such as `C:\Program Files\Git\cmd`), so you do not have to open a new window. If Git is installed somewhere unusual and is still not found, open a new terminal.
 
 Download and run the install script in PowerShell to install the latest version.
 
 ```powershell
-irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile "$env:TEMP\mergeguard-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mergeguard-install.ps1"
+$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"
 ```
 
 To install from a downloaded bundle, get `mergeguard-<version>.tar.gz`, its `.sha256` and `install.ps1` from Releases, then:
@@ -105,14 +107,18 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<version>.
 ```
 
 - If you ran it yourself in a terminal, after installing it asks "지금 MergeGuard를 켤까요?" (Start MergeGuard now?). Press Enter and it starts in that window (even if PATH is still the old one). Add `-NoStart` to skip the question.
-- The bundle is unpacked into `%LOCALAPPDATA%\MergeGuard\<version>` and the command is created as `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`. That folder is added to your user PATH, so `mergeguard` works from the next new terminal. To start in the window you installed from, call the full path the script prints at the end (`"%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd" start`). Add `-NoPath` to leave PATH alone. Administrator rights are not used.
+- The bundle is unpacked into `%LOCALAPPDATA%\MergeGuard\<version>` and the command is created as `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`. That folder is added to your user PATH, so `mergeguard` works from the next new terminal. To use it right away in the window you installed from, run `$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"` once (the third line above). Add `-NoPath` to leave PATH alone. Administrator rights are not used.
 - Data lives in `%USERPROFILE%\.mergeguard`. The commands are the same as on macOS and Linux (`mergeguard start`, `register`, `try`, `check` and so on).
 - Inside a batch file (`.bat`, `.cmd`) call it as `call mergeguard ...`. Without `call` the batch file ends at that line.
 - To uninstall, delete the `%LOCALAPPDATA%\MergeGuard` folder.
+- The three lines above download the install script into the temp folder (`%TEMP%`), run it, and add the command folder to that window's PATH. A script run with `powershell -File` is a separate PowerShell: it can change your user PATH but not the PATH of the window that called it, so without the third line that window says `mergeguard` is not recognized (new windows are fine). If you download with `-OutFile install.ps1` as the older README said, the file stays in the current folder, and an administrator window opens in `C:\Windows\System32`. Administrator rights are not needed.
+- The `install.ps1` attached to a release is pinned to that release (from 0.11.1). It does not ask GitHub for the latest version, and it keeps installing its own version even after a newer one is out. To install a newer version, run the lines above again to download a new `install.ps1`.
+- The `install.ps1` of 0.11.0 and earlier stops with "최신 판을 찾지 못했습니다" (Could not find the latest version) when no version is given. After it read the version from the latest-release address, a following check erased the value. With that file, give the version, for example `-Version 0.11.0`.
+- An `install.ps1` without a pinned version (the one in the repository) looks for it in three ways in turn (the redirect address, the GitHub API, the address after the redirect) and shows the reason for each if all fail.
 
 **Docker.** To run each version isolated in a container, Docker Desktop (WSL2 mode, Linux containers) must be running. If Docker is missing or only runs Windows containers, `mergeguard start` asks once whether to check with weak isolation (see "Without Docker").
 
-**What has been verified.** On the GitHub Actions Windows server (windows-latest), install, server start, project registration, applying rules and an example check (process isolation) that finds one violation are verified (`.github/workflows/windows.yml`). On a real Windows 10 PC (command prompt, a folder with a Korean path on a OneDrive desktop), a person verified installing v0.10.0 with `-From` and the Java download (2026-12-22). At that time Git was not found in the same window where it had just been installed; later versions find it. Not yet verified: checking with Docker isolation on Windows, starting the server and clicking through the screens on a Windows PC, and running the whole unit test suite on Windows. Inside WSL2, install the same way as on Linux.
+**What has been verified.** On the GitHub Actions Windows server (windows-latest), install, server start, project registration, applying rules and an example check (process isolation) that finds one violation are verified (`.github/workflows/windows.yml`). The README lines are run against the latest published release, in Windows PowerShell 5.1 and in the System32 folder, every night and at each release (`.github/workflows/install-latest-windows.yml`). On a real Windows 10 PC (PowerShell 5.1, administrator window) a person saw the 0.11.0 README lines stop while looking for the latest version (2026-12-22). The cause was the script fault described above, so it was the same on every PC. The three ways of looking are each tested separately on Windows (`windows.yml`). On a real Windows 10 PC (command prompt, a folder with a Korean path on a OneDrive desktop), a person verified installing v0.10.0 with `-From` and the Java download (2026-12-22). At that time Git was not found in the same window where it had just been installed; later versions find it. Not yet verified: checking with Docker isolation on Windows, starting the server and clicking through the screens on a Windows PC, and running the whole unit test suite on Windows. Inside WSL2, install the same way as on Linux.
 
 ## Upgrading and uninstalling
 

@@ -365,6 +365,8 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 `isolation`(`docker` 또는 `process`)도 함께 준다. `process`이면 각 버전을 컨테이너가 아니라 이 PC의 프로세스로 띄우고 있다는 뜻이고, 화면이 모든 화면 위에 격리가 약하다는 안내를 보여 준다. 설치본의 `mergeguard start`는 Docker가 꺼져 있으면 멈추지 않고 `process`로 켠다.
 
+`git`(참/거짓)도 준다. 거짓이면 이 서버는 Git 없이 켜졌다는 뜻이고, 화면이 모든 화면 위에 "Git이 필요합니다"를 보여 준다. 그때 저장소를 읽는 요청(`POST /api/projects/import`, `POST /api/runs`, `POST /api/analyses`, `POST /api/projects/{id}/trial`, `POST /api/projects/{id}/setup`, `POST /api/projects/{id}/refresh`)은 409 `GIT_MISSING`으로 거절하고, 프로젝트의 `branches`는 비어 있으며, 예제는 준비하지 않는다. Git이 있는지는 서버를 켤 때 한 번 정하므로, Git을 설치한 뒤에는 다시 켠다. 설치본의 `mergeguard start`는 Git을 찾지 못하면 멈추지 않고 이 상태로 켠다(그 밖의 명령은 Git이 없으면 켜지 않는다).
+
 ## 프로젝트 점검 항목 `features`
 
 연결 파일이 기능을 소스 파일로 구분할 때(`features[].whenFile`) 나온다. 적힌 파일이 저장소의 어느 로컬 브랜치 기록에도 없으면 `ok: false`와 함께 해당 기능과 경로를 알려 준다.
