@@ -106,7 +106,7 @@ function ConfirmRefusal({ projectId, runId, confirm }: { projectId: string; runI
     <Fold title={`"${confirm.step}" 요청이 거절되는 게 정상인가요?`} hint="이유를 적어 확인합니다">
       <div className="confirm-refusal">
         <p className="dim">
-          입력 <Mono>{seen.case}</Mono>(으)로 <Mono>{seen.a}</Mono>와 <Mono>{seen.b}</Mono>을(를) 합칠 때 본 응답만 확인합니다: BASE {seen.responses.BASE}, A {seen.responses.A}, B {seen.responses.B}, 합친 결과 {seen.responses.MERGED}. 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알립니다. 브랜치에 새 커밋이 들어와도 응답이 같으면 확인한 거절로 보고, 코드가 바뀌었다고 함께 적습니다.
+          입력 <Mono>{seen.case}</Mono>(으)로 <Mono>{seen.a}</Mono>와 <Mono>{seen.b}</Mono>을(를) 합칠 때 본 응답만 확인합니다: BASE {seen.responses.BASE}, A {seen.responses.A}, B {seen.responses.B}, 합친 결과 {seen.responses.MERGED}. 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알립니다. 브랜치에 새 커밋이 들어와도 응답이 같으면 확인한 거절로 보고, 그 사이 코드가 바뀌었으면 함께 적습니다.
         </p>
         <label className="rule-field">
           <span>정상인 이유</span>
