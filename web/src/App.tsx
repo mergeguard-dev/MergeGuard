@@ -138,6 +138,18 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
               English covers the menu, the getting-started guide and Help so far. Other screens and error guides are still in Korean.
             </p>
           )}
+          {system?.git === false && (
+            <div className="banner banner-warn git-note" role="alert">
+              <strong>Git이 필요합니다.</strong>
+              <span>
+                이 PC에서 Git을 찾지 못했습니다. 화면과 설정, AI 연결은 그대로 쓸 수 있지만, 저장소를 불러오거나 점검하려면 Git이 있어야 합니다. Windows는{' '}
+                <code>winget install Git.Git</code>, macOS는 <code>xcode-select --install</code>, Linux는 배포판의 git 꾸러미로 설치한 뒤 MergeGuard를 다시 시작하세요.
+              </span>
+              <a className="btn btn-sm" href={`#${guidePath('GIT_MISSING')}`}>
+                자세한 안내
+              </a>
+            </div>
+          )}
           {isolation === 'process' && (
             <div className="banner banner-warn isolation-note" role="status">
               <strong>{t('약한 격리로 실행 중입니다.', 'Running with weak isolation.')}</strong>

@@ -81,9 +81,12 @@ mergeguard start
 **Windows (PowerShell)**
 
 ```powershell
-irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile "$env:TEMP\mergeguard-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mergeguard-install.ps1"
+$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"
 ```
+
+세 번째 줄은 설치한 그 창에서 바로 `mergeguard start`를 쓸 수 있게 합니다. 새로 여는 창은 따로 하지 않아도 됩니다. 설치 스크립트는 임시 폴더에 받으므로 관리자 창(`C:\Windows\System32`에서 열림)에서 돌려도 그 폴더에 파일이 남지 않습니다.
 
 Windows에서는 Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. 받아 둔 묶음으로 설치하는 방법 같은 다른 설치 방법과, Windows에서 확인한 범위와 확인하지 못한 범위는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다.
 
