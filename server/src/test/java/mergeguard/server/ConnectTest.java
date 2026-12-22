@@ -272,7 +272,9 @@ class ConnectTest {
         assertError(send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"http://example.com/v1\",\"model\":\"m\",\"apiKey\":\"" + KEY + "\"}"), 400, "INVALID_REQUEST");
         assertError(send("PUT", "/api/ai", "{\"provider\":\"openai\",\"model\":\"m\"}"), 400, "INVALID_REQUEST");
         assertError(send("PUT", "/api/ai", "{\"provider\":\"nope\",\"model\":\"m\",\"apiKey\":\"k\"}"), 400, "INVALID_REQUEST");
-        assertError(send("PUT", "/api/ai", "{\"provider\":\"openai\",\"apiKey\":\"" + KEY + "\"}"), 400, "INVALID_REQUEST");
+        assertError(send("PUT", "/api/ai", "{\"provider\":\"gemini\",\"apiKey\":\"" + KEY + "\"}"), 400, "INVALID_REQUEST");
+        // OpenAI는 모델을 비우면 가장 싼 기본 모델을 쓴다
+        assertEquals("gpt-5-nano", send("PUT", "/api/ai", "{\"provider\":\"openai\",\"apiKey\":\"" + KEY + "\"}").json.path("model").asString());
         // 정해진 서비스는 주소를 바꿔 보내도 그 서비스의 주소로만 간다.
         Res r = send("PUT", "/api/ai", "{\"provider\":\"openai\",\"baseUrl\":\"https://evil.example/v1\",\"model\":\"m\",\"apiKey\":\"" + KEY + "\"}");
         assertEquals("https://api.openai.com/v1", r.json.path("baseUrl").asString(), r.body);
