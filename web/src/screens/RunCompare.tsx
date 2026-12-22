@@ -5,6 +5,7 @@ import { MergeRail } from '../components/MergeRail'
 import { Recipients } from '../components/Recipients'
 import { hasGuide } from '../guides/guides'
 import { GuideHint } from '../components/Guide'
+import { CancelRun } from '../components/CancelRun'
 import { DeleteRun } from '../components/DeleteRun'
 import { ActionButton, Badge, Branch, Empty, ErrorBox, Fold, IdChips, KV, Loading, Mono, StatusIcon } from '../components/ui'
 import { useApi, useAsync, useRun } from '../hooks'
@@ -106,7 +107,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
           <DeleteRun runId={run.runId} finished={done || run.status === 'failed'} onDeleted={() => navigate('/')} />
         </div>
         <div className="verdict-top">
-          <div className="verdict-main" role={run.status === 'failed' ? 'alert' : busy ? 'status' : undefined}>
+          <div className="verdict-main" role={run.status === 'failed' && !run.cancelled ? 'alert' : busy ? 'status' : undefined}>
             <p className="verdict-word">
               {busy ? <span className="spinner" aria-hidden /> : <StatusIcon tone={story.tone} />}
               {story.word}
@@ -114,6 +115,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
             <h1>{story.headline}</h1>
             <p className="verdict-detail">{story.detail}</p>
             {busy && <Elapsed since={run.status === 'running' ? (run.startedAt ?? run.createdAt) : run.createdAt} waiting={run.status === 'queued'} />}
+            {busy && <CancelRun run={run} />}
             {done && run.outcome === 'INCONCLUSIVE' && run.record?.environmentError && (
               <p className="verdict-detail">
                 실제 이유: <Mono>{run.record.environmentError}</Mono>
@@ -130,7 +132,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
                 {run.error?.message ?? '실행기가 기록을 남기지 못했습니다.'} {run.error?.code && <Mono>{run.error.code}</Mono>} 판정이 없으므로 "통과"로 보지 않습니다.
               </p>
             )}
-            {run.status === 'failed' && run.error?.code && <GuideHint code={run.error.code} from={`/runs/${run.runId}`} />}
+            {run.status === 'failed' && !run.cancelled && run.error?.code && <GuideHint code={run.error.code} from={`/runs/${run.runId}`} />}
             <p className="verdict-branches">
               <Branch side="A" name={run.refs.a} />
               <span className="dim">와</span>

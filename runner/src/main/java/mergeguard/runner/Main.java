@@ -20,8 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
  *   mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
  *                      [--isolation docker|process] [--image <이미지>]   (연결 시험: 브랜치 하나만 띄워 요청과 관측 확인)
+ *   mergeguard-run cleanup <실행 ID> [--isolation docker|process]   (도중에 멈춘 실행이 남긴 컨테이너, 네트워크, 임시 폴더 치우기)
  *
- * 종료 코드: 0 PASS, 1 VIOLATION, 2 TEXT_CONFLICT, 3 INCONCLUSIVE, 4 INVALID_INPUT, 64 사용법 오류
+ * 종료 코드(cleanup은 0 다 치움, 1 남았거나 확인 못 함): 0 PASS, 1 VIOLATION, 2 TEXT_CONFLICT, 3 INCONCLUSIVE, 4 INVALID_INPUT, 64 사용법 오류
  */
 public final class Main {
     static final String DEFAULT_IMAGE = "eclipse-temurin:21-jre";
@@ -66,6 +67,17 @@ public final class Main {
                     opt.getOrDefault("image", DEFAULT_IMAGE)),
                     new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true,
                             java.nio.charset.StandardCharsets.UTF_8)));
+            return;
+        }
+        if (args[0].equals("cleanup")) {
+            if (positional.size() != 1 || !Cleanup.RUN_ID.matcher(positional.get(0)).matches()) {
+                usage();
+                return;
+            }
+            System.exit(Cleanup.run(positional.get(0), "process".equals(opt.get("isolation")) ? null : "docker",
+                    Path.of(System.getProperty("java.io.tmpdir")), java.time.Duration.ofSeconds(1),
+                    new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true,
+                            java.nio.charset.StandardCharsets.UTF_8)) ? 0 : 1);
             return;
         }
         Path runs = Path.of(opt.getOrDefault("runs", "runs"));
@@ -165,7 +177,8 @@ public final class Main {
                                    [--adapter <연결 파일> --rules <승인된 규칙>]
                 mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
                 mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
-                                   [--isolation docker|process] [--image <이미지>]""");
+                                   [--isolation docker|process] [--image <이미지>]
+                mergeguard-run cleanup <실행 ID> [--isolation docker|process]""");
         System.exit(64);
     }
 }

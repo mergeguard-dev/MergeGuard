@@ -33,6 +33,9 @@ $RUN replay <실행 ID>
 $RUN run --repo ../MergeGuard-lab/notice-lab --a feature/department --b feature/keyword \
          --fixed fix/dedupe-recipients --parent <실행 ID> --input runs/<실행 ID>/input.json
 
+# 도중에 강제로 끝낸 실행이 남긴 컨테이너, 네트워크, 임시 폴더 치우기 (서버의 점검 취소가 부른다)
+$RUN cleanup <실행 ID>
+
 # Docker가 없으면
 $RUN run ... --isolation process
 

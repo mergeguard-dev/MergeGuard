@@ -1060,6 +1060,26 @@
    ]
   },
   {
+   "code": "RUN_CANCELLED",
+   "kind": "run",
+   "cause": "점검을 끝나기 전에 취소했습니다. 판정이 없으므로 문제가 없다는 뜻이 아닙니다.",
+   "steps": [
+    "다시 보려면 같은 입력으로 새 점검을 시작합니다."
+   ],
+   "action": {
+    "label": "새 점검 시작",
+    "to": "new"
+   }
+  },
+  {
+   "code": "RUN_NOT_CANCELLABLE",
+   "kind": "api",
+   "cause": "이미 끝난 점검이라 취소할 것이 없습니다.",
+   "steps": [
+    "화면을 새로 고쳐 결과를 봅니다."
+   ]
+  },
+  {
    "code": "LAUNCH_FAILED",
    "kind": "run",
    "cause": "실행기를 시작하지 못했습니다. 설치가 손상됐거나 Java를 찾지 못했을 때 생깁니다.",

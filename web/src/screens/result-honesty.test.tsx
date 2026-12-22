@@ -6,9 +6,9 @@ import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { cellState } from '../model/run'
-import { nextStep, storyOf, teamTestWarning } from '../model/story'
+import { listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
 import { mockAnalysis } from '../test/analysis'
-import { asRunning, fakeApi } from '../test/fakeApi'
+import { asFailed, asRunning, fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
 
 // 결과 화면이 "문제 없음"이나 "규칙 충족"을 말해서는 안 되는 상황들(2026-12-22 사용성 점검 5-1, 5-2, 5-7, 2-1, 2-3)
@@ -166,6 +166,38 @@ describe('점검 기록 지우기', () => {
     render(<App api={fakeApi()} />)
     await screen.findByText('실행 근거')
     expect(screen.queryByRole('button', { name: /기록 지우기/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('점검 취소', () => {
+  beforeEach(() => go(''))
+
+  it('돌고 있는 점검에서 누르면 서버에 취소를 보내고 다시 누르지 못하게 한다', async () => {
+    const run = asRunning(detail(pass))
+    const sent: string[] = []
+    go(`#/runs/${run.runId}`)
+    render(<App api={fakeApi({ [run.runId]: run }, [], { cancelRun: async (id) => (sent.push(id), { ...run, cancelling: true }) })} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: '점검 취소' }))
+    expect(sent).toEqual([run.runId])
+    expect(await screen.findByRole('button', { name: '취소하는 중…' })).toBeDisabled()
+  })
+
+  it('취소한 점검은 실패나 통과가 아니라 취소로 보여 준다', async () => {
+    const run: RunDetail = { ...asFailed(detail(pass)), cancelled: true, error: { code: 'RUN_CANCELLED', message: '사용자가 점검을 취소했습니다' } }
+    go(`#/runs/${run.runId}`)
+    render(<App api={fakeApi({ [run.runId]: run }, [], { cancelRun: async () => run })} />)
+    expect(await screen.findByText('점검을 취소했습니다')).toBeInTheDocument()
+    expect(screen.queryByText('점검 실패')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '점검 취소' })).not.toBeInTheDocument()
+    expect(listVerdict(run)).toEqual({ tone: 'warn', word: '취소함' })
+  })
+
+  it('취소를 지원하지 않는 서버에서는 단추가 없다', async () => {
+    const run = asRunning(detail(pass))
+    go(`#/runs/${run.runId}`)
+    render(<App api={fakeApi({ [run.runId]: run })} />)
+    await screen.findByText('점검 중')
+    expect(screen.queryByRole('button', { name: '점검 취소' })).not.toBeInTheDocument()
   })
 })
 

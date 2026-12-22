@@ -480,6 +480,75 @@ class RunApiTest {
         assertTrue(r.json.get("details").isArray());
     }
 
+    // ---------- 점검 취소 ----------
+
+    Res cancel(String id, boolean screen) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + "/api/runs/" + id + "/cancel"))
+                .POST(HttpRequest.BodyPublishers.noBody());
+        if (screen) {
+            b.header("Origin", base());
+        }
+        return send(b.build());
+    }
+
+    @Test
+    void 돌고_있는_점검을_취소하면_뒷정리를_하고_판정_없는_failed로_남기고_다음_점검은_이어서_돈다() throws Exception {
+        fake.mode = FakeRunner.Mode.BLOCK;
+        fake.release = new CountDownLatch(1);
+        String first = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        String second = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        assertTrue(fake.blocked.await(10, TimeUnit.SECONDS));
+        assertFalse(get("/api/runs/" + first).json.get("cancelling").asBoolean());
+
+        assertError(cancel(first, false), 403, "FORBIDDEN_ORIGIN");
+        assertEquals(202, cancel(first, true).status);
+        JsonNode d = awaitFinished(first);
+        assertEquals("failed", d.get("status").asString());
+        assertEquals("RUN_CANCELLED", d.get("error").get("code").asString());
+        assertTrue(d.get("cancelled").asBoolean());
+        assertFalse(d.get("cancelling").asBoolean());
+        assertTrue(d.get("outcome").isNull(), "취소한 점검에는 판정이 없다");
+        String runner = d.get("runnerRunId").asString();
+        assertTrue(fake.calls.stream().anyMatch(c -> c.equals(List.of("cleanup", runner, "--isolation", "docker"))), fake.calls.toString());
+
+        fake.release.countDown();
+        assertEquals("done", awaitFinished(second).get("status").asString());
+        assertFalse(get("/api/runs/" + second).json.get("cancelled").asBoolean());
+        assertError(cancel(second, true), 409, "RUN_NOT_CANCELLABLE");
+        assertError(cancel(first, true), 409, "RUN_NOT_CANCELLABLE");
+    }
+
+    @Test
+    void 기다리던_점검을_취소하면_실행기를_부르지_않는다() throws Exception {
+        fake.mode = FakeRunner.Mode.BLOCK;
+        fake.release = new CountDownLatch(1);
+        String first = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        String second = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        assertTrue(fake.blocked.await(10, TimeUnit.SECONDS));
+        Res r = cancel(second, true);
+        assertEquals(202, r.status);
+        assertEquals("failed", r.json.get("status").asString());
+        assertEquals("RUN_CANCELLED", r.json.get("error").get("code").asString());
+        // 차례가 오기 전에 기록까지 지워도 대기열이 멈추지 않는다
+        assertEquals(204, delete("/api/runs/" + second, true).status);
+        String third = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        fake.release.countDown();
+        assertEquals("done", awaitFinished(first).get("status").asString());
+        assertEquals("done", awaitFinished(third).get("status").asString());
+        assertEquals(2, fake.calls.size(), fake.calls.toString());
+    }
+
+    @Test
+    void 뒷정리를_확인하지_못하면_남았을_수_있다고_알린다() throws Exception {
+        fake.mode = FakeRunner.Mode.BLOCK;
+        fake.release = new CountDownLatch(1);
+        fake.cleanupExit = 1;
+        String id = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        assertTrue(fake.blocked.await(10, TimeUnit.SECONDS));
+        cancel(id, true);
+        assertTrue(awaitFinished(id).get("error").get("message").asString().contains("남아 있을 수 있습니다"));
+    }
+
     // ---------- 기록 지우기 ----------
 
     /** 화면이 보내는 것처럼 Origin을 붙인 DELETE. screen이 false면 스크립트처럼 Origin 없이 보낸다 */
