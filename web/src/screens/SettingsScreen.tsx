@@ -41,6 +41,9 @@ function AiPanel({ back }: { back: string | null }) {
   const [model, setModel] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
+  // 서비스를 손으로 고른 뒤에는 키 모양으로 바꾸지 않는다. 키 모양으로 고른 서비스는 알려 준다
+  const [picked, setPicked] = useState(false)
+  const [detected, setDetected] = useState<string | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [note, setNote] = useState<string | null>(back === 'connected' ? 'OpenRouter에 연결했습니다.' : null)
   useEffect(() => {
@@ -65,8 +68,11 @@ function AiPanel({ back }: { back: string | null }) {
       setError(e as Error)
     }
   }
+  // 키 모양으로 서비스를 알 수 없고 사람이 서비스를 고르지도 않았으면 키를 어디로도 보내지 않는다
+  const unknownKey = !picked && apiKey.trim() !== '' && providerOfKey(apiKey) === null
   const save = () =>
     attempt(async () => {
+      if (unknownKey) throw new Error('연결하지 않았습니다. 서비스를 직접 고른 뒤 다시 눌러 주세요.')
       const next = await api.connectAi!({ provider, model: model.trim() || undefined, baseUrl: baseUrl.trim() || undefined, apiKey: apiKey.trim() || undefined })
       setStatus(next)
       setApiKey('')
@@ -93,6 +99,9 @@ function AiPanel({ back }: { back: string | null }) {
         <h2 id="h-ai">AI 연결</h2>
         {status.connected ? <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge> : <Badge tone="muted">AI 없이 쓰는 중</Badge>}
       </div>
+      {status.fromEnv && (
+        <p className="field-help">서버를 켤 때 준 환경 변수(MERGEGUARD_AI_API_KEY)로 연결돼 있습니다. 아래에서 다른 AI를 연결하면 그쪽을 먼저 씁니다.</p>
+      )}
       <p className="settings-lead">
         아래에서 하나를 고르면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 고르지 않아도 점검과 시험 상황 자동 만들기는 그대로
         됩니다.
@@ -194,7 +203,7 @@ function AiPanel({ back }: { back: string | null }) {
           서비스
         </label>
         <div className="field-body">
-          <select id="ai-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setBaseUrl(''); setApiKey('') }}>
+          <select id="ai-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setBaseUrl(''); setApiKey(''); setPicked(true); setDetected(null) }}>
             {status.providers.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
@@ -228,7 +237,33 @@ function AiPanel({ back }: { back: string | null }) {
           키 {p && !p.keyRequired && <small>없어도 됨</small>}
         </label>
         <div className="field-body">
-          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={keyKept ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={keyKept ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey}
+            onChange={(e) => {
+              const key = e.target.value
+              setApiKey(key)
+              const guess = picked ? null : providerOfKey(key)
+              if (guess && status.providers.some((x) => x.id === guess)) {
+                if (guess !== provider) {
+                  setProvider(guess)
+                  setModel('')
+                  setBaseUrl('')
+                }
+                setDetected(guess)
+              } else {
+                setDetected(null)
+              }
+            }}
+          />
+          {unknownKey && (
+            <span className="field-help" role="alert">
+              키 모양으로 서비스를 알 수 없습니다. 키가 엉뚱한 곳으로 가지 않게, 위의 "서비스"에서 이 키를 만든 곳을 직접 골라 주세요.
+            </span>
+          )}
+          {detected && detected === provider && (
+            <span className="field-help" role="status">
+              키 모양을 보고 {p?.title}로 골랐습니다{p?.defaultModel ? `(모델 ${p.defaultModel})` : ''}. 다른 서비스의 키라면 위에서 서비스를 바꿔 주세요.
+            </span>
+          )}
           <span className="field-help">
             이 PC의 파일에만 저장되고 화면에 다시 보여 주지 않습니다.{' '}
             {p?.keyPage && (
@@ -248,6 +283,20 @@ function AiPanel({ back }: { back: string | null }) {
       </details>
     </section>
   )
+}
+
+/**
+ * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 서버의 AiSettings.providerOfKey와 같은 규칙이다.
+ * 모르는 모양이면 null. 그때는 사람이 서비스를 고르기 전까지 연결하지 않는다.
+ */
+export function providerOfKey(key: string): string | null {
+  const k = key.trim()
+  if (k.startsWith('sk-ant-')) return 'anthropic'
+  if (k.startsWith('sk-or-')) return 'openrouter'
+  if (k.startsWith('AIza')) return 'gemini'
+  // 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로 짐작하지 않는다. 틀리면 키가 다른 회사로 나간다
+  if (k.startsWith('sk-proj-') || k.startsWith('sk-svcacct-') || k.startsWith('sk-admin-')) return 'openai'
+  return null
 }
 
 const gb = (bytes: number) => (bytes / 1e9).toFixed(1)

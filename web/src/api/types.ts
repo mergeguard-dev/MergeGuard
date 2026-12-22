@@ -241,6 +241,8 @@ export interface AiStatus {
   model?: string
   baseUrl?: string | null
   keySet?: boolean
+  /** 서버를 켤 때 환경 변수(MERGEGUARD_AI_API_KEY)로 준 연결. 화면에서 끊어도 다시 켜면 돌아온다 */
+  fromEnv?: boolean
   providers: AiProvider[]
 }
 /** 이 PC의 무료 모델(Ollama) 준비 상태 */

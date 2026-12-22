@@ -42,7 +42,8 @@ public class AiSettings {
     static final List<Provider> PROVIDERS = List.of(
             new Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto", true, "https://openrouter.ai/keys"),
             new Provider("anthropic", "Anthropic (Claude)", null, "claude-opus-5-5", true, "https://platform.claude.com/"),
-            new Provider("openai", "OpenAI", "https://api.openai.com/v1", null, true, "https://platform.openai.com/api-keys"),
+            // 기본 모델은 가장 싼 gpt-5-nano(1M 토큰당 입력 $0.05, 출력 $0.40). 출처: https://developers.openai.com/api/docs/models/gpt-5-nano , 2026-12-22 확인
+            new Provider("openai", "OpenAI", "https://api.openai.com/v1", "gpt-5-nano", true, "https://platform.openai.com/api-keys"),
             new Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", null, true,
                     "https://aistudio.google.com/apikey"),
             new Provider("local", "이 PC에서 도는 모델 (Ollama 등)", "http://127.0.0.1:11434/v1", null, false, null),
@@ -50,9 +51,46 @@ public class AiSettings {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final Path file;
+    /** 환경 변수로 준 연결. 화면에서 연결한 것(ai.json)이 없을 때만 쓴다. null이면 없음 */
+    private final Config fromEnv;
 
     public AiSettings(Path file) {
+        this(file, null);
+    }
+
+    public AiSettings(Path file, Config fromEnv) {
         this.file = file;
+        this.fromEnv = fromEnv;
+    }
+
+    /**
+     * 환경 변수(MERGEGUARD_AI_API_KEY, MERGEGUARD_AI_PROVIDER, MERGEGUARD_AI_MODEL)로 준 연결. 키가 비어 있으면 null.
+     * 서비스를 적지 않으면 키 모양으로 고른다({@link #providerOfKey}).
+     * 키가 필요한 서비스(anthropic, openai, openrouter, gemini)만 받는다. 키는 어디에도 적지 않는다.
+     */
+    static Config fromEnv(String providerId, String model, String key) {
+        if (blank(key)) {
+            return null;
+        }
+        String id = blank(providerId) ? providerOfKey(key) : providerId.strip();
+        if (id == null) {
+            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 모양으로 서비스를 알 수 없습니다(sk-ant-, sk-proj-, sk-or-, AIza 가운데 어느 것으로도 시작하지 않음). "
+                    + "키를 보낼 곳을 짐작하지 않습니다. MERGEGUARD_AI_PROVIDER에 anthropic, openai, openrouter, gemini 가운데 하나를 적어 주세요");
+        }
+        Provider p = provider(id);
+        if (!p.keyRequired() || p.baseUrl() == null && !p.id().equals("anthropic")) {
+            throw new IllegalStateException("MERGEGUARD_AI_PROVIDER는 anthropic, openai, openrouter, gemini 가운데 하나여야 합니다");
+        }
+        String m = blank(model) ? p.defaultModel() : model.strip();
+        if (m == null) {
+            throw new IllegalStateException(p.id() + "는 모델을 정해야 합니다. MERGEGUARD_AI_MODEL을 적어 주세요");
+        }
+        String k = key.strip();
+        if (k.length() > 500 || k.chars().anyMatch(ch -> ch <= ' ' || ch > 126)) {
+            // 키의 내용은 싣지 않는다
+            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 형식이 맞지 않습니다(빈칸이나 줄바꿈이 섞였는지 확인해 주세요)");
+        }
+        return new Config(p.id(), p.id().equals("anthropic") ? null : p.baseUrl(), m, k);
     }
 
     static Provider provider(String id) {
@@ -60,9 +98,31 @@ public class AiSettings {
                 .orElseThrow(() -> ApiException.badRequest("INVALID_REQUEST", "provider는 " + PROVIDERS.stream().map(Provider::id).toList() + " 중 하나"));
     }
 
+    /**
+     * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 모르는 모양이면 null. 화면(providerOfKey in SettingsScreen.tsx)과 같은 규칙이다.
+     * Anthropic은 sk-ant-, OpenRouter는 sk-or-, Gemini는 AIza, OpenAI는 sk-proj-, sk-svcacct-, sk-admin-만 본다.
+     * 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로(예: 다른 OpenAI 호환 서비스) 짐작하지 않는다. 짐작이 틀리면 키가 다른 회사로 나간다.
+     */
+    static String providerOfKey(String key) {
+        String k = key == null ? "" : key.strip();
+        if (k.startsWith("sk-ant-")) {
+            return "anthropic";
+        }
+        if (k.startsWith("sk-or-")) {
+            return "openrouter";
+        }
+        if (k.startsWith("AIza")) {
+            return "gemini";
+        }
+        if (k.startsWith("sk-proj-") || k.startsWith("sk-svcacct-") || k.startsWith("sk-admin-")) {
+            return "openai";
+        }
+        return null;
+    }
+
     public synchronized Optional<Config> get() {
         if (!Files.isRegularFile(file)) {
-            return Optional.empty();
+            return Optional.ofNullable(fromEnv);
         }
         try {
             JsonNode n = JSON.readTree(Files.readAllBytes(file));
@@ -88,6 +148,8 @@ public class AiSettings {
             m.put("model", v.model());
             m.put("baseUrl", v.baseUrl());
             m.put("keySet", v.apiKey() != null);
+            // 환경 변수로 준 연결이면 화면에서 끊어도 다시 켜면 돌아온다
+            m.put("fromEnv", fromEnv != null && !Files.isRegularFile(file));
         });
         m.put("providers", PROVIDERS);
         return m;

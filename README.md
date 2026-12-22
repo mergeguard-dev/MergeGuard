@@ -205,6 +205,12 @@ MergeGuard starts and stops the Ollama it downloaded:
 
 If another AI is already connected, MergeGuard asks before switching.
 
+### Connect an AI with environment variables
+
+On a server or in CI, where nobody clicks the Connect screen, set `MERGEGUARD_AI_API_KEY` (and optionally `MERGEGUARD_AI_PROVIDER`, `MERGEGUARD_AI_MODEL`) before `mergeguard start`. The provider is picked from the key's shape: an Anthropic key (`sk-ant-…`) uses Claude, an OpenAI key (`sk-proj-…`, `sk-svcacct-…`, `sk-admin-…`) uses GPT (`gpt-5-nano` by default), `sk-or-…` uses OpenRouter and `AIza…` uses Gemini. A key of any other shape, including a bare `sk-…` (several companies use it), is not guessed: MergeGuard refuses to start until you set `MERGEGUARD_AI_PROVIDER`, so the key never goes to the wrong company. Set `MERGEGUARD_AI_PROVIDER` to override the guess too. `MERGEGUARD_AI_MAX_TOKENS` caps the length, and so the cost, of each Claude or OpenAI answer. A connection made on the Connect screen takes precedence; the key field there picks the service the same way, asks you to choose when it can't tell, and lets you change it. The key is not passed to the build or run of the app being checked. All variables are listed in [.env.example](.env.example). The key is never shown on screen or written to logs; each Claude or OpenAI call logs only its token counts.
+
+The `screen-e2e-claude` workflow uses this to run the whole AI path on the real screen with the Claude or OpenAI API, nightly and on manual runs only, with the cheapest model of that service by default. It reads the repository secret `AI_API_KEY` and skips when the secret is not set.
+
 ## Check every pull request
 
 Add the action to a workflow. On a pull request it checks the PR branch against its base branch without any further input.

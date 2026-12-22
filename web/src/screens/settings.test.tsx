@@ -54,6 +54,52 @@ it('연결 화면에서 키를 넣어 AI를 연결하고, 넣은 키는 화면�
   expect(await screen.findByText('AI 없이 쓰는 중')).toBeTruthy()
 })
 
+it('키를 붙여 넣으면 키 모양으로 서비스를 고르고, 서비스를 손으로 고르면 그대로 둔다', async () => {
+  const calls: { provider: string }[] = []
+  const withOpenai = [
+    ...providers,
+    { id: 'openai', title: 'OpenAI', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-5-nano', keyRequired: true, keyPage: null },
+  ]
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers: withOpenai }),
+        connectAi: async (req) => {
+          calls.push(req)
+          return { connected: false, providers: withOpenai }
+        },
+        getGithub: async () => ({ connected: false }),
+      })}
+    />,
+  )
+  await screen.findByText('AI 없이 쓰는 중')
+  const service = screen.getByLabelText('서비스') as HTMLSelectElement
+  // 진짜 키처럼 보이지 않게 둘로 나눠 적는다
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'ant-fake' } })
+  expect(service.value).toBe('anthropic')
+  expect(screen.getByText(/키 모양을 보고 Anthropic \(Claude\)로 골랐습니다\(모델 claude-opus-5-5\)/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'proj-fake' } })
+  expect(service.value).toBe('openai')
+  expect(screen.getByText(/키 모양을 보고 OpenAI로 골랐습니다\(모델 gpt-5-nano\)/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '연결' }))
+  await waitFor(() => expect(calls.map((c) => c.provider)).toEqual(['openai']))
+
+  // 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로 짐작하지 않고, 서비스를 고르기 전에는 보내지 않는다
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'fake' } })
+  expect(screen.getByText(/키 모양으로 서비스를 알 수 없습니다/)).toBeTruthy()
+  expect(screen.queryByText(/키 모양을 보고 .*로 골랐습니다/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '연결' }))
+  expect(await screen.findByText(/연결하지 않았습니다/)).toBeTruthy()
+  expect(calls).toHaveLength(1)
+
+  // 손으로 고른 뒤에는 키 모양으로 바꾸지 않는다
+  fireEvent.change(service, { target: { value: 'compatible' } })
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'ant-fake' } })
+  expect(service.value).toBe('compatible')
+  expect(screen.queryByText(/키 모양을 보고/)).toBeNull()
+})
+
 it('GitHub 로그인은 넣을 코드를 보여 주고, 허락되면 로그인한 이름을 보여 준다', async () => {
   let gh: GithubStatus = { connected: false }
   window.location.hash = '#/settings'

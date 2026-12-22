@@ -293,7 +293,7 @@ final class Cli {
                     out.println("오류: " + e.getMessage());
                     return 1;
                 }
-                int exit = new ProcessBuilder(cmd).inheritIO().start().waitFor();
+                int exit = ChildEnv.scrub(new ProcessBuilder(cmd)).inheritIO().start().waitFor();
                 worst = Math.max(worst, exit);
             }
         } finally {
