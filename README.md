@@ -165,7 +165,7 @@ The Connect screen lists, from the top:
 2. **Use Claude Code**. It checks whether Claude Code is on this machine and shows how to use it, or how to install it
 3. **Sign in with OpenRouter**
 
-Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). From the release after 0.11.0, saving a key immediately sends one short message to check that the service answers, and shows the reason instead of "연결됨" ("Connected") if it does not (in 0.11.0, press "연결 시험" yourself). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
+Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). From 0.11.1, saving a key immediately sends one short message to check that the service answers, and shows the reason instead of "연결됨" ("Connected") if it does not (in 0.11.0, press "연결 시험" yourself). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
 
 Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service, and even then only when you press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.md](docs/PRIVACY.md) (Korean).
 
@@ -196,7 +196,7 @@ The model runs on [Ollama](https://ollama.com). If Ollama is not running, the in
 
 - **Windows** downloads 1.8GB that unpacks to 2.3GB. Keep about 7GB free while it downloads.
 - **macOS** downloads 0.2GB.
-- **Linux** downloads 1.8GB, but only if `zstd` is installed. Without `zstd`, install it with `sudo apt install zstd` (`sudo dnf install zstd` on Fedora), or install and start Ollama yourself. From the release after 0.11.0, the Connect screen shows this command, and the button appears once you install it and press "다시 확인" ("Check again").
+- **Linux** downloads 1.8GB, but only if `zstd` is installed. Without `zstd`, install it with `sudo apt install zstd` (`sudo dnf install zstd` on Fedora), or install and start Ollama yourself. From 0.11.1, the Connect screen shows this command, and the button appears once you install it and press "다시 확인" ("Check again").
 - A server started from the source folder never downloads Ollama. Install and start it yourself.
 
 Only files with a pinned version and sha256 are downloaded, and a download that grows past the pinned size is stopped and deleted. If the connection drops, the download resumes where it stopped. If the disk fills up, the Connect screen says how much space is free, how much it needs, and what to clear; press the button again after freeing space and it continues. Nothing is installed system-wide: Ollama is unpacked into `data/ollama` in the work folder. Delete that folder to remove it.
@@ -236,7 +236,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # the common ancestor is needed
-      - uses: mergeguard-dev/MergeGuard@v0.11.0
+      - uses: mergeguard-dev/MergeGuard@v0.11.1
         with:
           language: en     # language of the summary comment: en (default) or ko
 ```
@@ -247,7 +247,7 @@ The repository needs two files: `mergeguard/adapter.json` (the requests to send 
 - The rules come from the base branch, so a PR cannot loosen its own rules to pass.
 - A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
-- Pin a release tag such as `@v0.11.0`. A moving `@v0` tag follows the newest 0.x release, starting with the release after 0.11.0. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
+- Pin a release tag such as `@v0.11.1`. A moving `@v0` tag follows the newest 0.x release, starting with 0.11.1. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 
 Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](docs/GITHUB-ACTION.en.md).
 

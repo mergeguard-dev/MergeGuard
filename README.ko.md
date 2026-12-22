@@ -165,7 +165,7 @@ AI를 하나도 연결하지 않아도 MergeGuard를 쓸 수 있습니다. 쓰�
 2. **Claude Code로 쓰기**. 이 PC에 Claude Code가 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다
 3. **OpenRouter 계정으로 로그인**
 
-Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 **고급: API 키로 직접 연결**에 접혀 있습니다. 0.11.0 다음 판부터는 키를 저장하자마자 짧은 글 하나를 보내 답이 오는지 확인하고, 답이 오지 않으면 "연결됨" 대신 이유를 보여 줍니다(0.11.0에서는 "연결 시험"을 따로 누릅니다). MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다.
+Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 **고급: API 키로 직접 연결**에 접혀 있습니다. 0.11.1부터는 키를 저장하자마자 짧은 글 하나를 보내 답이 오는지 확인하고, 답이 오지 않으면 "연결됨" 대신 이유를 보여 줍니다(0.11.0에서는 "연결 시험"을 따로 누릅니다). MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다.
 
 외부 AI 연결은 사용자가 직접 켜는 선택 기능입니다. 연결하지 않으면 유료 호출이 없고, 연결한 뒤에도 사용자가 버튼을 눌렀을 때만 그 서비스를 부릅니다. 키와 토큰은 이 PC의 파일에만 두고 응답, 기록, 로그에 남기지 않습니다. 무엇이 언제 이 PC 밖으로 나가는지는 [docs/PRIVACY.md](docs/PRIVACY.md)에 있습니다.
 
@@ -196,7 +196,7 @@ MergeGuard를 먼저 켜고(`mergeguard start`) Claude Code에서 두 줄을 입
 
 - **Windows**는 1.8GB를 받아 2.3GB로 풉니다. 받는 동안 7GB쯤 비어 있어야 합니다.
 - **macOS**는 0.2GB를 받습니다.
-- **Linux**는 1.8GB를 받는데, `zstd`가 있을 때만 받습니다. `zstd`가 없으면 `sudo apt install zstd`(Fedora는 `sudo dnf install zstd`)로 설치하거나 Ollama를 직접 설치해 켜 둡니다. 0.11.0 다음 판부터는 연결 화면이 이 명령을 보여 주고, 설치한 뒤 "다시 확인"을 누르면 단추가 생깁니다.
+- **Linux**는 1.8GB를 받는데, `zstd`가 있을 때만 받습니다. `zstd`가 없으면 `sudo apt install zstd`(Fedora는 `sudo dnf install zstd`)로 설치하거나 Ollama를 직접 설치해 켜 둡니다. 0.11.1부터는 연결 화면이 이 명령을 보여 주고, 설치한 뒤 "다시 확인"을 누르면 단추가 생깁니다.
 - 소스 폴더에서 켠 서버는 Ollama를 받지 않습니다. 직접 설치해 켜 둡니다.
 
 판과 sha256을 정해 둔 파일만 받고, 정해 둔 크기보다 많이 오면 멈추고 지웁니다. 받다가 연결이 끊기면 받은 데부터 이어 받습니다. 받는 중에 디스크가 차면 연결 화면에 남은 공간, 필요한 공간, 비울 곳을 보여 주고, 비운 뒤 다시 누르면 이어서 받습니다. 시스템에 설치하지 않고 작업 폴더의 `data/ollama`에 풀어 둡니다. 지우려면 그 폴더를 지웁니다.
@@ -236,7 +236,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # 갈라지기 전 커밋이 필요하다
-      - uses: mergeguard-dev/MergeGuard@v0.11.0
+      - uses: mergeguard-dev/MergeGuard@v0.11.1
         with:
           language: ko     # 요약 댓글의 언어: en(기본) 또는 ko
 ```
@@ -247,7 +247,7 @@ jobs:
 - 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
 - 검토를 거쳐 합쳐진 규칙 파일은 승인된 것으로 봅니다. CI에서 누가 눌러 줄 필요가 없습니다.
 - `on: pull_request`로 돌립니다. PR의 코드를 빌드하고 실행하므로 `pull_request_target`에서는 돌지 않습니다.
-- `@v0.11.0`처럼 릴리스 태그로 고정해 부릅니다. 옮겨 가는 태그 `@v0`는 0.x의 가장 최근 릴리스를 따라가며, 0.11.0 다음 릴리스부터 있습니다. `@main`으로도 되지만 Action의 단계는 `main`의 것이고 설치하는 묶음은 `main`의 끝이 아니라 마지막 릴리스입니다. 소스에서 빌드하려면 `version: source`를 줍니다.
+- `@v0.11.1`처럼 릴리스 태그로 고정해 부릅니다. 옮겨 가는 태그 `@v0`는 0.x의 가장 최근 릴리스를 따라가며, 0.11.1부터 있습니다. `@main`으로도 되지만 Action의 단계는 `main`의 것이고 설치하는 묶음은 `main`의 끝이 아니라 마지막 릴리스입니다. 소스에서 빌드하려면 `version: source`를 줍니다.
 
 입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 
