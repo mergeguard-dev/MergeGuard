@@ -7,6 +7,7 @@ import { guidePath } from '../guides/guides'
 import { useAnalysis, useApi, useAsync } from '../hooks'
 import { formatMs, formatTime } from '../model/labels'
 import { href, navigate } from '../router'
+import { CancelAnalysis } from './RunList'
 
 /** #/analyses/<id>: Claude가 두 브랜치를 읽고 제안한 것과 사람이 정할 것 */
 export function AnalysisScreen({ id, without = null }: { id: string; without?: string | null }) {
@@ -86,6 +87,9 @@ export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onC
           <div className="handoff">
             <p>이 프로젝트 폴더에서 Claude Code를 열고 아래 명령을 실행하면 이어집니다. 이 화면은 자동으로 바뀝니다.</p>
             <CommandLine text={`/mergeguard:check ${a.id}`} />
+            <p className="hint">
+              Claude Code를 쓰지 않으려면 이 대기 항목을 지울 수 있습니다. <CancelAnalysis a={a} onDone={() => navigate('/')} label="대기 취소하고 지우기" />
+            </p>
           </div>
         )}
       </section>

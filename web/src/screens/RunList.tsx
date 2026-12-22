@@ -26,7 +26,7 @@ export function RunList({ examples = false }: { examples?: boolean }) {
   const api = useApi()
   const [projects, reloadProjects] = useAsync(() => api.listProjects(), [api])
   const [runs, reload] = useAsync(() => api.listRuns(), [api])
-  const [analyses] = useAsync(() => api.listAnalyses(), [api])
+  const [analyses, reloadAnalyses] = useAsync(() => api.listAnalyses(), [api])
   // 목록을 다시 읽는 동안에도 직전 목록을 기억해 둔다. 불러오기 칸이 사라졌다 나타나면 거기 띄운 안내가 지워진다
   const [known, setKnown] = useState<Project[]>([])
   if (projects.state === 'ready' && known !== projects.data) setKnown(projects.data)
@@ -139,7 +139,7 @@ export function RunList({ examples = false }: { examples?: boolean }) {
         </section>
       </div>
 
-      {ai && ai.filter((a) => inView(a.projectId ?? null)).length > 0 && <AnalysisList list={ai.filter((a) => inView(a.projectId ?? null))} />}
+      {ai && ai.filter((a) => inView(a.projectId ?? null)).length > 0 && <AnalysisList list={ai.filter((a) => inView(a.projectId ?? null))} onChanged={reloadAnalyses} />}
 
       {runs.state === 'ready' && list.length > 0 && (
         <section className="block">
@@ -240,16 +240,45 @@ const ANALYSIS_STATUS = {
   failed: { tone: 'bad', label: '분석 실패' },
 } as const
 
-function AnalysisList({ list }: { list: Analysis[] }) {
+/** 시작되지 않은 분석(대기 항목)과 제안 없이 실패한 분석을 지우는 단추. 그 밖의 분석에는 그리지 않는다 */
+export function CancelAnalysis({ a, onDone, label }: { a: Analysis; onDone: () => void; label?: string }) {
+  const api = useApi()
+  const [err, setErr] = useState<Error | null>(null)
+  const [busy, setBusy] = useState(false)
+  const removable = a.status === 'requested' || (a.status === 'failed' && a.proposals.length === 0)
+  if (!api.cancelAnalysis || !removable) return null
+  const cancel = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await api.cancelAnalysis!(a.id)
+      onDone()
+    } catch (e) {
+      setErr(e as Error)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="delete-run">
+      <button className="link" onClick={cancel} disabled={busy} aria-label={`${a.id} ${label ?? (a.status === 'requested' ? '대기 취소' : '지우기')}`}>
+        {busy ? '지우는 중…' : (label ?? (a.status === 'requested' ? '대기 취소' : '지우기'))}
+      </button>
+      {err && <ErrorBox error={err} title="지우지 못했습니다" />}
+    </span>
+  )
+}
+
+function AnalysisList({ list, onChanged }: { list: Analysis[]; onChanged: () => void }) {
   return (
     <section className="block">
-      <h2>Claude 변경 분석</h2>
+      <h2>변경 분석</h2>
       <ul className="history flush">
         {list.slice(0, 5).map((a) => {
           const s = ANALYSIS_STATUS[a.status] ?? ANALYSIS_STATUS.requested
           const waiting = a.proposals.filter((p) => p.decision.status === 'pending' && p.check.status === 'valid' && !p.supersededBy).length
           return (
-            <li key={a.id}>
+            <li key={a.id} className="hist-line">
               <a className="hist-row" href={href(`/analyses/${a.id}`)}>
                 <Badge tone={s.tone}>{s.label}</Badge>
                 <span className="hist-branches">
@@ -259,6 +288,7 @@ function AnalysisList({ list }: { list: Analysis[] }) {
                 <span className="hist-case">{a.status === 'done' ? (waiting ? `검토할 제안 ${waiting}개` : `제안 ${a.proposals.length}개, 검토 끝`) : ''}</span>
                 <span className="hist-time">{formatTime(a.createdAt)}</span>
               </a>
+              <CancelAnalysis a={a} onDone={onChanged} />
             </li>
           )
         })}

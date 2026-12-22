@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { nextStep, storyOf, teamTestWarning } from '../model/story'
+import { mockAnalysis } from '../test/analysis'
 import { fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
 
@@ -164,5 +165,32 @@ describe('점검 기록 지우기', () => {
     render(<App api={fakeApi()} />)
     await screen.findByText('실행 근거')
     expect(screen.queryByRole('button', { name: /기록 지우기/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('변경 분석 대기 항목', () => {
+  beforeEach(() => go(''))
+
+  it('시작되지 않은 분석은 첫 화면에서 취소해 지울 수 있고, 제목은 "변경 분석"이다', async () => {
+    const waiting = { ...mockAnalysis(pass, {}), id: 'A-WAIT', status: 'requested' as const, proposals: [] }
+    let list = [waiting]
+    const cancelled: string[] = []
+    go('#/examples')
+    render(
+      <App
+        api={fakeApi({}, [], {
+          listAnalyses: async () => list,
+          cancelAnalysis: async (id) => {
+            cancelled.push(id)
+            list = []
+          },
+        })}
+      />,
+    )
+    const user = userEvent.setup()
+    expect(await screen.findByRole('heading', { name: '변경 분석' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'A-WAIT 대기 취소' }))
+    expect(cancelled).toEqual(['A-WAIT'])
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '변경 분석' })).not.toBeInTheDocument())
   })
 })
