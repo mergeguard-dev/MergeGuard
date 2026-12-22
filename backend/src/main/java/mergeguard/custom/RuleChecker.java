@@ -23,15 +23,21 @@ final class RuleChecker {
     static List<Violation> check(Rule r, JsonNode values, Map<String, List<JsonNode>> tables) {
         List<JsonNode> rows = tables.get(r.table());
         if (rows == null) {
-            throw new InvalidObservation(r.table() + " 표 없음");
+            throw new InvalidObservation("규칙 " + r.id() + ": 관측한 표에 " + r.table() + " 없음"
+                    + (tables.isEmpty() ? "" : ". 있는 표: " + String.join(", ", new java.util.TreeSet<>(tables.keySet()))));
         }
-        return switch (r.type()) {
-            case unique -> unique(r, rows);
-            case each -> each(r, rows, values);
-            case group -> group(r, rows, values);
-            case perInput -> perInput(r, rows, values);
-            case noOverlap -> noOverlap(r, rows);
-        };
+        try {
+            return switch (r.type()) {
+                case unique -> unique(r, rows);
+                case each -> each(r, rows, values);
+                case group -> group(r, rows, values);
+                case perInput -> perInput(r, rows, values);
+                case noOverlap -> noOverlap(r, rows);
+            };
+        } catch (InvalidObservation e) {
+            // 어느 규칙이 어느 표에서 막혔는지 알려야 규칙의 오타(없는 필드 이름)를 앱 탓으로 읽지 않는다
+            throw new InvalidObservation("규칙 " + r.id() + ", 표 " + r.table() + ": " + e.getMessage());
+        }
     }
 
     private static List<Violation> unique(Rule r, List<JsonNode> rows) {
@@ -157,6 +163,9 @@ final class RuleChecker {
     private static JsonNode field(JsonNode row, String name) {
         JsonNode v = row.get(name);
         if (v == null || v.isNull() || !v.isValueNode()) {
+            if (v == null && row.isObject()) {
+                throw new InvalidObservation(name + " 필드가 없음. 있는 필드: " + String.join(", ", row.propertyNames()));
+            }
             throw new InvalidObservation(name + " 필드가 없거나 값이 아님");
         }
         return v;
