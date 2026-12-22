@@ -39,6 +39,9 @@ final class CustomDomain extends Domain {
     private final Map<Version, CustomObservation> observations = new EnumMap<>(Version.class);
     /** 버전별로 단계가 받은 응답(상태 코드). 관측이 중간에 멈춘 버전도 알게 된 만큼 남긴다. 알림에만 쓴다. */
     private final Map<Version, Map<String, String>> answers = new EnumMap<>(Version.class);
+    private String branchA;
+    private String branchB;
+    private Map<String, String> commits = Map.of();
     /** 소스 파일로 정한 버전별 기능. 앱에 묻는 연결(featuresPath)에서는 비어 있다. */
     private final Map<Version, List<String>> detected = new EnumMap<>(Version.class);
 
@@ -46,6 +49,15 @@ final class CustomDomain extends Domain {
         super(inputJson);
         this.adapterJson = adapterJson;
         this.rulesJson = rulesJson;
+    }
+
+    @Override
+    void branches(String a, String commitA, String b, String commitB) {
+        branchA = a;
+        branchB = b;
+        commits = new LinkedHashMap<>();
+        commits.put("A", commitA);
+        commits.put("B", commitB);
     }
 
     @Override
@@ -316,6 +328,8 @@ final class CustomDomain extends Domain {
     /**
      * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 규칙이 없거나 accept에 적어 둔 거절이라 판정에 나오지 않아도 알린다.
      * 판정은 바꾸지 않는다(재고가 먼저 동나는 것처럼 정상일 수도 있다). BASE에서 되던 요청을 한 브랜치가 혼자 막은 것은 뺀다.
+     * 사람이 똑같은 상황을 정상이라고 확인해 두었으면 expectedBy에 그 기록을, 그 뒤 새 커밋이 들어온 브랜치가 있으면 changed에 그 이름을 적는다. 알림 자체는 지우지 않는다.
+     * 아직 확인하지 않았고 확인할 수 있는 거절이면 confirm에 승인할 내용을 그대로 준다.
      */
     @Override
     Map<String, Object> notes() {
@@ -342,9 +356,67 @@ final class CustomDomain extends Domain {
             m.put("before", before);
             m.put("merged", merged.get(s.name()));
             m.put("rules", rules.stream().filter(r -> r.type() == Rule.Type.succeeds && r.step().equals(s.name())).map(Rule::id).toList());
+            Rule.Seen seen = seen(s.name());
+            // 성공해야 한다는 규칙이 있는 요청은 거절을 정상으로 확인할 수 없다
+            if (seen != null && ((List<?>) m.get("rules")).isEmpty()) {
+                List<Map<String, Object>> by = rules.stream()
+                        .filter(r -> r.type() == Rule.Type.refusalExpected && r.step().equals(s.name()) && r.seen().same(seen))
+                        .map(r -> confirmedBy(r, seen)).toList();
+                m.put(by.isEmpty() ? "confirm" : "expectedBy", by.isEmpty() ? confirm(s.name(), seen) : by);
+            }
             out.add(m);
         }
         return out.isEmpty() ? Map.of() : Map.of("failedAfterMerge", out);
+    }
+
+    /** 이 요청에서 본 상황 전체. 네 버전을 끝까지 관측하지 못했거나 404, 5xx가 섞였으면 null(정상이라고 확인할 수 없다). */
+    private Rule.Seen seen(String step) {
+        Map<String, String> responses = new LinkedHashMap<>();
+        for (Version v : Version.REQUIRED) {
+            CustomObservation o = observations.get(v);
+            if (o == null || o.status() != ObservationStatus.OK || o.responses().get(step) == null) {
+                return null;
+            }
+            List<Integer> each = o.statuses().get(step);
+            responses.put(v.name(), each == null ? o.responses().get(step) : String.join(",", each.stream().map(String::valueOf).toList()));
+        }
+        return branchA == null || branchB == null || !Rule.refusal(responses.get("MERGED")) ? null
+                : new Rule.Seen(caseId(), setup(), branchA, branchB, responses, commits);
+    }
+
+    /** 연결 파일과 입력 값의 지문. 띄어쓰기나 필드 순서가 달라도 같다. */
+    private String setup() {
+        JsonMapper sorted = JsonMapper.builder().enable(tools.jackson.databind.cfg.JsonNodeFeature.WRITE_PROPERTIES_SORTED).build();
+        String all = sorted.writeValueAsString(sorted.readTree(adapterJson)) + "\n" + sorted.writeValueAsString(parsed.value().values());
+        return FourVersionRunner.sha256(all.getBytes(StandardCharsets.UTF_8)).substring(0, 16);
+    }
+
+    private static Map<String, Object> confirmedBy(Rule r, Rule.Seen now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.id());
+        m.put("title", r.title());
+        List<String> changed = r.seen().changedSince(now);
+        if (!changed.isEmpty()) {
+            m.put("changed", changed);
+        }
+        return m;
+    }
+
+    /** 사람이 이유(title)만 더해 승인하면 되는 규칙. id는 상황마다 다르고 같은 상황이면 늘 같다. */
+    private static Map<String, Object> confirm(String step, Rule.Seen seen) {
+        Map<String, Object> what = new LinkedHashMap<>();
+        what.put("case", seen.caseId());
+        what.put("setup", seen.setup());
+        what.put("a", seen.a());
+        what.put("b", seen.b());
+        what.put("responses", seen.responses());
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("id", "REFUSAL_OK_" + FourVersionRunner.sha256((step + "\n" + what).getBytes(StandardCharsets.UTF_8)).substring(0, 8).toUpperCase(java.util.Locale.ROOT));
+        what.put("commits", seen.commits()); // id를 정한 뒤에 넣는다. 커밋이 달라도 같은 상황이면 id가 같다
+        rule.put("type", Rule.Type.refusalExpected.name());
+        rule.put("step", step);
+        rule.put("seen", what);
+        return rule;
     }
 
     private static boolean succeeded(String response) {

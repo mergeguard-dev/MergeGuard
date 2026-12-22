@@ -160,7 +160,7 @@ class McpController {
             head.set("project", JSON.valueToTree(Map.of("inputSchema", d.get("inputSchema"), "steps", d.get("steps"), "checks", d.get("checks"))));
             ArrayNode rules = head.putArray("approvedRules");
             custom.rules(p).path("rules").forEach(r -> {
-                if ("adopted".equals(r.path("decision").path("status").asString())) {
+                if ("adopted".equals(r.path("decision").path("status").asString()) && CustomProjects.judges(r.path("rule"))) {
                     rules.add(r.path("id").asString() + ": " + r.path("readable").asString());
                 }
             });

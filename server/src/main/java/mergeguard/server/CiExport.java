@@ -60,15 +60,17 @@ final class CiExport {
         }
         ArrayNode out = PRETTY.createArrayNode();
         int pending = 0;
+        boolean judging = false;
         for (JsonNode r : custom.rules(p).path("rules")) {
             String status = r.path("decision").path("status").asString("");
             if (status.equals("adopted")) {
                 out.addObject().put("requirement", r.path("requirement").asString("")).set("rule", r.path("rule"));
+                judging |= CustomProjects.judges(r.path("rule"));
             } else if (status.equals("pending")) {
                 pending++;
             }
         }
-        if (out.isEmpty()) {
+        if (!judging) {
             why.add("승인한 규칙이 없습니다" + (pending > 0 ? " (승인을 기다리는 초안 " + pending + "개). CI는 승인한 규칙만 받습니다" : ""));
         }
         if (!why.isEmpty()) {

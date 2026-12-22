@@ -6,7 +6,7 @@ import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { cellState } from '../model/run'
-import { failedAfterMerge, listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
+import { expectedRefusals, failedAfterMerge, listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
 import { mockAnalysis } from '../test/analysis'
 import { asFailed, asRunning, fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
@@ -259,6 +259,41 @@ describe('브랜치에서 되던 요청이 합친 결과에서만 거절됨', ()
     go('#/runs/T-REFUSED')
     render(<App api={fakeApi({ 'T-REFUSED': run })} />)
     expect(await screen.findByText(/요청 "지표 조회": B에서는 성공했는데 합친 결과에서는 응답 403입니다/)).toBeInTheDocument()
+  })
+
+  const confirm = { id: 'REFUSAL_OK_1', type: 'refusalExpected', step: '지표 조회', seen: { case: 'one', setup: '0123456789abcdef', a: 'fa', b: 'fb', responses: { BASE: 'SKIPPED', A: 'SKIPPED', B: '200', MERGED: '403' }, commits: { A: '1111111111111111111111111111111111111111', B: '2222222222222222222222222222222222222222' } } }
+
+  it('정상적인 거절이면 이유를 적어 확인하고, 이유 없이는 확인할 수 없다', async () => {
+    const run = withNote('T-CONFIRM')
+    run.record!.failedAfterMerge![0].confirm = confirm
+    const calls: string[] = []
+    const none = { projectId: 'p', editable: true, ruleVersion: null, rules: [] }
+    const api = fakeApi({ 'T-CONFIRM': run }, [], {
+      draftRule: async (_id, requirement, rule) => (calls.push(`${requirement}:${JSON.stringify(rule)}`), none),
+      decideRule: async (_id, rid, d) => (calls.push(`${rid}:${d}`), none),
+    })
+    go('#/runs/T-CONFIRM')
+    render(<App api={api} />)
+    await userEvent.click(await screen.findByText('"지표 조회" 요청이 거절되는 게 정상인가요?'))
+    expect(screen.getByText(/BASE SKIPPED, A SKIPPED, B 200, 합친 결과 403/)).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: '정상적인 거절로 확인' })
+    expect(button).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('정상인 이유'), '관리자 전용')
+    await userEvent.click(button)
+    expect(await screen.findByText(/정상적인 거절로 확인했습니다/)).toBeInTheDocument()
+    expect(calls).toEqual([`관리자 전용:${JSON.stringify({ ...confirm, title: '관리자 전용' })}`, 'REFUSAL_OK_1:adopted'])
+  })
+
+  it('확인해 둔 거절은 제목을 바꾸지 않지만 화면에 적는다', async () => {
+    const run = withNote('T-EXPECTED')
+    run.record!.failedAfterMerge![0].expectedBy = [{ id: 'REFUSAL_OK_1', title: '관리자 전용' }]
+    expect(storyOf(run)).toMatchObject({ tone: 'ok', word: '문제 없음' })
+    expect(expectedRefusals(run)[0]).not.toContain('코드가 바뀌었습니다')
+    run.record!.failedAfterMerge![0].expectedBy![0].changed = ['fb']
+    expect(storyOf(run)).toMatchObject({ tone: 'ok', word: '문제 없음' })
+    go('#/runs/T-EXPECTED')
+    render(<App api={fakeApi({ 'T-EXPECTED': run })} />)
+    expect(await screen.findByText(/확인한 거절: 요청 "지표 조회".*관리자 전용 \(REFUSAL_OK_1\)\. 확인한 뒤 코드가 바뀌었습니다\(새 커밋: fb\)/)).toBeInTheDocument()
   })
 
   it('규칙이 잡은 위반은 요청 이름과 응답으로 말하고 같은 알림을 되풀이하지 않는다', () => {

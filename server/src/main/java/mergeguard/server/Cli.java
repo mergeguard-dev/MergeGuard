@@ -538,7 +538,8 @@ final class Cli {
 
     /**
      * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 실행기가 알려 준 사실이고 판정에는 쓰지 않으므로 종료 코드는 바꾸지 않는다.
-     * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청은 되풀이하지 않는다.
+     * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청은 되풀이하지 않는다. 사람이 똑같은 상황을 정상으로 확인한 요청은
+     * expectedRefusals가 따로 적는다.
      */
     static List<String> failedAfterMerge(JsonNode run, JsonNode rec) {
         List<String> found = new ArrayList<>();
@@ -551,7 +552,7 @@ final class Cli {
         for (JsonNode m : rec.path("failedAfterMerge")) {
             List<String> rules = new ArrayList<>();
             m.path("rules").forEach(r -> rules.add(r.asString()));
-            if (rules.stream().anyMatch(found::contains)) {
+            if (rules.stream().anyMatch(found::contains) || !m.path("expectedBy").isEmpty()) {
                 continue;
             }
             String merged = m.path("merged").asString();
@@ -567,7 +568,38 @@ final class Cli {
                     + (!rules.isEmpty() ? "규칙 " + String.join(", ", rules) + "이(가) 보는 요청입니다."
                             : merged.matches(".*(404|5\\d\\d).*") ? "합친 결과의 앱 로그를 확인하세요."
                             : "성공해야 하는 요청이면 '요청이 성공해야 함'(succeeds) 규칙을 승인하고 다시 점검하세요.")
-                    + " 이 알림은 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.");
+                    + " 이 알림은 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다." + howToConfirm(m.path("confirm")));
+        }
+        return lines;
+    }
+
+    /** 정상적인 거절일 때 할 일. 이유는 비워 둔다. 채우지 않고 넣으면 서버가 받지 않는다. */
+    private static String howToConfirm(JsonNode confirm) {
+        if (!confirm.isObject()) {
+            return "";
+        }
+        ObjectNode rule = ((ObjectNode) confirm).deepCopy();
+        rule.put("title", "");
+        ObjectNode draft = JSON.createObjectNode().put("requirement", "");
+        draft.set("rule", rule);
+        return "\n  정상적인 거절이면 결과 화면에서 이유를 적어 확인하거나, 아래의 requirement와 title에 이유를 적어 규칙 파일에 넣고 승인하세요. "
+                + "똑같은 상황에서만 확인한 거절로 표시합니다.\n  " + draft;
+    }
+
+    private static String changedSince(JsonNode changed) {
+        List<String> branches = new ArrayList<>();
+        changed.forEach(b -> branches.add(b.asString()));
+        return branches.isEmpty() ? "" : ". 확인한 뒤 코드가 바뀌었습니다(새 커밋: " + String.join(", ", branches) + "). 거절된 이유가 그대로인지 확인하세요";
+    }
+
+    /** 사람이 정상적인 거절로 확인해 둔 요청. 결과는 "확인 필요"로 바꾸지 않지만 숨기지 않고 적는다. */
+    static List<String> expectedRefusals(JsonNode rec) {
+        List<String> lines = new ArrayList<>();
+        for (JsonNode m : rec.path("failedAfterMerge")) {
+            for (JsonNode by : m.path("expectedBy")) {
+                lines.add("요청 \"" + m.path("step").asString() + "\"은(는) 합친 결과에서만 응답 " + m.path("merged").asString()
+                        + "입니다. 정상적인 거절로 확인해 둔 상황과 같습니다: " + by.path("title").asString() + " (" + by.path("id").asString() + ")" + changedSince(by.path("changed")));
+            }
         }
         return lines;
     }
@@ -642,6 +674,7 @@ final class Cli {
             }
         }
         failedAfterMerge.forEach(l -> out.println("주의: " + l));
+        expectedRefusals(rec).forEach(l -> out.println("확인한 거절: " + l));
         String testWarning = teamTestWarning(rec);
         if (testWarning != null) {
             out.println("주의: " + testWarning);

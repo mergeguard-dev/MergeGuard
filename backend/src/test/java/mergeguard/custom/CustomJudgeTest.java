@@ -196,6 +196,53 @@ class CustomJudgeTest {
         assertFalse(missing.ok());
     }
 
+    // ---------- 정상적인 거절로 확인한 기록(refusalExpected) ----------
+
+    static final String SEEN = "{'id':'OK','title':'재고는 하나뿐','type':'refusalExpected','step':'쿠폰','seen':{'case':'c','setup':'0123456789abcdef',"
+            + "'a':'fa','b':'fb','responses':{'BASE':'SKIPPED','A':'201','B':'200','MERGED':'201,409'},"
+            + "'commits':{'A':'1111111111111111111111111111111111111111','B':'2222222222222222222222222222222222222222'}}}";
+
+    @Test
+    void 정상으로_확인한_기록만_있으면_승인된_규칙이_없는_것과_같다() {
+        ParseResult<CustomCase> in = CustomCase.parse("{\"caseId\":\"c\",\"domain\":\"custom\",\"values\":{}}");
+        Verdict v = CustomJudge.judge(in, List.of(rule(SEEN)), Map.of()).verdict();
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals(List.of("NO_APPROVED_RULES"), v.reasons());
+    }
+
+    @Test
+    void 확인한_기록은_상황을_모두_적어야_하고_404와_5xx는_정상이라고_적을_수_없다() {
+        for (String merged : List.of("404", "500", "201", "409,404", "SKIPPED")) {
+            assertErr(SEEN.replace("201,409", merged), "seen.responses.MERGED: 404를 뺀 4xx 거절이 있어야 한다");
+        }
+        assertErr(SEEN.replace("'a':'fa',", ""), "seen: case(입력의 caseId), a, b(두 브랜치)가 필요하다");
+        assertErr(SEEN.replace("0123456789abcdef", "?"), "seen.setup: 점검 결과가 알려 준 16자리 값");
+        assertErr(SEEN.replace("'A':'1111", "'A':'main1"), "seen.commits.A: 확인할 때 그 브랜치의 커밋 ID");
+        assertErr(SEEN.replace("재고는 하나뿐", ""), "title: 200자 이하 설명이 필요하다");
+        assertTrue(rule(SEEN).readable().contains("합친 결과 201,409. 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알린다"), rule(SEEN).readable());
+    }
+
+    @Test
+    void 합치는_순서만_바뀐_것은_같은_상황이다() {
+        Rule.Seen s = rule(SEEN).seen();
+        assertTrue(s.same(rule(SEEN.replace("'a':'fa','b':'fb'", "'a':'fb','b':'fa'").replace("'A':'201','B':'200'", "'A':'200','B':'201'")).seen()));
+        assertFalse(s.same(rule(SEEN.replace("'a':'fa','b':'fb'", "'a':'fb','b':'fa'")).seen()));
+        assertFalse(s.same(rule(SEEN.replace("201,409", "409,409")).seen()));
+    }
+
+    @Test
+    void 새_커밋이_들어와도_같은_상황이지만_어느_브랜치인지_알려_준다() {
+        Rule.Seen s = rule(SEEN).seen();
+        assertEquals(List.of(), s.changedSince(s));
+        Rule.Seen moved = rule(SEEN.replace("'B':'2222", "'B':'3333")).seen();
+        assertTrue(s.same(moved));
+        assertEquals(List.of("fb"), s.changedSince(moved));
+        Rule.Seen swapped = rule(SEEN.replace("'a':'fa','b':'fb'", "'a':'fb','b':'fa'").replace("'A':'201','B':'200'", "'A':'200','B':'201'")
+                .replace("'A':'1111", "'A':'x").replace("'B':'2222", "'B':'1111").replace("'A':'x", "'A':'2222")
+                .replaceAll("'A':'2222(1+)'", "'A':'" + "2".repeat(40) + "'").replaceAll("'B':'1111(2+)'", "'B':'" + "1".repeat(40) + "'")).seen();
+        assertEquals(List.of(), s.changedSince(swapped));
+    }
+
     // ---------- 요청이 성공해야 함(succeeds) ----------
 
     static final String READ = "{'id':'READ','title':'t','type':'succeeds','step':'조회'}";

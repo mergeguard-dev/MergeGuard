@@ -129,6 +129,10 @@ abstract class Domain {
 
     abstract void fail(Version v, ObservationStatus status);
 
+    /** 점검하는 두 브랜치의 이름과 커밋. 관측하기 전에 부른다. */
+    void branches(String a, String commitA, String b, String commitB) {
+    }
+
     /** 판정을 바꾸지 않고 run.json에 더 적을 것. 없으면 비어 있다. */
     Map<String, Object> notes() {
         return Map.of();

@@ -88,6 +88,29 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 정상으로_확인한_거절은_확인_필요로_바꾸지_않지만_적는다() {
+        String base = "{\"failedAfterMerge\":[{\"step\":\"주문\",\"before\":{\"A\":\"201\",\"B\":\"201\"},\"merged\":\"409\",\"rules\":[],%s}]}";
+        assertEquals(0, report(run("PASS", "[]", base.formatted("\"expectedBy\":[{\"id\":\"REFUSAL_OK_1\",\"title\":\"재고는 하나뿐\"}]"))), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertFalse(out().contains("주의:"), out());
+        assertTrue(out().contains("확인한 거절: 요청 \"주문\"은(는) 합친 결과에서만 응답 409입니다"), out());
+        assertTrue(out().contains("재고는 하나뿐 (REFUSAL_OK_1)"), out());
+        assertFalse(out().contains("코드가 바뀌었습니다"), out());
+
+        // 확인한 뒤 새 커밋이 들어왔으면 제목은 그대로 두고 그 사실을 덧붙인다
+        bytes.reset();
+        assertEquals(0, report(run("PASS", "[]", base.formatted("\"expectedBy\":[{\"id\":\"REFUSAL_OK_1\",\"title\":\"재고는 하나뿐\",\"changed\":[\"main\"]}]"))), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertTrue(out().contains("(REFUSAL_OK_1). 확인한 뒤 코드가 바뀌었습니다(새 커밋: main)"), out());
+
+        // 확인하지 않았으면 무엇을 규칙 파일에 넣을지 한 줄로 알려 준다. 이유는 비어 있다
+        bytes.reset();
+        assertEquals(0, report(run("PASS", "[]", base.formatted("\"confirm\":{\"id\":\"REFUSAL_OK_1\",\"type\":\"refusalExpected\"}"))), out());
+        assertTrue(out().contains("결과: 규칙 위반 없음, 확인 필요"), out());
+        assertTrue(out().contains("{\"requirement\":\"\",\"rule\":{\"id\":\"REFUSAL_OK_1\",\"type\":\"refusalExpected\",\"title\":\"\"}}"), out());
+    }
+
+    @Test
     void 이미지를_받지_못하면_실제_이유와_할_일을_적는다() {
         JsonNode run = run("INCONCLUSIVE", "[\"IMAGE_UNAVAILABLE\"]",
                 "{\"environmentError\":\"실행 이미지 eclipse-temurin:21-jre을(를) 받지 못함: toomanyrequests: rate limit\"}");

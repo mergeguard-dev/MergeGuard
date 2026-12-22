@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Analysis, CaseInput, NoticeInput, RunDetail, RunSummary, VersionName } from '../api/types'
+import type { Analysis, CaseInput, FailedAfterMerge, NoticeInput, RunDetail, RunSummary, VersionName } from '../api/types'
 import { AiSection } from '../components/AiSection'
 import { MergeRail } from '../components/MergeRail'
 import { Recipients } from '../components/Recipients'
@@ -25,7 +25,7 @@ import { expectedRecipients, isNoticeCheck, isNoticeInput, noticeRows } from '..
 import { q1Existing, q2What, q3Fixed } from '../model/questions'
 import { cellState, columnsOf, type CellState } from '../model/run'
 import { href, navigate } from '../router'
-import { failedAfterMerge, nextStep, storyOf, teamTestWarning, versionOk } from '../model/story'
+import { expectedRefusals, failedAfterMerge, nextStep, storyOf, teamTestWarning, unexplainedRefusals, versionOk } from '../model/story'
 import { BookingImpact, BookingMatrixRows, BookingSiblings, bookingFixRows } from './booking'
 import { CustomImpact } from './custom'
 import { isBookingCheck, isBookingInput } from '../model/booking'
@@ -72,6 +72,54 @@ export function CompareView({ run, related, input }: { run: RunDetail; related: 
         <EnvironmentPanel run={run} />
       </section>
     </div>
+  )
+}
+
+/**
+ * 합친 결과에서만 거절된 요청을 사람이 보고 정상이라고 확인한다. 이유를 적어야 하고, 규칙 목록에 승인한 기록으로 남는다.
+ * 똑같은 상황에만 쓰이므로 무엇을 확인하는지 그대로 보여 준다.
+ */
+function ConfirmRefusal({ projectId, runId, confirm }: { projectId: string; runId: string; confirm: NonNullable<FailedAfterMerge['confirm']> }) {
+  const api = useApi()
+  const [why, setWhy] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [err, setErr] = useState<Error | null>(null)
+  if (!api.draftRule) return null
+  const save = async () => {
+    setErr(null)
+    try {
+      await api.draftRule!(projectId, why.trim(), { ...confirm, title: why.trim() }, true)
+      await api.decideRule(projectId, confirm.id, 'adopted')
+      setSaved(true)
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
+  if (saved)
+    return (
+      <p className="verdict-detail" role="status">
+        정상적인 거절로 확인했습니다. 이 결과는 그대로 남고, <a href={href(`/new?from=${runId}`)}>새로 점검</a>하면 확인한 거절로 표시합니다. <a href={href(`/projects/${projectId}`)}>규칙 목록</a>에서 취소할 수 있습니다.
+      </p>
+    )
+  const { seen } = confirm
+  return (
+    <Fold title={`"${confirm.step}" 요청이 거절되는 게 정상인가요?`} hint="이유를 적어 확인합니다">
+      <div className="confirm-refusal">
+        <p className="dim">
+          입력 <Mono>{seen.case}</Mono>(으)로 <Mono>{seen.a}</Mono>와 <Mono>{seen.b}</Mono>을(를) 합칠 때 본 응답만 확인합니다: BASE {seen.responses.BASE}, A {seen.responses.A}, B {seen.responses.B}, 합친 결과 {seen.responses.MERGED}. 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알립니다. 브랜치에 새 커밋이 들어와도 응답이 같으면 확인한 거절로 보고, 코드가 바뀌었다고 함께 적습니다.
+        </p>
+        <label className="rule-field">
+          <span>정상인 이유</span>
+          <input type="text" value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} placeholder="재고가 하나뿐이라 두 번째 주문은 거절돼야 한다" aria-label="정상인 이유" />
+        </label>
+        <div className="proposal-actions">
+          <ActionButton run={save} busyLabel="저장 중…" disabled={!why.trim()}>
+            정상적인 거절로 확인
+          </ActionButton>
+        </div>
+        {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
+      </div>
+    </Fold>
   )
 }
 
@@ -126,6 +174,13 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
               failedAfterMerge(run).map((text) => (
                 <p key={text} className="verdict-warning" role="status">
                   <StatusIcon tone="warn" /> {text}
+                </p>
+              ))}
+            {done && run.projectId && unexplainedRefusals(run).map((m) => m.confirm && <ConfirmRefusal key={m.confirm.id} projectId={run.projectId!} runId={run.runId} confirm={m.confirm} />)}
+            {done &&
+              expectedRefusals(run).map((text) => (
+                <p key={text} className="verdict-detail">
+                  확인한 거절: {text}
                 </p>
               ))}
             {done && testWarning && (

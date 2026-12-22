@@ -60,7 +60,7 @@ public final class HttpProbe {
 
     /**
      * responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED.
-     * statuses: mustSucceed 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
+     * statuses: mustSucceed 단계와 거절이 있었던 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
      * 뒤의 둘은 있을 때만 기록 파일에 적는다.
      */
     public record Result(String status, String detail, List<String> features, Map<String, String> responses,
@@ -92,9 +92,15 @@ public final class HttpProbe {
         Map<String, List<Integer>> statuses = new LinkedHashMap<>();
         Result r = run(base, in, statuses);
         String detail = r.detail();
+        List<String> watched = in.mustSucceed() == null ? List.of() : in.mustSucceed();
+        // 규칙이 보지 않는 단계는 거절이 있었을 때만 남긴다. 몇 번째가 거절됐는지는 responses만으로 알 수 없다.
+        statuses.entrySet().removeIf(e -> !watched.contains(e.getKey()) && e.getValue().stream().allMatch(s -> s / 100 == 2));
         if (!"OK".equals(r.status())) {
             // 거절된 요청이 돌려줬어야 할 값이 없어 뒤에서 멈추는 일이 많다. 먼저 있었던 거절을 원인 후보로 함께 알린다.
             for (Map.Entry<String, List<Integer>> e : statuses.entrySet()) {
+                if (!watched.contains(e.getKey())) {
+                    continue;
+                }
                 List<Integer> refused = e.getValue().stream().filter(s -> s / 100 != 2).distinct().toList();
                 if (!refused.isEmpty()) {
                     detail += ". 앞서 성공해야 하는 단계 \"" + e.getKey() + "\"이(가) 거절됐다(응답 " + refused.get(0) + ")";
@@ -189,9 +195,7 @@ public final class HttpProbe {
                     return new Result("PROBE_FAILED", "단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
                             + hint(s), features, Map.of(), Map.of(), steps, Map.of(), new Unexpected(c.step(), s));
                 }
-                if (watched) {
-                    statuses.computeIfAbsent(c.step(), k -> new ArrayList<>()).add(s);
-                }
+                statuses.computeIfAbsent(c.step(), k -> new ArrayList<>()).add(s);
                 if (s / 100 == 2 && c.save() != null && !c.save().isEmpty()) {
                     JsonNode json;
                     try {

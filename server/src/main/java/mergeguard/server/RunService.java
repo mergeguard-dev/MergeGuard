@@ -117,7 +117,7 @@ public class RunService {
                 throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", blocked);
             }
             rules = custom.approved(project);
-            if (rules.equals("[]")) {
+            if (!CustomProjects.judging(rules)) {
                 throw new ApiException(HttpStatus.CONFLICT, "NO_APPROVED_RULES",
                         "승인된 규칙이 없어 판정할 수 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 승인하세요");
             }

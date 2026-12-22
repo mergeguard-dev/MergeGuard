@@ -228,7 +228,22 @@ A rule that was approved by mistake or has wrong content is fixed in the rule li
 - If a later request needs a value (`save`) that the refused request should have returned, the run stops there. The result is then inconclusive, not a violation, and the reason also names the request that was refused first.
 - Even without a rule, the result screen and the terminal tell you when a request that succeeded on a branch does not succeed in the merged result. The verdict and the exit code do not change.
 
-Requirements these six cannot express (comparing several tables, change over time and so on) cannot be judged yet.
+**When the refusal is expected.** A refusal after the merge can be correct, for example a 409 when confirming an order that was already cancelled. Open "요청이 거절되는 게 정상인가요?" (Is it normal for this request to be refused?) on the result screen and confirm it with a reason. Without the screen (in CI, for example), take the JSON in the check output, write the reason in the empty `requirement` and `title`, add it with `draft-rule` and approve it. It stays in the rule list as `refusalExpected`, and the approval can be undone or the entry deleted like any rule.
+
+```json
+{"requirement": "취소한 주문은 확정할 수 없다",
+ "rule": {"id": "REFUSAL_OK_5201B99E", "title": "취소한 주문은 확정할 수 없다", "type": "refusalExpected", "step": "확정",
+          "seen": {"case": "stock-example", "setup": "1f0c…(16 digits)", "a": "feature/cancel-order", "b": "feature/deferred-stock",
+                   "responses": {"BASE": "SKIPPED", "A": "SKIPPED", "B": "200", "MERGED": "409"},
+                   "commits": {"A": "16d78fe…", "B": "609504c…"}}}}
+```
+
+- From the next check on, the result reads "문제 없음" (no problem), with "확인한 거절" (confirmed refusal) and the reason below it. The refusal itself is not hidden.
+- **It applies to exactly the same situation only.** The request, the input values, the connection file (`setup` is a fingerprint of these two), the names of the two branches and the responses of all four versions must match. If any of them differs, the check asks again. For a request sent several times, which one was refused also counts. Swapping the two branches is the same situation.
+- Commits are not compared. If new commits land on a branch and all of the above stay the same, the refusal still counts as confirmed, but the line adds "확인한 뒤 코드가 바뀌었습니다" (the code has changed since this was confirmed) with the branch name. `commits` is used only for this. The reason for the refusal (the response body) is not compared, so when you see that line, check that the reason still holds. In CI the commit that adds the confirmation to the target branch is itself a new commit, so the line always appears there.
+- A 404 or 5xx, an unfinished check, and a request covered by a `succeeds` rule cannot be confirmed as expected. The entry is not used for the verdict, so approving only this does not make a check possible.
+
+Requirements the six kinds used for the verdict cannot express (comparing several tables, change over time and so on) cannot be judged yet.
 
 ## 5. Check before merging
 
@@ -391,7 +406,7 @@ When an error occurs, the screen shows a one-line cause and "해결 방법 보�
 | `BUILD_FAILED` | Look at build.log on the run screen. See whether `./gradlew bootJar test` (`mvn package` for Maven) works in the repository. Try a single branch first with `mergeguard try` |
 | 404 or 5xx in the connection test | Match the addresses and bodies in `steps` to that branch's controllers. Put `feature` on requests for features that branch does not have |
 | The "기능 구분" (feature detection) check says it needs attention | The path in `features[].whenFile` exists on no branch, or the text in `whenText` is in that file on no branch. Check for a typo |
-| A request is refused (403 and so on) only in the merged result | The merge may have caused it, and listing the code in `accept` hides it. If the request must succeed, approve a `succeeds` rule and check again |
+| A request is refused (403 and so on) only in the merged result | The merge may have caused it, and listing the code in `accept` hides it. If the request must succeed, approve a `succeeds` rule and check again. If the refusal is expected, confirm it with a reason on the result screen (section 4) |
 | A 404 because the address exists only in some versions | 404 cannot go in `accept`. Put `feature` on that step and tell the versions apart in `features` (with `whenText` if there is no new file) |
 | An unknown Docker image is pulled during the connection test | The repository's own tests pulled it (Testcontainers and the like). `"runTests": false` in the connection file skips the tests |
 | A request or observation gets 401 or 403 | Look at `save` and `headers` of the login step. Make sure the login step was not skipped in that version |

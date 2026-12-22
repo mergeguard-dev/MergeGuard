@@ -146,6 +146,17 @@ export interface NoticeCheck {
 
 export type VersionCheck = NoticeCheck | ({ passed?: boolean } & Record<string, unknown>)
 
+export interface FailedAfterMerge {
+  step: string
+  before: Partial<Record<VersionName, string>>
+  merged: string
+  rules: string[]
+  /** 정상적인 거절로 확인할 수 있을 때, 이유(title)만 더해 승인하면 되는 규칙 */
+  confirm?: { id: string; type: string; step: string; seen: { case: string; setup: string; a: string; b: string; responses: Partial<Record<VersionName, string>>; commits: { A: string; B: string } } }
+  /** 똑같은 상황을 사람이 정상이라고 확인해 둔 규칙. changed는 그 뒤 새 커밋이 들어온 브랜치 */
+  expectedBy?: { id: string; title: string; changed?: string[] }[]
+}
+
 export interface RunRecord {
   runId: string
   parentRunId: string | null
@@ -172,7 +183,7 @@ export interface RunRecord {
     limits?: Record<string, number>
   }
   /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 판정에는 쓰지 않는 알림이다. rules는 그 요청을 보는 succeeds 규칙 */
-  failedAfterMerge?: { step: string; before: Partial<Record<VersionName, string>>; merged: string; rules: string[] }[]
+  failedAfterMerge?: FailedAfterMerge[]
   executions?: Partial<Record<VersionName, Execution>>
   checks: Partial<Record<VersionName, VersionCheck>>
   verdict: { outcome: Outcome; reasons: string[]; findings: Finding[]; fixedOnlyViolations: Finding[] }

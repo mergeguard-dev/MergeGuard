@@ -40,6 +40,44 @@ lacks "충돌" "$S" '| 규칙 |'
 S="$(MG_LABEL=stockroom ./summary.sh PASS "$TMP/out.txt" testdata/run-violation.json)"
 has "통과" "$S" '### MergeGuard (stockroom): ✅ 이 입력에서는 합쳐도 규칙을 지킵니다'
 
+# 통과여도 합친 결과에서만 안 되는 것이 있으면 앱처럼 "확인 필요"로 말한다
+note() { # note <failedAfterMerge 한 건에 더할 JSON> [실행 기록에 더할 jq]
+  jq --argjson more "$1" '.outcome = "PASS" | .violations = [] | .violationCount = 0
+    | .record.failedAfterMerge = [{step:"주문|둘째", before:{BASE:"SKIPPED",A:"201",B:"201"}, merged:"201,409", rules:[]} + $more]'"${2:-}" \
+    testdata/run-violation.json > "$TMP/note.json"
+}
+note '{"confirm":{"id":"REFUSAL_OK_1"}}'
+S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "거절 알림" "$S" '### MergeGuard: ⚠️ 규칙 위반은 없지만 확인이 필요합니다. 브랜치에서 되던 요청이'
+has "거절 알림" "$S" '| 주문\|둘째 | SKIPPED | 201 | 201 | **201,409** |'
+lacks "거절 알림" "$S" '✅'
+S="$(MG_LANG=en ./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "거절 알림 영어" "$S" '⚠️ No rule violation, but check needed. A request that worked on a branch'
+S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/note.json")"
+has "판정 보류의 거절 알림" "$S" '⚠️ 점검을 끝내지 못했습니다'
+has "판정 보류의 거절 알림" "$S" '**201,409**'
+
+note '{"expectedBy":[{"id":"REFUSAL_OK_1","title":"재고는 하나뿐"}]}'
+S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "확인한 거절" "$S" '✅ 이 입력에서는 합쳐도 규칙을 지킵니다'
+has "확인한 거절" "$S" '정상으로 확인해 둔 요청: 주문|둘째 (201,409), 재고는 하나뿐 (`REFUSAL_OK_1`)'
+lacks "확인한 거절" "$S" '| 브랜치에서 되던 요청 |'
+lacks "확인한 거절" "$S" '코드가 바뀌었습니다'
+note '{"expectedBy":[{"id":"REFUSAL_OK_1","title":"재고는 하나뿐","changed":["main"]}]}'
+S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "확인한 뒤 새 커밋" "$S" '✅ 이 입력에서는 합쳐도 규칙을 지킵니다'
+has "확인한 뒤 새 커밋" "$S" '(`REFUSAL_OK_1`). **확인한 뒤 코드가 바뀌었습니다**(새 커밋: `main`)'
+S="$(MG_LANG=en ./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "확인한 뒤 새 커밋 영어" "$S" '**The code has changed since this was confirmed** (new commits on `main`)'
+
+note '{"rules":["READ"]}' ' | .violations = [{rule:"READ",subjectId:"주문",classification:"MERGE_ONLY"}]'
+S="$(./summary.sh VIOLATION "$TMP/out.txt" "$TMP/note.json")"
+lacks "규칙이 잡은 거절" "$S" '| 브랜치에서 되던 요청 |'
+
+note '{"expectedBy":[{"id":"X","title":"x"}]}' ' | .record.executions.MERGED.teamTests = {status:"FAILED",tests:8,failed:1}'
+S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"
+has "합친 결과에서만 테스트 실패" "$S" '⚠️ 규칙 위반은 없지만 확인이 필요합니다. 합친 결과에서만 프로젝트의 테스트가 실패했습니다'
+
 # 실행 기록을 읽지 못해도 점검 출력은 붙는다. 통과로 보이면 안 된다.
 S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/없는-파일.json")"
 has "기록 없음" "$S" '점검을 끝내지 못했습니다. 문제 없음이 아닙니다'
