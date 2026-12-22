@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Analysis, Project, RunDetail, RunSummary } from '../api/types'
+import { DeleteRun } from '../components/DeleteRun'
 import { MergeRail } from '../components/MergeRail'
 import { Badge, Branch, Empty, ErrorBox, Fold, GhostGraph, Loading, StatusIcon } from '../components/ui'
 import { useApi, useAsync } from '../hooks'
@@ -142,7 +143,7 @@ export function RunList({ examples = false }: { examples?: boolean }) {
 
       {runs.state === 'ready' && list.length > 0 && (
         <section className="block">
-          <History runs={list} fixOf={fixOf} projects={allProjects} known={projects.state === 'ready' && api.mode === 'http'} />
+          <History runs={list} fixOf={fixOf} projects={allProjects} known={projects.state === 'ready' && api.mode === 'http'} onDeleted={reload} />
         </section>
       )}
     </div>
@@ -267,7 +268,7 @@ function AnalysisList({ list }: { list: Analysis[] }) {
 }
 
 /** 재실행과 수정본 재검증은 원래 점검 아래에 묶는다 */
-function History({ runs, fixOf, projects, known }: { runs: RunSummary[]; fixOf: Record<string, FixState>; projects: Project[]; known: boolean }) {
+function History({ runs, fixOf, projects, known, onDeleted }: { runs: RunSummary[]; fixOf: Record<string, FixState>; projects: Project[]; known: boolean; onDeleted: () => void }) {
   const [filter, setFilter] = useState<Filter>('all')
   const kind = (r: RunSummary): Filter => {
     const t = listVerdict(r, fixOf[r.runId])
@@ -303,13 +304,30 @@ function History({ runs, fixOf, projects, known }: { runs: RunSummary[]; fixOf: 
         <ul className="history flush">
           {shown.map((r) => (
             <li key={r.runId}>
-              <HistoryRow r={r} fix={fixOf[r.runId]} project={title(r.projectId)} />
-              {filter === 'all' && children(r.runId).map((c) => <HistoryRow key={c.runId} r={c} fix={fixOf[c.runId]} project="" child />)}
+              <HistoryLine r={r} onDeleted={onDeleted}>
+                <HistoryRow r={r} fix={fixOf[r.runId]} project={title(r.projectId)} />
+              </HistoryLine>
+              {filter === 'all' &&
+                children(r.runId).map((c) => (
+                  <HistoryLine key={c.runId} r={c} onDeleted={onDeleted}>
+                    <HistoryRow r={c} fix={fixOf[c.runId]} project="" child />
+                  </HistoryLine>
+                ))}
             </li>
           ))}
         </ul>
       )}
     </>
+  )
+}
+
+/** 이력 한 줄과 그 줄의 지우기. 줄 전체가 링크라서 단추는 링크 밖에 둔다 */
+function HistoryLine({ r, onDeleted, children }: { r: RunSummary; onDeleted: () => void; children: ReactNode }) {
+  return (
+    <div className="hist-line">
+      {children}
+      <DeleteRun runId={r.runId} finished={r.status === 'done' || r.status === 'failed'} onDeleted={onDeleted} label="지우기" />
+    </div>
   )
 }
 

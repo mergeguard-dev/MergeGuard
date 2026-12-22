@@ -5,6 +5,7 @@ import { MergeRail } from '../components/MergeRail'
 import { Recipients } from '../components/Recipients'
 import { hasGuide } from '../guides/guides'
 import { GuideHint } from '../components/Guide'
+import { DeleteRun } from '../components/DeleteRun'
 import { ActionButton, Badge, Branch, Empty, ErrorBox, Fold, IdChips, KV, Loading, Mono, StatusIcon } from '../components/ui'
 import { useApi, useAsync, useRun } from '../hooks'
 import {
@@ -102,6 +103,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
           <span className="dim">
             {formatTime(run.startedAt ?? run.createdAt)}, {formatMs(run.durationMs)}
           </span>
+          <DeleteRun runId={run.runId} finished={done || run.status === 'failed'} onDeleted={() => navigate('/')} />
         </div>
         <div className="verdict-top">
           <div className="verdict-main" role={run.status === 'failed' ? 'alert' : busy ? 'status' : undefined}>

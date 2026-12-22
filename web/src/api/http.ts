@@ -79,6 +79,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getRun: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`).then(normalize),
     createRun: (req: CreateRunRequest) => request<RunDetail>('/api/runs', { method: 'POST', body: JSON.stringify(req) }).then(normalize),
     replay: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}/replay`, { method: 'POST' }).then(normalize),
+    deleteRun: (id) => request<null>(`/api/runs/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
     async getInputText(id) {
       const t = await optionalText(`/api/runs/${encodeURIComponent(id)}/input`)
       if (t === null) throw new ApiError(404, 'INPUT_NOT_FOUND', '입력 파일을 불러오지 못했습니다')
