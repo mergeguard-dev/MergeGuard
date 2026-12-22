@@ -278,12 +278,13 @@ final class FourVersionRunner {
             }
         }
         Path evidence = Files.createDirectories(runDir.resolve(v.name()));
-        List<String> command = domain.buildCommand(src);
+        Path root = domain.projectRoot(src);
+        List<String> command = domain.buildCommand(root);
         if (command == null) {
             return new Prebuilt(src, null, null, null, 0);
         }
         long t0 = System.nanoTime();
-        Exec.Result build = Exec.run(command, src, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+        Exec.Result build = Exec.run(command, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
         return new Prebuilt(src, null, command, build, (System.nanoTime() - t0) / 1_000_000);
     }
 
@@ -295,10 +296,14 @@ final class FourVersionRunner {
 
         domain.source(v, src);
         ProbeCall probeCall = domain.probeCall(READY_SECONDS, v);
-        List<String> buildCommand = built != null ? built.command() : domain.buildCommand(src);
+        // 빌드, 실행 jar 찾기, 팀 테스트 결과 읽기는 프로젝트 폴더에서 한다(보통 저장소 맨 위, 연결 파일에 projectDir이 있으면 그 하위 폴더)
+        Path root = domain.projectRoot(src);
+        List<String> buildCommand = built != null ? built.command() : domain.buildCommand(root);
         if (buildCommand == null) {
-            fail(v, rec, ObservationStatus.BUILD_FAILED,
-                    "빌드 도구를 찾지 못함: 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 한다");
+            fail(v, rec, ObservationStatus.BUILD_FAILED, root.equals(src)
+                    ? "빌드 도구를 찾지 못함: 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 한다. "
+                            + "프로젝트가 하위 폴더에 있으면 연결 파일에 projectDir을 적는다"
+                    : "빌드 도구를 찾지 못함: 이 버전의 " + src.relativize(root) + " 폴더(연결 파일의 projectDir)에 gradlew(Gradle Wrapper)나 pom.xml(Maven)이 없다");
             return;
         }
         if (!buildCommand.equals(BUILD_COMMAND)) {
@@ -306,10 +311,10 @@ final class FourVersionRunner {
         }
         long t0 = System.nanoTime();
         Exec.Result build = built != null ? built.build()
-                : Exec.run(buildCommand, src, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+                : Exec.run(buildCommand, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
         rec.put("buildMs", built != null ? built.buildMs() : (System.nanoTime() - t0) / 1_000_000);
-        rec.put("teamTests", teamTests(src));
-        Path jar = domain.artifact(src);
+        rec.put("teamTests", teamTests(root));
+        Path jar = domain.artifact(root);
         if (build.timedOut()) {
             fail(v, rec, ObservationStatus.TIMEOUT, "빌드 제한 시간 초과");
             return;

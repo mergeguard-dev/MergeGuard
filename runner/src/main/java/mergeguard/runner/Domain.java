@@ -102,6 +102,11 @@ abstract class Domain {
     }
 
     /** @return 이 소스를 빌드할 명령. 빌드 도구를 찾지 못하면 null */
+    /** 복제한 저장소 안에서 빌드할 프로젝트 폴더. 기본은 저장소 맨 위다(직접 등록한 프로젝트는 연결 파일의 projectDir). */
+    Path projectRoot(Path src) {
+        return src;
+    }
+
     List<String> buildCommand(Path src) {
         return FourVersionRunner.BUILD_COMMAND;
     }

@@ -60,6 +60,28 @@ class RealUseCliTest {
     }
 
     @Test
+    void 하위_폴더_프로젝트는_projectDir을_적으면_그_폴더의_빌드_파일로_준비를_확인한다() throws Exception {
+        Path repo = repo("guides", "src/main/java/Coupon.java");
+        Files.deleteIfExists(repo.resolve("gradlew"));
+        Files.deleteIfExists(repo.resolve("pom.xml"));
+        Files.writeString(Files.createDirectories(repo.resolve("complete")).resolve("pom.xml"), "<project/>");
+        cli(repo, "register");
+        cli(repo, "doctor", "guides");
+        assertTrue(out.contains("하위 폴더 complete") && out.contains("\"projectDir\": \"complete\""), out);
+
+        Path file = repo.resolve("mergeguard/adapter.json");
+        Files.writeString(file, Files.readString(file).replaceFirst("\\{", "{\"projectDir\":\"complete\","));
+        cli(repo, "register");
+        cli(repo, "doctor", "guides");
+        assertTrue(out.contains("complete 폴더에 Maven 프로젝트"), out);
+
+        Files.writeString(file, Files.readString(file).replace("\"complete\"", "\"nowhere\""));
+        cli(repo, "register");
+        cli(repo, "doctor", "guides");
+        assertTrue(out.contains("projectDir(nowhere) 폴더에 gradlew도 pom.xml도 없습니다"), out);
+    }
+
+    @Test
     void 인자_하나는_폴더가_있으면_폴더로_없으면_id로_읽는다() throws Exception {
         Path repo = repo("shop", "src/main/java/Coupon.java");
         assertEquals(0, cli(tmp, "register", "shop"), out);

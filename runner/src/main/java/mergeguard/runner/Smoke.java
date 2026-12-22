@@ -49,14 +49,18 @@ final class Smoke {
                 return fail(out, "복제 실패", List.of(), cloned.output(), null);
             }
             domain.source(Version.A, src);
-            List<String> build = domain.buildCommand(src);
+            Path root = domain.projectRoot(src);
+            List<String> build = domain.buildCommand(root);
             if (build == null) {
-                return fail(out, "빌드 도구를 찾지 못했습니다. 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 합니다", List.of(), null, null);
+                return fail(out, root.equals(src)
+                        ? "빌드 도구를 찾지 못했습니다. 저장소 최상위에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 합니다"
+                        : "빌드 도구를 찾지 못했습니다. " + src.relativize(root) + " 폴더(연결 파일의 projectDir)에 gradlew(Gradle Wrapper) 또는 pom.xml(Maven)이 있어야 합니다",
+                        root.equals(src) ? List.of("프로젝트가 하위 폴더에 있으면 연결 파일에 \"projectDir\": \"<폴더>\" 를 적습니다") : List.of(), null, null);
             }
             Path evidence = Files.createDirectories(work.resolve("evidence"));
             long t0 = System.nanoTime();
-            Exec.Result built = Exec.run(build, src, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
-            Path jar = domain.artifact(src);
+            Exec.Result built = Exec.run(build, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+            Path jar = domain.artifact(root);
             out.printf("  빌드   %s  %.1f초  %s%n", String.join(" ", build), (System.nanoTime() - t0) / 1e9,
                     built.timedOut() ? "시간 초과" : jar == null ? "실패" : "정상");
             if (built.timedOut()) {
@@ -69,7 +73,7 @@ final class Smoke {
                         + (hints.isEmpty() ? ". 아래 빌드 로그 끝부분의 첫 오류를 보세요" : ""), hints, built.output(), null);
             }
             if (jar == null) {
-                return fail(out, noJar(src), List.of(), built.output(), null);
+                return fail(out, noJar(root), List.of(), built.output(), null);
             }
 
             Isolation isolation;

@@ -531,11 +531,20 @@ public class CustomProjects {
                 ? "등록한 경로에서 저장소를 열 수 없거나 로컬 브랜치가 없습니다. server/bin/mergeguard doctor " + p.id()
                         + "로 경로를 확인하세요. 저장소를 만들면 서버를 다시 켜지 않아도 보이고, 경로가 바뀌었으면 register를 다시 실행하세요"
                 : "로컬 브랜치 " + branches.size() + "개");
-        boolean gradlew = Files.isRegularFile(p.repo().resolve("gradlew"));
+        // 연결 파일에 projectDir이 있으면 빌드 파일을 그 하위 폴더에서 찾는다. 실행기가 빌드하는 곳과 같은 폴더다.
+        Adapter known = p.custom() ? adapter(p).value() : null;
+        String sub = known == null ? null : known.projectDir();
+        Path root = sub == null ? p.repo() : p.repo().resolve(sub);
+        String where = sub == null ? "" : sub + " 폴더에 ";
+        boolean gradlew = Files.isRegularFile(root.resolve("gradlew"));
         // Maven은 직접 등록한 프로젝트만 빌드한다. 공지·예약 예제는 고정된 Gradle 실행 규격을 쓴다.
-        boolean maven = p.custom() && Files.isRegularFile(p.repo().resolve("pom.xml"));
-        add(out, "gradle", gradlew || maven, gradlew ? "Gradle Wrapper 있음"
-                : maven ? (Files.isRegularFile(p.repo().resolve("mvnw")) ? "Maven Wrapper 있음" : "Maven 프로젝트(pom.xml). 이 PC의 mvn으로 빌드합니다")
+        boolean maven = p.custom() && Files.isRegularFile(root.resolve("pom.xml"));
+        List<String> nested = sub == null && p.custom() && !gradlew && !maven ? RepoImporter.projectFolders(p.repo()) : List.of();
+        add(out, "gradle", gradlew || maven, gradlew ? where + "Gradle Wrapper 있음"
+                : maven ? where + (Files.isRegularFile(root.resolve("mvnw")) ? "Maven Wrapper 있음" : "Maven 프로젝트(pom.xml). 이 PC의 mvn으로 빌드합니다")
+                : sub != null ? "연결 파일의 projectDir(" + sub + ") 폴더에 gradlew도 pom.xml도 없습니다. 지금 꺼내 둔 브랜치에 그 폴더가 있는지, 폴더 이름이 맞는지 확인하세요"
+                : !nested.isEmpty() ? "저장소 최상위에 gradlew도 pom.xml도 없습니다. 하위 폴더 " + String.join(", ", nested)
+                        + " 에 빌드 파일이 있습니다. 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 점검할 폴더를 적으면 그 폴더에서 빌드합니다"
                 : "저장소 최상위에 gradlew도 pom.xml도 없습니다. Gradle Wrapper(gradle wrapper로 만들 수 있음)나 Maven을 쓰는 Spring Boot 프로젝트를 실행합니다");
         if (p.custom()) {
             ParseResult<Adapter> a = adapter(p);

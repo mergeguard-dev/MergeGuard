@@ -229,6 +229,28 @@ class CustomDomainTest {
     }
 
     @Test
+    void projectDir이_있으면_그_하위_폴더에서_빌드하고_jar를_찾는다(@TempDir Path src) throws IOException {
+        assertEquals(src, domain().projectRoot(src), "적지 않으면 저장소 맨 위");
+
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8),
+                ADAPTER.replaceFirst("\\{", "{\"projectDir\":\"services/order\","), RULES);
+        assertTrue(d.parse());
+        Path root = d.projectRoot(src);
+        assertEquals(src.resolve("services/order"), root);
+        assertNull(d.buildCommand(root), "그 폴더가 없는 버전은 빌드 도구 없음으로 끝난다");
+
+        Files.createDirectories(root);
+        Files.writeString(src.resolve("pom.xml"), "<project/>");
+        assertNull(d.buildCommand(root), "저장소 맨 위의 빌드 파일은 보지 않는다");
+        Files.writeString(root.resolve("gradlew"), "#!/bin/sh");
+        assertEquals(FourVersionRunner.BUILD_COMMAND, d.buildCommand(root));
+
+        Path jar = Files.writeString(Files.createDirectories(root.resolve("build/libs")).resolve("order-1.0.jar"), "x");
+        Files.writeString(Files.createDirectories(src.resolve("build/libs")).resolve("other-1.0.jar"), "x");
+        assertEquals(jar, d.artifact(root));
+    }
+
+    @Test
     void Maven_산출물은_target에서_실행_jar_하나를_찾는다(@TempDir Path src) throws IOException {
         Domain d = domain();
         Path target = Files.createDirectories(src.resolve("target"));

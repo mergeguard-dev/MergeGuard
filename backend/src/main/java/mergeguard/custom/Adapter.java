@@ -34,11 +34,14 @@ import tools.jackson.databind.node.ObjectNode;
  * @param env           앱을 켤 때 줄 환경변수(시험용 값만)
  * @param services      앱과 같은 격리 네트워크에 함께 띄울 컨테이너(DB 등). 이 PC에 이미 있는 이미지여야 한다
  * @param buildParallel 함께 빌드할 버전 수(1~4). 0이면 기본값. 실행과 관측은 언제나 한 번에 하나다
+ * @param projectDir    빌드할 프로젝트가 저장소의 하위 폴더에 있을 때 그 폴더(예 complete, services/order). null이면 저장소 맨 위.
+ *                      빌드 명령, 실행 jar 찾기(artifact도 이 폴더 기준), 팀 테스트 결과 읽기를 이 폴더에서 한다.
+ *                      features의 whenFile은 지금처럼 저장소 맨 위 기준이다
  */
 public record Adapter(String profile, String artifact, String featuresPath, String resetPath, JsonNode resetBody,
         List<Step> steps, List<Observe> observe, JsonNode inputSchema, JsonNode exampleInput, List<Feature> features,
         String readyPath, boolean runTests, int buildSeconds, Map<String, String> headers, Map<String, String> env,
-        List<Service> services, int buildParallel) {
+        List<Service> services, int buildParallel, String projectDir) {
 
     /**
      * 소스에 whenFile이 있는 버전에서 켜진 것으로 보는 기능. whenText가 있으면 그 파일에 그 글자가 있어야 켜진 것으로 본다
@@ -84,7 +87,9 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     private static final Pattern ROWS_AT = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}(\\.[A-Za-z_][A-Za-z0-9_]{0,59}){0,5}$");
     private static final Set<String> FIELDS = Set.of("schemaVersion", "profile", "artifact", "featuresPath", "features",
             "resetPath", "resetBody", "readyPath", "runTests", "buildSeconds", "steps", "observe", "inputSchema",
-            "exampleInput", "headers", "env", "services", "buildParallel");
+            "exampleInput", "headers", "env", "services", "buildParallel", "projectDir");
+    /** 저장소 안의 하위 폴더. 위로 올라가는 경로(..)와 절대 경로, 역슬래시는 받지 않는다 */
+    private static final Pattern PROJECT_DIR = Pattern.compile("^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}){0,5}$");
     /** 앞 단계가 저장한 값을 가리키는 이름. 입력값 이름으로는 쓸 수 없다. */
     public static final String SAVED = "saved";
     /** 실행 중에 채울 자리. 이름 뒤의 [열쇠]는 반복 항목마다 따로 저장한 값을 가리킨다. */
@@ -130,6 +135,10 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         String artifact = text(r, "artifact");
         if (r.has("artifact") && (artifact == null || !ARTIFACT.matcher(artifact).matches())) {
             err.add("artifact: 프로젝트 안의 .jar 상대 경로여야 한다 (예 build/libs/app.jar)");
+        }
+        String projectDir = text(r, "projectDir");
+        if (r.has("projectDir") && (projectDir == null || !PROJECT_DIR.matcher(projectDir).matches())) {
+            err.add("projectDir: 저장소 안의 하위 폴더 상대 경로여야 한다 (예 complete 또는 services/order). 맨 위면 이 항목을 뺀다");
         }
         String featuresPath = r.has("featuresPath") ? fixedPath(r, "featuresPath", "", err) : null;
         String reset = r.has("resetPath") ? fixedPath(r, "resetPath", "", err) : null;
@@ -313,8 +322,13 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 ? new ParseResult<>(new Adapter(profile, artifact, featuresPath, reset, r.get("resetBody"), List.copyOf(steps),
                         List.copyOf(observe), r.get("inputSchema"), r.get("exampleInput"), List.copyOf(features), ready,
                         !r.has("runTests") || r.get("runTests").asBoolean(), buildSeconds, headers, env,
-                        List.copyOf(services), buildParallel), List.of())
+                        List.copyOf(services), buildParallel, projectDir), List.of())
                 : new ParseResult<>(null, List.copyOf(err));
+    }
+
+    /** 빌드할 프로젝트 폴더. projectDir이 없으면 저장소 맨 위 그대로다. */
+    public java.nio.file.Path projectRoot(java.nio.file.Path repo) {
+        return projectDir == null ? repo : repo.resolve(projectDir);
     }
 
     /** 앱에 묻지 않고 소스 파일로 기능을 정하는 연결인지. */
