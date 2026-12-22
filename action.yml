@@ -215,7 +215,10 @@ runs:
         [ -z "$ADAPTER" ] || ARGS+=(--adapter "$(cd "$(dirname "$ADAPTER")" && pwd)/$(basename "$ADAPTER")")
         # register는 등록 뒤 점검 항목을 보여 준다. 규칙은 바로 아래에서 저장소 파일로 적용하므로 "필요 rules: 승인된 규칙이 없습니다" 줄은 CI에서 빼고, 실패하면 모두 보인다.
         REG_OUT="$(mergeguard register "${ARGS[@]}" 2>&1)" || { echo "$REG_OUT"; exit 1; }
-        printf '%s\n' "$REG_OUT" | grep -v '^ *필요 rules:' || true
+        REG_OUT="$(printf '%s\n' "$REG_OUT" | grep -v '^ *필요 rules:' || true)"
+        # 남은 '필요' 항목이 없으면 "위의 '필요' 항목을 마치면…" 줄도 가리킬 것이 없으므로 뺀다
+        printf '%s\n' "$REG_OUT" | grep -q '^ *필요 ' || REG_OUT="$(printf '%s\n' "$REG_OUT" | grep -v '^등록은 됐습니다' || true)"
+        printf '%s\n' "$REG_OUT"
 
         RULES="${RULES:-$DIR/mergeguard/rules.json}"
         NAME="$(basename "$RULES")"
