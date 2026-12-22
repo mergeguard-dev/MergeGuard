@@ -111,7 +111,7 @@ When something fails, the error shows one line of cause and a "해결 방법 보
 
 ### Three steps to prepare a check
 
-A loaded repository is prepared in order: connection file, rules, check. The connection file lists the requests to send to all four versions and where to read the results. Rules are drafted by Claude or written by a person, and **only rules a person approved** are used for the verdict.
+A loaded repository is prepared in order: connection file, rules, check. The connection file lists the requests to send to all four versions and where to read the results. Rules are drafted by Claude or written by a person, and **only rules a person approved** are used for the verdict. After approving or rejecting a rule you can still undo the decision ("승인 취소", "Undo approval"), edit it and submit it again ("고치기", "Edit"), or delete it ("지우기", "Delete") from the rule list. An edited rule goes back to a draft, so it must be approved again before it is used.
 
 If an AI is connected, "AI에게 준비 맡기기" ("Let AI prepare") on this screen returns a connection-file draft and rule candidates in one click. The server reads the source and hands it to the connected AI, starts both branches to try the draft, and asks the AI to fix it if the try fails. One click calls the AI up to 4 times, so a paid service may charge that much, and the app from that repository runs on your machine with an AI draft that no person has read yet. Both points are written right above the button. Press it only on repositories you trust. No plugin or terminal is needed: your job is to read and approve the drafts. Preparing with Claude Code, or writing everything yourself, still works.
 
