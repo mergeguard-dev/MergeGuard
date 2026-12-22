@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import { ApiError } from '../api/client'
 import type { Analysis, ProjectDetail, RuleSet } from '../api/types'
 import { AI_DOWN, GUIDES, detectOs, fillPort, findGuide, hasGuide } from '../guides/guides'
+import { initialLang } from '../i18n'
 import { mockAnalysis } from '../test/analysis'
 import { fakeApi } from '../test/fakeApi'
 
@@ -150,6 +151,61 @@ it('도움말 화면은 모든 오류 안내를 묶어 보여 준다', async () 
   render(<App api={fakeApi()} />)
   expect(await screen.findByRole('heading', { name: '도움말' })).toBeInTheDocument()
   for (const code of ['START_PORT_IN_USE', 'BUILD_FAILED', 'GITHUB_LOGIN', 'AI_FAILED', 'INVALID_ADAPTER', 'SERVER_UNREACHABLE']) expect(screen.getByText(code)).toBeInTheDocument()
+})
+
+it('도움말 화면은 개념 설명과 자주 묻는 것을 오류 목록보다 먼저 보여 준다', async () => {
+  window.location.hash = '#/help'
+  render(<App api={fakeApi()} />)
+  const concepts = await screen.findByRole('heading', { name: '먼저 알아 둘 것' })
+  for (const title of ['MergeGuard가 하는 일', '어떤 저장소가 되나', '연결 파일(adapter.json)이란', '규칙 종류 다섯 가지', '결과 읽는 법'])
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+  // 규칙 종류 다섯 가지가 모두 표에 있다
+  for (const kind of ['each', 'unique', 'group', 'perInput', 'noOverlap']) expect(screen.getByText(new RegExp(`\\(${kind}\\)`))).toBeInTheDocument()
+  expect(screen.getByText('AI가 꼭 있어야 하나요?')).toBeInTheDocument()
+  const errors = screen.getByRole('heading', { name: '오류가 났을 때 할 일' })
+  const faq = screen.getByRole('heading', { name: '자주 묻는 것' })
+  expect(concepts.compareDocumentPosition(faq) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(faq.compareDocumentPosition(errors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // 오류 코드는 종류별로 접혀 있다
+  const group = screen.getByText('START_PORT_IN_USE').closest('details')!.parentElement!.closest('details')!
+  expect(group).not.toHaveAttribute('open')
+  expect(within(group).getByText('MergeGuard를 켤 때')).toBeInTheDocument()
+})
+
+it('언어를 English로 바꾸면 메뉴와 도움말이 영어로 보이고 다음에도 기억한다', async () => {
+  window.location.hash = '#/help'
+  const first = render(<App api={fakeApi()} />)
+  await screen.findByRole('heading', { name: '도움말' })
+  await userEvent.click(screen.getByRole('button', { name: 'English' }))
+  expect(await screen.findByRole('heading', { name: 'Help' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'The five kinds of rule' })).toBeInTheDocument()
+  expect(screen.getByText('Do I need an AI?')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Check before merge' })).toHaveAttribute('href', '#/new')
+  expect(document.documentElement.lang).toBe('en')
+  expect(window.localStorage.getItem('mergeguard.lang')).toBe('en')
+  first.unmount()
+  // 다시 열어도 영어다. 아직 옮기지 않은 화면에서는 그렇다고 알린다
+  window.location.hash = '#/start'
+  const second = render(<App api={fakeApi()} />)
+  expect(await screen.findByRole('heading', { name: 'Getting started' })).toBeInTheDocument()
+  expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  second.unmount()
+  window.location.hash = '#/help/errors/BUILD_FAILED'
+  render(<App api={fakeApi()} />)
+  expect(await screen.findByRole('note')).toHaveTextContent(/still in Korean/)
+  await userEvent.click(screen.getByRole('button', { name: '한국어' }))
+  expect(await screen.findByRole('heading', { name: '문제가 생겼을 때 할 일' })).toBeInTheDocument()
+  expect(screen.queryByRole('note')).not.toBeInTheDocument()
+})
+
+it('고른 언어가 없으면 브라우저 언어가 한국어일 때만 한국어로 시작한다', () => {
+  window.localStorage.removeItem('mergeguard.lang')
+  const lang = vi.spyOn(window.navigator, 'language', 'get')
+  lang.mockReturnValue('ko-KR')
+  expect(initialLang()).toBe('ko')
+  lang.mockReturnValue('en-US')
+  expect(initialLang()).toBe('en')
+  lang.mockRestore()
 })
 
 it('잡지 못한 요청 오류도 조용히 사라지지 않고 안내 화면으로 간다', async () => {
