@@ -126,6 +126,8 @@ The result screen shows, in order, which version broke first, what went wrong fo
 
 ![Result screen of the lab-booking example: after the merge, two bookings of the same lab overlap by 10 minutes](docs/images/result-booking.png)
 
+If a check takes too long or you picked the wrong branch, stop it with "점검 취소" ("Cancel check") on the result screen. MergeGuard ends the running build and app and removes the containers and temporary folders that check created. A cancelled check stays in the history as "취소함" ("Cancelled") with no verdict, and it is never counted as a pass.
+
 Every number on the screen is read or computed from the run record and the input file. No demo values are hard-coded.
 
 ## Bundled examples
