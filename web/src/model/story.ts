@@ -1,4 +1,4 @@
-import type { Analysis, Finding, RunDetail, RunSummary, VersionName } from '../api/types'
+import type { Analysis, FailedAfterMerge, Finding, RunDetail, RunSummary, VersionName } from '../api/types'
 import { actualValue } from './custom'
 import { reasonLabel, reasonSummary, ruleLabel, type Tone } from './labels'
 import { groupFindings } from './notice'
@@ -109,21 +109,34 @@ export function teamTestWarning(run: RunDetail): TeamTestWarning | null {
 
 /**
  * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청 알림. 판정은 바꾸지 않는다.
- * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청은 되풀이하지 않는다.
+ * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청과, 사람이 똑같은 상황을 정상으로 확인해 둔 요청은 뺀다.
  */
-export function failedAfterMerge(run: RunDetail): string[] {
+export function unexplainedRefusals(run: RunDetail): FailedAfterMerge[] {
   const found = run.violations.filter((f) => f.classification === 'MERGE_ONLY').map((f) => f.rule)
-  return (run.record?.failedAfterMerge ?? [])
-    .filter((m) => !m.rules.some((r) => found.includes(r)))
-    .map((m) => {
-      const worked = (['A', 'B'] as const).filter((v) => /^2\d\d(,2\d\d)*$/.test(m.before[v] ?? ''))
-      const next = m.rules.length
-        ? `규칙 ${m.rules.join(', ')}이(가) 보는 요청입니다.`
-        : /404|5\d\d/.test(m.merged)
-          ? '합친 결과의 앱 로그를 확인하세요.'
-          : '성공해야 하는 요청이면 규칙 종류 "요청이 성공해야 함"으로 규칙을 승인하고 다시 점검하세요.'
-      return `요청 "${m.step}": ${worked.join(', ')}에서는 성공했는데 합친 결과에서는 응답 ${m.merged}입니다. 합쳐서 생긴 문제일 수 있습니다. ${next} 이 알림은 판정에 쓰지 않아 위 판정은 그대로입니다.`
-    })
+  return (run.record?.failedAfterMerge ?? []).filter((m) => !m.rules.some((r) => found.includes(r)) && !m.expectedBy?.length)
+}
+
+/** 사람이 정상적인 거절로 확인해 둔 요청. 제목은 바꾸지 않지만 숨기지 않고 적는다. */
+export function expectedRefusals(run: RunDetail): string[] {
+  return (run.record?.failedAfterMerge ?? []).flatMap((m) =>
+    (m.expectedBy ?? []).map(
+      (by) =>
+        `요청 "${m.step}"은(는) 합친 결과에서만 응답 ${m.merged}입니다. 정상적인 거절로 확인해 둔 상황과 같습니다: ${by.title} (${by.id})` +
+        (by.changed?.length ? `. 확인한 뒤 코드가 바뀌었습니다(새 커밋: ${by.changed.join(', ')}). 거절된 이유가 그대로인지 확인하세요` : ''),
+    ),
+  )
+}
+
+export function failedAfterMerge(run: RunDetail): string[] {
+  return unexplainedRefusals(run).map((m) => {
+    const worked = (['A', 'B'] as const).filter((v) => /^2\d\d(,2\d\d)*$/.test(m.before[v] ?? ''))
+    const next = m.rules.length
+      ? `규칙 ${m.rules.join(', ')}이(가) 보는 요청입니다.`
+      : /404|5\d\d/.test(m.merged)
+        ? '합친 결과의 앱 로그를 확인하세요.'
+        : '성공해야 하는 요청이면 규칙 종류 "요청이 성공해야 함"으로 규칙을 승인하고 다시 점검하세요.'
+    return `요청 "${m.step}": ${worked.join(', ')}에서는 성공했는데 합친 결과에서는 응답 ${m.merged}입니다. 합쳐서 생긴 문제일 수 있습니다. ${next} 이 알림은 판정에 쓰지 않아 위 판정은 그대로입니다.`
+  })
 }
 
 /** Git 병합과 팀 테스트만 봤을 때의 상황. 기록에 있는 것만 말한다. */
