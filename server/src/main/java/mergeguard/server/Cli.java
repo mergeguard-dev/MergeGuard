@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 승인 명령은 사람이 앉아 있는 터미널에서만 된다. 파이프나 AI 도구의 셸에는 콘솔이 없어 거절된다.
  */
 final class Cli {
-    static final Set<String> COMMANDS = Set.of("init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
+    static final Set<String> COMMANDS = Set.of("list", "init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     private final Path projectsDir;
@@ -54,6 +54,7 @@ final class Cli {
     int run(String[] args, Console console) {
         try {
             return switch (args[0]) {
+                case "list" -> list();
                 case "init" -> init(args);
                 case "register" -> register(args);
                 case "doctor" -> doctor(args.length > 1 ? args[1] : null);
@@ -164,6 +165,9 @@ final class Cli {
         }
         if (adapter != null && !adapter.equals(dir.resolve("adapter.json"))) {
             Files.copy(adapter, dir.resolve("adapter.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            // 점검에 쓰이는 파일은 이 사본 하나다. 어느 쪽을 고쳐야 하는지 헷갈리지 않게 알린다
+            out.println("연결 파일을 복사했습니다: " + adapter + " → " + dir.resolve("adapter.json")
+                    + " (점검은 이 사본으로 합니다. 앞으로는 화면이나 이 사본을 고치고, 저장소의 파일을 고쳤다면 register를 다시 하세요)");
         }
         JsonNode old = Files.exists(file) ? JSON.readTree(file.toFile()) : JSON.createObjectNode();
         String title = opt.containsKey("title") ? opt.get("title") : old.path("title").asString(id);
@@ -186,6 +190,20 @@ final class Cli {
         if (domain.equals("custom")) {
             out.println("연결이 실제로 되는지는 'mergeguard try " + id + " <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).");
         }
+        return 0;
+    }
+
+    /** 등록한 프로젝트를 한 줄씩 보여 준다. 예제는 서버가 켜질 때 따로 준비하므로 여기에 없다. */
+    private int list() {
+        List<ProjectRegistry.Project> all = new ProjectRegistry(List.of(), projectsDir).all();
+        if (all.isEmpty()) {
+            out.println("등록한 프로젝트가 없습니다. 저장소 폴더에서 'mergeguard register'로 등록하거나, 화면에서 GitHub 주소로 불러오세요");
+            return 0;
+        }
+        for (ProjectRegistry.Project p : all) {
+            out.println(String.format("%-24s %s   %s", p.id(), p.title(), p.repo()));
+        }
+        out.println("지우려면 " + projectsDir + " 아래의 그 id 폴더를 지웁니다(저장소는 건드리지 않습니다)");
         return 0;
     }
 
@@ -343,6 +361,9 @@ final class Cli {
         out.println("  3. exampleInput.values와 inputSchema: 실제 입력 한 건을 합성 값으로 적습니다");
         out.println("  4. 한 브랜치에만 있는 요청에는 feature를 적고 features에서 구분합니다(whenFile, 새 파일이 없으면 whenText)");
         out.println("그다음: mergeguard register, mergeguard try <id> <브랜치>. 항목 설명은 docs/QUICKSTART.md");
+        out.println("register를 하면 이 파일의 사본을 " + projectsDir.resolve("<id>").resolve("adapter.json")
+                + " 에 두고 그 사본으로 점검합니다. 등록한 뒤에는 화면(프로젝트 > 연결 파일)이나 그 사본을 고치세요."
+                + " 이 파일을 다시 고쳤다면 register를 다시 하면 사본이 바뀝니다. GitHub Action은 저장소의 이 파일을 씁니다");
         return 0;
     }
 
@@ -429,7 +450,15 @@ final class Cli {
                 return 1;
             }
         } else {
-            ProjectRegistry.Project p = new ProjectRegistry(List.of(), projectsDir).find(pos.get(0)).orElse(null);
+            ProjectRegistry registry = new ProjectRegistry(List.of(), projectsDir);
+            ProjectRegistry.Project p = registry.find(pos.get(0)).orElse(null);
+            if (p == null) {
+                List<String> ids = registry.all().stream().map(ProjectRegistry.Project::id).toList();
+                out.println("오류: 등록되지 않은 프로젝트입니다: " + pos.get(0));
+                out.println(ids.isEmpty() ? "  등록된 프로젝트가 없습니다. 'mergeguard register'로 먼저 등록하세요"
+                        : "  등록된 프로젝트: " + String.join(", ", ids));
+                return 1;
+            }
             ParseResult<Adapter> a = p != null && p.custom() ? new CustomProjects().adapter(p) : null;
             if (a == null || !a.ok() || a.value().exampleInput() == null) {
                 out.println("오류: 이 프로젝트에는 쓸 예시 입력이 없습니다. --input <입력.json>으로 알려 주세요");

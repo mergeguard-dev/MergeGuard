@@ -1,5 +1,8 @@
 ﻿# MergeGuard 설치본의 윈도우용 명령. 맥과 리눅스의 bin/mergeguard 와 같은 명령을 받는다.
 #   mergeguard start [--server.port=8081] [--no-open]  서버와 화면을 켜고 브라우저로 연다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard status                                 켜져 있는지, 어느 주소인지
+#   mergeguard stop                                   켜 둔 서버를 끈다 (다른 창에서 켠 것도)
+#   mergeguard list                                   등록한 프로젝트 목록
 #   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
@@ -21,7 +24,7 @@ $Data = if ($env:MERGEGUARD_HOME) { $env:MERGEGUARD_HOME } else { Join-Path $env
 $JavaOpts = @('-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8')
 
 function Show-Usage {
-    Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 11 | ForEach-Object { $_ -replace '^# *', '' }
+    Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 14 | ForEach-Object { $_ -replace '^# *', '' }
 }
 
 function Get-JavaMajor([string]$Exe) {
@@ -107,7 +110,39 @@ $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = @()
 if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)] | ForEach-Object { [string]$_ }) }
 
+# 켜 둔 서버의 정보. 서버가 켜질 때 데이터 폴더의 server.json에 적고 꺼질 때 지운다(ServerInfoFile.java).
+$Info = Join-Path (Join-Path $Data 'data') 'server.json'
+# 적힌 프로세스가 아직 살아 있는 java면 그 정보를, 아니면 $null. 번호가 다른 프로그램에 다시 쓰였으면 끄지 않는다.
+function Get-RunningServer {
+    if (-not (Test-Path -LiteralPath $Info)) { return $null }
+    try { $i = Get-Content -LiteralPath $Info -Raw | ConvertFrom-Json } catch { return $null }
+    $p = Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue
+    if ($p -and $p.ProcessName -match '^javaw?$') { return $i }
+    return $null
+}
+
 switch -Regex ($cmd) {
+    '^status$' {
+        $i = Get-RunningServer
+        if ($i) { Write-Output "켜져 있습니다: $($i.url)   (판 $($i.version), 프로세스 $($i.pid))"; exit 0 }
+        Remove-Item -LiteralPath $Info -Force -ErrorAction SilentlyContinue
+        Write-Output '꺼져 있습니다. 켜려면: mergeguard start'
+        exit 1
+    }
+    '^stop$' {
+        $i = Get-RunningServer
+        if (-not $i) { Remove-Item -LiteralPath $Info -Force -ErrorAction SilentlyContinue; Write-Output '켜져 있는 MergeGuard가 없습니다'; exit 0 }
+        Stop-Process -Id ([int]$i.pid) -Force
+        for ($n = 0; $n -lt 30 -and (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Seconds 1 }
+        if (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue) { [Console]::Error.WriteLine("30초 안에 꺼지지 않았습니다(프로세스 $($i.pid)). 켠 창에서 Ctrl+C를 누르세요"); exit 1 }
+        Remove-Item -LiteralPath $Info -Force -ErrorAction SilentlyContinue
+        Write-Output '껐습니다'
+        exit 0
+    }
+    '^list$' {
+        Assert-Java
+        Invoke-Jar @('list')
+    }
     '^(version|--version|-v)$' {
         Write-Output ("MergeGuard " + (Get-Content (Join-Path $App 'VERSION') -Raw).Trim())
         Write-Output "설치 폴더: $App"
@@ -116,7 +151,16 @@ switch -Regex ($cmd) {
     }
     '^start$' {
         Assert-Java
-        Assert-Git
+        # Git이 없어도 서버는 켠다. 화면과 설정, AI 연결은 쓸 수 있고, 저장소를 불러오거나 점검할 때 화면이 Git을 설치하라고 안내한다.
+        $gitDir = Find-GitDir
+        if ($null -eq $gitDir) {
+            [Console]::Error.WriteLine('Git을 찾지 못했습니다. 화면과 설정은 열리지만 저장소를 불러오거나 점검하려면 Git이 필요합니다.')
+            [Console]::Error.WriteLine('Git을 설치한 뒤 MergeGuard를 다시 시작하세요 (예: winget install Git.Git). 설치한 창에서 바로 다시 켜도 됩니다.')
+            $env:MERGEGUARD_GIT_MISSING = '1'
+        } else {
+            if ($gitDir) { $env:Path = $gitDir + ';' + $env:Path }
+            $env:MERGEGUARD_GIT_MISSING = $null
+        }
         $port = 8080
         foreach ($a in $rest) {
             if ($a -like '--server.port=*') {
