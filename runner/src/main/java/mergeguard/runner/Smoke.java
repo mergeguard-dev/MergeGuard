@@ -76,6 +76,12 @@ final class Smoke {
             try {
                 isolation = "docker".equals(req.isolation()) ? Isolation.Docker.prepare(req.image(), work)
                         : new Isolation.LocalProcess();
+            } catch (Isolation.Docker.PrepareFailed e) {
+                boolean image = Isolation.Docker.PrepareFailed.IMAGE.equals(e.code());
+                return fail(out, (image ? "Docker는 켜져 있지만 실행 이미지를 준비하지 못했습니다: " : "Docker에 연결하지 못했습니다: ") + e.getMessage(),
+                        image ? List.of("잠시 뒤 다시 시험하거나, 터미널에서 docker pull " + req.image() + " 로 이미지를 먼저 받아 둡니다")
+                                : List.of("Docker를 켠 뒤 다시 시험합니다"),
+                        null, null);
             } catch (IOException e) {
                 return fail(out, "실행 환경을 준비하지 못했습니다: " + e.getMessage(), List.of(), null, null);
             }
