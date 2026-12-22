@@ -697,8 +697,8 @@ public class AutoSetup {
                 input = Files.createTempFile("mergeguard-setup-", ".json");
                 log = Files.createTempFile("mergeguard-setup-", ".log");
                 JSON.writeValue(input.toFile(), a.value().exampleInput());
-                Process proc = new ProcessBuilder(Install.batSafe(List.of(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
-                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", how)))
+                Process proc = ChildEnv.scrub(new ProcessBuilder(Install.batSafe(List.of(runner.toString(), "try", "--repo", p.repo().toString(), "--ref", branch, "--input", input.toString(),
+                        "--adapter", p.dir().resolve("adapter.json").toString(), "--isolation", how))))
                         .redirectErrorStream(true).redirectOutput(log.toFile()).start();
                 if (!proc.waitFor(20, TimeUnit.MINUTES)) {
                     proc.descendants().forEach(ProcessHandle::destroyForcibly);

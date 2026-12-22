@@ -27,7 +27,8 @@ class AiSettingsEnvTest {
     void 키_모양으로_서비스를_고른다() {
         assertEquals("anthropic", AiSettings.providerOfKey(KEY));
         assertEquals("openai", AiSettings.providerOfKey(OPENAI_KEY));
-        assertEquals("openai", AiSettings.providerOfKey("sk-" + "fake"));
+        assertEquals("openai", AiSettings.providerOfKey("sk-" + "svcacct-fake"));
+        assertNull(AiSettings.providerOfKey("sk-" + "fake"), "그냥 sk-는 여러 회사가 쓰므로 짐작하지 않는다(틀리면 키가 다른 회사로 나간다)");
         assertEquals("openrouter", AiSettings.providerOfKey("sk-" + "or-fake"));
         assertEquals("gemini", AiSettings.providerOfKey("AI" + "zaFake"));
         assertNull(AiSettings.providerOfKey("fake"));
@@ -42,6 +43,9 @@ class AiSettingsEnvTest {
         assertEquals("https://api.openai.com/v1", c.baseUrl());
         assertEquals("anthropic", AiSettings.fromEnv("anthropic", "", OPENAI_KEY).provider(), "서비스를 적으면 키 모양보다 그쪽이 먼저다");
         assertThrows(IllegalStateException.class, () -> AiSettings.fromEnv("", "", "fake-key"), "모양을 모르는 키는 서비스를 적어야 한다");
+        IllegalStateException plain = assertThrows(IllegalStateException.class, () -> AiSettings.fromEnv("", "", "sk-" + "fake"));
+        assertTrue(plain.getMessage().contains("MERGEGUARD_AI_PROVIDER"), plain.getMessage());
+        assertEquals("openai", AiSettings.fromEnv("openai", "", "sk-" + "fake").provider(), "서비스를 적으면 그대로 쓴다");
     }
 
     @Test

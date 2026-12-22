@@ -34,6 +34,17 @@ export MERGEGUARD_URL=http://127.0.0.1:8081
 alias mergeguard="<MergeGuard 폴더>/server/bin/mergeguard"
 ```
 
+화면 없이(서버, CI) AI를 쓰려면 켜기 전에 키를 환경 변수로 준다. 서비스는 키 모양으로 고르고(`sk-ant-…`는 Claude, `sk-proj-…`는 OpenAI), 그 밖의 모양이면 `MERGEGUARD_AI_PROVIDER`를 적어야 켜진다. 화면의 "연결"에서 연결한 것이 있으면 그쪽이 먼저다. 키는 점검하는 앱의 빌드와 실행에는 넘어가지 않는다.
+
+```bash
+export MERGEGUARD_AI_API_KEY=...                # Claude나 OpenAI 키
+export MERGEGUARD_AI_MODEL=claude-haiku-5-5     # 선택. 비우면 서비스의 기본 모델
+export MERGEGUARD_AI_MAX_TOKENS=16000           # 선택. 답 하나의 길이(비용) 상한
+mergeguard start
+```
+
+변수는 [.env.example](../.env.example)에 있다.
+
 ## 2. Claude Code에 플러그인 설치
 
 서버를 켠 다음 Claude Code에서 입력한다. 화면의 "프로젝트 추가"를 펼치면 이 PC의 경로가 채워진 명령을 복사할 수 있다.

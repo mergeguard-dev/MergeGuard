@@ -87,6 +87,14 @@ it('키를 붙여 넣으면 키 모양으로 서비스를 고르고, 서비스�
   fireEvent.click(screen.getByRole('button', { name: '연결' }))
   await waitFor(() => expect(calls.map((c) => c.provider)).toEqual(['openai']))
 
+  // 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로 짐작하지 않고, 서비스를 고르기 전에는 보내지 않는다
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'fake' } })
+  expect(screen.getByText(/키 모양으로 서비스를 알 수 없습니다/)).toBeTruthy()
+  expect(screen.queryByText(/키 모양을 보고 .*로 골랐습니다/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '연결' }))
+  expect(await screen.findByText(/연결하지 않았습니다/)).toBeTruthy()
+  expect(calls).toHaveLength(1)
+
   // 손으로 고른 뒤에는 키 모양으로 바꾸지 않는다
   fireEvent.change(service, { target: { value: 'compatible' } })
   fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'ant-fake' } })
