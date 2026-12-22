@@ -94,6 +94,10 @@ The same content is attached to the run's Summary. When the check runs again on 
 
 GitHub does not let workflows comment on PRs from forks. There the Action does not try; it leaves a notice that the result is in the run's Summary. The check result itself is unaffected.
 
+## GitHub Marketplace
+
+The repository meets the Marketplace listing conditions: public, a single `action.yml` at the root, a name (`MergeGuard check`), a description under 125 characters, and an icon and color (`branding`). Listing it is a manual step: the repository owner accepts the Marketplace Developer Agreement, turns on two-factor authentication, and picks "Publish this Action to the GitHub Marketplace" when drafting a release. It is not listed yet.
+
 ## Inputs
 
 | Name | Default | Meaning |
