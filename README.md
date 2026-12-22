@@ -102,7 +102,7 @@ To check your own Spring Boot project, paste its GitHub URL on the first screen 
 
 ### Start from your repository
 
-Paste a GitHub repository URL on the first screen and MergeGuard clones it to this machine and registers it. It never changes the cloned repository or pushes anywhere.
+Paste a GitHub repository URL on the first screen and MergeGuard clones it to this machine and registers it. It never changes the cloned repository or pushes anywhere. The address can be pasted as it is from the browser or from git: `github.com/owner/repo`, `git@github.com:owner/repo.git`, and URLs ending in `/tree/main` or `/pull/12` all work. If the repository is not one MergeGuard can check yet (no Gradle Wrapper or Maven build at the top level, or not a Spring Boot project), the screen says why right after loading and offers to delete the local copy.
 
 ![The first screen: load a GitHub repository by URL](docs/images/home.png)
 

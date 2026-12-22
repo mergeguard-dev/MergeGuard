@@ -289,12 +289,43 @@ class ImportTest {
         importer.remote = url -> {
             throw new AssertionError("받으러 가면 안 된다: " + url);
         };
-        for (String bad : List.of("", "http://github.com/a/b", "https://github.com/a", "https://github.com/a/b/tree/main", "https://evil.example/a/b",
-                "https://github.com/a/b;rm", "git@github.com:a/b.git", "file:///etc", "https://github.com/a/..", "https://user:pw@github.com/a/b",
-                "https://github.com/a/b --upload-pack=x", "/Users/someone/repo")) {
+        for (String bad : List.of("", "https://github.com/a", "https://evil.example/a/b", "https://github.com.evil.example/a/b", "https://evil.example/github.com/a/b",
+                "https://github.com/a/b;rm", "file:///etc", "https://github.com/a/..", "https://github.com/a/../b", "https://user:pw@github.com/a/b",
+                "https://github.com/a/b --upload-pack=x", "--upload-pack=x/b", "-a/b", "/Users/someone/repo", "../a/b", "a/b/c", "git@evil.example.com:a/b.git",
+                "ext::sh -c x/b", "https://gitlab.com/a/b")) {
             ApiException e = assertThrows(ApiException.class, () -> importer.importRepo(bad), bad);
             assertEquals("IMPORT_URL", e.code(), bad);
         }
+    }
+
+    @Test
+    void 사람이_붙여_넣는_여러_꼴의_GitHub_주소에서_소유자와_저장소를_뽑는다() {
+        for (String ok : List.of("https://github.com/acme/Order-Service", "https://github.com/acme/Order-Service.git", "https://github.com/acme/Order-Service/",
+                "github.com/acme/Order-Service", "http://github.com/acme/Order-Service", "https://www.github.com/acme/Order-Service", "HTTPS://GitHub.com/acme/Order-Service",
+                "git@github.com:acme/Order-Service.git", "git@github.com:acme/Order-Service", "ssh://git@github.com/acme/Order-Service.git",
+                "https://github.com/acme/Order-Service/tree/main", "https://github.com/acme/Order-Service/tree/feature/coupon/src", "https://github.com/acme/Order-Service/pull/12",
+                "https://github.com/acme/Order-Service/pull/12/files#diff-1", "https://github.com/acme/Order-Service/blob/main/README.md?plain=1",
+                "https://github.com/acme/Order-Service?tab=readme-ov-file", "https://github.com/acme/Order-Service#readme", "acme/Order-Service", "  acme/Order-Service.git  ")) {
+            String[] got = RepoImporter.parse(ok);
+            assertTrue(got != null, ok);
+            assertEquals("acme/Order-Service", got[0] + "/" + got[1], ok);
+        }
+        assertEquals("my.repo", RepoImporter.parse("https://github.com/acme/my.repo.git")[1]);
+    }
+
+    @Test
+    void 브라우저에서_복사한_주소로도_받고_원래_주소는_저장소_주소로_적는다() throws Exception {
+        importer.remote = url -> {
+            assertEquals("https://github.com/acme/Pasted-Url", url, "git에는 뽑은 이름으로 만든 주소만 넘어간다");
+            return UPSTREAM.toString();
+        };
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        HttpResponse<String> res = post("/api/projects/import", "{\"url\":\"github.com/acme/Pasted-Url/pull/12\"}", self);
+        assertEquals(200, res.statusCode(), res.body());
+        assertEquals("https://github.com/acme/Pasted-Url", registry.find("pasted-url").orElseThrow().origin());
+        HttpResponse<String> ssh = post("/api/projects/import", "{\"url\":\"git@github.com:acme/Pasted-Url.git\"}", self);
+        assertEquals(200, ssh.statusCode(), ssh.body());
+        assertFalse(JSON.readTree(ssh.body()).path("created").asBoolean(), "같은 저장소로 알아본다");
     }
 
     @Test
@@ -319,6 +350,115 @@ class ImportTest {
         assertEquals("IMPORT", e.code());
         assertTrue(registry.find("missing").isEmpty());
         assertFalse(Files.exists(TMP.resolve("projects/missing")));
+    }
+
+    HttpResponse<String> delete(String path, String origin) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + env.getProperty("local.server.port") + path)).DELETE();
+        if (origin != null) {
+            b.header("Origin", origin);
+        }
+        return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void 받지_못한_이유가_로그인으로_풀리는_것이면_그렇게_알린다() {
+        ApiException anon = RepoImporter.explain("remote: Repository not found.\nfatal: repository 'https://github.com/a/b/' not found", false);
+        assertEquals("IMPORT_AUTH", anon.code());
+        assertTrue(anon.getMessage().contains("GitHub에 로그인하면"), anon.getMessage());
+        assertFalse(anon.getMessage().contains("터미널"), "화면에서 할 수 있는 일을 말한다: " + anon.getMessage());
+        ApiException in = RepoImporter.explain("fatal: could not read Username for 'https://github.com': terminal prompts disabled", true);
+        assertEquals("IMPORT_AUTH", in.code());
+        assertTrue(in.getMessage().contains("로그인한 GitHub 계정"), in.getMessage());
+        assertEquals("IMPORT", RepoImporter.explain("fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com", false).code());
+        assertEquals("IMPORT", RepoImporter.explain("fatal: something else", false).code());
+    }
+
+    @Test
+    void 점검할_수_없는_저장소는_이유를_알리고_화면에서_지울_수_있다() throws Exception {
+        // UPSTREAM의 build.gradle에는 Spring Boot가 없다.
+        importer.remote = url -> UPSTREAM.toString();
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        HttpResponse<String> res = post("/api/projects/import", "{\"url\":\"https://github.com/acme/not-boot\"}", self);
+        assertEquals(200, res.statusCode(), res.body());
+        JsonNode why = JSON.readTree(res.body()).path("unsupported");
+        assertEquals(1, why.size(), res.body());
+        assertTrue(why.get(0).asString().contains("Spring Boot"), why.toString());
+        Path repo = Path.of(JSON.readTree(res.body()).path("repoDir").asString());
+        assertTrue(Files.isDirectory(repo.resolve(".git")));
+
+        // 다른 사이트와 Origin 없는 요청(이 PC의 스크립트나 AI)은 지울 수 없다.
+        assertEquals(403, delete("/api/projects/not-boot", "https://evil.example").statusCode());
+        assertEquals(403, delete("/api/projects/not-boot", null).statusCode());
+        assertTrue(registry.find("not-boot").isPresent());
+
+        HttpResponse<String> gone = delete("/api/projects/not-boot", self);
+        assertEquals(200, gone.statusCode(), gone.body());
+        assertTrue(registry.find("not-boot").isEmpty());
+        assertFalse(Files.exists(repo), "받아 둔 저장소 폴더도 지운다");
+        assertFalse(Files.exists(TMP.resolve("projects/not-boot")));
+        assertEquals(404, delete("/api/projects/not-boot", self).statusCode());
+        // 지운 뒤 다시 받으면 처음처럼 받는다.
+        HttpResponse<String> again = post("/api/projects/import", "{\"url\":\"https://github.com/acme/not-boot\"}", self);
+        assertEquals(200, again.statusCode(), again.body());
+        assertTrue(JSON.readTree(again.body()).path("created").asBoolean());
+    }
+
+    @Test
+    void Spring_Boot_저장소는_지원하지_않는다고_하지_않고_빌드_파일이_없으면_그렇게_말한다() throws Exception {
+        Path boot = TestRepos.orders(TMP.resolve("boot-upstream"));
+        Files.writeString(boot.resolve("build.gradle"), "plugins {\n    id 'org.springframework.boot' version '4.0.0'\n}\n");
+        Path pkg = Files.createDirectories(boot.resolve("src/main/java/api"));
+        Files.copy(UPSTREAM.resolve("src/main/java/api/OrderController.java"), pkg.resolve("OrderController.java"));
+        TestRepos.git(boot, "add", ".");
+        TestRepos.git(boot, "commit", "-q", "-m", "boot");
+        importer.remote = url -> boot.toString();
+        Map<String, Object> ok = importer.importRepo("https://github.com/acme/boot-app");
+        assertEquals(List.of(), ok.get("unsupported"), ok.toString());
+
+        // 여러 모듈로 나뉜 프로젝트는 하위 모듈의 빌드 파일에 적혀 있어도 된다.
+        Map<String, Object> reg = Map.of("adapter", "skeleton");
+        Path multi = Files.createDirectories(TMP.resolve("multi/app"));
+        Files.writeString(multi.resolveSibling("gradlew"), "#!/bin/sh\n");
+        Files.writeString(multi.resolveSibling("settings.gradle.kts"), "include(\"app\")\n");
+        Files.writeString(multi.resolve("build.gradle.kts"), "plugins { id(\"org.springframework.boot\") }\n");
+        assertEquals(List.of(), RepoImporter.unsupported(multi.getParent(), reg));
+
+        Path node = Files.createDirectories(TMP.resolve("node-app"));
+        Files.writeString(node.resolve("package.json"), "{}\n");
+        List<String> none = RepoImporter.unsupported(node, reg);
+        assertEquals(1, none.size(), none.toString());
+        assertTrue(none.get(0).contains("빌드 파일"), none.toString());
+
+        Path noWrapper = Files.createDirectories(TMP.resolve("no-wrapper"));
+        Files.writeString(noWrapper.resolve("build.gradle"), "plugins { id 'org.springframework.boot' }\n");
+        List<String> wrap = RepoImporter.unsupported(noWrapper, reg);
+        assertEquals(1, wrap.size(), wrap.toString());
+        assertTrue(wrap.get(0).contains("gradle wrapper"), wrap.toString());
+
+        Path mvc = Files.createDirectories(TMP.resolve("mvc"));
+        Files.writeString(mvc.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>\n");
+        List<String> html = RepoImporter.unsupported(mvc, Map.of("adapter", "none", "htmlOnly", 4));
+        assertEquals(1, html.size(), html.toString());
+        assertTrue(html.get(0).contains("4개"), html.toString());
+    }
+
+    @Test
+    void 직접_등록한_프로젝트와_예제는_화면에서_지우지_않는다() throws Exception {
+        Path dir = Files.createDirectories(TMP.resolve("projects/by-hand"));
+        Files.writeString(dir.resolve("project.json"), JSON.writeValueAsString(Map.of("id", "by-hand", "domain", "custom", "title", "직접 등록",
+                "repo", UPSTREAM.toString())));
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        HttpResponse<String> res = delete("/api/projects/by-hand", self);
+        assertEquals(400, res.statusCode(), res.body());
+        assertEquals("IMPORT", JSON.readTree(res.body()).path("error").asString());
+        assertTrue(Files.isDirectory(UPSTREAM.resolve(".git")), "사람의 저장소 폴더는 그대로다");
+        assertTrue(Files.isRegularFile(dir.resolve("project.json")));
+        assertEquals(400, delete("/api/projects/notice-lab", self).statusCode());
+        // origin만 적어 넣은 등록도, 저장소가 서버의 받는 폴더 밖이면 지우지 않는다.
+        Files.writeString(dir.resolve("project.json"), JSON.writeValueAsString(Map.of("id", "by-hand", "domain", "custom", "title", "직접 등록",
+                "repo", UPSTREAM.toString(), "origin", "https://github.com/acme/by-hand")));
+        assertEquals(400, delete("/api/projects/by-hand", self).statusCode());
+        assertTrue(Files.isDirectory(UPSTREAM.resolve(".git")));
     }
 
     @Test

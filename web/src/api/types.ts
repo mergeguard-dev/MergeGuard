@@ -31,6 +31,8 @@ export interface ImportResult {
   adapter: 'repo' | 'repo-invalid' | 'skeleton' | 'kept' | 'none'
   adapterFile: string
   repoDir: string
+  /** 지금 점검할 수 없는 저장소면 그 이유들. 쓸 수 있어 보이면 빈 목록. 예전 서버에는 없다 */
+  unsupported?: string[]
 }
 
 export interface Refs {

@@ -25,13 +25,22 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * GitHub 저장소를 이 PC로 받아 와 프로젝트로 등록한다. 화면에서 주소를 받는 유일한 곳이다.
- * 받는 주소는 https://github.com/소유자/저장소 꼴뿐이고, 받은 것은 서버의 저장소 폴더 안에만 둔다.
+ * 받는 곳은 github.com의 저장소뿐이다. 주소는 사람이 붙여 넣는 여러 꼴(https 없이, git@github.com:…, 브라우저 주소창의 …/tree/main, …/pull/12)에서
+ * 소유자와 저장소 이름만 뽑아 https://github.com/소유자/저장소 로 고쳐 받는다. 받은 것은 서버의 저장소 폴더 안에만 둔다.
  * 받기(clone, fetch)는 코드를 실행하지 않는다: 훅과 하위 모듈을 끄고, 로그인 창을 띄우지 않는다.
- * 비공개 저장소는 이 PC의 git에 이미 저장된 로그인으로만 받는다. 토큰이나 비밀번호는 받지 않는다.
+ * 비공개 저장소는 연결 화면에서 한 GitHub 로그인이나 이 PC의 git에 이미 저장된 로그인으로 받는다. 주소로 토큰이나 비밀번호를 받지 않는다.
  */
 public final class RepoImporter {
+    private static final String OWNER = "([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))";
+    private static final String NAME = "([A-Za-z0-9._-]{1,100}?)(?:\\.git)?";
+    /** 브라우저 주소. https://, http://, www. 는 없어도 되고, 저장소 뒤의 경로(/tree/main, /pull/12), ?와 # 뒤는 버린다. */
     static final Pattern GITHUB = Pattern.compile(
-            "^https://github\\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\\.git)?/?$");
+            "^(?:https?://)?(?:www\\.)?github\\.com/" + OWNER + "/" + NAME + "(?:[/?#]\\S*)?$", Pattern.CASE_INSENSITIVE);
+    /** git이 쓰는 SSH 주소: git@github.com:소유자/저장소.git, ssh://git@github.com/소유자/저장소.git */
+    static final Pattern GITHUB_SSH = Pattern.compile(
+            "^(?:ssh://)?git@github\\.com[:/]" + OWNER + "/" + NAME + "/?$", Pattern.CASE_INSENSITIVE);
+    /** 소유자/저장소 만 적은 것 */
+    static final Pattern SHORT = Pattern.compile("^" + OWNER + "/" + NAME + "/?$");
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private static final int CLONE_SECONDS = 600;
 
@@ -57,14 +66,13 @@ public final class RepoImporter {
 
     /** @return 프로젝트 id와, 연결 파일을 어떻게 마련했는지 */
     public Map<String, Object> importRepo(String rawUrl) {
-        String url = rawUrl == null ? "" : rawUrl.strip();
-        Matcher m = GITHUB.matcher(url);
-        if (!m.matches() || m.group(2).equals(".") || m.group(2).equals("..")) {
+        String[] parsed = parse(rawUrl);
+        if (parsed == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "IMPORT_URL",
-                    "GitHub 저장소 주소를 https://github.com/소유자/저장소 꼴로 적어 주세요. 다른 곳의 저장소는 이 PC에 복제한 뒤 터미널에서 mergeguard register로 등록합니다");
+                    "GitHub 저장소 주소로 읽지 못했습니다. https://github.com/소유자/저장소 처럼 적어 주세요. GitHub가 아닌 곳의 저장소는 이 PC에 복제한 뒤 터미널에서 mergeguard register로 등록합니다");
         }
-        String owner = m.group(1);
-        String name = m.group(2);
+        String owner = parsed[0];
+        String name = parsed[1];
         String origin = "https://github.com/" + owner + "/" + name;
         synchronized (lock) {
             try {
@@ -84,11 +92,28 @@ public final class RepoImporter {
                 out.put("created", fresh);
                 out.put("repoDir", repo.toString());
                 out.putAll(register(id, owner + "/" + name, origin, repo));
+                out.put("unsupported", unsupported(repo, out));
                 return out;
             } catch (IOException e) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "저장소를 받는 중 파일 오류: " + e.getMessage());
             }
         }
+    }
+
+    /**
+     * 사람이 붙여 넣은 글에서 소유자와 저장소 이름을 뽑는다. GitHub 저장소로 읽을 수 없으면 null.
+     * 뽑은 두 이름만 쓰므로, 주소에 섞인 다른 글자(로그인 정보, 옵션처럼 보이는 글)는 git에 넘어가지 않는다.
+     */
+    static String[] parse(String rawUrl) {
+        String url = rawUrl == null ? "" : rawUrl.strip();
+        for (Pattern p : List.of(GITHUB, GITHUB_SSH, SHORT)) {
+            Matcher m = p.matcher(url);
+            if (m.matches()) {
+                String name = m.group(2);
+                return name.equals(".") || name.equals("..") ? null : new String[] {m.group(1), name};
+            }
+        }
+        return null;
     }
 
     /** 이미 받아 둔 저장소를 GitHub의 지금 상태로 맞춘다. */
@@ -163,6 +188,102 @@ public final class RepoImporter {
         return out;
     }
 
+    private static final List<String> ROOT_BUILD_FILES = List.of("build.gradle", "build.gradle.kts", "pom.xml");
+    private static final Pattern BUILD_FILE = Pattern.compile("(?:build|settings)\\.gradle(?:\\.kts)?|pom\\.xml|libs\\.versions\\.toml|.*\\.gradle(?:\\.kts)?");
+    private static final Pattern SPRING_BOOT = Pattern.compile("spring[-.]?boot|springframework\\.boot", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 받아 온 저장소가 지금 점검할 수 있는 종류가 아니면 그 이유들. 쓸 수 있어 보이면 빈 목록.
+     * 파일을 읽기만 하고 아무것도 실행하지 않는다. 화면은 이 이유를 보여 주고, 그래도 열지 지울지 사람이 고른다.
+     */
+    static List<String> unsupported(Path repo, Map<String, Object> registered) throws IOException {
+        List<String> why = new ArrayList<>();
+        boolean gradlew = Files.isRegularFile(repo.resolve("gradlew"));
+        boolean maven = Files.isRegularFile(repo.resolve("pom.xml"));
+        boolean gradle = Files.isRegularFile(repo.resolve("build.gradle")) || Files.isRegularFile(repo.resolve("build.gradle.kts"))
+                || Files.isRegularFile(repo.resolve("settings.gradle")) || Files.isRegularFile(repo.resolve("settings.gradle.kts"));
+        if (!gradlew && !maven) {
+            why.add(gradle ? "Gradle 프로젝트인데 저장소 최상위에 Gradle Wrapper(gradlew)가 없습니다. 저장소에서 gradle wrapper를 실행해 생긴 파일을 올리면 됩니다"
+                    : "저장소 최상위에 Gradle이나 Maven 빌드 파일(gradlew, pom.xml)이 없습니다. 하위 폴더에 든 프로젝트와 다른 언어의 프로젝트는 아직 점검하지 못합니다");
+        }
+        if ((gradlew || maven || gradle) && !mentionsSpringBoot(repo)) {
+            why.add("빌드 파일에서 Spring Boot를 찾지 못했습니다. 지금은 Spring Boot로 만든 서버만 띄워 점검합니다");
+        }
+        Object html = registered.get("htmlOnly");
+        if ("none".equals(registered.get("adapter")) && html instanceof Integer n && n > 0) {
+            why.add("화면(HTML)을 그리는 주소만 " + n + "개 찾았습니다. 지금은 JSON을 주고받는 API만 점검합니다");
+        }
+        return why;
+    }
+
+    /** 최상위에서 세 단계 안의 빌드 파일 가운데 Spring Boot를 적은 것이 있는지. 여러 모듈로 나뉜 프로젝트는 하위 모듈에 적혀 있다. */
+    private static boolean mentionsSpringBoot(Path repo) throws IOException {
+        try (java.util.stream.Stream<Path> files = Files.find(repo, 3, (f, a) -> a.isRegularFile() && a.size() < 1_000_000
+                && !repo.relativize(f).startsWith(".git") && BUILD_FILE.matcher(f.getFileName().toString()).matches())) {
+            for (Path f : (Iterable<Path>) files::iterator) {
+                try {
+                    if (SPRING_BOOT.matcher(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).find()) {
+                        return true;
+                    }
+                } catch (IOException ignored) {
+                    // 읽지 못한 파일은 건너뛴다.
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 받아 온 프로젝트를 이 PC에서 지운다: 받아 둔 저장소 폴더와 그 프로젝트의 연결 파일, 규칙. GitHub의 저장소는 건드리지 않는다.
+     * 화면에서 받아 온 것만 지운다. 직접 등록한 저장소(mergeguard register)와 예제는 사람의 폴더라 지우지 않는다.
+     */
+    public void remove(ProjectRegistry.Project p) {
+        Path repo = p.repo().toAbsolutePath().normalize();
+        Path dir = p.dir() == null ? null : p.dir().toAbsolutePath().normalize();
+        if (p.origin() == null || p.example() || dir == null || !repo.startsWith(reposDir) || repo.equals(reposDir)
+                || !dir.startsWith(projectsDir) || dir.equals(projectsDir)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "IMPORT", "GitHub에서 받아 온 프로젝트만 화면에서 지울 수 있습니다. 직접 등록한 프로젝트는 그 프로젝트 폴더를 지우면 목록에서 빠집니다: "
+                    + (dir == null ? p.id() : dir));
+        }
+        synchronized (lock) {
+            try {
+                // 등록을 먼저 지운다. 중간에 멈춰도 목록에는 남지 않고, 남은 저장소 폴더는 다시 받을 때 이어 쓴다.
+                deleteTree(dir);
+                deleteTree(repo);
+            } catch (IOException e) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "지우는 중 파일 오류: " + e.getMessage() + " (직접 지워도 됩니다: " + repo + ")");
+            }
+        }
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path f, java.nio.file.attribute.BasicFileAttributes a) throws IOException {
+                try {
+                    Files.delete(f);
+                } catch (java.nio.file.AccessDeniedException e) {
+                    // 윈도우에서 git이 읽기 전용으로 둔 파일
+                    f.toFile().setWritable(true);
+                    Files.delete(f);
+                }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult postVisitDirectory(Path d, IOException e) throws IOException {
+                if (e != null) {
+                    throw e;
+                }
+                Files.delete(d);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
     /** 같은 저장소를 다시 받으면 같은 id. 이름이 겹치는 다른 저장소는 소유자를 붙인다. */
     private String idFor(String owner, String name, String origin) {
         String base = slug(name);
@@ -229,7 +350,7 @@ public final class RepoImporter {
             reader.join(5000);
             String outText = sb.toString();
             if (proc.exitValue() != 0 && !(args.length > 0 && args[0].equals("rev-parse"))) {
-                throw new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT", explain(outText), List.of(tail(outText)));
+                throw explain(outText, token.get().isPresent());
             }
             return outText;
         } catch (IOException e) {
@@ -240,16 +361,20 @@ public final class RepoImporter {
         }
     }
 
-    private static String explain(String gitOutput) {
+    /** git이 남긴 글에서 사람이 읽을 원인 한 줄과 오류 코드를 고른다. 로그인으로 풀 수 있는 것은 IMPORT_AUTH. */
+    static ApiException explain(String gitOutput, boolean loggedIn) {
         String o = gitOutput.toLowerCase(Locale.ROOT);
-        if (o.contains("not found") || o.contains("could not read username") || o.contains("authentication failed") || o.contains("terminal prompts disabled")) {
-            return "저장소를 받지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다. 비공개 저장소는 이 PC의 터미널에서 git으로 한 번 받아 로그인이 저장되어 있어야 합니다"
-                    + "(또는 직접 복제한 뒤 mergeguard register)";
+        if (o.contains("not found") || o.contains("could not read username") || o.contains("authentication failed") || o.contains("terminal prompts disabled")
+                || o.contains("403")) {
+            return new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT_AUTH", loggedIn
+                    ? "저장소를 찾지 못했습니다. 주소가 틀렸거나, 로그인한 GitHub 계정이 볼 수 없는 저장소입니다. 조직의 비공개 저장소는 조직이 이 앱의 접근을 승인해야 보입니다"
+                    : "저장소를 찾지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다. 비공개 저장소는 GitHub에 로그인하면 받을 수 있습니다",
+                    List.of(tail(gitOutput)));
         }
         if (o.contains("could not resolve host") || o.contains("unable to access") || o.contains("timed out")) {
-            return "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요";
+            return new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT", "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요", List.of(tail(gitOutput)));
         }
-        return "저장소를 받지 못했습니다";
+        return new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT", "저장소를 받지 못했습니다", List.of(tail(gitOutput)));
     }
 
     private static String tail(String s) {

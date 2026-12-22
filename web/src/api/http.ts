@@ -48,6 +48,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getSystem: () => optional<SystemInfo>('/api/system'),
     setWeakIsolation: (confirm) => post<SystemInfo>('/api/system/weak-isolation', { confirm }),
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
+    removeProject: (id) => request<{ id: string; removed: boolean }>(`/api/projects/${enc(id)}`, { method: 'DELETE' }),
     decideAdapter: (id, decision) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter/decision`, { decision }),
     getAdapter: (id) => request<{ text: string | null; adapterState: AdapterState }>(`/api/projects/${enc(id)}/adapter`),
     saveAdapter: (id, adapter) => post<ProjectDetail>(`/api/projects/${enc(id)}/adapter`, { adapter }),

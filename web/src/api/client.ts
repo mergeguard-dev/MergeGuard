@@ -52,6 +52,8 @@ export interface MergeGuardApi {
   setWeakIsolation?(confirm: boolean): Promise<SystemInfo>
   /** GitHub 저장소를 받아 등록한다 (API v1.4). 없으면 이 서버는 지원하지 않는다 */
   importRepo?(url: string): Promise<ImportResult>
+  /** 받아 온 프로젝트를 이 PC에서 지운다. 직접 등록한 프로젝트와 예제는 지우지 않는다. 예전 서버에는 없다 */
+  removeProject?(id: string): Promise<{ id: string; removed: boolean }>
   /** AI가 쓴 연결 파일 초안을 사람이 승인, 거절하거나 승인을 취소한다 (API v1.5) */
   decideAdapter?(id: string, decision: 'adopted' | 'rejected' | 'pending'): Promise<ProjectDetail>
   /** 지금 연결 파일의 글과 출처 (API v1.9) */

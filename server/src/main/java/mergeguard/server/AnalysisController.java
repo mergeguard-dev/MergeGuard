@@ -192,6 +192,16 @@ class AnalysisController {
         return importer.refresh(find(id));
     }
 
+    /**
+     * 받아 온 프로젝트를 이 PC에서 지운다. 사람이 화면에서 누른 것만 받는다(Origin 없는 요청과 다른 사이트는 거절).
+     */
+    @org.springframework.web.bind.annotation.DeleteMapping("/projects/{id}")
+    Map<String, Object> remove(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        approval.require(req, origin);
+        importer.remove(find(id));
+        return Map.of("id", id, "removed", true);
+    }
+
     @GetMapping("/projects/{id}/rules")
     JsonNode rules(@PathVariable String id) {
         return custom.rules(find(id));
