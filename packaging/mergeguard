@@ -53,14 +53,18 @@ need_java() {
   exit 1
 }
 
-# MergeGuard는 저장소와 예제를 읽을 때 git 명령을 쓴다. 없으면 켜지 않고 이유를 말한다.
+# MergeGuard는 저장소와 예제를 읽을 때 git 명령을 쓴다.
 # 맥의 /usr/bin/git 은 개발 도구가 없어도 있는 껍데기라서, 개발 도구가 깔렸는지를 따로 본다(껍데기를 부르면 설치 창이 뜬다).
-need_git() {
+has_git() {
   local git_path
   git_path="$(command -v git || true)"
-  if [ -n "$git_path" ]; then
-    if [ "$git_path" != /usr/bin/git ] || [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then return 0; fi
-  fi
+  [ -n "$git_path" ] || return 1
+  [ "$git_path" != /usr/bin/git ] || [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1
+}
+
+# start 말고 저장소를 바로 읽는 명령은 Git이 없으면 켜지 않고 이유를 말한다.
+need_git() {
+  has_git && return 0
   echo "Git을 찾지 못해 실행하지 않았습니다. MergeGuard는 저장소와 예제를 읽을 때 Git을 씁니다." >&2
   echo "Git을 설치한 뒤 같은 명령을 다시 실행하세요 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)" >&2
   exit 1
@@ -88,7 +92,14 @@ case "${1:-}" in
   start)
     shift
     need_java
-    need_git
+    # Git이 없어도 서버는 켠다. 화면과 설정, AI 연결은 쓸 수 있고, 저장소를 불러오거나 점검할 때 화면이 Git을 설치하라고 안내한다.
+    if has_git; then
+      unset MERGEGUARD_GIT_MISSING
+    else
+      echo "Git을 찾지 못했습니다. 화면과 설정은 열리지만 저장소를 불러오거나 점검하려면 Git이 필요합니다." >&2
+      echo "Git을 설치한 뒤 MergeGuard를 다시 시작하세요 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)" >&2
+      export MERGEGUARD_GIT_MISSING=1
+    fi
     PORT=8080
     for arg in "$@"; do case "$arg" in --server.port=*) PORT="${arg#--server.port=}" ;; esac; done
     # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.

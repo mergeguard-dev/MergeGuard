@@ -76,7 +76,7 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 PowerShell이나 명령 프롬프트(cmd)에서 한다. Git이 필요하다(예: `winget install Git.Git`). Java 21 이상이 없으면 설치 스크립트가 받아 둔다(위 "Java").
 
-Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알리고 끝나며, `mergeguard start`는 Git을 찾지 못하면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
+Git은 설치 스크립트보다 먼저 깔아도 되고 나중에 깔아도 된다. 터미널에서 직접 돌렸고 Git이 없으면, 설치 스크립트가 winget으로 지금 Git을 설치할지 묻는다. `y`나 `예`를 쳐야 설치하고 Enter만 누르면 설치하지 않는다(약관과 관리자 권한은 winget이 직접 묻는다). 설치하지 않거나 묻지 못하면(스크립트, CI) MergeGuard를 설치한 뒤 Git이 없다고 알린다. `mergeguard start`는 Git이 없어도 켜진다. 화면, 설정, AI 연결은 쓸 수 있고, 화면 위에 "Git이 필요합니다"가 뜨며, 저장소를 불러오거나 점검하면 같은 안내(GIT_MISSING)로 막힌다. Git을 설치한 뒤 MergeGuard를 다시 켜면 된다. `try`, `check`처럼 저장소를 바로 읽는 명령은 Git이 없으면 켜지 않고 이유를 말한다. Git을 방금 설치한 창은 PATH가 예전 것이라 `git` 명령을 모르지만, 설치 스크립트와 `mergeguard`는 새 터미널이 쓰게 될 PATH와 Git의 기본 설치 폴더(`C:\Program Files\Git\cmd` 등)도 직접 찾아보므로 창을 새로 열지 않아도 된다. 기본 위치가 아닌 곳에 설치해 그래도 못 찾으면 새 터미널을 연다.
 
 Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.ps1`을 받은 뒤:
 
@@ -85,14 +85,18 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 ```
 
 - 터미널에서 직접 돌렸으면 다 설치한 뒤 "지금 MergeGuard를 켤까요?"를 묻는다. Enter를 누르면 그 창에서 바로 켜진다(PATH가 아직 옛것이어도 된다). 묻지 않으려면 `-NoStart`를 붙인다.
-- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 켜려면 설치 스크립트가 마지막에 보여 주는 전체 경로(`"%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd" start`)로 부른다. PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
+- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 쓰려면 `$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"`을 한 번 돌린다(README의 셋째 줄). PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
 - 자료는 `%USERPROFILE%\.mergeguard`에 둔다. 명령은 macOS, Linux와 같다(`mergeguard start`, `register`, `try`, `check` 등).
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
+- README의 세 줄은 설치 스크립트를 임시 폴더(`%TEMP%`)에 받아 돌리고, 마지막 줄로 그 창의 PATH에 명령 폴더를 더한다. `powershell -File`로 돌린 설치 스크립트는 따로 뜬 PowerShell이라 사용자 PATH는 바꿔도 부른 창의 PATH는 바꾸지 못하므로, 셋째 줄이 없으면 그 창에서는 `mergeguard`가 "인식되지 않습니다"로 나온다(새 창은 된다). 예전 README처럼 `-OutFile install.ps1`로 받으면 지금 창의 폴더에 파일이 남고, 관리자 창은 `C:\Windows\System32`에서 열린다. 관리자 권한은 필요 없다.
+- 릴리스에 올린 `install.ps1`은 그 릴리스의 판에 고정돼 있다(0.11.1부터). 최신 판을 찾으러 GitHub에 묻지 않고, 나중에 새 판이 나와도 그 파일은 자기 판을 설치한다. 새 판을 설치하려면 README의 두 줄을 다시 돌려 새 `install.ps1`을 받는다.
+- 0.11.0 이전의 `install.ps1`은 판을 적지 않으면 "최신 판을 찾지 못했습니다"로 멈춘다. 최신 판 주소에서 판을 읽은 뒤 이어지는 검사가 읽은 값을 지워 버리는 잘못이 있었다. 그 파일로는 `-Version 0.11.0`처럼 판을 적어 돌린다.
+- 판이 적히지 않은 `install.ps1`(저장소의 것)은 세 가지 방법(넘겨주는 주소, GitHub API, 넘겨 간 주소)으로 차례로 찾고, 모두 실패하면 각각의 이유를 보여 준다.
 
 **Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 점검해도 되는지 처음 한 번 묻는다(위 "Docker가 없을 때").
 
-**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). 실제 Windows 10 PC(명령 프롬프트, OneDrive 바탕 화면의 한글 경로 폴더)에서 v0.10.0을 `-From`으로 설치하고 Java를 받아 두는 것까지 사람이 확인했다(2026-12-22). 그때 Git을 방금 설치한 같은 창에서는 Git을 찾지 못했고, 그 다음 판부터는 찾는다. Windows에서 Docker 격리로 점검하는 것, Windows PC에서 서버를 켜고 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
+**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). README의 두 줄은 올라 있는 최신 릴리스로, 윈도우 PowerShell 5.1과 System32 폴더에서 밤마다와 릴리스 때 돌려 본다(`.github/workflows/install-latest-windows.yml`). 실제 Windows 10 PC(PowerShell 5.1, 관리자 창)에서 0.11.0의 두 줄이 최신 판 찾기에서 멈춘 것을 사람이 겪었다(2026-12-22). 원인은 스크립트의 잘못(위)이라 어느 PC에서나 같았다. 세 찾는 길은 하나씩 따로 윈도우에서 시험한다(`windows.yml`). 실제 Windows 10 PC(명령 프롬프트, OneDrive 바탕 화면의 한글 경로 폴더)에서 v0.10.0을 `-From`으로 설치하고 Java를 받아 두는 것까지 사람이 확인했다(2026-12-22). 그때 Git을 방금 설치한 같은 창에서는 Git을 찾지 못했고, 그 다음 판부터는 찾는다. Windows에서 Docker 격리로 점검하는 것, Windows PC에서 서버를 켜고 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
 
 ## 새 판으로 바꾸기, 지우기
 

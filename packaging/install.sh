@@ -33,11 +33,16 @@ trap cleanup EXIT
 if [ -z "$FROM" ]; then
   if [ -z "$VERSION" ]; then
     # 최신 릴리스 주소는 .../releases/latest 가 .../releases/tag/v<판> 으로 넘겨 준다.
+    # 어느 길이 실패해도 set -e / pipefail 로 말없이 끝나지 않게 모든 찾기 끝에 || true 를 붙이고, 끝에서 한 번에 알린다.
     VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v##p' || true)"
-    if [ -z "$VERSION" ] && command -v gh >/dev/null; then
-      VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
+    if [ -z "$VERSION" ]; then
+      VERSION="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
+        | sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1 || true)"
     fi
-    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다. --version 으로 판을 적거나 --from 으로 받은 묶음을 주세요" >&2; exit 1; }
+    if [ -z "$VERSION" ] && command -v gh >/dev/null; then
+      VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)"
+    fi
+    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다(https://github.com/$REPO/releases/latest). 인터넷 연결을 확인하거나, --version 으로 판을 적거나(예: --version 0.11.0) --from 으로 받은 묶음을 주세요" >&2; exit 1; }
     valid_version "$VERSION" || { echo "최신 판의 이름이 이상합니다: $VERSION" >&2; exit 1; }
   fi
   FILE="mergeguard-$VERSION.tar.gz"

@@ -103,17 +103,30 @@ jobs:
 
       # 설치 직후의 예제를 실제로 끝까지 돌려 본다(Docker 없이 프로세스 격리). 합친 결과에서만 위반이 나와야 한다.
       # git 명령이 없는 PATH로 불러 본다. 필요한 다른 명령만 모은 폴더를 PATH로 준다.
-      - name: Git이 없으면 켜지 않고 알린다
+      # start는 Git 없이 켜지고 서버가 Git이 없다고 알리며, 저장소를 바로 읽는 명령(try)은 켜지 않고 알린다.
+      - name: Git이 없으면 start는 켜고 알리며, try는 켜지 않는다
         run: |
           T="$RUNNER_TEMP/nogit"; mkdir -p "$T"
-          for c in bash cat sed dirname readlink head uname java; do ln -s "$(command -v "$c")" "$T/$c"; done
+          for c in bash cat sed dirname readlink head uname java mkdir; do ln -s "$(command -v "$c")" "$T/$c"; done
           set +e
-          out="$(PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18099 --no-open 2>&1)"
+          out="$(PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" try 2>&1)"
           code=$?
           set -e
           echo "$out"
-          [ "$code" = 1 ] || { echo "Git이 없는데 종료 코드가 1이 아닙니다: $code"; exit 1; }
+          [ "$code" = 1 ] || { echo "Git이 없는데 try의 종료 코드가 1이 아닙니다: $code"; exit 1; }
           echo "$out" | grep -q "Git을 찾지 못해 실행하지 않았습니다" || { echo "Git이 없다는 안내가 없습니다"; exit 1; }
+          log="$RUNNER_TEMP/nogit-start.log"
+          PATH="$T" MERGEGUARD_HOME="$RUNNER_TEMP/nogit-home" "$T/bash" "$RUNNER_TEMP/mg/bin/mergeguard" start --server.port=18099 --no-open --mergeguard.isolation=process > "$log" 2>&1 &
+          pid=$!
+          trap 'kill $pid 2>/dev/null || true; pkill -f "server.port=18099" || true' EXIT
+          for _ in $(seq 1 90); do curl -fs -o /dev/null http://127.0.0.1:18099/api/system && break; sleep 1; done
+          sys="$(curl -fsS http://127.0.0.1:18099/api/system)" || { cat "$log"; exit 1; }
+          echo "$sys"
+          echo "$sys" | python3 -c 'import json,sys; assert json.load(sys.stdin)["git"] is False'
+          grep -q "Git을 찾지 못했습니다" "$log" || { cat "$log"; echo "start가 Git이 없다고 알리지 않았습니다"; exit 1; }
+          res="$(curl -s -o "$RUNNER_TEMP/imp.json" -w '%{http_code}' -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:18099' -d '{"url":"https://github.com/mergeguard-dev/MergeGuard"}' http://127.0.0.1:18099/api/projects/import)"
+          cat "$RUNNER_TEMP/imp.json"; echo
+          [ "$res" = 409 ] && grep -q GIT_MISSING "$RUNNER_TEMP/imp.json" || { echo "불러오기가 GIT_MISSING으로 거절되지 않았습니다: $res"; exit 1; }
 
       - name: 설치본의 공지 예제 점검
         run: |
@@ -153,6 +166,12 @@ jobs:
           # --version 으로 준 값도 같은 검사를 거친다.
           code=0; bash packaging/install.sh --version '../x' > /dev/null 2>&1 || code=$?
           test "$code" = 64
+          # 최신 판을 찾지 못하면 gh가 있고 gh도 실패해도 말없이 끝나지 않고 안내한다(예전에는 pipefail로 아무 말 없이 끝났다).
+          G="$RUNNER_TEMP/fake-gh"; mkdir -p "$G"; printf '#!/bin/sh\nexit 1\n' > "$G/gh"; chmod +x "$G/gh"
+          code=0; out="$(PATH="$G:$PATH" MERGEGUARD_REPO=mergeguard-dev/no-such-repo-for-test bash packaging/install.sh 2>&1)" || code=$?
+          echo "$out"
+          test "$code" = 1
+          echo "$out" | grep -q "최신 판을 찾지 못했습니다" || { echo "최신 판을 못 찾았다는 안내가 없습니다"; exit 1; }
       # Java 21과 Docker가 없는 PC처럼 꾸며 본다: 설치가 JDK를 받아 두고, 시작이 멈추지 않고 약한 격리로 켜지고, 브라우저를 여는지.
       # 받을 JDK(약 200MB)는 판이 고정돼 있으므로 한 번 받은 파일을 다시 쓴다. 설치 스크립트가 쓰기 전에 sha256을 다시 확인한다.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -304,5 +323,13 @@ jobs:
           VERSION: ${{ needs.bundle.outputs.version }}
         run: |
           cp packaging/install.sh packaging/install.ps1 build/dist/
+          # 릴리스의 install.ps1에는 이 판을 적어 둔다. 그러면 설치할 때 최신 판을 찾으러 GitHub에 묻지 않는다(윈도우 PowerShell 5.1에서 찾기가 실패한 적이 있다)
+          sed -i "s/@MERGEGUARD_RELEASE_VERSION@/$VERSION/" build/dist/install.ps1
+          grep -qF "\$Embedded = '$VERSION'" build/dist/install.ps1 || { echo "::error::install.ps1에 판을 적지 못했습니다"; exit 1; }
           gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh build/dist/install.ps1 \
             --title "MergeGuard $VERSION" --generate-notes
+
+  # GITHUB_TOKEN으로 만든 릴리스는 다른 워크플로를 깨우지 않으므로(release: published가 오지 않는다) 여기서 부른다.
+  install-latest-windows:
+    needs: publish
+    uses: ./.github/workflows/install-latest-windows.yml

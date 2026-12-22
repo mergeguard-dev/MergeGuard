@@ -161,6 +161,41 @@ jobs:
           if ($LASTEXITCODE -ne 64) { throw "a bad -Version was not refused: $LASTEXITCODE" }
           exit 0
 
+      # 판을 적지 않고 설치하면 GitHub에서 최신 판을 찾아 받는다. 실제 윈도우 10 PC(PowerShell 5.1)에서 이 찾기가 실패한 적이 있다(2026-12-22).
+      # 저장소의 install.ps1에는 판이 적혀 있지 않으므로 이 단계가 찾기를 그대로 돌린다. 받는 것은 지금 올라 있는 최신 릴리스다.
+      # 세 길을 하나씩만 켜고 각각 최신 판을 찾는지 본다. 한 길이 조용히 고장 나도 다른 길이 덮어 주면 보이지 않기 때문이다.
+      # (0.11.0까지는 첫 길이 판을 읽은 뒤 다른 -match가 $Matches를 덮어써서 늘 빈 값이 됐다.)
+      - name: 최신 판을 찾는 세 길을 하나씩 (PowerShell 5.1)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $want = ((gh release view --repo mergeguard-dev/MergeGuard --json tagName -q .tagName) -replace '^v', '').Trim()
+          if (-not $want) { throw 'could not read the latest release tag' }
+          foreach ($way in 'location', 'api', 'redirect') {
+            $env:MERGEGUARD_TEST_LOOKUP = $way
+            $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -NoPath -NoStart 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+            Write-Host "${way}: exit $code"
+            if ($code -ne 0 -or $out -notmatch "latest=$([regex]::Escape($want))") { Write-Host $out; throw "lookup '$way' did not find $want" }
+          }
+          $env:MERGEGUARD_TEST_LOOKUP = ''
+
+      - name: 판을 적지 않으면 최신 판을 찾아 설치한다 (PowerShell 5.1)
+        shell: powershell
+        run: |
+          $w = "$env:RUNNER_TEMP\latest"
+          $env:MERGEGUARD_PREFIX = "$w\share"
+          $env:MERGEGUARD_BIN = "$w\bin"
+          $env:MERGEGUARD_JDK_ARCHIVE = "$env:USERPROFILE\mergeguard-jdk-cache\jdk.zip"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -NoPath -NoStart
+          if ($LASTEXITCODE -ne 0) { throw "install without -Version failed: $LASTEXITCODE" }
+          $v = Get-ChildItem -LiteralPath "$w\share" -Directory | Where-Object { $_.Name -match '^[0-9]+\.[0-9]+\.[0-9]+' } | Select-Object -First 1
+          if (-not $v) { throw 'no version folder was installed' }
+          Write-Host "installed latest release: $($v.Name)"
+          cmd /c "`"$w\bin\mergeguard.cmd`" version"
+          if ($LASTEXITCODE -ne 0) { throw 'the installed command does not run' }
+
       - name: 명령 확인
         shell: cmd
         run: |
@@ -185,14 +220,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Get-Content $out; throw '설치가 실패했습니다' }
           if (-not (Select-String -Path $out -Pattern 'Git을 찾았습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw '설치 스크립트가 Git을 찾았다고 알리지 않았습니다' }
 
-          # 어디에서도 못 찾으면: 설치는 끝내되 분명히 알리고, mergeguard는 켜지 않고 이유를 말한다.
+          # 어디에서도 못 찾으면: 설치는 끝내되 분명히 알린다. mergeguard start는 Git 없이 켜지고, 저장소를 바로 읽는 명령은 켜지 않고 이유를 말한다.
           $env:MERGEGUARD_TEST_NO_GIT_SEARCH = '1'
           cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath > `"$out`" 2>&1"
           if ($LASTEXITCODE -ne 0) { Get-Content $out; throw 'Git이 없을 때 설치가 실패했습니다' }
           if (-not (Select-String -Path $out -Pattern 'Git을 찾지 못했습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw 'Git이 없다는 안내가 없습니다' }
-          cmd /c "mergeguard start --server.port=18076 --no-open > `"$out`" 2>&1 < NUL"
-          if ($LASTEXITCODE -ne 1) { Get-Content $out; throw "Git이 없는데 켜려고 했습니다 ($LASTEXITCODE)" }
+          cmd /c "mergeguard try > `"$out`" 2>&1 < NUL"
+          if ($LASTEXITCODE -ne 1) { Get-Content $out; throw "Git이 없는데 try를 켜려고 했습니다 ($LASTEXITCODE)" }
           if (-not (Select-String -Path $out -Pattern 'Git을 찾지 못해 실행하지 않았습니다' -Encoding UTF8 -Quiet)) { Get-Content $out; throw 'Git이 없다는 안내가 없습니다' }
+          # start는 Git 없이 켜진다. 서버가 Git이 없다고 알리고, 불러오기는 GIT_MISSING으로 거절하는지 본다.
+          $srv = "$env:RUNNER_TEMP\nogit-start.log"
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18076 --no-open > `"$srv`" 2>&1 < NUL" -WindowStyle Hidden
+          $sys = $null
+          for ($i = 0; $i -lt 90 -and -not $sys; $i++) { try { $sys = Invoke-RestMethod -Uri 'http://127.0.0.1:18076/api/system' -TimeoutSec 2 } catch { Start-Sleep -Seconds 1 } }
+          try {
+            if (-not $sys) { Get-Content $srv; throw 'Git 없이 서버가 켜지지 않았습니다' }
+            if ($sys.git -ne $false) { throw "서버가 Git이 있다고 알렸습니다: $($sys | ConvertTo-Json -Compress)" }
+            if (-not (Select-String -Path $srv -Pattern 'Git을 찾지 못했습니다' -Encoding UTF8 -Quiet)) { Get-Content $srv; throw 'start가 Git이 없다고 알리지 않았습니다' }
+            $code = 0; $body = ''
+            try {
+              Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:18076/api/projects/import' -ContentType 'application/json' -Headers @{ Origin = 'http://127.0.0.1:18076' } -Body '{"url":"https://github.com/mergeguard-dev/MergeGuard"}' | Out-Null
+            } catch { $code = [int]$_.Exception.Response.StatusCode; $body = $_.ErrorDetails.Message }
+            if ($code -ne 409 -or $body -notmatch 'GIT_MISSING') { throw "불러오기가 GIT_MISSING으로 거절되지 않았습니다: $code $body" }
+          } finally {
+            Get-NetTCPConnection -LocalPort 18076 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+          }
           Write-Host 'Git을 못 찾을 때의 안내: 통과'
           $env:MERGEGUARD_TEST_NO_GIT_SEARCH = ''
 
