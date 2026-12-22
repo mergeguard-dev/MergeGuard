@@ -1,11 +1,11 @@
 # 실행 묶음을 만든다.
-# - v로 시작하는 태그를 올리면: 테스트 뒤 묶음을 만들어 그 태그의 GitHub Release에 올린다.
+# - 판 태그(v0.11.0 같은)를 올리면: 테스트 뒤 묶음을 만들어 그 태그의 GitHub Release에 올리고, 큰 판 태그(v0)를 그 판으로 옮긴다.
 # - 묶음에 영향을 주는 PR이면: 묶음이 만들어지고 설치되는지만 확인하고 결과물로 남긴다(Release는 만들지 않는다).
 name: release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]   # v0.11.0 같은 판 태그만. 큰 판 태그(v0)는 Release를 만들지 않는다
   pull_request:
     paths:
       - "packaging/**"
@@ -299,3 +299,18 @@ jobs:
           cp packaging/install.sh packaging/install.ps1 build/dist/
           gh release create "$GITHUB_REF_NAME" build/dist/*.tar.gz build/dist/*.sha256 build/dist/install.sh build/dist/install.ps1 \
             --title "MergeGuard $VERSION" --generate-notes
+      # Action을 `uses: mergeguard-dev/MergeGuard@v0`처럼 큰 판 번호로 부를 수 있게, 그 태그(v0, v1 …)를 방금 낸 판으로 옮긴다.
+      # 시험판(0.12.0-rc.1처럼 하이픈이 있는 판)에서는 옮기지 않는다. 이 태그는 Release를 만들지 않는다(GITHUB_TOKEN으로 만든 태그는 워크플로를 다시 부르지 않는다).
+      - name: 큰 판 태그 옮기기
+        if: ${{ !contains(needs.bundle.outputs.version, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          MAJOR="v${VERSION%%.*}"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$MAJOR" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$MAJOR" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$MAJOR" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          echo "$MAJOR → $GITHUB_REF_NAME (${GITHUB_SHA:0:7})"
