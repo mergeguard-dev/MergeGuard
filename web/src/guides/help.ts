@@ -69,7 +69,7 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'rules',
-    title: { ko: '규칙 종류 다섯 가지', en: 'The five kinds of rule' },
+    title: { ko: '규칙 종류 여섯 가지', en: 'The six kinds of rule' },
     body: [
       {
         ko: '규칙은 "무엇이 지켜져야 하는가"를 적은 것입니다. 사람이 읽고 승인한 규칙만 판정에 쓰입니다. AI가 제안한 후보도 승인 전에는 쓰이지 않습니다.',
@@ -88,6 +88,7 @@ export const CONCEPTS: Concept[] = [
         [{ ko: '묶어서 개수·합계 비교 (group)', en: 'Compare a count or sum per group (group)' }, { ko: '행을 묶어 센 개수나 합이 조건을 만족한다', en: 'The count or sum of each group of rows satisfies a condition' }, { ko: '상품별 예약 수량의 합은 재고 이하다', en: 'Reserved quantity per product stays within stock' }],
         [{ ko: '입력의 대상마다 행 수 비교 (perInput)', en: 'Compare rows per input item (perInput)' }, { ko: '입력에 넣은 대상마다 행이 정해진 수만큼 있다', en: 'Each item in the input has the expected number of rows' }, { ko: '입력한 주문마다 결제 기록이 정확히 하나다', en: 'Every order in the input has exactly one payment record' }],
         [{ ko: '구간 겹침 없음 (noOverlap)', en: 'No overlapping ranges (noOverlap)' }, { ko: '같은 대상의 시작~끝 구간이 서로 겹치지 않는다', en: 'Start-to-end ranges for the same subject never overlap' }, { ko: '같은 방의 예약 시간은 겹치지 않는다', en: 'Bookings for the same room never overlap' }],
+        [{ ko: '요청이 성공해야 함 (succeeds)', en: 'A request must succeed (succeeds)' }, { ko: '고른 요청은 보낼 때마다 성공(2xx)한다. 거절(404를 뺀 4xx)되면 위반이다', en: 'The chosen request gets a 2xx response every time. A refusal (4xx except 404) is a violation' }, { ko: '읽기 전용 사용자도 지표를 조회할 수 있다', en: 'A read-only user can still query metrics' }],
       ],
     },
   },
@@ -180,7 +181,7 @@ export const FAQS: Faq[] = [
   },
   {
     id: 'limits',
-    q: { ko: '다섯 가지 규칙으로 표현할 수 없는 요구사항은요?', en: 'What about requirements the five kinds cannot express?' },
+    q: { ko: '여섯 가지 규칙으로 표현할 수 없는 요구사항은요?', en: 'What about requirements the six kinds cannot express?' },
     a: {
       ko: '여러 표를 서로 비교하거나 시간에 따른 변화를 보는 규칙은 아직 판정하지 못합니다.',
       en: 'Rules that compare several tables with each other, or that look at change over time, cannot be judged yet.',
