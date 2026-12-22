@@ -67,6 +67,7 @@ jobs:
           branch-a: feature/cancel-order
           branch-b: feature/deferred-stock
           fail-on-violation: "false"
+          language: ko
           comment: "false"     # 이 저장소의 PR에 예제 점검 결과를 달지 않는다
           version: ${{ steps.v.outputs.version }}
       - name: 결과 확인
@@ -133,6 +134,7 @@ jobs:
           project-dir: ${{ runner.temp }}/stockroom
           project-id: stockroom
           fail-on-violation: "false"
+          language: ko
           label: "Action 자체 시험. 예제 저장소 stockroom의 결과이고 이 PR의 점검 결과가 아님"
           version: source
       - name: 결과 확인
