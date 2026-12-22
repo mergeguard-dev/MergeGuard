@@ -254,7 +254,7 @@ export interface LocalAiStatus {
   model: string
   server: string
   /** 모델 실행기(Ollama)를 서버가 직접 받아 켤 수 있는지. 없으면 예전 서버다 */
-  runtime?: { installed: boolean; canInstall: boolean; bytes: number }
+  runtime?: { installed: boolean; canInstall: boolean; bytes: number; /** 이것만 설치하면 canInstall이 된다. 지금은 리눅스의 zstd뿐 */ missing?: string }
   status?: string
   completed?: number
   total?: number

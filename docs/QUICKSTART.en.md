@@ -291,7 +291,7 @@ What changes after connecting:
 2. On a computer without Ollama, the installed copy downloads the Ollama release file (about 1.8 GB on Windows, 0.2 GB on macOS, 1.8 GB on Linux) into `data/ollama` in the work folder, unpacks it, and starts it listening only on an address inside this computer. It is not installed system-wide, and the file is used only if its version and sha256 match what is written in the code.
 3. The model `qwen2.5-coder:1.5b` (986 MB, Apache 2.0 license) is downloaded and connected.
 
-- Linux needs `zstd` to unpack (`sudo apt install zstd` and the like). On Linux without zstd, or when started from the source folder, install and start [Ollama](https://ollama.com/download) yourself and then press the button.
+- Linux needs `zstd` to unpack (`sudo apt install zstd` and the like; without it the connection screen shows this command, and after installing it, pressing "다시 확인" (Check again) brings the button back). On Linux without zstd, or when started from the source folder, install and start [Ollama](https://ollama.com/download) yourself and then press the button.
 - Under "받을 모델" (Model to download) on the connection screen you can choose the larger `qwen2.5-coder:7b` (about 4.7 GB, Apache 2.0 license).
 - To use some other model you download yourself, set its name in `MERGEGUARD_LOCAL_MODEL` when starting the server. Checking the license is up to you.
 - An AI request waits five minutes by default. To wait longer, set a duration in `MERGEGUARD_AI_TIMEOUT` (for example `20m`, `90s`) or start with `mergeguard start --mergeguard.ai-timeout=20m`. Always give a unit (ms, s, m, h) and a value between one second and two hours. Otherwise the server does not start and says why.

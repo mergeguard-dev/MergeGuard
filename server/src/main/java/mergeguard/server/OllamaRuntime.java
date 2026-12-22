@@ -89,7 +89,19 @@ public class OllamaRuntime {
     }
 
     public boolean supported() {
-        return asset != null && (!asset.kind().equals("tar.zst") || zstd() != null);
+        return asset != null && missing() == null;
+    }
+
+    /**
+     * 이 PC에 맞는 파일은 있는데 그것을 풀 도구가 없으면 그 도구의 이름(지금은 리눅스의 zstd뿐), 아니면 null.
+     * 화면이 "Ollama를 직접 설치하세요" 대신 설치 명령 한 줄을 보여 줄 수 있게 한다.
+     */
+    public String missing() {
+        return missing(asset, zstd());
+    }
+
+    static String missing(Asset asset, Path zstd) {
+        return asset != null && asset.kind().equals("tar.zst") && zstd == null ? "zstd" : null;
     }
 
     /** PATH에서 zstd를 찾는다. 없으면 null. */

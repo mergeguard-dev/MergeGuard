@@ -289,7 +289,7 @@ AI가 없어도 위의 모든 단계를 끝낼 수 있다. 연결하면 연결 �
 2. Ollama가 없는 PC에서는 설치본이 Ollama 릴리스 파일(윈도우 약 1.8GB, 맥 약 0.2GB, 리눅스 약 1.8GB)을 작업 폴더의 `data/ollama`에 받아 풀고, 이 PC 안의 주소로만 듣게 켠다. 시스템에 설치하지 않으며, 받는 파일은 판과 sha256이 코드에 적힌 것과 같을 때만 쓴다.
 3. 모델 `qwen2.5-coder:1.5b`(986MB, Apache 2.0 라이선스)를 받아 연결한다.
 
-- 리눅스는 압축을 풀 `zstd`가 있어야 한다(`sudo apt install zstd` 등). zstd가 없는 리눅스이거나 소스 폴더에서 켰으면 [Ollama](https://ollama.com/download)를 직접 설치해 켠 뒤 누른다.
+- 리눅스는 압축을 풀 `zstd`가 있어야 한다(`sudo apt install zstd` 등. 없으면 연결 화면이 이 명령을 보여 주고, 설치한 뒤 "다시 확인"을 누르면 단추가 생긴다). zstd가 없는 리눅스이거나 소스 폴더에서 켰으면 [Ollama](https://ollama.com/download)를 직접 설치해 켠 뒤 누른다.
 - 연결 화면의 "받을 모델"에서 더 큰 `qwen2.5-coder:7b`(약 4.7GB, Apache 2.0 라이선스)를 고를 수 있다.
 - 그 밖의 모델을 직접 받아 쓰려면 서버를 켤 때 `MERGEGUARD_LOCAL_MODEL`에 모델 이름을 적는다. 라이선스는 받는 사람이 확인한다.
 - AI 요청은 기본으로 5분을 기다린다. 더 기다리려면 `MERGEGUARD_AI_TIMEOUT`에 시간(예: `20m`, `90s`)을 적거나 `mergeguard start --mergeguard.ai-timeout=20m`처럼 켠다. 단위(ms, s, m, h)를 꼭 붙이고 1초에서 2시간 사이로 적는다. 아니면 서버가 켜지지 않고 이유를 알린다.

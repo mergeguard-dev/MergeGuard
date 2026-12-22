@@ -291,3 +291,70 @@ it('Claude Code가 있으면 쓰는 순서를, 없으면 설치와 로그인 순
   expect(screen.getByText('/mergeguard:check')).toBeTruthy()
   expect(screen.queryByText(/찾지 못했습니다/)).toBeNull()
 })
+
+it('연결하면 바로 시험 요청을 보내고, 답이 오지 않으면 연결됨이라고 하지 않는다', async () => {
+  let ai: AiStatus = { connected: false, providers }
+  let tests = 0
+  let good = false
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ai,
+        connectAi: async (req) => (ai = { connected: true, provider: req.provider, title: 'Anthropic (Claude)', model: 'claude-opus-5-5', baseUrl: null, keySet: true, providers }),
+        testAi: async () => {
+          tests++
+          if (!good) throw new ApiError(502, 'AI_FAILED', 'AI 서비스가 키를 받지 않았습니다(401)')
+          return { ok: true, provider: 'anthropic', model: 'claude-opus-5-5' }
+        },
+        disconnectAi: async () => (ai = { connected: false, providers }),
+        getGithub: async () => ({ connected: false }),
+      })}
+    />,
+  )
+  await screen.findByText('AI 없이 쓰는 중')
+  fireEvent.change(screen.getByLabelText('서비스'), { target: { value: 'anthropic' } })
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-wrong-1' } })
+  fireEvent.click(screen.getByRole('button', { name: '연결' }))
+  // 따로 누르지 않아도 시험 요청이 한 번 나가고, 틀린 키는 그 자리에서 드러난다
+  expect(await screen.findByText('저장했지만 답이 오지 않음: Anthropic (Claude) (claude-opus-5-5)')).toBeTruthy()
+  expect(tests).toBe(1)
+  expect(screen.getByRole('alert').textContent).toContain('AI 서비스가 키를 받지 않았습니다(401)')
+  expect(screen.queryByText(/^연결됨:/)).toBeNull()
+
+  // 키를 고쳐 다시 저장하면 다시 시험하고, 답이 오면 연결됨이 된다
+  good = true
+  fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-right-1' } })
+  fireEvent.click(screen.getByRole('button', { name: '바꾼 내용 저장' }))
+  expect(await screen.findByText('연결됨: Anthropic (Claude) (claude-opus-5-5)')).toBeTruthy()
+  expect(screen.getByText('연결했습니다. claude-opus-5-5에서 답이 왔습니다.')).toBeTruthy()
+  expect(tests).toBe(2)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('zstd가 없는 리눅스에서는 설치 명령을 보여 주고, 설치한 뒤 다시 확인하면 받기 단추가 생긴다', async () => {
+  const local = [{ id: 'local', title: '이 PC에서 도는 모델 (Ollama 등)', baseUrl: 'http://127.0.0.1:11434/v1', defaultModel: null, keyRequired: false, keyPage: null }]
+  let lm: LocalAiStatus = { state: 'not_running', model: 'qwen2.5-coder:1.5b', server: 'http://127.0.0.1:11434', runtime: { installed: false, canInstall: false, bytes: 1_757_000_000, missing: 'zstd' } }
+  window.location.hash = '#/settings'
+  render(
+    <App
+      api={fakeApi({}, [], {
+        getAi: async () => ({ connected: false, providers: local }),
+        getGithub: async () => ({ connected: false }),
+        getLocalAi: async () => lm,
+      })}
+    />,
+  )
+  expect(await screen.findByText('sudo apt install zstd')).toBeTruthy()
+  expect(screen.getByText('sudo dnf install zstd')).toBeTruthy()
+  expect(screen.queryByText(/Ollama가 켜져 있지 않습니다/)).toBeNull()
+  expect(screen.queryByRole('button', { name: '무료 모델 설치하고 연결' })).toBeNull()
+  // Ollama를 직접 설치하는 길도 남겨 둔다
+  expect(screen.getByRole('link', { name: 'ollama.com/download' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  expect(await screen.findByText(/아직 zstd를 찾지 못했습니다/)).toBeTruthy()
+  lm = { ...lm, runtime: { installed: false, canInstall: true, bytes: 1_757_000_000 } }
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  expect(await screen.findByRole('button', { name: '무료 모델 설치하고 연결' })).toBeTruthy()
+  expect(screen.queryByText('sudo apt install zstd')).toBeNull()
+})
