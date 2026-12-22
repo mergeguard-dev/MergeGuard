@@ -136,6 +136,23 @@ class AnalysisController {
     }
 
     /**
+     * 연결 파일 양식이 고를 거리: 모든 브랜치에서 찾은 JSON API 주소, 요청 본문의 필드, 일부 브랜치에만 있는 주소의 기능 구분 제안.
+     * 저장소의 소스를 글자로만 읽는다(체크아웃, 빌드, 실행 없음). 읽기만 하므로 누구의 요청인지는 따지지 않는다.
+     */
+    @GetMapping("/projects/{id}/adapter/scan")
+    AdapterScan.Result scanAdapter(@PathVariable String id) {
+        ProjectRegistry.Project p = find(id);
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "ADAPTER_FIXED", "이 프로젝트는 연결 파일을 쓰지 않습니다");
+        }
+        List<String> branches = projects.branches(p);
+        if (branches.isEmpty()) {
+            return new AdapterScan.Result(List.of(), List.of(), false);
+        }
+        return AdapterScan.scan(p.repo(), branches);
+    }
+
+    /**
      * 사람이 화면에서 쓴 연결 파일을 저장한다. 파일을 직접 고친 것과 같아 승인 없이 점검에 쓴다.
      * 그래서 이 서버의 화면에서 보낸 것만 받는다. Origin이 없는 요청(MCP로 이어진 AI나 스크립트 같은 이 PC의 다른 프로그램)도 거절한다.
      * 그렇지 않으면 AI가 쓴 파일이 사람의 것으로 저장되어 승인을 건너뛴다. AI는 propose_adapter로 초안을 올린다.
