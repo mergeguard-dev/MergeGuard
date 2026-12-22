@@ -74,7 +74,7 @@ Claude Code는 Anthropic의 터미널용 AI 도구입니다. MergeGuard 플러�
 1. [platform.openai.com](https://platform.openai.com/)에 가입하거나 로그인합니다. ChatGPT 구독과는 따로입니다.
 2. 결제 수단을 넣고 크레딧을 충전합니다(Billing).
 3. [API keys](https://platform.openai.com/api-keys)에서 **Create new secret key**를 누릅니다.
-4. `sk-`(보통 `sk-proj-`)로 시작하는 키가 한 번만 보입니다. 복사해 둡니다.
+4. `sk-proj-`로 시작하는 키가 한 번만 보입니다. 복사해 둡니다.
 
 ### 3-2. 쓰는 돈에 한도 걸기 (권장)
 
@@ -88,8 +88,9 @@ Claude Code는 Anthropic의 터미널용 AI 도구입니다. MergeGuard 플러�
 2. **키** 칸에 붙여 넣습니다.
 3. 키 모양을 보고 서비스가 저절로 골라집니다. 키 칸 아래에 "키 모양을 보고 … 로 골랐습니다"가 나옵니다.
    - `sk-ant-…` → Anthropic (Claude). 모델을 비우면 `claude-opus-5-5`
-   - `sk-…`, `sk-proj-…` → OpenAI. 모델을 비우면 가장 싼 `gpt-5-nano`
+   - `sk-proj-…`, `sk-svcacct-…`, `sk-admin-…` → OpenAI. 모델을 비우면 가장 싼 `gpt-5-nano`
    - `sk-or-…` → OpenRouter, `AIza…` → Google Gemini
+   - 그 밖의 모양은 짐작하지 않습니다. 그냥 `sk-…`로 시작하는 키는 여러 회사가 쓰기 때문입니다. 짐작이 틀리면 키가 엉뚱한 회사로 가므로, "키 모양으로 서비스를 알 수 없습니다"가 나오고 서비스를 직접 고르기 전에는 연결하지 않습니다.
    - 맞지 않으면 위의 **서비스**에서 직접 고릅니다. 직접 고른 뒤에는 키 모양으로 바꾸지 않습니다.
 4. 싸게 쓰려면 **모델** 칸에 `claude-haiku-5-5`(Claude)나 `gpt-5-nano`(OpenAI)를 적습니다.
 5. **연결**을 누릅니다.
@@ -98,7 +99,7 @@ Claude Code는 Anthropic의 터미널용 AI 도구입니다. MergeGuard 플러�
 
 ### 3-4. 대략 얼마나 드나
 
-"AI에게 준비 맡기기" 한 번은 AI를 많아야 4번 부르고, 답 하나는 16000 토큰(생각 포함)까지입니다. 그래서 한 번에 드는 돈의 상한은 대략 이렇습니다(2026년 12월 가격, 1M 토큰당 입력/출력).
+"AI에게 준비 맡기기" 한 번은 AI에게서 답을 많아야 4개 받고, 답 하나는 16000 토큰(생각 포함)까지입니다. 한도(429), 서버 오류, 끊긴 연결 때는 요청을 다시 보내므로 실제로 나가는 요청은 더 많을 수 있습니다. 끊긴 연결로 다시 보낸 요청에는 서비스 쪽에서 요금이 붙었을 수도 있습니다. 답 4개를 기준으로 한 번에 드는 돈의 상한은 대략 이렇습니다(2026년 12월 가격, 1M 토큰당 입력/출력).
 
 | 모델 | 가격 | 한 번에 많아야(어림) |
 |---|---|---|
@@ -111,7 +112,7 @@ Claude Code는 Anthropic의 터미널용 AI 도구입니다. MergeGuard 플러�
 
 ### 3-5. 화면 없이 서버에서 쓰기
 
-서버나 CI처럼 화면을 누를 사람이 없으면 `mergeguard start` 전에 환경 변수로 줍니다. 서비스는 같은 규칙으로 키 모양을 보고 고릅니다.
+서버나 CI처럼 화면을 누를 사람이 없으면 `mergeguard start` 전에 환경 변수로 줍니다. 서비스는 같은 규칙으로 키 모양을 보고 고르고, 알 수 없는 모양이면 `MERGEGUARD_AI_PROVIDER`(anthropic, openai, openrouter, gemini)를 적어야 켜집니다. 키는 점검하는 앱의 빌드와 실행에는 넘어가지 않습니다.
 
 ```bash
 export MERGEGUARD_AI_API_KEY=...        # 키

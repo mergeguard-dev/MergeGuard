@@ -76,7 +76,7 @@ Enter a key once and you can use "AI에게 준비 맡기기" ("Let AI prepare") 
 1. Sign up or sign in at [platform.openai.com](https://platform.openai.com/). This is separate from a ChatGPT subscription.
 2. Add a payment method and buy credits (Billing).
 3. On [API keys](https://platform.openai.com/api-keys), press **Create new secret key**.
-4. The key, starting with `sk-` (usually `sk-proj-`), is shown once. Copy it.
+4. The key, starting with `sk-proj-`, is shown once. Copy it.
 
 ### 3-2. Set a spending limit (recommended)
 
@@ -90,8 +90,9 @@ Enter a key once and you can use "AI에게 준비 맡기기" ("Let AI prepare") 
 2. Paste the key into the **키** ("Key") field.
 3. The service is picked from the key's shape, and a line under the key field says which one:
    - `sk-ant-…` → Anthropic (Claude). An empty model means `claude-opus-5-5`
-   - `sk-…`, `sk-proj-…` → OpenAI. An empty model means the cheapest, `gpt-5-nano`
+   - `sk-proj-…`, `sk-svcacct-…`, `sk-admin-…` → OpenAI. An empty model means the cheapest, `gpt-5-nano`
    - `sk-or-…` → OpenRouter, `AIza…` → Google Gemini
+   - Any other shape is not guessed, because a bare `sk-…` is used by several companies and a wrong guess would send the key to the wrong one. The screen says it can't tell the service and won't connect until you choose it yourself.
    - If that's wrong, choose the **서비스** ("Service") yourself. After you choose it by hand, the key's shape no longer changes it.
 4. To keep costs low, type `claude-haiku-5-5` (Claude) or `gpt-5-nano` (OpenAI) into the **모델** ("Model") field.
 5. Press **연결** ("Connect").
@@ -100,7 +101,7 @@ The key is stored only in a file on this machine (`data/ai.json` in the work fol
 
 ### 3-4. Rough cost
 
-One "Let AI prepare" calls the AI at most 4 times, and each answer is capped at 16000 tokens (including thinking). So the most one run can cost is roughly (December 2026 prices, input/output per 1M tokens):
+One "Let AI prepare" gets at most 4 answers from the AI, and each answer is capped at 16000 tokens (including thinking). On a rate limit (429), a server error or a dropped connection the request is sent again, so more requests can go out; a request resent after a dropped connection may still have been billed by the service. Counting 4 answers, the most one run can cost is roughly (December 2026 prices, input/output per 1M tokens):
 
 | Model | Price | At most per run (estimate) |
 |---|---|---|
@@ -113,7 +114,7 @@ It is usually less. These are computed upper bounds, not measurements. See the U
 
 ### 3-5. On a server, without the screen
 
-On a server or in CI, where nobody clicks the screen, set environment variables before `mergeguard start`. The service is picked from the key's shape in the same way.
+On a server or in CI, where nobody clicks the screen, set environment variables before `mergeguard start`. The service is picked from the key's shape in the same way; for any other shape, MergeGuard won't start until you set `MERGEGUARD_AI_PROVIDER` (anthropic, openai, openrouter, gemini). The key is not passed to the build or run of the app being checked.
 
 ```bash
 export MERGEGUARD_AI_API_KEY=...              # the key
