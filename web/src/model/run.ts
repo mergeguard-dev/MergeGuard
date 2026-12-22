@@ -27,7 +27,8 @@ export function cellState(run: RunDetail, v: VersionName): CellState {
     if (p === 'pending') return { kind: 'queued', label: '대기 중', tone: 'busy' }
     if (p === 'observed') return { kind: 'running', label: '관측 완료 · 판정 대기', tone: 'busy' }
     if (p === 'finished') return { kind: 'running', label: '끝남(관측 없음) · 판정 대기', tone: 'busy' }
-    return { kind: 'running', label: '실행 중', tone: 'busy' }
+    const stage = run.progressStage?.[v]
+    return { kind: 'running', label: stage === 'build' ? '빌드와 팀 테스트 중' : stage === 'run' ? '앱 실행과 관측 중' : '실행 중', tone: 'busy' }
   }
   const exec = run.record?.executions?.[v]
   if (exec) {

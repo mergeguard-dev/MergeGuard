@@ -360,6 +360,11 @@ class RunApiTest {
         JsonNode progress = get("/api/runs/" + first).json.get("progress");
         assertEquals("observed", progress.get("BASE").asString());
         assertEquals("running", progress.get("A").asString());
+        // 돌고 있는 버전만 단계를 알린다. 앱 로그가 아직 없으면 빌드 단계다
+        JsonNode stage = get("/api/runs/" + first).json.get("progressStage");
+        assertEquals("build", stage.get("A").asString(), stage.toString());
+        assertFalse(stage.has("BASE"), stage.toString());
+        assertFalse(stage.has("B"), stage.toString());
         assertEquals("pending", progress.get("MERGED").asString());
         fake.release.countDown();
         assertEquals("done", awaitFinished(first).get("status").asString());

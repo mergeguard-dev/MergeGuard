@@ -113,6 +113,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
             </p>
             <h1>{story.headline}</h1>
             <p className="verdict-detail">{story.detail}</p>
+            {busy && <Elapsed since={run.status === 'running' ? (run.startedAt ?? run.createdAt) : run.createdAt} waiting={run.status === 'queued'} />}
             {done && run.outcome === 'INCONCLUSIVE' && run.record?.environmentError && (
               <p className="verdict-detail">
                 실제 이유: <Mono>{run.record.environmentError}</Mono>
@@ -177,6 +178,24 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
       </section>
       {err && <ErrorBox error={err} title="재실행을 접수하지 못했습니다" />}
     </>
+  )
+}
+
+/** 점검이 도는 동안 지난 시간을 1초마다 다시 그린다. 서버를 다시 묻는 간격과 무관하게 화면이 멈춰 보이지 않게 한다 */
+function Elapsed({ since, waiting }: { since?: string | null; waiting: boolean }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  const start = since ? Date.parse(since) : NaN
+  if (Number.isNaN(start)) return null
+  const sec = Math.max(0, Math.floor((now - start) / 1000))
+  return (
+    <p className="verdict-detail" role="timer" aria-live="off">
+      {waiting ? '기다린 시간' : '지난 시간'} {sec >= 60 ? `${Math.floor(sec / 60)}분 ` : ''}
+      {sec % 60}초
+    </p>
   )
 }
 

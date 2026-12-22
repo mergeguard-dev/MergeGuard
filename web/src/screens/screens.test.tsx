@@ -31,7 +31,7 @@ describe('비교 화면', () => {
     const running = asRunning(detail(overlapRun))
     go(`#/runs/${running.runId}`)
     render(<App api={fakeApi({ [running.runId]: running })} />)
-    expect(await screen.findByText(/각 버전을 새 컨테이너에서 빌드하고 실행합니다/)).toBeInTheDocument()
+    expect(await screen.findByText(/네 버전을 차례로 빌드하고 띄워 봅니다/)).toBeInTheDocument()
     expect(screen.getAllByText('실행 중').length).toBeGreaterThanOrEqual(4)
     expect(screen.queryByText(/위반 목록/)).not.toBeInTheDocument()
   })

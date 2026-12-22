@@ -5,9 +5,10 @@ import App from '../App'
 import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
+import { cellState } from '../model/run'
 import { nextStep, storyOf, teamTestWarning } from '../model/story'
 import { mockAnalysis } from '../test/analysis'
-import { fakeApi } from '../test/fakeApi'
+import { asRunning, fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
 
 // 결과 화면이 "문제 없음"이나 "규칙 충족"을 말해서는 안 되는 상황들(2026-12-22 사용성 점검 5-1, 5-2, 5-7, 2-1, 2-3)
@@ -192,5 +193,26 @@ describe('변경 분석 대기 항목', () => {
     await user.click(screen.getByRole('button', { name: 'A-WAIT 대기 취소' }))
     expect(cancelled).toEqual(['A-WAIT'])
     await waitFor(() => expect(screen.queryByRole('heading', { name: '변경 분석' })).not.toBeInTheDocument())
+  })
+})
+
+describe('점검이 도는 동안', () => {
+  beforeEach(() => go(''))
+
+  it('어느 버전의 어느 단계인지와 지난 시간을 보여 주고 "보통 1분 안팎"이라고 단정하지 않는다', async () => {
+    const run: RunDetail = {
+      ...asRunning(detail(pass)),
+      runId: 'T-RUNNING',
+      startedAt: new Date(Date.now() - 85_000).toISOString(),
+      progress: { BASE: 'observed', A: 'running', B: 'pending', MERGED: 'pending' },
+      progressStage: { A: 'build' },
+    }
+    expect(storyOf(run).detail).toContain('지금 A 버전을 빌드하고 팀 테스트를 돌리는 중입니다(4개 중 1개 끝남)')
+    expect(storyOf(run).detail).not.toContain('1분 안팎')
+    expect(cellState(run, 'A').label).toBe('빌드와 팀 테스트 중')
+    expect(cellState({ ...run, progressStage: { A: 'run' } }, 'A').label).toBe('앱 실행과 관측 중')
+    go('#/runs/T-RUNNING')
+    render(<App api={fakeApi({ 'T-RUNNING': run })} />)
+    expect((await screen.findByRole('timer')).textContent).toMatch(/^지난 시간 1분 2[5-9]초$/)
   })
 })
