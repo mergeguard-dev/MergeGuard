@@ -11,3 +11,13 @@ mergeguard:
   example-bundles: ${MERGEGUARD_APP}/lab
   # 무료 모델의 실행기(Ollama)가 없는 PC에서, 사용자가 연결 화면에서 누르면 작업 폴더의 data/ollama 로 받아 켠다.
   local-runtime: auto
+# 켤 때 Spring 로고와 로그 20줄 대신 "켜졌습니다: 주소" 한 줄만 보이게 한다(ReadyLine.java). 경고와 오류, MergeGuard의 로그는 그대로 나온다.
+spring:
+  main:
+    banner-mode: off
+    # "Starting ServerApplication…", "Started … in 1.8 seconds" 줄도 내지 않는다
+    log-startup-info: false
+logging:
+  level:
+    root: WARN
+    mergeguard: INFO
