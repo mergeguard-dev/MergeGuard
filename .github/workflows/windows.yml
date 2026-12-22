@@ -260,7 +260,14 @@ jobs:
           $lab = $projects | Where-Object { $_.id -eq 'notice-lab' }
           if (-not $lab -or -not $lab.available -or $lab.branches.Count -lt 4) { Get-Content $log; throw "예제를 읽지 못했습니다: $($projects | ConvertTo-Json -Depth 5)" }
           Write-Host "PATH에 git 없이 켠 서버: notice-lab 브랜치 $($lab.branches.Count)개"
-          Get-NetTCPConnection -LocalPort 18077 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+          # 다른 창에서 켠 서버를 찾아 상태를 보이고 끈다
+          $st = (cmd /c "mergeguard status" | Out-String)
+          if ($st -notmatch '127\.0\.0\.1:18077') { throw "status가 켜진 서버를 찾지 못했습니다: $st" }
+          cmd /c "mergeguard stop"
+          Start-Sleep -Seconds 2
+          if (Get-NetTCPConnection -LocalPort 18077 -State Listen -ErrorAction SilentlyContinue) { throw 'stop 뒤에도 서버가 듣고 있습니다' }
+          cmd /c "mergeguard status"
+          if ($LASTEXITCODE -ne 1) { throw "끈 뒤의 status 종료 코드가 1이 아닙니다: $LASTEXITCODE" }
           # 위에서 일부러 실패시킨 명령의 종료 코드가 남아 있다.
           exit 0
 

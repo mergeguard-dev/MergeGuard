@@ -228,6 +228,16 @@ class RealUseCliTest {
     }
 
     @Test
+    void 등록한_프로젝트를_목록으로_보여_준다() throws Exception {
+        assertEquals(0, cli(tmp, "list"), out);
+        assertTrue(out.contains("등록한 프로젝트가 없습니다"), out);
+        Path repo = repo("listed", "src/main/java/Coupon.java");
+        assertEquals(0, cli(repo, "register"), out);
+        assertEquals(0, cli(tmp, "list"), out);
+        assertTrue(out.contains("listed") && out.contains(repo.toString()), out);
+    }
+
+    @Test
     void 없는_프로젝트로_점검하면_입력이_아니라_프로젝트를_틀렸다고_알린다() throws Exception {
         assertEquals(1, cli(tmp, "check", "nope", "a", "b"), out);
         assertTrue(out.contains("등록되지 않은 프로젝트입니다: nope"), out);

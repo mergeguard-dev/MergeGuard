@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 승인 명령은 사람이 앉아 있는 터미널에서만 된다. 파이프나 AI 도구의 셸에는 콘솔이 없어 거절된다.
  */
 final class Cli {
-    static final Set<String> COMMANDS = Set.of("init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
+    static final Set<String> COMMANDS = Set.of("list", "init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     private final Path projectsDir;
@@ -54,6 +54,7 @@ final class Cli {
     int run(String[] args, Console console) {
         try {
             return switch (args[0]) {
+                case "list" -> list();
                 case "init" -> init(args);
                 case "register" -> register(args);
                 case "doctor" -> doctor(args.length > 1 ? args[1] : null);
@@ -189,6 +190,20 @@ final class Cli {
         if (domain.equals("custom")) {
             out.println("연결이 실제로 되는지는 'mergeguard try " + id + " <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).");
         }
+        return 0;
+    }
+
+    /** 등록한 프로젝트를 한 줄씩 보여 준다. 예제는 서버가 켜질 때 따로 준비하므로 여기에 없다. */
+    private int list() {
+        List<ProjectRegistry.Project> all = new ProjectRegistry(List.of(), projectsDir).all();
+        if (all.isEmpty()) {
+            out.println("등록한 프로젝트가 없습니다. 저장소 폴더에서 'mergeguard register'로 등록하거나, 화면에서 GitHub 주소로 불러오세요");
+            return 0;
+        }
+        for (ProjectRegistry.Project p : all) {
+            out.println(String.format("%-24s %s   %s", p.id(), p.title(), p.repo()));
+        }
+        out.println("지우려면 " + projectsDir + " 아래의 그 id 폴더를 지웁니다(저장소는 건드리지 않습니다)");
         return 0;
     }
 

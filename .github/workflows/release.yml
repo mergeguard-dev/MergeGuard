@@ -148,6 +148,16 @@ jobs:
           done
           echo "결과: $ST"
           [ "$ST" = "done VIOLATION" ] || { curl -s "http://127.0.0.1:18080/api/runs/$RUN/log" | tail -n 80; exit 1; }
+          # 다른 창에서 켠 서버를 찾아 상태를 보이고 끈다. 등록한 프로젝트 목록도 본다.
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg/home" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin"
+          "$MERGEGUARD_BIN/mergeguard" status | tee "$RUNNER_TEMP/status.txt"
+          grep -q "켜져 있습니다: http://127.0.0.1:18080" "$RUNNER_TEMP/status.txt"
+          "$MERGEGUARD_BIN/mergeguard" list
+          "$MERGEGUARD_BIN/mergeguard" stop | grep -q "껐습니다"
+          if curl -sf http://127.0.0.1:18080/api/system > /dev/null; then echo "stop 뒤에도 서버가 답합니다"; exit 1; fi
+          code=0; "$MERGEGUARD_BIN/mergeguard" status || code=$?
+          test "$code" = 1
+          "$MERGEGUARD_BIN/mergeguard" stop | grep -q "켜져 있는 MergeGuard가 없습니다"
 
       # 손댄 묶음(VERSION에 ".." 같은 값)을 주면 설치 폴더 바깥을 지울 수 있었다. 거절하고 아무것도 지우지 않는지 본다.
       - name: 판 이름이 이상한 묶음은 설치하지 않는다

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # MergeGuard 터미널 명령. 자세한 순서는 docs/QUICKSTART.md
 #   mergeguard start [--server.port=8081]             빌드하고 서버와 화면을 켠다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard list                                   등록한 프로젝트 목록
 #   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기 (Claude Code 없이 시작할 때)
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
@@ -71,9 +72,9 @@ case "${1:-}" in
     build_web
     echo "켜지면 브라우저에서 http://127.0.0.1:$PORT 를 엽니다. 끄려면 Ctrl+C" >&2
     exec java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar "$JAR" "$@" ;;
-  init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
+  list|init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     [ -f "$JAR" ] || ./gradlew -q bootJar
     [ "$1" != try ] || [ -x ../runner/build/install/mergeguard-run/bin/mergeguard-run ] || (cd ../runner && ./gradlew -q installDist)
     exec java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar "$JAR" "$@" ;;
-  *) sed -n '3,12p' "bin/$(basename "$SELF")" | sed 's/^# *//'; exit 64 ;;
+  *) sed -n '3,13p' "bin/$(basename "$SELF")" | sed 's/^# *//'; exit 64 ;;
 esac
