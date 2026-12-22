@@ -289,12 +289,43 @@ class ImportTest {
         importer.remote = url -> {
             throw new AssertionError("받으러 가면 안 된다: " + url);
         };
-        for (String bad : List.of("", "http://github.com/a/b", "https://github.com/a", "https://github.com/a/b/tree/main", "https://evil.example/a/b",
-                "https://github.com/a/b;rm", "git@github.com:a/b.git", "file:///etc", "https://github.com/a/..", "https://user:pw@github.com/a/b",
-                "https://github.com/a/b --upload-pack=x", "/Users/someone/repo")) {
+        for (String bad : List.of("", "https://github.com/a", "https://evil.example/a/b", "https://github.com.evil.example/a/b", "https://evil.example/github.com/a/b",
+                "https://github.com/a/b;rm", "file:///etc", "https://github.com/a/..", "https://github.com/a/../b", "https://user:pw@github.com/a/b",
+                "https://github.com/a/b --upload-pack=x", "--upload-pack=x/b", "-a/b", "/Users/someone/repo", "../a/b", "a/b/c", "git@evil.example.com:a/b.git",
+                "ext::sh -c x/b", "https://gitlab.com/a/b")) {
             ApiException e = assertThrows(ApiException.class, () -> importer.importRepo(bad), bad);
             assertEquals("IMPORT_URL", e.code(), bad);
         }
+    }
+
+    @Test
+    void 사람이_붙여_넣는_여러_꼴의_GitHub_주소에서_소유자와_저장소를_뽑는다() {
+        for (String ok : List.of("https://github.com/acme/Order-Service", "https://github.com/acme/Order-Service.git", "https://github.com/acme/Order-Service/",
+                "github.com/acme/Order-Service", "http://github.com/acme/Order-Service", "https://www.github.com/acme/Order-Service", "HTTPS://GitHub.com/acme/Order-Service",
+                "git@github.com:acme/Order-Service.git", "git@github.com:acme/Order-Service", "ssh://git@github.com/acme/Order-Service.git",
+                "https://github.com/acme/Order-Service/tree/main", "https://github.com/acme/Order-Service/tree/feature/coupon/src", "https://github.com/acme/Order-Service/pull/12",
+                "https://github.com/acme/Order-Service/pull/12/files#diff-1", "https://github.com/acme/Order-Service/blob/main/README.md?plain=1",
+                "https://github.com/acme/Order-Service?tab=readme-ov-file", "https://github.com/acme/Order-Service#readme", "acme/Order-Service", "  acme/Order-Service.git  ")) {
+            String[] got = RepoImporter.parse(ok);
+            assertTrue(got != null, ok);
+            assertEquals("acme/Order-Service", got[0] + "/" + got[1], ok);
+        }
+        assertEquals("my.repo", RepoImporter.parse("https://github.com/acme/my.repo.git")[1]);
+    }
+
+    @Test
+    void 브라우저에서_복사한_주소로도_받고_원래_주소는_저장소_주소로_적는다() throws Exception {
+        importer.remote = url -> {
+            assertEquals("https://github.com/acme/Pasted-Url", url, "git에는 뽑은 이름으로 만든 주소만 넘어간다");
+            return UPSTREAM.toString();
+        };
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+        HttpResponse<String> res = post("/api/projects/import", "{\"url\":\"github.com/acme/Pasted-Url/pull/12\"}", self);
+        assertEquals(200, res.statusCode(), res.body());
+        assertEquals("https://github.com/acme/Pasted-Url", registry.find("pasted-url").orElseThrow().origin());
+        HttpResponse<String> ssh = post("/api/projects/import", "{\"url\":\"git@github.com:acme/Pasted-Url.git\"}", self);
+        assertEquals(200, ssh.statusCode(), ssh.body());
+        assertFalse(JSON.readTree(ssh.body()).path("created").asBoolean(), "같은 저장소로 알아본다");
     }
 
     @Test

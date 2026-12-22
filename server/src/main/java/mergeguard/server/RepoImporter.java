@@ -25,13 +25,22 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * GitHub 저장소를 이 PC로 받아 와 프로젝트로 등록한다. 화면에서 주소를 받는 유일한 곳이다.
- * 받는 주소는 https://github.com/소유자/저장소 꼴뿐이고, 받은 것은 서버의 저장소 폴더 안에만 둔다.
+ * 받는 곳은 github.com의 저장소뿐이다. 주소는 사람이 붙여 넣는 여러 꼴(https 없이, git@github.com:…, 브라우저 주소창의 …/tree/main, …/pull/12)에서
+ * 소유자와 저장소 이름만 뽑아 https://github.com/소유자/저장소 로 고쳐 받는다. 받은 것은 서버의 저장소 폴더 안에만 둔다.
  * 받기(clone, fetch)는 코드를 실행하지 않는다: 훅과 하위 모듈을 끄고, 로그인 창을 띄우지 않는다.
  * 비공개 저장소는 이 PC의 git에 이미 저장된 로그인으로만 받는다. 토큰이나 비밀번호는 받지 않는다.
  */
 public final class RepoImporter {
+    private static final String OWNER = "([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))";
+    private static final String NAME = "([A-Za-z0-9._-]{1,100}?)(?:\\.git)?";
+    /** 브라우저 주소. https://, http://, www. 는 없어도 되고, 저장소 뒤의 경로(/tree/main, /pull/12), ?와 # 뒤는 버린다. */
     static final Pattern GITHUB = Pattern.compile(
-            "^https://github\\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\\.git)?/?$");
+            "^(?:https?://)?(?:www\\.)?github\\.com/" + OWNER + "/" + NAME + "(?:[/?#]\\S*)?$", Pattern.CASE_INSENSITIVE);
+    /** git이 쓰는 SSH 주소: git@github.com:소유자/저장소.git, ssh://git@github.com/소유자/저장소.git */
+    static final Pattern GITHUB_SSH = Pattern.compile(
+            "^(?:ssh://)?git@github\\.com[:/]" + OWNER + "/" + NAME + "/?$", Pattern.CASE_INSENSITIVE);
+    /** 소유자/저장소 만 적은 것 */
+    static final Pattern SHORT = Pattern.compile("^" + OWNER + "/" + NAME + "/?$");
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private static final int CLONE_SECONDS = 600;
 
@@ -57,14 +66,13 @@ public final class RepoImporter {
 
     /** @return 프로젝트 id와, 연결 파일을 어떻게 마련했는지 */
     public Map<String, Object> importRepo(String rawUrl) {
-        String url = rawUrl == null ? "" : rawUrl.strip();
-        Matcher m = GITHUB.matcher(url);
-        if (!m.matches() || m.group(2).equals(".") || m.group(2).equals("..")) {
+        String[] parsed = parse(rawUrl);
+        if (parsed == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "IMPORT_URL",
-                    "GitHub 저장소 주소를 https://github.com/소유자/저장소 꼴로 적어 주세요. 다른 곳의 저장소는 이 PC에 복제한 뒤 터미널에서 mergeguard register로 등록합니다");
+                    "GitHub 저장소 주소로 읽지 못했습니다. https://github.com/소유자/저장소 처럼 적어 주세요. GitHub가 아닌 곳의 저장소는 이 PC에 복제한 뒤 터미널에서 mergeguard register로 등록합니다");
         }
-        String owner = m.group(1);
-        String name = m.group(2);
+        String owner = parsed[0];
+        String name = parsed[1];
         String origin = "https://github.com/" + owner + "/" + name;
         synchronized (lock) {
             try {
@@ -89,6 +97,22 @@ public final class RepoImporter {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT", "저장소를 받는 중 파일 오류: " + e.getMessage());
             }
         }
+    }
+
+    /**
+     * 사람이 붙여 넣은 글에서 소유자와 저장소 이름을 뽑는다. GitHub 저장소로 읽을 수 없으면 null.
+     * 뽑은 두 이름만 쓰므로, 주소에 섞인 다른 글자(로그인 정보, 옵션처럼 보이는 글)는 git에 넘어가지 않는다.
+     */
+    static String[] parse(String rawUrl) {
+        String url = rawUrl == null ? "" : rawUrl.strip();
+        for (Pattern p : List.of(GITHUB, GITHUB_SSH, SHORT)) {
+            Matcher m = p.matcher(url);
+            if (m.matches()) {
+                String name = m.group(2);
+                return name.equals(".") || name.equals("..") ? null : new String[] {m.group(1), name};
+            }
+        }
+        return null;
     }
 
     /** 이미 받아 둔 저장소를 GitHub의 지금 상태로 맞춘다. */

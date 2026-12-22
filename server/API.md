@@ -374,9 +374,9 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 ## POST /api/projects/import
 
-본문 `{"url": "https://github.com/소유자/저장소"}` (`Content-Type: application/json` 필수, 끝의 `.git`과 `/`는 있어도 된다).
+본문 `{"url": "https://github.com/소유자/저장소"}` (`Content-Type: application/json` 필수).
 
-- 받는 주소는 `https://github.com/소유자/저장소` 꼴뿐이다. 아니면 400 `IMPORT_URL`.
+- 받는 곳은 github.com의 저장소뿐이다. 주소에서 소유자와 저장소 이름만 뽑아 `https://github.com/소유자/저장소`로 고쳐 받는다. `https://`가 없거나 `http://`, `www.`가 붙은 것, 끝의 `.git`과 `/`, 저장소 뒤의 경로(`/tree/main`, `/pull/12`)와 `?`, `#` 뒤, `git@github.com:소유자/저장소.git`, `ssh://git@github.com/소유자/저장소.git`, `소유자/저장소`를 받는다. 그렇게 읽을 수 없으면 400 `IMPORT_URL`.
 - 서버의 `data/repos/<id>`로 받고(`git clone`, 훅과 하위 모듈 끔, 로그인 창 끔), 원격의 모든 브랜치를 같은 이름의 로컬 브랜치로 만든다. id는 저장소 이름에서 만들고, 겹치면 소유자를 붙인다. 같은 저장소를 다시 보내면 새로 받아 맞춘다.
 - 받지 못하면 502 `IMPORT`(주소가 틀렸거나 비공개인데 로그인이 없음, 연결 실패), 10분이 넘으면 504, 받아 둔 폴더에 직접 고친 파일이 있으면 409.
 - 요청에 `Origin`이 있으면 이 서버의 주소이거나 `cors-origins`에 있어야 한다. 아니면 403 `FORBIDDEN_ORIGIN`.
