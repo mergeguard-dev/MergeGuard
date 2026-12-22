@@ -48,14 +48,44 @@ const list = (t: string) =>
 /** 비교할 값: 숫자면 숫자, "$이름"이면 입력 값, 나머지는 글자 그대로 */
 const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Number(t.trim())) ? Number(t.trim()) : t.trim())
 
-/** AI 없이 양식으로 규칙을 쓴다. 넣으면 초안이 되고, 서버가 만든 문장을 읽어 보고 승인한다 */
-export function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tables: string[]; taken: string[]; open: boolean; onAdded: (s: RuleSet) => void }) {
+/** 규칙 내용을 양식의 칸으로 되돌린다. 양식이 모르는 종류면 null(양식으로 고칠 수 없다) */
+export function ruleToForm(rule: Record<string, unknown> | null | undefined): { kind: RuleKind; table: string; f: Record<string, string> } | null {
+  if (!rule || !RULE_KINDS.some((k) => k.kind === rule.type)) return null
+  const f: Record<string, string> = { op: '>=', aggregate: 'count' }
+  for (const k of ['field', 'op', 'aggregate', 'values', 'itemField', 'start', 'end']) if (typeof rule[k] === 'string') f[k] = rule[k] as string
+  for (const k of ['subject', 'by']) if (Array.isArray(rule[k])) f[k] = (rule[k] as unknown[]).join(', ')
+  if (rule.right !== undefined && rule.right !== null) f.right = String(rule.right)
+  return { kind: rule.type as RuleKind, table: typeof rule.table === 'string' ? rule.table : '', f }
+}
+
+/**
+ * AI 없이 양식으로 규칙을 쓴다. 넣으면 초안이 되고, 서버가 만든 문장을 읽어 보고 승인한다.
+ * editing이 있으면 그 규칙을 고치는 중이다. 같은 id의 새 초안으로 바꿔 넣고, 승인했던 규칙도 다시 승인해야 한다.
+ */
+export function RuleForm({
+  id,
+  tables,
+  taken,
+  open,
+  onAdded,
+  editing,
+  onCancelEdit,
+}: {
+  id: string
+  tables: string[]
+  taken: string[]
+  open: boolean
+  onAdded: (s: RuleSet) => void
+  editing?: ProjectRule | null
+  onCancelEdit?: () => void
+}) {
   const api = useApi()
-  const [kind, setKind] = useState<RuleKind>('each')
-  const [requirement, setRequirement] = useState('')
-  const [ruleId, setRuleId] = useState('')
-  const [table, setTable] = useState(tables[0] ?? '')
-  const [f, setF] = useState<Record<string, string>>({ op: '>=', aggregate: 'count' })
+  const from = editing ? ruleToForm(editing.rule) : null
+  const [kind, setKind] = useState<RuleKind>(from?.kind ?? 'each')
+  const [requirement, setRequirement] = useState(editing?.requirement ?? '')
+  const [ruleId, setRuleId] = useState(editing?.id ?? '')
+  const [table, setTable] = useState(from?.table || (tables[0] ?? ''))
+  const [f, setF] = useState<Record<string, string>>(from?.f ?? { op: '>=', aggregate: 'count' })
   const [err, setErr] = useState<Error | null>(null)
   const [added, setAdded] = useState<string | null>(null)
   if (!api.draftRule) return null
@@ -83,8 +113,12 @@ export function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tab
     setAdded(null)
     try {
       const rule = build()
-      onAdded(await api.draftRule!(id, requirement.trim(), rule))
+      onAdded(await api.draftRule!(id, requirement.trim(), rule, editing ? true : undefined))
       setAdded(String(rule.id))
+      if (editing) {
+        onCancelEdit?.()
+        return
+      }
       setRequirement('')
       setRuleId('')
     } catch (e) {
@@ -114,7 +148,13 @@ export function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tab
     </>
   )
   return (
-    <Fold title="양식으로 규칙 쓰기" hint="AI 없이 종류를 고르고 칸을 채웁니다" open={open || !!added || !!err}>
+    <Fold title={editing ? `규칙 ${editing.id} 고치기` : '양식으로 규칙 쓰기'} hint={editing ? '고쳐 넣으면 초안이 됩니다' : 'AI 없이 종류를 고르고 칸을 채웁니다'} open={open || !!editing || !!added || !!err}>
+      {editing && (
+        <p className="ai-note" role="status">
+          <strong>{editing.id}</strong>를 고치는 중입니다. 다시 넣으면 지금 규칙이 이 내용의 초안으로 바뀝니다.
+          {editing.decision.status === 'adopted' && ' 승인했던 규칙이라 다시 읽고 승인하기 전까지는 판정에 쓰이지 않습니다.'} 고치기 전 내용은 기록에 남습니다.
+        </p>
+      )}
       <div className="rule-form">
         <label className="rule-field">
           <span>지켜야 할 것</span>
@@ -183,14 +223,19 @@ export function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tab
         )}
         <label className="rule-field">
           <span>규칙 id</span>
-          <input type="text" value={ruleId} onChange={(e) => setRuleId(e.target.value.toUpperCase())} placeholder={auto} aria-label="규칙 id" />
-          <small className="dim">대문자, 숫자, _만. 비우면 {auto}</small>
+          <input type="text" value={ruleId} onChange={(e) => setRuleId(e.target.value.toUpperCase())} placeholder={auto} aria-label="규칙 id" disabled={!!editing} />
+          <small className="dim">{editing ? '고치는 동안에는 id를 바꾸지 않습니다. 다른 id로 쓰려면 지우고 새로 넣습니다.' : `대문자, 숫자, _만. 비우면 ${auto}`}</small>
         </label>
       </div>
       <div className="proposal-actions">
         <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || !table}>
-          규칙 초안 넣기
+          {editing ? '고친 규칙 다시 넣기' : '규칙 초안 넣기'}
         </ActionButton>
+        {editing && (
+          <button type="button" className="btn" onClick={onCancelEdit}>
+            고치기 그만두기
+          </button>
+        )}
         {added && <span className="dim">{added}를 넣었습니다. 위 목록에서 문장을 읽어 보고 승인하세요.</span>}
       </div>
       {err && <ErrorBox error={err} title="규칙을 넣지 못했습니다" />}
@@ -198,20 +243,36 @@ export function RuleForm({ id, tables, taken, open, onAdded }: { id: string; tab
   )
 }
 
-export function RuleRow({ projectId, r, onChange }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void }) {
+const HISTORY_EVENT: Record<string, string> = { reopened: '결정을 취소함', replaced: '고쳐서 다시 넣음' }
+const STATUS_WORD: Record<string, string> = { adopted: '승인', rejected: '거절', pending: '초안' }
+
+/**
+ * 규칙 하나. 초안은 승인하거나 거절하고, 이미 결정한 규칙도 결정을 취소하거나 고치거나 지울 수 있다.
+ * 오타 난 규칙을 승인하면 그 프로젝트의 점검이 모두 판단 보류가 되므로 되돌릴 길이 화면에 있어야 한다.
+ */
+export function RuleRow({ projectId, r, onChange, onEdit }: { projectId: string; r: ProjectRule; onChange: (s: RuleSet) => void; onEdit?: (r: ProjectRule) => void }) {
   const api = useApi()
   const [err, setErr] = useState<Error | null>(null)
-  const decide = (d: 'adopted' | 'rejected') => async () => {
+  const [asking, setAsking] = useState(false)
+  const decide = (d: 'adopted' | 'rejected' | 'pending') => async () => {
     setErr(null)
     await api.decideRule(projectId, r.id, d).then(onChange, setErr)
   }
+  const remove = async () => {
+    setErr(null)
+    await api.removeRule!(projectId, r.id).then(onChange, setErr)
+  }
+  const status = r.decision.status
+  const canEdit = !!onEdit && !!api.draftRule && !!ruleToForm(r.rule)
   return (
-    <article className="proposal">
+    <article className="proposal" aria-label={`규칙 ${r.id}`}>
       <header>
         <h3>{r.requirement}</h3>
         <DecisionLine d={r.decision} />
       </header>
-      <p className="dim">검사 방법: {r.readable}</p>
+      <p className="dim">
+        검사 방법: {r.readable} <code className="rule-id">{r.id}</code>
+      </p>
       {r.draftedBy && <p className="dim">초안: {draftSource(r.draftedBy)}</p>}
       {r.draftedBy?.inferred && (
         <p className="ai-note">
@@ -219,15 +280,56 @@ export function RuleRow({ projectId, r, onChange }: { projectId: string; r: Proj
           {r.draftedBy.basis && <span className="ai-basis">근거: {r.draftedBy.basis}</span>}
         </p>
       )}
-      {r.decision.status === 'pending' && (
-        <div className="proposal-actions">
-          <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">
-            규칙 승인
+      <div className="proposal-actions">
+        {status === 'pending' ? (
+          <>
+            <ActionButton run={decide('adopted')} busyLabel="저장 중…" className="btn btn-primary">
+              규칙 승인
+            </ActionButton>
+            <ActionButton run={decide('rejected')} busyLabel="저장 중…">
+              거절
+            </ActionButton>
+          </>
+        ) : (
+          <ActionButton run={decide('pending')} busyLabel="저장 중…" className="btn btn-sm">
+            {status === 'adopted' ? '승인 취소' : '거절 취소'}
           </ActionButton>
-          <ActionButton run={decide('rejected')} busyLabel="저장 중…">
-            거절
-          </ActionButton>
-        </div>
+        )}
+        {canEdit && (
+          <button type="button" className="btn btn-sm" onClick={() => onEdit!(r)}>
+            고치기
+          </button>
+        )}
+        {api.removeRule &&
+          (asking ? (
+            <span className="confirm" role="group" aria-label={`${r.id} 지우기 확인`}>
+              <span>{status === 'adopted' ? '지우면 이 규칙은 판정에서 빠집니다. 지울까요?' : '이 규칙을 지울까요?'}</span>
+              <ActionButton run={remove} busyLabel="지우는 중…" className="btn btn-sm btn-danger">
+                지우기 확인
+              </ActionButton>
+              <button type="button" className="btn btn-sm" onClick={() => setAsking(false)}>
+                그만두기
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={() => setAsking(true)}>
+              지우기
+            </button>
+          ))}
+      </div>
+      {status !== 'pending' && <p className="dim">{status === 'adopted' ? '잘못 승인했으면 승인 취소로 초안으로 되돌리거나, 고쳐서 다시 넣거나, 지울 수 있습니다.' : '거절한 규칙은 판정에 쓰이지 않습니다.'}</p>}
+      {(r.history?.length ?? 0) > 0 && (
+        <Fold title={`지난 기록 ${r.history!.length}건`} hint="취소한 결정과 고치기 전 내용">
+          <ul className="rule-history">
+            {r.history!.map((h, i) => (
+              <li key={i}>
+                {new Date(h.at).toLocaleString('ko-KR')} {HISTORY_EVENT[h.event] ?? h.event}. 그 전 상태: {STATUS_WORD[h.decision?.status ?? 'pending'] ?? h.decision?.status}
+                {h.decision?.by ? ` (${h.decision.by})` : ''}
+                {h.readable ? `, 검사 방법: ${h.readable}` : ''}
+              </li>
+            ))}
+          </ul>
+        </Fold>
       )}
       {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
     </article>

@@ -429,6 +429,10 @@ export interface ProjectRule {
   draftedBy: { tool: string; model: string | null; inferred?: boolean; basis?: string } | null
   createdAt: string | null
   decision: Decision
+  /** 규칙 내용 그대로. 화면의 "고치기"가 양식에 다시 채운다 */
+  rule?: Record<string, unknown> | null
+  /** 취소한 결정과 고치기 전 내용 (API v1.10). 판정에는 쓰이지 않는다 */
+  history?: { event: 'reopened' | 'replaced' | string; at: string; decision?: Decision; requirement?: string | null; readable?: string | null }[]
 }
 
 export interface RuleSet {

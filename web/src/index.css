@@ -804,3 +804,10 @@ input.text:hover { border-color: var(--ink-3); }
 .error-guide .block-head code { color: var(--ink-3); }
 .guide-list .fold summary { flex-wrap: nowrap; }
 .guide-list .fold summary .fold-title { flex: none; }
+
+/* 규칙 고치기, 지우기 */
+.btn-danger { border-color: var(--bad); color: var(--bad); }
+.btn-danger:hover { background: var(--bad-soft); }
+.confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-md); background: var(--bad-soft); font-size: var(--fs-sm); }
+.rule-id { font-size: var(--fs-sm); opacity: 0.75; }
+.rule-history { margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); color: var(--ink-3); }

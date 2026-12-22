@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ProjectDetail, RuleSet } from '../api/types'
+import type { ProjectDetail, ProjectRule, RuleSet } from '../api/types'
 import { CommandLine } from '../components/Ai'
 import { ActionButton, Badge, Empty, ErrorBox, Loading } from '../components/ui'
 import { CiExport } from '../components/CiExport'
@@ -18,6 +18,12 @@ export function ProjectScreen({ id }: { id: string }) {
   const [detail] = useAsync(() => api.getProject(id), [api, id])
   const [loaded] = useAsync(() => api.getRules(id), [api, id])
   const [changed, setChanged] = useState<RuleSet | null>(null)
+  // 고치는 중인 규칙. 아래 양식에 그 내용을 채워 연다
+  const [editing, setEditing] = useState<ProjectRule | null>(null)
+  const startEdit = (r: ProjectRule) => {
+    setEditing(r)
+    window.setTimeout(openRuleForm, 0)
+  }
   // 규칙을 승인하거나 거절하면 등록 상태(승인된 규칙 유무)도 달라진다. 화면을 비우지 않고 뒤에서 다시 읽어 바꾼다
   const [fresh, setFresh] = useState<ProjectDetail | null>(null)
   const onRules = (s: RuleSet) => {
@@ -88,11 +94,20 @@ export function ProjectScreen({ id }: { id: string }) {
         {rules && !rules.editable && <p>이 프로젝트의 규칙은 판정 모듈에 고정되어 있습니다. 점검 결과의 실행 근거에서 규칙별 기대와 실제를 볼 수 있습니다.</p>}
         {rules?.editable && (
           <>
-            <p className="block-detail">초안은 Claude가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다.</p>
-            {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} />)}
+            <p className="block-detail">초안은 AI가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다. 승인한 뒤에도 승인을 취소하거나 고치거나 지울 수 있습니다.</p>
+            {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} onEdit={d?.adapterState && (d.observe?.length ?? 0) > 0 ? startEdit : undefined} />)}
             {d?.adapterState && (d.observe?.length ?? 0) > 0 && (
               <div id="rule-form">
-                <RuleForm id={id} tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())} taken={rules.rules.map((r) => r.id)} open={rules.rules.length === 0} onAdded={onRules} />
+                <RuleForm
+                  key={editing ? `edit:${editing.id}:${editing.createdAt}` : 'new'}
+                  id={id}
+                  tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())}
+                  taken={rules.rules.map((r) => r.id)}
+                  open={rules.rules.length === 0}
+                  onAdded={onRules}
+                  editing={editing}
+                  onCancelEdit={() => setEditing(null)}
+                />
               </div>
             )}
             {d?.adapterState && rules.rules.some((r) => r.decision.status === 'adopted') && <CiExport id={id} local={!p.origin} />}

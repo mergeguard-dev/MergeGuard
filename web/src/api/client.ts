@@ -43,7 +43,10 @@ export interface MergeGuardApi {
   getRunAi(runId: string): Promise<Analysis | null>
   getProject(id: string): Promise<ProjectDetail | null>
   getRules(id: string): Promise<RuleSet | null>
-  decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected', note?: string): Promise<RuleSet>
+  /** pending은 내린 결정의 취소다. 초안으로 돌아가 판정에서 빠진다 (API v1.10) */
+  decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected' | 'pending', note?: string): Promise<RuleSet>
+  /** 규칙을 지운다. 어떤 상태든 지울 수 있다 (API v1.10) */
+  removeRule?(id: string, ruleId: string): Promise<RuleSet>
   /** API v1.3. 이 서버의 터미널 명령과 플러그인 위치. 모르면 null */
   getSystem?(): Promise<SystemInfo | null>
   /** Docker 없이 약한 격리로 점검해도 된다는 확인을 적거나(true) 취소한다(false). 화면에서 누른 것만 서버가 받는다 */
@@ -63,7 +66,8 @@ export interface MergeGuardApi {
   /** 지금 연결 파일로 한 브랜치를 띄워 시험한다. AI를 부르지 않는다 (API v1.9) */
   startTrial?(id: string, branch: string): Promise<TrialState>
   /** 사람이 양식으로 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다 (API v1.9) */
-  draftRule?(id: string, requirement: string, rule: Record<string, unknown>): Promise<RuleSet>
+  /** replace: 같은 id의 규칙을 이 내용의 새 초안으로 바꾼다(고치기). 승인했던 규칙도 초안으로 돌아간다 (API v1.10) */
+  draftRule?(id: string, requirement: string, rule: Record<string, unknown>, replace?: boolean): Promise<RuleSet>
   /** 자동 준비의 진행 상태. 지원하지 않는 서버면 null */
   getSetup?(id: string): Promise<SetupState | null>
   /** 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 소스 일부가 그 AI로 나가고 두 브랜치가 이 PC에서 빌드된다 */
