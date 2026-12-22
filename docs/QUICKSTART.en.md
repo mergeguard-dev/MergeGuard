@@ -317,6 +317,14 @@ Not needed for public repositories, or if this computer's git is already logged 
 
 The token is stored only on this computer and is used only to fetch and refresh repositories.
 
+### Check every PR automatically
+
+Once you have come this far, the same connection file and approved rules can check every PR in GitHub Actions. The command below writes `mergeguard/adapter.json`, `mergeguard/rules.json` (approved rules only) and `.github/workflows/mergeguard.yml` into the repository folder. You commit and push yourself. On the screen, "CI용 파일 받기" (Get files for CI) on the project page gives the same files. Details are in [GITHUB-ACTION.en.md](GITHUB-ACTION.en.md).
+
+```bash
+mergeguard export my-shop --workflow
+```
+
 ## Try it with an example first
 
 ```bash
