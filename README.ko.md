@@ -233,7 +233,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # 갈라지기 전 커밋이 필요하다
       - uses: mergeguard-dev/MergeGuard@v0.11.0

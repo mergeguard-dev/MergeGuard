@@ -49,7 +49,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0          # the full history is needed to find the commit where the branches diverged
       - uses: mergeguard-dev/MergeGuard@v0.11.0
@@ -92,7 +92,7 @@ The same content is attached to the run's Summary. When the check runs again on 
 - For each violated rule: the subject, the expected value, the actual value, and whether it appeared only in the merged result
 - The check output, folded
 
-GitHub gives no write permission to PRs from forks, so no comment is left there. Only a warning is left, and the check result itself is unaffected.
+GitHub does not let workflows comment on PRs from forks. There the Action does not try; it leaves a notice that the result is in the run's Summary. The check result itself is unaffected.
 
 ## Inputs
 
@@ -107,6 +107,7 @@ GitHub gives no write permission to PRs from forks, so no comment is left there.
 | `input` | `exampleInput` of the connection file | Path of the input file |
 | `fixed` | none | A fixed branch. If given, also checks that the violations are gone |
 | `fail-on-violation` | `true` | Fail the step on a violation or a Git conflict |
+| `fail-on-inconclusive` | `true` | Fail the step when the check could not finish (inconclusive or an error). Failing is the default so a broken check never looks green. With `false` it only warns |
 | `comment` | `true` | In a PR, leave the summary as a comment |
 | `language` | `en` | Language of the summary's title and table headings: `en` or `ko`. Rule names and the check output do not change. Step names and error annotations are in English |
 | `label` | none | A name added to the summary title, to tell several checks on one PR apart (give each its own `project-id` too) |
@@ -119,6 +120,7 @@ GitHub gives no write permission to PRs from forks, so no comment is left there.
 | Name | Value |
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
+| `not-applicable` | `true` when the only reason for an inconclusive result is that steps of the input were skipped in all four versions: the feature is in neither compared branch, so the input does not fit this PR. Then the Action warns "Not applicable to this pull request; check needed" and does not fail, whatever `fail-on-inconclusive` says. The `verdict` stays `ERROR` |
 | `exit-code` | Exit code of `mergeguard check`. 0 passed, 1 violation, 2 Git conflict, 3 could not start |
 | `run-id` | Run ID of the check |
 | `summary-file` | Path of the summary (Markdown) file |
@@ -152,7 +154,7 @@ This repository's self-test (`.github/workflows/action-selftest.yml`) runs the f
 
 "The PR path" runs against a branch created on the example repository's remote with the same name as the PR. So a PR that changes the Action gets one summary comment marked "Action 자체 시험" (Action self-test). That comment is the example repository's result, not a check of that PR.
 
-Not yet verified: calling it from another repository with `uses: mergeguard-dev/MergeGuard@...`, and PRs from forks.
+Calling it from another repository and PRs from forks were verified in the public test repository [mergeguard-action-sample](https://github.com/mergeguard-dev/mergeguard-action-sample) (2026-12-22). A PR from the same repository gets the result comment; a PR from a fork catches the violation and the result is only in the Summary.
 
 ## Things to know
 

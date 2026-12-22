@@ -233,7 +233,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # the common ancestor is needed
       - uses: mergeguard-dev/MergeGuard@v0.11.0
