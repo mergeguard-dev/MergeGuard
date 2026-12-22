@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 
 import mergeguard.runner.probe.ProbeCall;
 import mergeguard.runner.probe.ProbeResult;
@@ -129,8 +130,12 @@ abstract class Domain {
 
     abstract void fail(Version v, ObservationStatus status);
 
-    /** 점검하는 두 브랜치의 이름과 커밋. 관측하기 전에 부른다. */
-    void branches(String a, String commitA, String b, String commitB) {
+    /**
+     * 점검하는 두 브랜치의 이름과 커밋. 관측하기 전에 부른다.
+     *
+     * @param sameCode 두 커밋의 코드가 같은지(GitWorkspace.sameCode)
+     */
+    void branches(String a, String commitA, String b, String commitB, BiPredicate<String, String> sameCode) {
     }
 
     /** 판정을 바꾸지 않고 run.json에 더 적을 것. 없으면 비어 있다. */

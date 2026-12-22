@@ -233,14 +233,15 @@ class CustomJudgeTest {
     @Test
     void 새_커밋이_들어와도_같은_상황이지만_어느_브랜치인지_알려_준다() {
         Rule.Seen s = rule(SEEN).seen();
-        assertEquals(List.of(), s.changedSince(s));
+        assertEquals(List.of(), s.changedSince(s, (then, now) -> false));
         Rule.Seen moved = rule(SEEN.replace("'B':'2222", "'B':'3333")).seen();
         assertTrue(s.same(moved));
-        assertEquals(List.of("fb"), s.changedSince(moved));
+        assertEquals(List.of("fb"), s.changedSince(moved, (then, now) -> false));
+        assertEquals(List.of(), s.changedSince(moved, (then, now) -> then.startsWith("2222") && now.startsWith("3333")), "코드가 같으면 적지 않는다");
         Rule.Seen swapped = rule(SEEN.replace("'a':'fa','b':'fb'", "'a':'fb','b':'fa'").replace("'A':'201','B':'200'", "'A':'200','B':'201'")
                 .replace("'A':'1111", "'A':'x").replace("'B':'2222", "'B':'1111").replace("'A':'x", "'A':'2222")
                 .replaceAll("'A':'2222(1+)'", "'A':'" + "2".repeat(40) + "'").replaceAll("'B':'1111(2+)'", "'B':'" + "1".repeat(40) + "'")).seen();
-        assertEquals(List.of(), s.changedSince(swapped));
+        assertEquals(List.of(), s.changedSince(swapped, (then, now) -> false));
     }
 
     // ---------- 요청이 성공해야 함(succeeds) ----------

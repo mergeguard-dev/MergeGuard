@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 import mergeguard.verdict.ParseResult;
@@ -51,17 +52,25 @@ public record Rule(String id, String title, Type type, String table, List<String
             return alike(o) || alike(o.swap());
         }
 
-        /** 같은 상황이지만 확인한 뒤 커밋이 달라진 브랜치의 이름. */
-        public List<String> changedSince(Seen now) {
+        /**
+         * 같은 상황이지만 확인한 뒤 코드가 바뀐 브랜치의 이름.
+         *
+         * @param sameCode (확인할 때 커밋, 지금 커밋)의 코드가 같은지. 커밋이 다를 때만 묻는다. 알 수 없으면 false여야 한다
+         */
+        public List<String> changedSince(Seen now, BiPredicate<String, String> sameCode) {
             Seen o = alike(now) ? now : now.swap();
             List<String> out = new ArrayList<>();
-            if (!commits.get("A").equals(o.commits.get("A"))) {
+            if (moved(commits.get("A"), o.commits.get("A"), sameCode)) {
                 out.add(a);
             }
-            if (!commits.get("B").equals(o.commits.get("B"))) {
+            if (moved(commits.get("B"), o.commits.get("B"), sameCode)) {
                 out.add(b);
             }
             return out;
+        }
+
+        private static boolean moved(String then, String now, BiPredicate<String, String> sameCode) {
+            return !then.equals(now) && !sameCode.test(then, now);
         }
 
         private boolean alike(Seen o) {
@@ -285,7 +294,7 @@ public record Rule(String id, String title, Type type, String table, List<String
                     + "\"이(가) 거절되는 것은 정상이다. 확인한 응답: " + String.join(", ", Seen.VERSIONS.stream()
                             .map(v -> ("MERGED".equals(v) ? "합친 결과" : v) + " " + seen.responses().get(v)).toList())
                     + ". 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알린다. 브랜치에 새 커밋이 들어와도 응답이 같으면"
-                    + " 확인한 거절로 보고, 코드가 바뀌었다고 적는다(확인할 때 커밋 " + seen.commits().get("A").substring(0, 7) + ", "
+                    + " 확인한 거절로 보고, 그 사이 코드가 바뀌었으면 그렇게 적는다(확인할 때 커밋 " + seen.commits().get("A").substring(0, 7) + ", "
                     + seen.commits().get("B").substring(0, 7) + "). 판정에는 쓰지 않는다";
         };
         return whenFeature == null ? body : whenFeature + " 기능이 켜진 버전에서: " + body;

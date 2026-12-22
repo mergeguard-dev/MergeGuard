@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
 import mergeguard.custom.Adapter;
@@ -42,6 +43,7 @@ final class CustomDomain extends Domain {
     private String branchA;
     private String branchB;
     private Map<String, String> commits = Map.of();
+    private BiPredicate<String, String> sameCode = (then, now) -> false;
     /** 소스 파일로 정한 버전별 기능. 앱에 묻는 연결(featuresPath)에서는 비어 있다. */
     private final Map<Version, List<String>> detected = new EnumMap<>(Version.class);
 
@@ -52,7 +54,8 @@ final class CustomDomain extends Domain {
     }
 
     @Override
-    void branches(String a, String commitA, String b, String commitB) {
+    void branches(String a, String commitA, String b, String commitB, BiPredicate<String, String> sameCode) {
+        this.sameCode = sameCode;
         branchA = a;
         branchB = b;
         commits = new LinkedHashMap<>();
@@ -328,7 +331,7 @@ final class CustomDomain extends Domain {
     /**
      * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 규칙이 없거나 accept에 적어 둔 거절이라 판정에 나오지 않아도 알린다.
      * 판정은 바꾸지 않는다(재고가 먼저 동나는 것처럼 정상일 수도 있다). BASE에서 되던 요청을 한 브랜치가 혼자 막은 것은 뺀다.
-     * 사람이 똑같은 상황을 정상이라고 확인해 두었으면 expectedBy에 그 기록을, 그 뒤 새 커밋이 들어온 브랜치가 있으면 changed에 그 이름을 적는다. 알림 자체는 지우지 않는다.
+     * 사람이 똑같은 상황을 정상이라고 확인해 두었으면 expectedBy에 그 기록을, 그 뒤 코드가 바뀐 브랜치가 있으면 changed에 그 이름을 적는다. 알림 자체는 지우지 않는다.
      * 아직 확인하지 않았고 확인할 수 있는 거절이면 confirm에 승인할 내용을 그대로 준다.
      */
     @Override
@@ -391,11 +394,11 @@ final class CustomDomain extends Domain {
         return FourVersionRunner.sha256(all.getBytes(StandardCharsets.UTF_8)).substring(0, 16);
     }
 
-    private static Map<String, Object> confirmedBy(Rule r, Rule.Seen now) {
+    private Map<String, Object> confirmedBy(Rule r, Rule.Seen now) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", r.id());
         m.put("title", r.title());
-        List<String> changed = r.seen().changedSince(now);
+        List<String> changed = r.seen().changedSince(now, sameCode);
         if (!changed.isEmpty()) {
             m.put("changed", changed);
         }

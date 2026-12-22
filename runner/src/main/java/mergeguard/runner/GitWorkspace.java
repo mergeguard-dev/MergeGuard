@@ -56,6 +56,15 @@ final class GitWorkspace {
         return r.ok() ? Optional.of(r.output().strip()) : Optional.empty();
     }
 
+    /**
+     * 두 커밋의 내용이 mergeguard 폴더의 JSON(규칙, 연결 파일, 입력)을 빼면 같은지. 확인한 기록을 규칙 파일에 넣은 커밋을
+     * 코드 변경으로 세지 않으려고 쓴다. 커밋을 찾지 못하거나(얕은 복제, 강제 푸시) 비교하지 못하면 같다고 하지 않는다.
+     */
+    static boolean sameCode(Path repo, String then, String now) {
+        Exec.Result r = git(repo, "-c", "core.quotePath=false", "diff-tree", "-r", "--no-renames", "--name-only", then, now);
+        return r.ok() && r.output().lines().allMatch(f -> f.startsWith("mergeguard/") && f.endsWith(".json"));
+    }
+
     /** 공통 조상 후보 전부. 정확히 하나일 때만 BASE로 쓴다. */
     static List<String> mergeBases(Path repo, String commitA, String commitB) {
         Exec.Result r = git(repo, "merge-base", "--all", commitA, commitB);

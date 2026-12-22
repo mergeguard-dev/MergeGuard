@@ -152,6 +152,7 @@ class CustomDomainTest {
 
     /** 브랜치마다 정해진 가짜 커밋. newCommit에 적은 브랜치는 새 커밋이 들어온 것으로 본다. */
     private String newCommit = "";
+    private boolean rulesOnly;
 
     private String commit(String branch) {
         return (branch.equals(newCommit) ? "f" : "0").repeat(8) + String.format("%032x", branch.hashCode());
@@ -159,7 +160,7 @@ class CustomDomainTest {
 
     private Domain fourVersions(String input, String a, String b, String adapter, String rules, int... status) throws IOException {
         Domain d = Domain.forInput(input.getBytes(StandardCharsets.UTF_8), adapter, rules);
-        d.branches(a, commit(a), b, commit(b));
+        d.branches(a, commit(a), b, commit(b), (then, now) -> rulesOnly);
         assertTrue(d.parse(), d.judge().verdict().reasons().toString());
         for (Version v : Version.REQUIRED) {
             int s = status[v.ordinal()];
@@ -240,6 +241,9 @@ class CustomDomainTest {
         newCommit = "feature/b";
         assertTrue(note(fourVersions(ADAPTER, rules, 0, 0, 200, 409)).toString().contains("changed=[feature/b]"));
         assertTrue(note(fourVersions(INPUT, "feature/b", "feature/a", ADAPTER, rules, 0, 200, 0, 409)).toString().contains("changed=[feature/b]"));
+        rulesOnly = true;
+        assertFalse(note(fourVersions(ADAPTER, rules, 0, 0, 200, 409)).toString().contains("changed"));
+        rulesOnly = false;
         newCommit = "";
 
         // 하나라도 다르면 확인하지 않은 일이다
