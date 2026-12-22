@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState } from './types'
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
 
 /**
  * 이 서버의 터미널 명령과 플러그인 위치, 격리 방식.
@@ -70,6 +70,8 @@ export interface MergeGuardApi {
   getSetup?(id: string): Promise<SetupState | null>
   /** 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 소스 일부가 그 AI로 나가고 두 브랜치가 이 PC에서 빌드된다 */
   startSetup?(id: string, a: string, b: string, requirement?: string): Promise<SetupState>
+  /** 연결 파일과 승인한 규칙을 GitHub Action이 읽는 저장소 파일의 모양으로 받는다. 준비가 덜 됐으면 EXPORT_NOT_READY */
+  getExport?(id: string): Promise<CiExportBundle>
   refreshProject?(id: string): Promise<{ id: string; branches: string[] }>
   // API v1.7. 선택 로그인 두 가지. 없으면 이 서버는 지원하지 않는다.
   getAi?(): Promise<AiStatus | null>

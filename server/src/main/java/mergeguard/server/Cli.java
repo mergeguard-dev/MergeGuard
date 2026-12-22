@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 승인 명령은 사람이 앉아 있는 터미널에서만 된다. 파이프나 AI 도구의 셸에는 콘솔이 없어 거절된다.
  */
 final class Cli {
-    static final Set<String> COMMANDS = Set.of("list", "init", "register", "doctor", "try", "check", "draft-rule", "approve", "reject", "approve-rule", "reject-rule");
+    static final Set<String> COMMANDS = Set.of("list", "init", "register", "doctor", "try", "check", "draft-rule", "export", "approve", "reject", "approve-rule", "reject-rule");
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     private final Path projectsDir;
@@ -73,6 +73,7 @@ final class Cli {
                     }
                 }
                 case "draft-rule" -> draftRule(args);
+                case "export" -> CiExport.cli(projectsDir, cwd, args, out);
                 default -> decide(args, console);
             };
         } catch (ApiException e) {

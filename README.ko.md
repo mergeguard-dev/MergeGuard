@@ -236,18 +236,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # 갈라지기 전 커밋이 필요하다
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
         with:
-          language: ko     # 요약 댓글의 언어: ko(기본) 또는 en
+          language: ko     # 요약 댓글의 언어: en(기본) 또는 ko
 ```
 
-대상 저장소에는 파일 두 개가 있어야 합니다. `mergeguard/adapter.json`(보낼 요청과 결과를 읽을 곳)과 `mergeguard/rules.json`(지켜야 할 규칙)입니다.
+대상 저장소에는 파일 두 개가 있어야 합니다. `mergeguard/adapter.json`(보낼 요청과 결과를 읽을 곳)과 `mergeguard/rules.json`(지켜야 할 규칙)입니다. 이 PC에서 이미 프로젝트를 준비했다면 `mergeguard export <프로젝트 ID> --workflow`가 두 파일과 이 워크플로를 저장소 폴더에 써 줍니다. 승인한 규칙만 들어갑니다. 프로젝트 화면의 "CI용 파일 받기"에서도 같은 파일을 받을 수 있습니다.
 
 - 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
 - 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
 - 검토를 거쳐 합쳐진 규칙 파일은 승인된 것으로 봅니다. CI에서 누가 눌러 줄 필요가 없습니다.
 - `on: pull_request`로 돌립니다. PR의 코드를 빌드하고 실행하므로 `pull_request_target`에서는 돌지 않습니다.
-- `@main`으로 불러도 `main`의 끝이 아니라 마지막 릴리스의 묶음을 받아 설치합니다. 소스에서 빌드하려면 `version: source`를 줍니다.
+- `@v0.11.0`처럼 릴리스 태그로 고정해 부릅니다. 옮겨 가는 태그 `@v0`는 0.x의 가장 최근 릴리스를 따라가며, 0.11.0 다음 릴리스부터 있습니다. `@main`으로도 되지만 Action의 단계는 `main`의 것이고 설치하는 묶음은 `main`의 끝이 아니라 마지막 릴리스입니다. 소스에서 빌드하려면 `version: source`를 줍니다.
 
 입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 

@@ -447,3 +447,12 @@ export interface TrialState {
   /** 실행기가 쓴 글의 끝부분: 요청별 응답, 관측한 행, 실패 이유 */
   output?: string
 }
+
+/** GitHub Action이 읽는 저장소 파일. path는 저장소 최상위에서 본 경로 */
+export interface CiExportBundle {
+  files: { path: string; content: string }[]
+  /** 내보낸 승인된 규칙의 수 */
+  approved: number
+  /** 승인을 기다려서 넣지 않은 초안의 수 */
+  pending: number
+}

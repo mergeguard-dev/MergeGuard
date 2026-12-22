@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ProjectDetail, ProjectRule, RuleSet, SetupState, TrialState } from '../api/types'
 import { CommandLine, DecisionLine, serviceName } from '../components/Ai'
+import { CiExport } from '../components/CiExport'
 import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, Empty, ErrorBox, Fold, Loading } from '../components/ui'
 import { currentPath } from '../guides/guides'
@@ -94,6 +95,7 @@ export function ProjectScreen({ id }: { id: string }) {
                 <RuleForm id={id} tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())} taken={rules.rules.map((r) => r.id)} open={rules.rules.length === 0} onAdded={onRules} />
               </div>
             )}
+            {d?.adapterState && rules.rules.some((r) => r.decision.status === 'adopted') && <CiExport id={id} local={!p.origin} />}
           </>
         )}
       </section>

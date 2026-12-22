@@ -9,6 +9,7 @@
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
 #   mergeguard try <id> [브랜치 ...]                   연결 시험: 브랜치 하나만 띄워 요청과 관측이 되는지 확인
 #   mergeguard draft-rule <id> <규칙.json>              직접 쓴 규칙을 초안으로 넣기 (승인은 따로)
+#   mergeguard export <id> [저장소 폴더] [--workflow]   연결 파일과 승인한 규칙을 GitHub Action용 파일로 저장소에 쓰기
 #   mergeguard check <id> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]   터미널에서 점검 (위반이면 종료 코드 1)
 #   mergeguard approve|reject <분석 ID> <제안 ID>       AI 제안 결정 (사람 터미널에서만)
 #   mergeguard approve-rule|reject-rule <프로젝트 ID> <규칙 ID>
@@ -28,7 +29,7 @@ DATA="${MERGEGUARD_HOME:-$HOME/.mergeguard}"
 # 로캘이 UTF-8이 아니어도(ssh, Docker, 최소 설치 리눅스의 LANG이 비어 있을 때) 한글이 ??? 로 깨지지 않게 한다.
 JAVA_OPTS_UTF8=(-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8)
 
-usage() { sed -n '3,16p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
+usage() { sed -n '3,17p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
 
 java_major() {
   local v
@@ -196,7 +197,7 @@ case "${1:-}" in
     echo "http://127.0.0.1:$PORT 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C" >&2
     open_when_ready "http://127.0.0.1:$PORT"
     exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
-  init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
+  init|register|doctor|try|check|draft-rule|export|approve|reject|approve-rule|reject-rule)
     need_java
     need_git
     mkdir -p "$DATA" && cd "$DATA"

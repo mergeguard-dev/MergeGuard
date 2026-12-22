@@ -507,3 +507,9 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - `GET /api/projects/{id}/trial` → `{"status": "idle" | "running" | "passed" | "failed", "branch", "startedAt", "finishedAt", "output"}`. `output`은 실행기가 쓴 글의 끝 6000자(요청별 응답, 관측한 행, 실패 이유와 로그 끝부분). 서버를 다시 켜면 `idle`로 돌아간다.
 - `POST /api/projects/{id}/rules` 본문 `{"requirement": "<지켜야 할 것 한 문장>", "rule": {id, title, type, …}}`: 사람이 화면의 양식으로 쓴 규칙을 초안(`pending`)으로 넣는다. `draftedBy`는 `{"tool": "screen", "model": null}`. 승인은 지금처럼 `POST /api/projects/{id}/rules/{ruleId}/decision`으로 따로 한다. 응답은 규칙 목록(`GET /api/projects/{id}/rules`와 같다).
   - 오류: 400 `INVALID_RULE`(형식이 틀리거나 연결 파일의 표와 맞지 않음, `details`에 항목), 409 `RULE_EXISTS`, 409 `TOO_MANY_RULES`, 409 `RULES_FIXED`(예제 프로젝트). 출처를 "화면에서 넣음"으로 적으므로 이 서버의 화면에서 보낸 것만 받는다(`Origin`이 없으면 403 `FORBIDDEN_ORIGIN`). AI는 MCP `draft_rules`, 터미널은 `mergeguard draft-rule`로 넣는다.
+
+## CI용 파일 내보내기
+
+- `GET /api/projects/{id}/export`: 화면이나 터미널에서 만든 연결 파일과 **승인한 규칙만**을 GitHub Action이 읽는 저장소 파일의 모양으로 돌려준다. 읽기만 하고 이 PC의 어디에도 쓰지 않는다. 응답 `{"files": [{"path": "mergeguard/adapter.json", "content": "…"}, {"path": "mergeguard/rules.json", "content": "…"}, {"path": ".github/workflows/mergeguard.yml", "content": "…"}], "approved": 1, "pending": 0}`. `rules.json`은 `{"requirement", "rule"}`의 배열이고 결정 기록은 붙지 않는다. `pending`은 승인을 기다려서 넣지 않은 초안의 수다. 워크플로 예시는 이 서버가 릴리스한 판이면 그 태그(`@v0.11.0`)로, 아니면 `@main`으로 적는다.
+- 연결 파일이 없거나 뼈대·AI 초안(승인 전)이거나, 승인한 규칙이 하나도 없으면 409 `EXPORT_NOT_READY`와 `details`에 이유. 공지·예약 예제처럼 규칙이 고정된 프로젝트도 같다.
+- 저장소 폴더에 직접 쓰는 것은 터미널의 `mergeguard export <id> [저장소 폴더] [--workflow] [--force]`가 한다. 화면의 GitHub 불러오기로 받아 온 저장소 폴더에는 쓰지 않는다.

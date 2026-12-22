@@ -236,18 +236,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # the common ancestor is needed
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
         with:
-          language: en     # language of the summary comment: ko (default) or en
+          language: en     # language of the summary comment: en (default) or ko
 ```
 
-The repository needs two files: `mergeguard/adapter.json` (the requests to send and where to read the result) and `mergeguard/rules.json` (the rules to hold).
+The repository needs two files: `mergeguard/adapter.json` (the requests to send and where to read the result) and `mergeguard/rules.json` (the rules to hold). If you already set the project up on your machine, `mergeguard export <project id> --workflow` writes both files and this workflow into the repository folder, with only the rules you approved. The project screen offers the same files under "CI용 파일 받기" (get the CI files).
 
 - If a rule breaks only in the merged result, the check fails and the PR gets a comment with the four versions and the violated rules.
 - The rules come from the base branch, so a PR cannot loosen its own rules to pass.
 - A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
-- `@main` installs the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
+- Pin a release tag such as `@v0.11.0`. A moving `@v0` tag follows the newest 0.x release, starting with the release after 0.11.0. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 
 Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](docs/GITHUB-ACTION.en.md).
 

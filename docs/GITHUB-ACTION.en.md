@@ -11,6 +11,25 @@ When a pull request is opened, this checks its branch against the branch it will
 | `mergeguard/adapter.json` | The connection file: the requests sent to the four versions and the addresses the result is read from. Format: [QUICKSTART.en.md](QUICKSTART.en.md), section 3 |
 | `mergeguard/rules.json` | The rules that must hold. One `{"requirement": sentence, "rule": {...}}` or an array of them. Format: [QUICKSTART.en.md](QUICKSTART.en.md), section 4 |
 
+### Export what you made on the screen
+
+If you have already made and approved the connection file and rules on the MergeGuard screen or in a terminal, you do not have to copy them by hand.
+
+```sh
+mergeguard export my-shop --workflow      # writes into the registered repository folder
+mergeguard export my-shop ~/work/my-shop  # writes into another folder (for a project imported on the screen by GitHub address, always name a folder you cloned yourself)
+```
+
+- It writes `mergeguard/adapter.json` and `mergeguard/rules.json`. **Only approved rules** go in; drafts waiting for approval are left out.
+- With `--workflow` it also creates an example `.github/workflows/mergeguard.yml`. If one already exists it is left alone.
+- If the repository has a file of the same name with different content, nothing is written. Pass `--force` to overwrite.
+- If the connection file is still a skeleton or an AI draft that has not been approved, or there is no approved rule, nothing is exported and the reason is given.
+- On the screen, **CI용 파일 받기** (Get files for CI) under the rule list on the project page downloads or copies the same files.
+
+Commit the written files and open a PR. The command only writes files; it does not commit or push.
+
+### The rule file is the approval
+
 On your own computer a person has to approve a rule, on the screen or in a terminal, before it is used for a verdict. CI has nobody to approve, so **a rule file that reached the repository through review counts as approved.** That is why a PR that changes `mergeguard/rules.json` must be read and merged by a person. The run record keeps which commit's rule file was used.
 
 In a PR the check uses **the rule file on the branch being merged into**. If the PR loosens the rule file, that change is not used for the PR's own check, and the summary says "이 PR이 규칙 파일을 바꿨습니다" (this PR changed the rule file). If the target branch has no rule file yet (the PR that first adds rules), the PR's file is used and a warning is left. To use the checked-out file as is, set `rules-from: checkout`.
@@ -33,9 +52,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # the full history is needed to find the commit where the branches diverged
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
         with:
-          language: en            # English headings in the summary
+          language: en            # language of the summary. English (en) is the default; use ko for Korean
 ```
 
 In a PR you do not have to name the branches. The PR's branch and its target branch are checked. For a PR from a fork, `refs/pull/<number>/head` is fetched under the name `pr-<number>` and checked.
@@ -43,11 +62,26 @@ In a PR you do not have to name the branches. The PR's branch and its target bra
 Outside a PR (manual runs, schedules), or to look at two other branches, name them yourself.
 
 ```yaml
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
         with:
           branch-a: feature/coupon
           branch-b: feature/point
 ```
+
+## Which version to call
+
+What you write after `uses: mergeguard-dev/MergeGuard@` decides both the Action's steps and the MergeGuard version that is installed.
+
+| What you write | Meaning | When to use it |
+|---|---|---|
+| `@v0.11.0` | Exactly that release. It does not change when the next release comes out | Recommended by default. To upgrade, change only the number |
+| `@v0` | A tag that moves to the most recent 0.x release | When you want to follow new releases automatically. Before 1.0, behaviour may change between releases |
+| `@<40-character commit ID>` | Exactly that commit. It does not change even if a tag is moved | When your organization requires Actions to be pinned to a commit |
+| `@main` | The Action's steps come from main, the installed MergeGuard is the last release | Not recommended. Steps that are still being worked on are used as they are |
+
+The `@v0` tag is moved by the release workflow when a version tag is pushed. That step was added after 0.11.0, so **`@v0` exists from the next release on.** Until then use `@v0.11.0`.
+
+The list of releases is at <https://github.com/mergeguard-dev/MergeGuard/releases>.
 
 ## The summary left on the PR
 
@@ -68,13 +102,13 @@ GitHub gives no write permission to PRs from forks, so no comment is left there.
 | `project-dir` | `.` | Folder of the repository to check |
 | `project-id` | `project` | Project ID |
 | `adapter` | `mergeguard/adapter.json` in the repository | Path of the connection file |
-| `rules` | `mergeguard/rules.json` in the repository | Path of the rule file |
+| `rules` | `mergeguard/rules.json` in the repository | Path of the rule file. `mergeguard export` can create it |
 | `rules-from` | `base` | `base` uses the target branch's rule file in a PR. `checkout` uses the checked-out file |
 | `input` | `exampleInput` of the connection file | Path of the input file |
 | `fixed` | none | A fixed branch. If given, also checks that the violations are gone |
 | `fail-on-violation` | `true` | Fail the step on a violation or a Git conflict |
 | `comment` | `true` | In a PR, leave the summary as a comment |
-| `language` | `ko` | Language of the summary's title and table headings: `ko` or `en`. Rule names and the check output do not change |
+| `language` | `en` | Language of the summary's title and table headings: `en` or `ko`. Rule names and the check output do not change. Step names and error annotations are in English |
 | `label` | none | A name added to the summary title, to tell several checks on one PR apart (give each its own `project-id` too) |
 | `version` | Same version as this Action | MergeGuard version to use (for example `0.10.0`). `source` builds from source |
 | `token` | `github.token` | Token used to download the release bundle and to comment |
