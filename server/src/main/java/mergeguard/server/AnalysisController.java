@@ -52,6 +52,7 @@ class AnalysisController {
 
     @PostMapping("/analyses")
     ResponseEntity<JsonNode> create(@RequestBody Request r, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
         if ("connected".equals(r.engine())) {
             // 저장된 키로 바깥 서비스를 부르고 변경 내용을 보내는 일이라 화면에서 누른 것만 받는다.
             origin.screenOnly(req);
@@ -120,6 +121,7 @@ class AnalysisController {
      */
     @PostMapping(path = "/projects/import", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> importRepo(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
         origin.check(req);
         return importer.importRepo(body == null ? null : body.get("url"));
     }
@@ -183,6 +185,7 @@ class AnalysisController {
     /** 지금 연결 파일로 한 브랜치를 띄워 시험한다. AI를 부르지 않지만 저장소의 빌드가 이 PC에서 돌기 때문에 화면에서 누른 것만 받는다. */
     @PostMapping(path = "/projects/{id}/trial", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     JsonNode trialStart(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
         origin.screenOnly(req);
         find(id);
         return setup.startTrial(id, body == null ? null : body.get("branch"));
@@ -201,6 +204,7 @@ class AnalysisController {
      */
     @PostMapping(path = "/projects/{id}/setup", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     JsonNode setupStart(@PathVariable String id, @RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
         origin.screenOnly(req);
         find(id);
         return setup.start(id, body == null ? null : body.get("a"), body == null ? null : body.get("b"), body == null ? null : body.get("requirement"));
@@ -208,6 +212,7 @@ class AnalysisController {
 
     @PostMapping("/projects/{id}/refresh")
     Map<String, Object> refresh(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
         origin.check(req);
         return importer.refresh(find(id));
     }
