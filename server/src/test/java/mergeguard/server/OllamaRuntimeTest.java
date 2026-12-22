@@ -281,6 +281,17 @@ class OllamaRuntimeTest {
     }
 
     @Test
+    void 리눅스에서_zstd만_없어서_못_받는_것이면_무엇이_없는지_알린다() {
+        OllamaRuntime.Asset linux = OllamaRuntime.forPc("Linux", "amd64");
+        assertEquals("zstd", OllamaRuntime.missing(linux, null));
+        assertEquals(null, OllamaRuntime.missing(linux, Path.of("/usr/bin/zstd")));
+        assertEquals(null, OllamaRuntime.missing(OllamaRuntime.forPc("Mac OS X", "aarch64"), null), "맥과 윈도우 파일은 JDK만으로 푼다");
+        assertEquals(null, OllamaRuntime.missing(null, null), "맞는 파일이 없는 PC는 도구를 설치해도 받을 수 없다");
+        OllamaRuntime rt = new OllamaRuntime(tmp.resolve("data/ollama"), linux, "9.9.9", url());
+        assertEquals(rt.missing() == null, rt.supported());
+    }
+
+    @Test
     @DisabledOnOs(OS.WINDOWS)
     void 리눅스의_zstd_압축은_zstd가_있으면_푼다() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(OllamaRuntime.zstd() != null, "이 PC에 zstd가 없다");

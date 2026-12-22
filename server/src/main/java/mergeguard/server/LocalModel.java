@@ -90,6 +90,7 @@ public class LocalModel {
     /**
      * 화면에 보여 줄 상태. state는 not_running, no_model, installing, starting, pulling, ready 가운데 하나.
      * runtime은 실행기를 직접 받아 켤 수 있는지: canInstall이 true면 not_running에서도 누름 한 번으로 끝까지 간다.
+     * 받을 파일은 있는데 풀 도구가 없어서 못 받는 것이면 missing에 그 도구 이름(zstd)을 적는다.
      */
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -112,6 +113,10 @@ public class LocalModel {
         rt.put("installed", have);
         rt.put("canInstall", runtime != null && (have || runtime.supported()));
         rt.put("bytes", runtime == null || have ? 0 : runtime.bytes());
+        if (runtime != null && !have && runtime.missing() != null) {
+            // 이것만 설치하면 canInstall이 true가 된다. 상태를 읽을 때마다 다시 찾으므로 서버를 다시 켜지 않아도 된다.
+            rt.put("missing", runtime.missing());
+        }
         m.put("runtime", rt);
         Progress p = progress;
         if (p != null) {
