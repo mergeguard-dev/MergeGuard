@@ -46,6 +46,8 @@ function AiPanel({ back }: { back: string | null }) {
   const [detected, setDetected] = useState<string | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [note, setNote] = useState<string | null>(back === 'connected' ? 'OpenRouter에 연결했습니다.' : null)
+  // 저장은 했지만 시험 요청에 답이 오지 않았을 때 그 이유. 답이 오기 전에는 "연결됨"이라고 하지 않는다
+  const [unverified, setUnverified] = useState<string | null>(null)
   useEffect(() => {
     if (loaded.state !== 'ready' || !loaded.data) return
     setStatus(loaded.data)
@@ -77,12 +79,25 @@ function AiPanel({ back }: { back: string | null }) {
       setStatus(next)
       setApiKey('')
       setModel(next.model ?? '')
-      setNote('저장했습니다. "연결 시험"으로 실제로 답이 오는지 확인할 수 있습니다.')
+      setUnverified(null)
+      if (!next.connected) return
+      if (!api.testAi) {
+        setNote('저장했습니다.')
+        return
+      }
+      // 틀린 키도 저장은 되므로, 저장하자마자 짧은 글 하나를 보내 실제로 답이 오는지 본다
+      try {
+        const r = await api.testAi()
+        setNote(`연결했습니다. ${r.model}에서 답이 왔습니다.`)
+      } catch (e) {
+        setUnverified((e as Error).message)
+      }
     })
   const refresh = () =>
     void api.getAi!().then((n) => {
       if (!n) return
       setStatus(n)
+      setUnverified(null)
       if (n.connected && n.provider) {
         setProvider(n.provider)
         setModel(n.model ?? '')
@@ -97,7 +112,13 @@ function AiPanel({ back }: { back: string | null }) {
     <section className="panel" aria-labelledby="h-ai">
       <div className="panel-head">
         <h2 id="h-ai">AI 연결</h2>
-        {status.connected ? <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge> : <Badge tone="muted">AI 없이 쓰는 중</Badge>}
+        {!status.connected ? (
+          <Badge tone="muted">AI 없이 쓰는 중</Badge>
+        ) : unverified ? (
+          <Badge tone="warn">저장했지만 답이 오지 않음: {status.title} ({status.model})</Badge>
+        ) : (
+          <Badge tone="ok">연결됨: {status.title} ({status.model})</Badge>
+        )}
       </div>
       {status.fromEnv && (
         <p className="field-help">서버를 켤 때 준 환경 변수(MERGEGUARD_AI_API_KEY)로 연결돼 있습니다. 아래에서 다른 AI를 연결하면 그쪽을 먼저 씁니다.</p>
@@ -119,6 +140,17 @@ function AiPanel({ back }: { back: string | null }) {
           {note}
         </p>
       )}
+      {status.connected && unverified && (
+        <div className="banner banner-warn banner-stack" role="alert">
+          <p>
+            <strong>저장했지만 시험 요청에 답이 오지 않았습니다.</strong> {unverified}
+          </p>
+          <p>
+            키를 잘못 붙여 넣었거나 서비스, 모델 이름이 맞지 않을 때 이렇게 됩니다. 아래 "고급: API 키로 직접 연결"에서 고쳐 다시 저장하거나, 고친 것이 없으면 "연결
+            시험"을 다시 눌러 보세요.
+          </p>
+        </div>
+      )}
       {error && <ErrorBox error={error} title="하지 못했습니다" />}
 
       {status.connected && (
@@ -130,6 +162,7 @@ function AiPanel({ back }: { back: string | null }) {
               run={() =>
                 attempt(async () => {
                   const r = await api.testAi!()
+                  setUnverified(null)
                   setNote(`${r.model}에서 답이 왔습니다.`)
                 })
               }
@@ -142,6 +175,7 @@ function AiPanel({ back }: { back: string | null }) {
               run={() =>
                 attempt(async () => {
                   setStatus(await api.disconnectAi!())
+                  setUnverified(null)
                   setNote('연결을 끊고 이 PC에서 키를 지웠습니다.')
                 })
               }
@@ -294,9 +328,10 @@ function AiPanel({ back }: { back: string | null }) {
         </div>
       </div>
       <div className="settings-row">
-        <ActionButton className="btn btn-primary" busyLabel="저장 중…" run={save}>
+        <ActionButton className="btn btn-primary" busyLabel="저장하고 답이 오는지 확인하는 중…" run={save}>
           {sameProvider ? '바꾼 내용 저장' : '연결'}
         </ActionButton>
+        <span className="field-help">저장한 뒤 짧은 글 하나를 보내 답이 오는지 바로 확인합니다. 키를 쓰는 서비스는 요금이 아주 조금 들 수 있습니다.</span>
           </div>
         </div>
       </details>
@@ -336,6 +371,8 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
   const [confirming, setConfirming] = useState<string | null>(null)
   // 받을 모델. 고르지 않으면 지금 모델(연결돼 있으면 그것, 아니면 기본)
   const [pick, setPick] = useState<string | null>(null)
+  // zstd를 설치했는지 다시 봤는데 아직 없을 때 알려 준다
+  const [rechecked, setRechecked] = useState(false)
   useEffect(() => {
     void api.getLocalAi!().then(setS).catch(() => undefined)
   }, [api])
@@ -384,7 +421,45 @@ function LocalModel({ connected, onConnected }: { connected: boolean; onConnecte
   const caution = '작은 모델이라 제안이 서툴고 설명이 틀릴 수 있습니다. 입력 값을 직접 보고 실행할지 정하세요.'
   return (
     <div className="local-model">
-      {s.state === 'not_running' && !canInstall && (
+      {s.state === 'not_running' && !canInstall && s.runtime?.missing === 'zstd' && (
+        <div className="need-tool">
+          <p>
+            이 PC에 압축을 푸는 도구 <code>zstd</code>가 없어서 "무료 모델 설치하고 연결" 단추를 보여 주지 못했습니다. 터미널에서 아래 한 줄로 설치한 뒤 "다시 확인"을
+            누르면 단추가 생깁니다. MergeGuard를 다시 켜지 않아도 됩니다.
+          </p>
+          <CommandLine text="sudo apt install zstd" />
+          <p className="field-help">
+            Ubuntu와 Debian의 명령입니다. Fedora는 <code>sudo dnf install zstd</code>, Arch는 <code>sudo pacman -S zstd</code>입니다.
+          </p>
+          <div className="settings-row">
+            <ActionButton
+              className="btn"
+              busyLabel="확인하는 중…"
+              run={async () => {
+                const n = await api.getLocalAi!().catch(() => null)
+                if (!n) return
+                setS(n)
+                setRechecked(!n.runtime?.canInstall && n.state === 'not_running')
+              }}
+            >
+              다시 확인
+            </ActionButton>
+            {rechecked && (
+              <span className="field-help" role="status">
+                아직 zstd를 찾지 못했습니다. 설치가 끝났는지 확인해 주세요.
+              </span>
+            )}
+          </div>
+          <p className="field-help">
+            zstd를 설치하지 않고{' '}
+            <a href="https://ollama.com/download" target="_blank" rel="noreferrer">
+              ollama.com/download
+            </a>
+            에서 Ollama를 직접 설치해 켜 두어도 됩니다.
+          </p>
+        </div>
+      )}
+      {s.state === 'not_running' && !canInstall && s.runtime?.missing !== 'zstd' && (
         <p>
           이 PC에서 Ollama가 켜져 있지 않습니다.{' '}
           <a href="https://ollama.com/download" target="_blank" rel="noreferrer">
