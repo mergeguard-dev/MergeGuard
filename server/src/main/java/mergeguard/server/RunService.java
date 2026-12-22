@@ -368,7 +368,9 @@ public class RunService {
         m.put("logPath", store.root().getFileName() + "/" + j.runId() + "/runner.log");
         m.put("runnerRunId", j.runnerRunId());
         m.put("error", j.error());
-        m.put("progress", j.status() == RunStatus.RUNNING ? progress(j) : null);
+        Map<String, String> progress = j.status() == RunStatus.RUNNING ? progress(j) : null;
+        m.put("progress", progress);
+        m.put("progressStage", progress == null ? null : stages(j, progress));
         m.put("violations", rec == null ? null : rec.path("verdict").path("findings"));
         m.put("reasons", rec == null ? null : rec.path("verdict").path("reasons"));
         m.put("comparedToParent", rec == null ? null : rec.get("comparedToParent"));
@@ -405,6 +407,23 @@ public class RunService {
             }
         }
         return p;
+    }
+
+    /**
+     * 지금 돌고 있는(running) 버전이 어느 단계인지(추정). build = 빌드와 팀 테스트, run = 앱을 띄워 요청을 보내고 관측.
+     * 실행기는 앱을 띄울 때 그 버전 폴더에 app.log나 container.log를 만들기 시작한다. 그 전이면 빌드 단계로 본다.
+     */
+    Map<String, String> stages(RunJob j, Map<String, String> progress) {
+        Map<String, String> s = new LinkedHashMap<>();
+        Optional<Path> dir = store.runnerDir(j);
+        progress.forEach((v, p) -> {
+            if ("running".equals(p)) {
+                boolean started = dir.isPresent() && (Files.isRegularFile(dir.get().resolve(v).resolve("app.log"))
+                        || Files.isRegularFile(dir.get().resolve(v).resolve("container.log")));
+                s.put(v, started ? "run" : "build");
+            }
+        });
+        return s;
     }
 
     /** 실행기 기록 폴더 안의 파일. 없으면 빈 값. */

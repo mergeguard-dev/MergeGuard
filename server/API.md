@@ -540,3 +540,7 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 ### 시작 전 분석 지우기
 
 `DELETE /api/analyses/{id}` → `204`. Claude Code 실행을 기다리는 분석(`requested`)과 제안 없이 실패한 분석(`failed`, 제안 0개)을 지운다. 화면에서 보낸 것만 받는다(403 `FORBIDDEN_ORIGIN`). 진행 중이거나 제안이 있는 분석은 409 `ANALYSIS_NOT_CANCELLABLE`. 지운 뒤 Claude Code가 그 id로 이어받으려 하면 `ANALYSIS_NOT_FOUND`다.
+
+### 돌고 있는 버전의 단계 `progressStage`
+
+RunDetail에 `progressStage`가 생겼다. `running`일 때만 값이 있고(그 외 `null`), `progress`가 `running`인 버전만 담는다. 예 `{"A":"build"}`. 값: `build`(빌드와 팀 테스트 중), `run`(앱을 띄워 요청을 보내고 관측하는 중). 그 버전 폴더에 `app.log`나 `container.log`가 생겼는지로 추정한 값이다.
