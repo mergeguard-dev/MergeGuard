@@ -46,6 +46,11 @@ class Examples implements SmartInitializingSingleton {
         if (bundles == null || bundles.isBlank()) {
             return;
         }
+        if (!GitCheck.available()) {
+            // Git 없이 켠 서버. 예제는 Git 저장소라 풀지 못한다. 화면이 Git이 필요하다고 알린다
+            System.err.println("Git이 없어 예제를 준비하지 않았습니다. Git을 설치한 뒤 MergeGuard를 다시 시작하면 준비합니다.");
+            return;
+        }
         try {
             Path data = Path.of(props.dataDir() == null ? "data" : props.dataDir()).toAbsolutePath().normalize();
             Path projects = Path.of(props.projectsDir() == null ? "projects" : props.projectsDir()).toAbsolutePath().normalize();

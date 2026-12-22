@@ -33,11 +33,16 @@ trap cleanup EXIT
 if [ -z "$FROM" ]; then
   if [ -z "$VERSION" ]; then
     # 최신 릴리스 주소는 .../releases/latest 가 .../releases/tag/v<판> 으로 넘겨 준다.
+    # 어느 길이 실패해도 set -e / pipefail 로 말없이 끝나지 않게 모든 찾기 끝에 || true 를 붙이고, 끝에서 한 번에 알린다.
     VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v##p' || true)"
-    if [ -z "$VERSION" ] && command -v gh >/dev/null; then
-      VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
+    if [ -z "$VERSION" ]; then
+      VERSION="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
+        | sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1 || true)"
     fi
-    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다. --version 으로 판을 적거나 --from 으로 받은 묶음을 주세요" >&2; exit 1; }
+    if [ -z "$VERSION" ] && command -v gh >/dev/null; then
+      VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)"
+    fi
+    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다(https://github.com/$REPO/releases/latest). 인터넷 연결을 확인하거나, --version 으로 판을 적거나(예: --version 0.11.0) --from 으로 받은 묶음을 주세요" >&2; exit 1; }
     valid_version "$VERSION" || { echo "최신 판의 이름이 이상합니다: $VERSION" >&2; exit 1; }
   fi
   FILE="mergeguard-$VERSION.tar.gz"
@@ -133,5 +138,5 @@ if ! have_java; then
   fi
 fi
 command -v git >/dev/null || echo "Git이 필요합니다 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)"
-docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요"
+docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. $( [ "$(uname -s)" = Linux ] && echo '컨테이너로 격리하려면 Docker 엔진을 켜고(sudo systemctl start docker) 이 사용자가 docker를 쓸 수 있게 하세요(sudo usermod -aG docker $USER 뒤 다시 로그인)' || echo '컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요')"
 echo "시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)"

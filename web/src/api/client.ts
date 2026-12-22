@@ -4,6 +4,7 @@ import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, R
  * 이 서버의 터미널 명령과 플러그인 위치, 격리 방식.
  * isolation: docker(컨테이너), process(약한 격리), unconfirmed(Docker가 꺼져 있고 약한 격리를 아직 확인하지 않아 점검이 막혀 있음).
  * isolationAsked가 true면 사용자의 확인으로 정한 것이라 화면에서 확인하거나 취소할 수 있다.
+ * git이 false면 서버가 Git 없이 켜졌다. 화면은 열리지만 불러오기와 점검은 GIT_MISSING으로 거절된다.
  */
 export interface SystemInfo {
   cli: string
@@ -11,6 +12,7 @@ export interface SystemInfo {
   import?: boolean
   isolation?: string
   isolationAsked?: boolean
+  git?: boolean
 }
 
 /** 화면이 쓰는 API. 실서버(http)와 고정 기록(fixtures) 두 구현이 있다. */
