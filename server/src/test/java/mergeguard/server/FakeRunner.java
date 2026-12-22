@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -32,11 +33,13 @@ final class FakeRunner implements RunnerLauncher {
     volatile CountDownLatch release = new CountDownLatch(0);
     /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
     volatile CountDownLatch blocked = new CountDownLatch(1);
+    volatile int cleanupExit;
     private final AtomicInteger seq = new AtomicInteger();
 
     void reset() {
         calls.clear();
         recordIsolation = null;
+        cleanupExit = 0;
         mode = Mode.NORMAL;
         release.countDown();
         release = new CountDownLatch(0);
@@ -44,8 +47,11 @@ final class FakeRunner implements RunnerLauncher {
     }
 
     @Override
-    public Result launch(List<String> args, Path logFile, Duration timeout) throws IOException {
+    public Result launch(List<String> args, Path logFile, Duration timeout, CompletableFuture<Void> stop) throws IOException {
         calls.add(List.copyOf(args));
+        if (args.get(0).equals("cleanup")) {
+            return new Result(cleanupExit, false);
+        }
         Files.writeString(logFile, "fake runner " + String.join(" ", args) + "\n");
         Path runs = Path.of(args.get(args.indexOf("--runs") + 1));
         String runnerId = "F" + String.format("%05d", seq.incrementAndGet());
@@ -69,7 +75,11 @@ final class FakeRunner implements RunnerLauncher {
             case BLOCK -> {
                 blocked.countDown();
                 try {
-                    release.await(20, TimeUnit.SECONDS);
+                    for (int i = 0; i < 400 && !release.await(50, TimeUnit.MILLISECONDS); i++) {
+                        if (stop.isDone()) {
+                            return new Result(-1, false, true);
+                        }
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }

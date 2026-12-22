@@ -16,6 +16,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -30,6 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class RunService {
+    static final String CANCELLED = "RUN_CANCELLED";
+    static final Duration CLEANUP_LIMIT = Duration.ofMinutes(2);
     static final List<String> VERSIONS = List.of("BASE", "A", "B", "MERGED", "FIXED");
     private static final int SOURCE_MAX = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -49,6 +53,8 @@ public class RunService {
     private final AnalysisStore analyses;
     private final CustomProjects custom;
     private final WeakIsolation weak;
+    /** 아직 끝나지 않은 점검의 취소 요청. 접수할 때 넣고 끝나면 뺀다 */
+    private final Map<String, CompletableFuture<Void>> stops = new ConcurrentHashMap<>();
 
     RunService(ProjectRegistry projects, InputValidator validator, RunStore store, RunnerLauncher launcher,
             ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom, WeakIsolation weak) {
@@ -147,7 +153,7 @@ public class RunService {
                 throw new UncheckedIOException(e);
             }
         }
-        enqueue(job, args, null);
+        enqueue(job, args, null, isolation);
         return job;
     }
 
@@ -187,7 +193,7 @@ public class RunService {
                 }
             }
             enqueue(job, List.of("replay", parentRunner, "--runs", store.runnerRuns(job.runId()).toString()),
-                    parentRunner);
+                    parentRunner, rec.get().path("environment").path("isolation").asString("docker"));
             return job;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -216,23 +222,67 @@ public class RunService {
         }
     }
 
-    private void enqueue(RunJob job, List<String> args, String exclude) {
-        executor.execute(() -> execute(job.runId(), args, exclude));
+    private void enqueue(RunJob job, List<String> args, String exclude, String isolation) {
+        stops.put(job.runId(), new CompletableFuture<>());
+        executor.execute(() -> execute(job.runId(), args, exclude, isolation));
+    }
+
+    /**
+     * 기다리거나 돌고 있는 점검을 취소한다. 기다리던 것은 바로 끝나고, 돌던 것은 실행기를 끝내고 뒷정리를 마친 뒤에 끝난다.
+     * 취소한 점검은 판정이 없는 failed(RUN_CANCELLED)로 남는다. 통과로 기록하지 않는다.
+     */
+    public RunJob cancel(String runId) {
+        synchronized (store) {
+            RunJob job = get(runId);
+            CompletableFuture<Void> stop = stops.get(runId);
+            if (job.status() == RunStatus.QUEUED) {
+                stops.remove(runId);
+                job = job.failed(Instant.now(), null, CANCELLED, "시작하기 전에 취소했습니다");
+                store.update(job);
+                return job;
+            }
+            if (job.status() != RunStatus.RUNNING || stop == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "RUN_NOT_CANCELLABLE", "이미 끝난 점검이라 취소할 것이 없습니다: " + runId);
+            }
+            stop.complete(null);
+            return job;
+        }
+    }
+
+    private boolean cancelling(RunJob j) {
+        CompletableFuture<Void> stop = stops.get(j.runId());
+        return j.status() == RunStatus.RUNNING && stop != null && stop.isDone();
     }
 
     // ---------------------------------------------------------------- 실행
 
-    void execute(String runId, List<String> args, String exclude) {
-        RunJob job = store.find(runId).orElseThrow().running(Instant.now());
-        store.update(job);
+    void execute(String runId, List<String> args, String exclude, String isolation) {
+        RunJob job;
+        CompletableFuture<Void> stop;
+        synchronized (store) {
+            // 기다리는 동안 취소했거나 취소한 뒤 기록까지 지웠으면 시작하지 않는다
+            job = store.find(runId).filter(j -> j.status() == RunStatus.QUEUED).orElse(null);
+            stop = stops.get(runId);
+            if (job == null || stop == null) {
+                stops.remove(runId);
+                return;
+            }
+            job = job.running(Instant.now());
+            store.update(job);
+        }
         Path runs = store.runnerRuns(runId);
         try {
-            RunnerLauncher.Result r = launcher.launch(args, store.logFile(runId), props.runTimeout());
+            RunnerLauncher.Result r = launcher.launch(args, store.logFile(runId), props.runTimeout(), stop);
             Optional<Path> out = RunStore.newestRunnerDir(runs, exclude);
             String runnerId = out.map(p -> p.getFileName().toString()).orElse(null);
-            if (r.timedOut()) {
+            // 실행기를 도중에 끝내면 컨테이너와 임시 폴더가 남는다. 치운 뒤에 끝났다고 알린다
+            String left = (r.timedOut() || r.stopped()) && !cleanup(runId, runnerId, isolation)
+                    ? ". 띄운 컨테이너나 임시 폴더가 남아 있을 수 있습니다(runner.log 끝부분 참고)" : "";
+            if (r.stopped()) {
+                store.update(job.failed(Instant.now(), runnerId, CANCELLED, "사용자가 점검을 취소했습니다" + left));
+            } else if (r.timedOut()) {
                 store.update(job.failed(Instant.now(), runnerId, "RUNNER_TIMEOUT",
-                        "실행 제한 시간(" + props.runTimeout() + ")을 넘겨 중단했습니다"));
+                        "실행 제한 시간(" + props.runTimeout() + ")을 넘겨 중단했습니다" + left));
             } else if (out.isEmpty() || !Files.isRegularFile(out.get().resolve("run.json"))) {
                 store.update(job.failed(Instant.now(), runnerId, "RUNNER_EXIT",
                         "실행기가 기록(run.json) 없이 끝났습니다(종료 코드 " + r.exitCode() + "). runner.log 참고"));
@@ -241,6 +291,21 @@ public class RunService {
             }
         } catch (IOException | RuntimeException e) {
             store.update(job.failed(Instant.now(), null, "LAUNCH_FAILED", String.valueOf(e.getMessage())));
+        } finally {
+            stops.remove(runId);
+        }
+    }
+
+    /** @return 남은 것이 없음을 실행기가 확인했으면 true */
+    private boolean cleanup(String runId, String runnerId, String isolation) {
+        if (runnerId == null) {
+            return true; // 실행기가 기록 폴더를 만들기 전이라 띄운 것이 없다
+        }
+        try {
+            return launcher.launch(List.of("cleanup", runnerId, "--isolation", isolation), store.logFile(runId), CLEANUP_LIMIT,
+                    new CompletableFuture<>()).exitCode() == 0;
+        } catch (IOException e) {
+            return false;
         }
     }
 
@@ -331,6 +396,7 @@ public class RunService {
         m.put("parentRunId", j.parentRunId());
         m.put("kind", j.kind());
         m.put("status", j.status().api());
+        m.put("cancelled", j.error() != null && CANCELLED.equals(j.error().code()));
         m.put("projectId", j.projectId());
         m.put("domain", j.domain());
         m.put("caseId", j.caseId());
@@ -368,6 +434,7 @@ public class RunService {
         m.put("logPath", store.root().getFileName() + "/" + j.runId() + "/runner.log");
         m.put("runnerRunId", j.runnerRunId());
         m.put("error", j.error());
+        m.put("cancelling", cancelling(j));
         Map<String, String> progress = j.status() == RunStatus.RUNNING ? progress(j) : null;
         m.put("progress", progress);
         m.put("progressStage", progress == null ? null : stages(j, progress));

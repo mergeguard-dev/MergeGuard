@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,7 +33,7 @@ class ProcessRunnerLauncherTest {
         Path cmd = script("echo \"args: $*\"; echo oops >&2; exit 3");
         Path log = tmp.resolve("runner.log");
         RunnerLauncher.Result r = new ProcessRunnerLauncher(cmd).launch(List.of("run", "--a", "x y"), log,
-                Duration.ofSeconds(10));
+                Duration.ofSeconds(10), new CompletableFuture<>());
         assertEquals(3, r.exitCode());
         assertFalse(r.timedOut());
         String out = Files.readString(log);
@@ -44,7 +46,7 @@ class ProcessRunnerLauncherTest {
         Path cmd = script("sleep 30");
         long t0 = System.nanoTime();
         RunnerLauncher.Result r = new ProcessRunnerLauncher(cmd).launch(List.of(), tmp.resolve("l.log"),
-                Duration.ofMillis(500));
+                Duration.ofMillis(500), new CompletableFuture<>());
         assertTrue(r.timedOut());
         assertTrue(System.nanoTime() - t0 < 10_000_000_000L);
     }
@@ -52,6 +54,30 @@ class ProcessRunnerLauncherTest {
     @Test
     void 실행_파일이_없으면_IOException() {
         ProcessRunnerLauncher l = new ProcessRunnerLauncher(tmp.resolve("missing"));
-        assertThrows(IOException.class, () -> l.launch(List.of(), tmp.resolve("l.log"), Duration.ofSeconds(1)));
+        assertThrows(IOException.class, () -> l.launch(List.of(), tmp.resolve("l.log"), Duration.ofSeconds(1), new CompletableFuture<>()));
+    }
+
+    @Test
+    void 취소하면_실행기와_그가_띄운_프로세스까지_끝낸다() throws Exception {
+        Path pid = tmp.resolve("child.pid");
+        Path cmd = script("sleep 60 & echo $! > '" + pid + "'; wait");
+        CompletableFuture<Void> stop = new CompletableFuture<>();
+        CompletableFuture<RunnerLauncher.Result> running = CompletableFuture.supplyAsync(() -> {
+            try {
+                return new ProcessRunnerLauncher(cmd).launch(List.of(), tmp.resolve("l.log"), Duration.ofSeconds(50), stop);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        for (int i = 0; i < 200 && (!Files.exists(pid) || Files.readString(pid).isBlank()); i++) {
+            Thread.sleep(50);
+        }
+        ProcessHandle child = ProcessHandle.of(Long.parseLong(Files.readString(pid).strip())).orElseThrow();
+        assertTrue(child.isAlive());
+        stop.complete(null);
+        RunnerLauncher.Result r = running.get(10, TimeUnit.SECONDS);
+        assertTrue(r.stopped());
+        assertFalse(r.timedOut());
+        child.onExit().get(10, TimeUnit.SECONDS);
     }
 }

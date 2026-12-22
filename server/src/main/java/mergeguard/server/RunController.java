@@ -131,6 +131,13 @@ class RunController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 기다리거나 돌고 있는 점검을 취소한다. 돌던 점검은 뒷정리가 끝나야 status가 failed로 바뀐다. 화면에서 누른 것만 받는다. */
+    @PostMapping("/runs/{runId}/cancel")
+    ResponseEntity<Map<String, Object>> cancel(@PathVariable String runId, HttpServletRequest req) {
+        origin.screenOnly(req);
+        return ResponseEntity.accepted().body(runs.detail(runs.cancel(runId)));
+    }
+
     @PostMapping("/runs/{runId}/replay")
     ResponseEntity<Map<String, Object>> replay(@PathVariable String runId) {
         RunJob job = runs.replay(runId);

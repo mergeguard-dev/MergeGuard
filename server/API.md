@@ -1,6 +1,6 @@
 # MergeGuard 실행 서버 API (v1.10)
 
-v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`)와 시작 전 분석 지우기(`DELETE /api/analyses/{id}`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
+v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`)와 시작 전 분석 지우기(`DELETE /api/analyses/{id}`), 돌고 있는 점검 취소(`POST /api/runs/{runId}/cancel`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
 
 v1.9 (2026-12-22): AI 없이 화면에서 연결 파일 쓰기, 연결 시험, 규칙 넣기. 맨 아래 "AI 없이 화면에서 준비하기 (v1.9)" 참고.
 
@@ -165,7 +165,7 @@ RunSummary의 모든 필드에 다음이 붙는다.
 - `violations`·`reasons`·`record`·`ruleVersion`·`seed` — `done`이 되기 전에는 `null`.
 - `progress` — `running`일 때만 값이 있다(그 외 `null`). 예 `{"BASE":"observed","A":"running","B":"pending","MERGED":"pending"}`. 값: `pending`(시작 전), `running`(빌드·실행 중), `observed`(관측 기록 남김), `finished`(관측 없이 끝남, 빌드 실패 등). 실행기의 버전 폴더와 observation.json 존재로 추정한 값이므로 최종 결과는 `record.executions`를 본다. 실행기가 병합 단계에 있을 때는 모두 `pending`이다.
 - `comparedToParent` — 재실행일 때만: `{ "sameInput": true, "sameVersions": true, "sameObservations": true, "sameVerdict": true }`.
-- `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_RESTARTED" | "LAUNCH_FAILED", "message": "…" }`.
+- `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_RESTARTED" | "LAUNCH_FAILED" | "RUN_CANCELLED", "message": "…" }`.
 - `record` — 비교 화면용 원문. 버전별 실행 상태는 `record.executions.<버전>`(`status`, `buildMs`, `runMs`, `teamTests`, `deliveryCount`, `features`), 규칙별 기대·실제는 `record.checks.<버전>`, Git 병합 결과는 `record.merge`, 격리 환경은 `record.environment`. 필드 설명은 runner/README.md의 "기록" 절. 실행 전이면 `null`.
 - `logPath` — 저장 폴더 기준 상대 경로. 내용은 `GET /api/runs/{runId}/log`.
 
@@ -538,6 +538,16 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - 409 `RUN_IN_USE`: 이 점검을 다시 돌린 기록(`parentRunId`가 이 점검)이 있거나, 변경 분석이 이 점검을 가리킨다. 다시 돌린 기록은 그것부터 지우면 된다(오류 문장에 번호가 나온다). 분석이 가리키는 점검은 지울 수 없다.
 - 404 `RUN_NOT_FOUND`, 500 `RUN_DELETE_FAILED`(폴더를 지우지 못함).
 - 화면: 결과 화면 위쪽의 "기록 지우기", 첫 화면 이력 줄의 "지우기". 둘 다 한 번 더 묻는다.
+
+### 점검 취소
+
+`POST /api/runs/{runId}/cancel`(본문 없음) → `202`와 RunDetail. 기다리거나(`queued`) 돌고 있는(`running`) 점검을 멈춘다. 화면에서 보낸 것만 받는다(403 `FORBIDDEN_ORIGIN`).
+
+- 기다리던 점검은 바로 `failed`가 된다. 돌던 점검은 실행기와 그가 띄운 빌드·앱 프로세스를 끝내고, 그 실행의 컨테이너·전용 네트워크·임시 폴더를 치운 뒤에 `failed`가 된다. 그동안 `status`는 `running`이고 RunDetail의 `cancelling`이 `true`다. 다음 점검은 뒷정리가 끝난 뒤에 시작한다.
+- 취소한 점검은 `error.code`가 `RUN_CANCELLED`, RunSummary의 `cancelled`가 `true`다. 판정(`outcome`)은 `null`이다.
+- 치운 것을 확인하지 못하면(Docker에 닿지 않는 등) `error.message`에 남아 있을 수 있다고 적는다. 내용은 runner.log 끝부분에 있다.
+- 409 `RUN_NOT_CANCELLABLE`: 이미 끝난 점검. 404 `RUN_NOT_FOUND`.
+- 제한 시간(`RUNNER_TIMEOUT`)을 넘겨 끝낸 점검도 같은 뒷정리를 한다.
 
 ### 시작 전 분석 지우기
 
