@@ -59,6 +59,41 @@ class GitWorkspaceTest {
     }
 
     @Test
+    void mergeguard_폴더의_JSON만_바뀌었으면_같은_코드이고_모르면_같다고_하지_않는다() throws IOException {
+        String then = GitWorkspace.resolveCommit(repo, "main").orElseThrow();
+        Files.createDirectories(repo.resolve("mergeguard/inputs"));
+        write("mergeguard/rules.json", "[]\n");
+        write("mergeguard/inputs/재고.json", "{}\n");
+        commit("rules");
+        String rules = GitWorkspace.resolveCommit(repo, "main").orElseThrow();
+        assertTrue(GitWorkspace.sameCode(repo, then, rules));
+
+        // 코드가 함께 바뀌었거나, 같은 폴더라도 JSON이 아니거나, 이름만 비슷한 폴더면 코드 변경이다
+        assertFalse(GitWorkspace.sameCode(repo, then, GitWorkspace.resolveCommit(repo, "a").orElseThrow()));
+        write("mergeguard/Main.java", "class Main {}\n");
+        commit("code in the folder");
+        assertFalse(GitWorkspace.sameCode(repo, rules, GitWorkspace.resolveCommit(repo, "main").orElseThrow()));
+        git("switch", "-q", "-c", "nested", rules);
+        Files.createDirectories(repo.resolve("src/mergeguard"));
+        write("src/mergeguard/rules.json", "[]\n");
+        commit("nested");
+        assertFalse(GitWorkspace.sameCode(repo, rules, GitWorkspace.resolveCommit(repo, "nested").orElseThrow()));
+        // 코드를 규칙 폴더로 옮긴 것도 코드 변경이다
+        git("switch", "-q", "-c", "moved", rules);
+        git("mv", "shared.txt", "mergeguard/shared.json");
+        commit("moved");
+        assertFalse(GitWorkspace.sameCode(repo, rules, GitWorkspace.resolveCommit(repo, "moved").orElseThrow()));
+
+        // 찾을 수 없는 커밋
+        assertFalse(GitWorkspace.sameCode(repo, "1".repeat(40), rules));
+        // 얕은 복제에는 확인할 때의 커밋이 없다
+        git("switch", "-q", "main");
+        Path shallow = tmp.resolve("shallow");
+        git("clone", "-q", "--depth", "1", repo.toUri().toString(), shallow.toString());
+        assertFalse(GitWorkspace.sameCode(shallow, then, GitWorkspace.resolveCommit(shallow, "HEAD").orElseThrow()));
+    }
+
+    @Test
     void 같은_A와_B를_다시_병합하면_같은_MERGED_커밋_ID가_나온다() {
         String a = GitWorkspace.resolveCommit(repo, "a").orElseThrow();
         String b = GitWorkspace.resolveCommit(repo, "b").orElseThrow();

@@ -131,7 +131,8 @@ final class FourVersionRunner {
         record.put("versions", versions);
         versions.put("A", commitA.get());
         versions.put("B", commitB.get());
-        domain.branches(req.refA(), commitA.get(), req.refB(), commitB.get());
+        domain.branches(req.refA(), commitA.get(), req.refB(), commitB.get(),
+                (then, now) -> GitWorkspace.sameCode(repo, then, now));
         if (commitFixed.isPresent()) {
             versions.put("FIXED", commitFixed.get());
         }

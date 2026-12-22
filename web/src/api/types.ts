@@ -153,7 +153,7 @@ export interface FailedAfterMerge {
   rules: string[]
   /** 정상적인 거절로 확인할 수 있을 때, 이유(title)만 더해 승인하면 되는 규칙 */
   confirm?: { id: string; type: string; step: string; seen: { case: string; setup: string; a: string; b: string; responses: Partial<Record<VersionName, string>>; commits: { A: string; B: string } } }
-  /** 똑같은 상황을 사람이 정상이라고 확인해 둔 규칙. changed는 그 뒤 새 커밋이 들어온 브랜치 */
+  /** 똑같은 상황을 사람이 정상이라고 확인해 둔 규칙. changed는 그 뒤 코드가 바뀐 브랜치. mergeguard 폴더의 JSON만 바뀐 것은 뺀다 */
   expectedBy?: { id: string; title: string; changed?: string[] }[]
 }
 
