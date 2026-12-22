@@ -9,7 +9,7 @@ import java.util.TreeMap;
 import mergeguard.verdict.Violation;
 import tools.jackson.databind.JsonNode;
 
-/** 한 버전의 관측 표에 규칙 하나를 적용한다. 필드가 없거나 형이 다르면 통과시키지 않고 예외로 알린다. */
+/** 한 버전의 관측값에 규칙 하나를 적용한다. 필드가 없거나 형이 다르면 통과시키지 않고 예외로 알린다. */
 final class RuleChecker {
     static final class InvalidObservation extends RuntimeException {
         InvalidObservation(String message) {
@@ -20,7 +20,11 @@ final class RuleChecker {
     private RuleChecker() {
     }
 
-    static List<Violation> check(Rule r, JsonNode values, Map<String, List<JsonNode>> tables) {
+    static List<Violation> check(Rule r, JsonNode values, CustomObservation o) {
+        if (r.type() == Rule.Type.succeeds) {
+            return succeeds(r, o);
+        }
+        Map<String, List<JsonNode>> tables = o.tables();
         List<JsonNode> rows = tables.get(r.table());
         if (rows == null) {
             throw new InvalidObservation("규칙 " + r.id() + ": 관측한 표에 " + r.table() + " 없음"
@@ -33,11 +37,35 @@ final class RuleChecker {
                 case group -> group(r, rows, values);
                 case perInput -> perInput(r, rows, values);
                 case noOverlap -> noOverlap(r, rows);
+                case succeeds -> throw new IllegalStateException("표를 보지 않는 규칙");
             };
         } catch (InvalidObservation e) {
             // 어느 규칙이 어느 표에서 막혔는지 알려야 규칙의 오타(없는 필드 이름)를 앱 탓으로 읽지 않는다
             throw new InvalidObservation("규칙 " + r.id() + ", 표 " + r.table() + ": " + e.getMessage());
         }
+    }
+
+    /**
+     * 요청이 2xx를 받았는지. 이 버전에 없는 기능이라 보내지 않은 요청은 위반이 아니다(병합본에서 보내지 않았으면 판정기가 보류한다).
+     * 반복 단계는 모든 버전이 같은 입력을 같은 순서로 보내므로 순번으로 대상을 나눈다.
+     */
+    private static List<Violation> succeeds(Rule r, CustomObservation o) {
+        String response = o.responses().get(r.step());
+        if (response == null || CustomObservation.SKIPPED.equals(response)) {
+            return List.of();
+        }
+        List<Integer> statuses = o.statuses().get(r.step());
+        if (statuses == null || statuses.isEmpty()) {
+            throw new InvalidObservation("규칙 " + r.id() + ": 요청 \"" + r.step() + "\"의 응답 기록이 없음");
+        }
+        List<Violation> out = new ArrayList<>();
+        for (int i = 0; i < statuses.size(); i++) {
+            if (statuses.get(i) / 100 != 2) {
+                out.add(new Violation(r.id(), statuses.size() == 1 ? r.step() : r.step() + " #" + (i + 1), "성공(2xx)",
+                        "응답 " + statuses.get(i)));
+            }
+        }
+        return out;
     }
 
     private static List<Violation> unique(Rule r, List<JsonNode> rows) {

@@ -10,29 +10,33 @@ import mergeguard.verdict.ParseResult;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 관측 표에 대한 규칙 하나. 정해진 다섯 종류만 있고 코드나 식을 실행하지 않는다.
+ * 규칙 하나. 정해진 여섯 종류만 있고 코드나 식을 실행하지 않는다.
+ * 다섯은 관측 표를 보고, succeeds는 연결 파일의 요청(steps) 하나가 받은 응답을 본다.
  * 모든 버전에 같은 규칙을 적용한다. whenFeature는 기능 하나만 받는다(둘을 받으면 병합본에서만 검사되어
  * MERGE_ONLY가 저절로 나오기 때문).
  *
+ * @param table 볼 관측 표. succeeds는 표를 보지 않으므로 null
+ * @param step  succeeds가 볼 요청의 이름(연결 파일 steps의 name). 나머지 종류는 null
  * @param right 비교할 값: 숫자, 문자열, "$입력이름", {"field":"같은 행의 필드"}
  */
 public record Rule(String id, String title, Type type, String table, List<String> by, List<String> subject,
         String field, String aggregate, String op, JsonNode right, String values, String itemField, String start,
-        String end, String whenFeature) {
+        String end, String whenFeature, String step) {
 
-    public enum Type { unique, each, group, perInput, noOverlap }
+    public enum Type { unique, each, group, perInput, noOverlap, succeeds }
 
     static final Map<String, String> OPS = Map.of("==", "과(와) 같아야 한다", "!=", "과(와) 달라야 한다", ">=", " 이상이어야 한다",
             "<=", " 이하여야 한다", ">", "보다 커야 한다", "<", "보다 작아야 한다");
     private static final Pattern ID = Pattern.compile("^[A-Z][A-Z0-9_]{0,59}$");
     private static final Pattern FIELD = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}$");
-    private static final Set<String> COMMON = Set.of("id", "title", "type", "table", "whenFeature");
+    private static final Set<String> COMMON = Set.of("id", "title", "type", "whenFeature");
     private static final Map<Type, Set<String>> REQUIRED = Map.of(
-            Type.unique, Set.of("by"),
-            Type.each, Set.of("subject", "field", "op", "right"),
-            Type.group, Set.of("by", "aggregate", "op", "right"),
-            Type.perInput, Set.of("values", "field", "op", "right"),
-            Type.noOverlap, Set.of("by", "subject", "start", "end"));
+            Type.unique, Set.of("table", "by"),
+            Type.each, Set.of("table", "subject", "field", "op", "right"),
+            Type.group, Set.of("table", "by", "aggregate", "op", "right"),
+            Type.perInput, Set.of("table", "values", "field", "op", "right"),
+            Type.noOverlap, Set.of("table", "by", "subject", "start", "end"),
+            Type.succeeds, Set.of("step"));
     private static final Map<Type, Set<String>> OPTIONAL = Map.of(Type.group, Set.of("field"), Type.perInput, Set.of("itemField"));
 
     public static ParseResult<Rule> parse(JsonNode n) {
@@ -47,7 +51,7 @@ public record Rule(String id, String title, Type type, String table, List<String
             }
         }
         if (type == null) {
-            return new ParseResult<>(null, List.of("type: unique, each, group, perInput, noOverlap 중 하나"));
+            return new ParseResult<>(null, List.of("type: unique, each, group, perInput, noOverlap, succeeds 중 하나"));
         }
         Set<String> need = REQUIRED.get(type);
         Set<String> may = OPTIONAL.getOrDefault(type, Set.of());
@@ -66,8 +70,12 @@ public record Rule(String id, String title, Type type, String table, List<String
             err.add("title: 200자 이하 설명이 필요하다");
         }
         String table = Adapter.text(n, "table");
-        if (table == null || !Adapter.NAME.matcher(table).matches()) {
+        if (type != Type.succeeds && (table == null || !Adapter.NAME.matcher(table).matches())) {
             err.add("table: 연결 파일 observe의 이름");
+        }
+        String step = Adapter.text(n, "step");
+        if (type == Type.succeeds && (step == null || step.isBlank())) {
+            err.add("step: 연결 파일 steps의 이름(name)");
         }
         List<String> by = fields(n, "by", err);
         List<String> subject = fields(n, "subject", err);
@@ -107,7 +115,8 @@ public record Rule(String id, String title, Type type, String table, List<String
         }
         return err.isEmpty()
                 ? new ParseResult<>(new Rule(id, title, type, table, by, subject, Adapter.text(n, "field"), agg, op, right,
-                        values, Adapter.text(n, "itemField"), Adapter.text(n, "start"), Adapter.text(n, "end"), when), List.of())
+                        values, Adapter.text(n, "itemField"), Adapter.text(n, "start"), Adapter.text(n, "end"), when,
+                        step), List.of())
                 : new ParseResult<>(null, List.copyOf(err));
     }
 
@@ -132,6 +141,13 @@ public record Rule(String id, String title, Type type, String table, List<String
     /** 연결 파일과 맞는지. 비어 있으면 맞다. */
     public List<String> against(Adapter a) {
         List<String> err = new ArrayList<>();
+        if (type == Type.succeeds) {
+            List<String> steps = a.steps().stream().map(Adapter.Step::name).toList();
+            if (!steps.contains(step)) {
+                err.add("step: " + step + "은(는) 연결 파일의 요청이 아니다. 쓸 수 있는 요청 " + steps);
+            }
+            return err;
+        }
         List<String> tables = a.observe().stream().map(Adapter.Observe::name).toList();
         if (!tables.contains(table)) {
             err.add("table: " + table + "은(는) 관측 표가 아니다. 쓸 수 있는 표 " + tables);
@@ -150,6 +166,7 @@ public record Rule(String id, String title, Type type, String table, List<String
                     + table + "." + field + "이(가) 일치하는 행 수는 " + side() + OPS.get(op);
             case noOverlap -> table + "에서 (" + String.join(", ", by) + ")이(가) 같은 행끼리 " + start + "~" + end
                     + " 구간이 겹치면 안 된다 (맞닿는 것은 허용)";
+            case succeeds -> "요청 \"" + step + "\"은(는) 보낼 때마다 성공(2xx)해야 한다. 거절(404를 뺀 4xx)되면 위반이다";
         };
         return whenFeature == null ? body : whenFeature + " 기능이 켜진 버전에서: " + body;
     }

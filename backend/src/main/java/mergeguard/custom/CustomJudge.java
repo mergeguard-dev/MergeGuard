@@ -48,7 +48,7 @@ public final class CustomJudge {
                     List<Violation> list = new ArrayList<>();
                     for (Rule r : rules) {
                         if (r.whenFeature() == null || o.features().contains(r.whenFeature())) {
-                            list.addAll(RuleChecker.check(r, input.value().values(), o.tables()));
+                            list.addAll(RuleChecker.check(r, input.value().values(), o));
                         }
                     }
                     found.put(v, List.copyOf(list));
@@ -61,6 +61,9 @@ public final class CustomJudge {
         if (merged != null && merged.status() == ObservationStatus.OK) {
             rules.stream().filter(r -> r.whenFeature() != null && !merged.features().contains(r.whenFeature()))
                     .forEach(r -> reasons.add("RULE_NOT_EVALUATED:" + r.id()));
+            // 입력의 배열이 비어 한 번도 보내지 않은 요청은 성공했다고 말할 수 없다.
+            rules.stream().filter(r -> r.type() == Rule.Type.succeeds && !merged.responses().containsKey(r.step()))
+                    .map(r -> "RULE_NOT_EVALUATED:" + r.id()).filter(x -> !reasons.contains(x)).forEach(reasons::add);
             merged.responses().entrySet().stream().filter(e -> CustomObservation.SKIPPED.equals(e.getValue()))
                     .map(Map.Entry::getKey).sorted().forEach(s -> reasons.add("STEP_NOT_RUN:" + s));
         }
