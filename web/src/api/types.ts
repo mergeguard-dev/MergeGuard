@@ -100,6 +100,8 @@ export interface RunDetail extends RunSummary {
   record: RunRecord | null
   /** API v1.1: running일 때만 버전별 진행(pending/running/observed/finished). 그 밖에는 null. */
   progress?: Partial<Record<VersionName, 'pending' | 'running' | 'observed' | 'finished'>> | null
+  /** API v1.10: 돌고 있는 버전의 단계(추정). build = 빌드와 팀 테스트, run = 앱 실행과 관측 */
+  progressStage?: Partial<Record<VersionName, 'build' | 'run'>> | null
 }
 
 // ---- 실행기 run.json 원문 ----

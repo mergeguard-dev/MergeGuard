@@ -126,10 +126,20 @@ export function fixState(run: RunDetail): FixState {
   return !left && !added && run.record?.checks?.FIXED?.passed ? 'resolved' : 'remaining'
 }
 
+/** 지금 어느 버전의 어느 단계인지 한 문장. 모르면 빈 글 */
+function runningNow(run: RunDetail): string {
+  const v = TESTED.concat('FIXED').find((x) => run.progress?.[x] === 'running')
+  if (!v) return ''
+  const stage = run.progressStage?.[v]
+  const done = TESTED.concat('FIXED').filter((x) => run.progress?.[x] === 'observed' || run.progress?.[x] === 'finished').length
+  const total = Object.keys(run.progress ?? {}).length
+  return `지금 ${v} 버전${stage === 'build' ? '을 빌드하고 팀 테스트를 돌리는 중' : stage === 'run' ? '의 앱을 띄워 요청을 보내는 중' : '을 돌리는 중'}입니다(${total}개 중 ${done}개 끝남). `
+}
+
 export function storyOf(run: RunDetail): Story {
   if (run.status === 'queued') return { tone: 'busy', word: '점검 대기', headline: '앞선 점검이 끝나기를 기다리고 있습니다', detail: '차례가 되면 자동으로 시작합니다.' }
   if (run.status === 'running')
-    return { tone: 'busy', word: '점검 중', headline: '두 브랜치를 실제로 합쳐서 돌려 보고 있습니다', detail: '각 버전을 새 컨테이너에서 빌드하고 실행합니다. 보통 1분 안팎 걸립니다.' }
+    return { tone: 'busy', word: '점검 중', headline: '두 브랜치를 실제로 합쳐서 돌려 보고 있습니다', detail: `${runningNow(run)}네 버전을 차례로 빌드하고 띄워 봅니다. 보통 1~2분이고, 처음 점검하는 저장소는 의존성을 받느라 몇 분 더 걸릴 수 있습니다.` }
   if (run.status === 'failed') return { tone: 'bad', word: '점검 실패', headline: '점검을 끝내지 못했습니다', detail: '판정이 없으므로 합쳐도 되는지 아직 알 수 없습니다.' }
   if (run.outcome === 'TEXT_CONFLICT')
     return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 합친 결과가 없어 실행하지 않았습니다.` }
