@@ -5,7 +5,8 @@ import { Badge, Branch, Empty, ErrorBox, Fold, GhostGraph, Loading, StatusIcon }
 import { useApi, useAsync } from '../hooks'
 import { formatMs, formatTime } from '../model/labels'
 import { fixState, listVerdict, storyOf, type FixState } from '../model/story'
-import { href, navigate } from '../router'
+import { href } from '../router'
+import { ImportForm } from './ImportForm'
 import { RegisterHelp } from './ProjectScreen'
 
 type Filter = 'all' | 'bad' | 'ok' | 'other'
@@ -25,7 +26,10 @@ export function RunList({ examples = false }: { examples?: boolean }) {
   const [projects, reloadProjects] = useAsync(() => api.listProjects(), [api])
   const [runs, reload] = useAsync(() => api.listRuns(), [api])
   const [analyses] = useAsync(() => api.listAnalyses(), [api])
-  const allProjects = projects.state === 'ready' ? projects.data : []
+  // 목록을 다시 읽는 동안에도 직전 목록을 기억해 둔다. 불러오기 칸이 사라졌다 나타나면 거기 띄운 안내가 지워진다
+  const [known, setKnown] = useState<Project[]>([])
+  if (projects.state === 'ready' && known !== projects.data) setKnown(projects.data)
+  const allProjects = projects.state === 'ready' ? projects.data : known
   // 예제 표시를 주지 않는 서버나 저장된 기록 보기에서는 나누지 않고 전부 보여 준다
   const split = allProjects.some((p) => p.example !== undefined)
   const exampleIds = new Set(allProjects.filter((p) => p.example).map((p) => p.id))
@@ -111,7 +115,7 @@ export function RunList({ examples = false }: { examples?: boolean }) {
 
         <section className="block">
           <h2>{examples ? '예제 저장소' : split ? '내 저장소' : '프로젝트'}</h2>
-          {canImport && <ImportForm />}
+          {canImport && <ImportForm onChanged={reloadProjects} />}
           {projects.state === 'loading' && <Loading what="프로젝트를 불러오는 중" />}
           {projects.state === 'error' && <ErrorBox error={projects.error} onRetry={reloadProjects} />}
           {projects.state === 'ready' && (
@@ -157,48 +161,6 @@ function Latest({ run }: { run: RunDetail }) {
         <span className="latest-go">결과 보기</span>
       </span>
     </a>
-  )
-}
-
-/** GitHub 저장소 주소를 넣어 이 PC로 받아 오고 등록한다. 끝나면 그 프로젝트의 준비 상태 화면으로 간다. */
-function ImportForm() {
-  const api = useApi()
-  const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<Error | null>(null)
-  const run = () => {
-    if (busy || !url.trim() || !api.importRepo) return
-    setBusy(true)
-    setErr(null)
-    api
-      .importRepo(url.trim())
-      .then((r) => navigate(`/projects/${r.id}`), (e: Error) => setErr(e))
-      .finally(() => setBusy(false))
-  }
-  return (
-    <form
-      className="import"
-      onSubmit={(e) => {
-        e.preventDefault()
-        run()
-      }}
-    >
-      <label htmlFor="f-import">GitHub 저장소 주소</label>
-      <div className="import-row">
-        <input id="f-import" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://github.com/소유자/저장소" value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} />
-        <button type="submit" className="btn btn-primary" disabled={busy || !url.trim()} aria-busy={busy}>
-          {busy ? (
-            <>
-              <span className="spinner" aria-hidden /> 받는 중…
-            </>
-          ) : (
-            '불러오기'
-          )}
-        </button>
-      </div>
-      <p className="hint">이 PC로 받아 와 등록합니다. 저장소를 바꾸거나 어디로 올리지 않습니다. 비공개 저장소는 이 PC의 git에 로그인되어 있어야 받을 수 있습니다.</p>
-      {err && <ErrorBox error={err} title="불러오지 못했습니다" />}
-    </form>
   )
 }
 

@@ -562,10 +562,14 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 .fold-title + .dim { font-size: var(--fs-sm); }
 .fold-body { padding: var(--s2) 0 var(--s5); }
 .import { display: flex; flex-direction: column; gap: var(--s2); padding: 0 0 var(--s4); border-bottom: 1px solid var(--line); }
+.import-form { display: flex; flex-direction: column; gap: var(--s2); }
 .import label { font-weight: 600; }
 .import-row { display: flex; gap: var(--s2); }
 .import-row input { flex: 1; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); }
 .import-row .btn { flex: none; }
+.import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.state-warn { background: var(--warn-soft); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.state-warn ul { margin: 0; padding-left: 1.2em; }
 .import-empty { padding: var(--s3) 0 0; }
 .prep { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .prep > li { padding: var(--s4) 0 var(--s4) var(--s4); border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
