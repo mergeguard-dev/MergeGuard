@@ -52,6 +52,10 @@ $Version = $Version -replace '^v', ''
 # 판 이름은 폴더 이름과 받는 주소에 그대로 쓰인다. 숫자.숫자.숫자 꼴(뒤에 -dev.12 같은 꼬리)만 받는다.
 # ".." 이나 "." 같은 값이 통과하면 설치 폴더의 바깥을 지우거나 덮어쓸 수 있다.
 $VersionRe = '\A[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z'
+# 릴리스에 올린 install.ps1에는 릴리스 때 그 판이 적힌다(release.yml). 그러면 최신 판을 찾으러 GitHub에 묻지 않는다.
+# 저장소의 이 파일에는 자리표시만 있어서, 아래에서 최신 판을 찾는다.
+$Embedded = '@MERGEGUARD_RELEASE_VERSION@'
+if (-not $Version -and -not $From -and $Embedded -match $VersionRe) { $Version = $Embedded }
 if ($Version -and ($Version -notmatch $VersionRe)) { [Console]::Error.WriteLine("판 이름이 이상합니다: $Version (예: 0.9.0)"); exit 64 }
 
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("mergeguard-install-" + [System.Guid]::NewGuid().ToString('N'))
@@ -59,14 +63,42 @@ New-Item -ItemType Directory -Force -Path $Tmp | Out-Null
 try {
     if (-not $From) {
         if (-not $Version) {
-            # 최신 릴리스 주소는 .../releases/latest 가 .../releases/tag/v<판> 으로 넘겨 준다.
-            try {
-                $r = Invoke-WebRequest -UseBasicParsing -Method Head -Uri "https://github.com/$Repo/releases/latest"
-                $u = $r.BaseResponse.ResponseUri
-                if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
-                if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] }
-            } catch { }
-            if (-not $Version) { throw '최신 판을 찾지 못했습니다. -Version 으로 판을 적거나 -From 으로 받은 묶음을 주세요' }
+            # 세 가지로 차례로 찾는다. 하나가 막혀도(윈도우 PowerShell 5.1의 넘겨주기 처리, 프록시, API 한도) 다음 것으로 간다.
+            $why = @()
+            # 시험용: MERGEGUARD_TEST_LOOKUP=location|api|redirect 이면 그 길 하나로만 찾고, 찾은 판을 찍고 끝낸다(설치하지 않는다).
+            $only = "$env:MERGEGUARD_TEST_LOOKUP"
+            # 1) .../releases/latest 가 넘겨 주는 주소(Location)를 넘겨 가지 않고 읽는다.
+            if (-not $only -or $only -eq 'location') { try {
+                $q = [System.Net.HttpWebRequest]::Create("https://github.com/$Repo/releases/latest")
+                $q.Method = 'HEAD'; $q.AllowAutoRedirect = $false; $q.UserAgent = 'mergeguard-install'; $q.Timeout = 30000
+                $res = $q.GetResponse()
+                try { $loc = $res.Headers['Location'] } finally { $res.Close() }
+                $tag = if ("$loc" -match '/tag/v([0-9A-Za-z.-]+)$') { $Matches[1] } else { '' }
+                if ($tag -match $VersionRe) { $Version = $tag } else { $why += "releases/latest: Location=$loc" }
+            } catch { $why += "releases/latest: $($_.Exception.Message)" } }
+            # 2) GitHub API의 최신 릴리스
+            if (-not $Version -and (-not $only -or $only -eq 'api')) {
+                try {
+                    $j = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'mergeguard-install'; 'Accept' = 'application/vnd.github+json' }
+                    $t = "$($j.tag_name)" -replace '^v', ''
+                    if ($t -match $VersionRe) { $Version = $t } else { $why += "api: tag_name=$($j.tag_name)" }
+                } catch { $why += "api: $($_.Exception.Message)" }
+            }
+            # 3) 넘겨 간 뒤의 주소
+            if (-not $Version -and (-not $only -or $only -eq 'redirect')) {
+                try {
+                    $r = Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest" -UserAgent 'mergeguard-install'
+                    $u = $r.BaseResponse.ResponseUri
+                    if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
+                    $tag = if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$') { $Matches[1] } else { '' }
+                    if ($tag -match $VersionRe) { $Version = $tag } else { $why += "redirect: $u" }
+                } catch { $why += "redirect: $($_.Exception.Message)" }
+            }
+            if (-not $Version) {
+                throw ("최신 판을 찾지 못했습니다. -Version 으로 판을 적거나(예: -Version 0.11.1) -From 으로 받은 묶음을 주세요.`n" + ($why -join "`n"))
+            }
+            Write-Host "최신 판: $Version"
+            if ($only) { Write-Output "latest=$Version"; exit 0 }
         }
         $File = "mergeguard-$Version.tar.gz"
         $Url = "https://github.com/$Repo/releases/download/v$Version"
@@ -117,6 +149,8 @@ try {
             Write-Host "사용자 PATH에 $Bin 을 더했습니다. 새 터미널부터 mergeguard 명령을 쓸 수 있습니다"
         }
     }
+    # 이 스크립트 안(그리고 여기서 켜는 mergeguard)에서도 명령을 찾게 한다. 이 스크립트를 부른 창의 PATH는 바꾸지 못한다(README의 셋째 줄이 그 일을 한다).
+    if (-not $NoPath -and -not ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\'))) { $env:Path = $env:Path.TrimEnd(';') + ';' + $Bin }
 
     # Java 21 이상이 있는지 본다. 없으면 Temurin JDK 21을 설치 폴더에 받는다(관리자 권한 없이, sha256 대조).
     function Get-JavaMajor([string]$Exe) {
@@ -227,9 +261,9 @@ try {
         $gitDir = Find-GitDir
     }
     if ($null -eq $gitDir) {
-        Write-Host 'Git을 찾지 못했습니다. MergeGuard는 설치했지만 Git이 없으면 켜지지 않습니다.'
+        Write-Host 'Git을 찾지 못했습니다. MergeGuard는 켜지고 화면과 설정도 열리지만, 저장소를 불러오거나 점검하려면 Git이 필요합니다.'
         Write-Host '  Git 설치: winget install Git.Git   (또는 https://git-scm.com/download/win)'
-        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이, 이 창에서 바로 mergeguard start 를 실행하면 됩니다(새 창을 열 필요 없음).'
+        Write-Host '  설치한 뒤에는 이 설치 스크립트를 다시 돌릴 필요 없이 MergeGuard를 다시 켜면 됩니다(새 창을 열 필요 없음).'
     } elseif ($gitDir) {
         Write-Host "Git을 찾았습니다: $gitDir (이 창의 PATH에는 아직 없지만 mergeguard가 직접 찾아 씁니다)"
     }
@@ -239,17 +273,16 @@ try {
         Write-Host '  Enter: 켜기만 하고 점검은 막아 둡니다. 나중에 화면 위 알림에서 확인할 수 있습니다.'
         Write-Host '  컨테이너로 격리하려면: winget install Docker.DockerDesktop 로 설치하고 Docker Desktop을 켠 뒤 MergeGuard를 다시 시작하세요.'
     }
-    $startNow = (-not $NoStart) -and ($null -ne $gitDir) -and (Ask-Yes '지금 MergeGuard를 켤까요? (브라우저가 열립니다. 끌 때는 이 창에서 Ctrl+C)')
+    # Git이 없어도 켠다. 화면이 Git이 필요하다고 알린다
+    $startNow = (-not $NoStart) -and (Ask-Yes '지금 MergeGuard를 켤까요? (브라우저가 열립니다. 끌 때는 이 창에서 Ctrl+C)')
     if ($startNow) {
         # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모를 수 있다. 만든 명령 파일을 직접 부른다.
         Write-Host '다음부터는 새 터미널을 열고 mergeguard start 로 켭니다.'
-    } elseif ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\')) {
-        Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
     } else {
-        # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모른다.
-        Write-Host '시작: 새 터미널을 열고 mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
-        Write-Host "  이 창에서 바로 켜려면: `"$Bin\mergeguard.cmd`" start"
-        Write-Host '  (방금 설치해서 이 창은 아직 mergeguard 명령을 모릅니다. "인식되지 않습니다"가 나오면 새 창을 여세요.)'
+        Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
+        # 이 스크립트를 부른 창의 PATH는 설치 전 것이다. README의 셋째 줄을 돌리지 않았으면 그 창은 mergeguard 명령을 아직 모른다.
+        Write-Host '  이 창에서 "인식되지 않습니다"가 나오면 먼저 다음 줄을 돌리세요(새 창은 그대로 됩니다):'
+        Write-Host "    `$env:Path += `";$Bin`""
     }
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue

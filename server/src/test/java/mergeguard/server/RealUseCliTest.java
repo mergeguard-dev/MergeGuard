@@ -250,6 +250,30 @@ class RealUseCliTest {
     }
 
     @Test
+    void 등록한_프로젝트를_목록으로_보여_준다() throws Exception {
+        assertEquals(0, cli(tmp, "list"), out);
+        assertTrue(out.contains("등록한 프로젝트가 없습니다"), out);
+        Path repo = repo("listed", "src/main/java/Coupon.java");
+        assertEquals(0, cli(repo, "register"), out);
+        assertEquals(0, cli(tmp, "list"), out);
+        assertTrue(out.contains("listed") && out.contains(repo.toString()), out);
+    }
+
+    @Test
+    void 없는_프로젝트로_점검하면_입력이_아니라_프로젝트를_틀렸다고_알린다() throws Exception {
+        assertEquals(1, cli(tmp, "check", "nope", "a", "b"), out);
+        assertTrue(out.contains("등록되지 않은 프로젝트입니다: nope"), out);
+        assertTrue(out.contains("mergeguard register"), out);
+        assertFalse(out.contains("예시 입력"), out);
+        Path repo = repo("known", "src/main/java/Coupon.java");
+        assertEquals(0, cli(repo, "register"), out);
+        // 등록할 때 쓰이는 파일이 어느 것인지 알린다
+        assertTrue(out.contains("점검은 이 사본으로 합니다"), out);
+        assertEquals(1, cli(tmp, "check", "nope", "a", "b"), out);
+        assertTrue(out.contains("등록된 프로젝트: known"), out);
+    }
+
+    @Test
     void 터미널_점검은_서버가_꺼져_있으면_위반과_다른_종료_코드로_알린다() throws Exception {
         Path repo = repo("offline", "src/main/java/Coupon.java");
         assertEquals(0, cli(repo, "register"), out);
