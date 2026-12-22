@@ -36,8 +36,8 @@ inputs:
     description: Whether to fail the step on a rule violation or a Git conflict
     default: "true"
   fail-on-inconclusive:
-    description: Whether to fail the step when the check could not finish (INCONCLUSIVE or an error), so a broken check never looks green. A run where a step of the input was skipped in all four versions (the feature is in none of the compared branches) only warns
-    default: "true"
+    description: Whether to fail the step when the check could not finish (INCONCLUSIVE or an error). Left empty it fails, so a broken check never looks green, except when steps of the input were skipped in all four versions (not-applicable), which only warns. true fails in that case too (a typo in whenFile or whenText also skips a step everywhere). false only warns
+    default: ""
   comment:
     description: Whether to leave the summary as a comment on the pull request. The same comment is updated on later runs. Needs the pull-requests write permission
     default: "true"
@@ -364,7 +364,9 @@ runs:
         NA_STEPS: ${{ steps.check.outputs.skipped-steps }}
       run: |
         if [ "$V" = ERROR ] && [ "$NA" = true ]; then
-          echo "::warning::Not applicable to this pull request; check needed. The input's steps ($NA_STEPS) were skipped in all four versions, so the feature is in neither branch and this input cannot judge it. This is not a pass. Give a fitting input with 'input'"
+          MSG="Not applicable to this pull request; check needed. These steps of the input were skipped in all four versions: $NA_STEPS. Either the feature is in neither branch (give a fitting input with 'input'), or whenFile/whenText of those steps in the adapter file has a typo and they never run. This is not a pass"
+          if [ "$FAIL_INCONCLUSIVE" = "true" ]; then echo "::error::$MSG (fail-on-inconclusive is true)"; exit 1; fi
+          echo "::warning::$MSG. To fail here, set fail-on-inconclusive: true"
           exit 0
         fi
         if [ "$V" = ERROR ]; then

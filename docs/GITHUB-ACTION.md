@@ -107,7 +107,7 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
 | `input` | 연결 파일의 `exampleInput` | 입력 파일 경로 |
 | `fixed` | 없음 | 고친 브랜치. 주면 위반이 사라졌는지도 본다 |
 | `fail-on-violation` | `true` | 위반이나 Git 충돌이면 단계를 실패로 끝낸다 |
-| `fail-on-inconclusive` | `true` | 점검을 끝내지 못하면(판정 보류, 오류) 단계를 실패로 끝낸다. 망가진 점검이 통과처럼 보이지 않게 기본은 실패다. `false`면 경고만 남긴다 |
+| `fail-on-inconclusive` | 비움 | 점검을 끝내지 못했을 때(판정 보류, 오류). 비워 두면 실패로 끝낸다(망가진 점검이 통과처럼 보이지 않게). 다만 "이 PR에는 해당 없음"(`not-applicable`)이면 경고만 남긴다. `true`면 그때도 실패한다(연결 파일의 `whenFile`, `whenText` 오타도 단계를 모든 버전에서 건너뛰게 만들므로, 늘 초록으로 보이는 것을 막고 싶을 때). `false`면 언제나 경고만 |
 | `comment` | `true` | PR이면 요약을 댓글로 남긴다 |
 | `language` | `en` | 요약의 제목과 표 머리글 언어. `en` 또는 `ko`. 규칙 이름과 점검 출력은 바뀌지 않는다. 단계 이름과 오류 안내(annotation)는 영어다 |
 | `label` | 없음 | 요약 제목에 붙일 이름. 한 PR에서 점검을 여러 개 돌릴 때 구분한다(이때 `project-id`도 서로 다르게 준다) |
@@ -120,7 +120,7 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
 | 이름 | 값 |
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
-| `not-applicable` | 판정 보류의 이유가 "입력의 단계가 네 버전 모두에서 건너뛰어짐"뿐이면 `true`. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력이 이 PR에 맞지 않는다는 뜻이다. 이때는 `fail-on-inconclusive`와 상관없이 "이 PR에는 해당 없음, 확인 필요" 경고만 남기고 실패하지 않는다. 판정(`verdict`)은 `ERROR` 그대로다 |
+| `not-applicable` | 판정 보류의 이유가 "입력의 단계가 네 버전 모두에서 건너뛰어짐"뿐이면 `true`. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력이 이 PR에 맞지 않는다는 뜻이다. 이때는 건너뛴 단계 이름과 함께 "이 PR에는 해당 없음, 확인 필요" 경고를 남기고, 연결 파일의 `whenFile`, `whenText`에 오타가 없는지 보라고 알린다. `fail-on-inconclusive: true`가 아니면 실패하지 않는다. 판정(`verdict`)은 `ERROR` 그대로다 |
 | `exit-code` | `mergeguard check`의 종료 코드. 0 통과, 1 위반, 2 Git 충돌, 3 시작 못 함 |
 | `run-id` | 점검의 실행 ID |
 | `summary-file` | 요약(Markdown) 파일의 경로 |

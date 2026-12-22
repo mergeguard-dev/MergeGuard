@@ -107,7 +107,7 @@ GitHub does not let workflows comment on PRs from forks. There the Action does n
 | `input` | `exampleInput` of the connection file | Path of the input file |
 | `fixed` | none | A fixed branch. If given, also checks that the violations are gone |
 | `fail-on-violation` | `true` | Fail the step on a violation or a Git conflict |
-| `fail-on-inconclusive` | `true` | Fail the step when the check could not finish (inconclusive or an error). Failing is the default so a broken check never looks green. With `false` it only warns |
+| `fail-on-inconclusive` | empty | When the check could not finish (inconclusive or an error). Left empty, the step fails so a broken check never looks green, except in the not-applicable case, which only warns. `true` fails there too (a typo in the adapter's `whenFile` or `whenText` also skips a step in every version, and would otherwise stay green). `false` always only warns |
 | `comment` | `true` | In a PR, leave the summary as a comment |
 | `language` | `en` | Language of the summary's title and table headings: `en` or `ko`. Rule names and the check output do not change. Step names and error annotations are in English |
 | `label` | none | A name added to the summary title, to tell several checks on one PR apart (give each its own `project-id` too) |
@@ -120,7 +120,7 @@ GitHub does not let workflows comment on PRs from forks. There the Action does n
 | Name | Value |
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
-| `not-applicable` | `true` when the only reason for an inconclusive result is that steps of the input were skipped in all four versions: the feature is in neither compared branch, so the input does not fit this PR. Then the Action warns "Not applicable to this pull request; check needed" and does not fail, whatever `fail-on-inconclusive` says. The `verdict` stays `ERROR` |
+| `not-applicable` | `true` when the only reason for an inconclusive result is that steps of the input were skipped in all four versions: the feature is in neither compared branch, so the input does not fit this PR. Then the Action warns "Not applicable to this pull request; check needed", names the skipped steps and says to check `whenFile` and `whenText` in the adapter file for typos. It does not fail unless `fail-on-inconclusive` is `true`. The `verdict` stays `ERROR` |
 | `exit-code` | Exit code of `mergeguard check`. 0 passed, 1 violation, 2 Git conflict, 3 could not start |
 | `run-id` | Run ID of the check |
 | `summary-file` | Path of the summary (Markdown) file |
