@@ -536,6 +536,42 @@ final class Cli {
         return "팀 테스트가 실패한 버전이 있습니다: " + String.join(", ", failed) + ". 팀 테스트는 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.";
     }
 
+    /**
+     * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 실행기가 알려 준 사실이고 판정에는 쓰지 않으므로 종료 코드는 바꾸지 않는다.
+     * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청은 되풀이하지 않는다.
+     */
+    static List<String> failedAfterMerge(JsonNode run, JsonNode rec) {
+        List<String> found = new ArrayList<>();
+        run.path("violations").forEach(f -> {
+            if ("MERGE_ONLY".equals(f.path("classification").asString())) {
+                found.add(f.path("rule").asString());
+            }
+        });
+        List<String> lines = new ArrayList<>();
+        for (JsonNode m : rec.path("failedAfterMerge")) {
+            List<String> rules = new ArrayList<>();
+            m.path("rules").forEach(r -> rules.add(r.asString()));
+            if (rules.stream().anyMatch(found::contains)) {
+                continue;
+            }
+            String merged = m.path("merged").asString();
+            List<String> worked = new ArrayList<>();
+            for (String v : List.of("A", "B")) {
+                String r = m.path("before").path(v).asString("");
+                if (r.matches("2\\d\\d(,2\\d\\d)*")) {
+                    worked.add(v);
+                }
+            }
+            lines.add("요청 \"" + m.path("step").asString() + "\": " + String.join(", ", worked) + "에서는 성공했는데 합친 결과에서는 응답 " + merged
+                    + "입니다. 합쳐서 생긴 문제일 수 있습니다. "
+                    + (!rules.isEmpty() ? "규칙 " + String.join(", ", rules) + "이(가) 보는 요청입니다."
+                            : merged.matches(".*(404|5\\d\\d).*") ? "합친 결과의 앱 로그를 확인하세요."
+                            : "성공해야 하는 요청이면 '요청이 성공해야 함'(succeeds) 규칙을 승인하고 다시 점검하세요.")
+                    + " 이 알림은 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.");
+        }
+        return lines;
+    }
+
     private static final java.util.regex.Pattern VERSIONED = java.util.regex.Pattern.compile("^(BASE|A|B|MERGED|FIXED):(.*)$", java.util.regex.Pattern.DOTALL);
 
     /**
@@ -573,9 +609,12 @@ final class Cli {
                 + ("FAILED".equals(e.path("teamTests").path("status").asString()) ? "  팀 테스트 " + testCount(e.path("teamTests")) : "")
                 + (e.path("detail").isString() ? "  " + e.path("detail").asString() : "")));
         String outcome = run.path("outcome").asString("");
+        List<String> failedAfterMerge = failedAfterMerge(run, rec);
         switch (outcome) {
             case "PASS" -> out.println(mergedOnlyTestFailure(rec)
                     ? "결과: 규칙 위반 없음, 확인 필요. 이 입력에서 규칙은 지켰지만 합친 결과에서만 팀 테스트가 실패했습니다."
+                    : !failedAfterMerge.isEmpty()
+                    ? "결과: 규칙 위반 없음, 확인 필요. 이 입력에서 규칙은 지켰지만 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했습니다."
                     : "결과: 문제 없음. 이 입력에서는 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
             case "VIOLATION" -> {
                 out.println("결과: 규칙 위반 " + run.path("violationCount").asInt() + "건. 지금 합치면 안 됩니다.");
@@ -602,6 +641,7 @@ final class Cli {
                 codes.forEach(c -> Guides.print(out, c, server));
             }
         }
+        failedAfterMerge.forEach(l -> out.println("주의: " + l));
         String testWarning = teamTestWarning(rec);
         if (testWarning != null) {
             out.println("주의: " + testWarning);

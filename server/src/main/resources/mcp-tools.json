@@ -738,7 +738,7 @@
        },
        "rule": {
         "type": "object",
-        "description": "규칙 JSON. 공통 필드 id(대문자), title, type, table(관측 표), 선택 whenFeature(기능 하나).\ntype별 필드: unique{by[]} / each{subject[],field,op,right} / group{by[],aggregate:count|sum,field(sum일 때),op,right} / perInput{values:\"$입력배열\",itemField?,field,op,right} / noOverlap{by[],subject[],start,end}.\nop는 == != >= <= > <. right는 숫자, 문자열, \"$입력이름\", each만 {\"field\":\"같은 행의 필드\"}."
+        "description": "규칙 JSON. 공통 필드 id(대문자), title, type, table(관측 표. succeeds에는 쓰지 않는다), 선택 whenFeature(기능 하나).\ntype별 필드: unique{by[]} / each{subject[],field,op,right} / group{by[],aggregate:count|sum,field(sum일 때),op,right} / perInput{values:\"$입력배열\",itemField?,field,op,right} / noOverlap{by[],subject[],start,end} / succeeds{step:\"연결 파일 steps의 name\"}(그 요청은 보낼 때마다 2xx여야 한다. 404를 뺀 4xx 거절은 위반).\nop는 == != >= <= > <. right는 숫자, 문자열, \"$입력이름\", each만 {\"field\":\"같은 행의 필드\"}."
        },
        "inferred": {
         "type": "boolean",

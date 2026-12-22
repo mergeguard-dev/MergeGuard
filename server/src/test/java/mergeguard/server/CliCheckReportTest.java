@@ -64,6 +64,30 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 브랜치에서_되던_요청이_합친_결과에서만_거절되면_규칙이_없어도_알린다() {
+        String note = "{\"failedAfterMerge\":[{\"step\":\"지표 조회\",\"before\":{\"BASE\":\"SKIPPED\",\"A\":\"SKIPPED\",\"B\":\"200\"},"
+                + "\"merged\":\"403\",\"rules\":%s}]}";
+        // 판정은 그대로(PASS)이므로 종료 코드도 0이지만 "문제 없음"이라고 하지 않는다
+        assertEquals(0, report(run("PASS", "[]", note.formatted("[]"))), out());
+        assertFalse(out().contains("결과: 문제 없음"), out());
+        assertTrue(out().contains("주의: 요청 \"지표 조회\": B에서는 성공했는데 합친 결과에서는 응답 403입니다"), out());
+        assertTrue(out().contains("succeeds"), out());
+
+        bytes.reset();
+        assertEquals(3, report(run("INCONCLUSIVE", "[\"MERGED:ENVIRONMENT_ERROR\"]", note.formatted("[]"))), out());
+        assertTrue(out().contains("주의: 요청 \"지표 조회\""), out());
+
+        // 규칙이 이미 합친 결과에서만 생긴 위반으로 잡았으면 되풀이하지 않는다
+        bytes.reset();
+        JsonNode caught = JSON.readTree("{\"status\":\"done\",\"outcome\":\"VIOLATION\",\"violationCount\":1,\"reasons\":[],\"violations\":[{\"rule\":\"READ\","
+                + "\"subjectId\":\"지표 조회\",\"expected\":\"성공(2xx)\",\"actual\":\"응답 403\",\"classification\":\"MERGE_ONLY\"}],\"record\":"
+                + note.formatted("[\"READ\"]") + "}");
+        assertEquals(1, report(caught), out());
+        assertTrue(out().contains("READ 지표 조회: 기대 성공(2xx), 실제 응답 403 (합친 결과에서만)"), out());
+        assertFalse(out().contains("주의:"), out());
+    }
+
+    @Test
     void 이미지를_받지_못하면_실제_이유와_할_일을_적는다() {
         JsonNode run = run("INCONCLUSIVE", "[\"IMAGE_UNAVAILABLE\"]",
                 "{\"environmentError\":\"실행 이미지 eclipse-temurin:21-jre을(를) 받지 못함: toomanyrequests: rate limit\"}");

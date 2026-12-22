@@ -223,6 +223,9 @@ class McpController {
         }
         if (d.get("record") instanceof JsonNode rec) {
             out.put("fixedOnlyViolations", rec.path("verdict").path("fixedOnlyViolations"));
+            if (rec.has("failedAfterMerge")) {
+                out.put("failedAfterMerge", rec.get("failedAfterMerge"));
+            }
             Map<String, Object> ex = new LinkedHashMap<>();
             for (Map.Entry<String, JsonNode> e : rec.path("executions").properties()) {
                 Map<String, Object> v = new LinkedHashMap<>();

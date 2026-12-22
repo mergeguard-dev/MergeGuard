@@ -216,12 +216,14 @@ class AiClientSchemaTest {
         for (String rule : new String[] {
                 "{\"id\":\"C001\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\"}",
                 "{\"id\":\"C002\",\"title\":\"t\",\"type\":\"noOverlap\",\"table\":\"orders\",\"by\":[\"id\"]}",
-                "{\"id\":\"C003\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"op\":\"<=\"}" }) {
+                "{\"id\":\"C003\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"op\":\"<=\"}",
+                "{\"id\":\"C004\",\"title\":\"t\",\"type\":\"succeeds\",\"table\":\"orders\"}" }) {
             ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
             assertFalse(schema.validate(example).isEmpty(), rule);
         }
         for (String rule : new String[] {
                 "{\"id\":\"STOCK_SUM\",\"title\":\"t\",\"type\":\"group\",\"table\":\"orders\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"op\":\"<=\",\"right\":\"$stock\"}",
+                "{\"id\":\"MUST_WORK\",\"title\":\"t\",\"type\":\"succeeds\",\"step\":\"주문\"}",
                 "{\"id\":\"ONE_EACH\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"]}",
                 "{\"id\":\"SAME_ROW\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"a\",\"op\":\"<=\",\"right\":{\"field\":\"b\"}}" }) {
             ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
