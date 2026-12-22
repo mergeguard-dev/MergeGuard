@@ -107,8 +107,9 @@ final class Report {
             if (findings.stream().anyMatch(f -> "MERGE_ONLY".equals(f.get("classification")) && ((List<?>) m.get("rules")).contains(f.get("rule")))) {
                 continue;
             }
-            sb.append("  주의 요청 \"").append(m.get("step")).append("\": 합치기 전 ").append(m.get("before")).append(", 합친 결과 ")
-                    .append(m.get("merged")).append("  (알림일 뿐 판정에는 쓰지 않음)\n");
+            Object expected = m.get("expectedBy");
+            sb.append(expected == null ? "  주의 요청 \"" : "  확인한 거절 \"").append(m.get("step")).append("\": 합치기 전 ").append(m.get("before"))
+                    .append(", 합친 결과 ").append(m.get("merged")).append(expected == null ? "  (알림일 뿐 판정에는 쓰지 않음)\n" : "  " + expected + "\n");
         }
         if (rec.get("comparedToParent") != null) {
             sb.append("재실행 비교 ").append(rec.get("comparedToParent")).append('\n');

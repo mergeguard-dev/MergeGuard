@@ -147,7 +147,19 @@ class CustomDomainTest {
 
     /** @param status 쿠폰 요청이 버전마다 받는 응답. 0이면 그 버전에 없는 기능 */
     private Domain fourVersions(String adapter, String rules, int... status) throws IOException {
-        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), adapter, rules);
+        return fourVersions(INPUT, "feature/a", "feature/b", adapter, rules, status);
+    }
+
+    /** 브랜치마다 정해진 가짜 커밋. newCommit에 적은 브랜치는 새 커밋이 들어온 것으로 본다. */
+    private String newCommit = "";
+
+    private String commit(String branch) {
+        return (branch.equals(newCommit) ? "f" : "0").repeat(8) + String.format("%032x", branch.hashCode());
+    }
+
+    private Domain fourVersions(String input, String a, String b, String adapter, String rules, int... status) throws IOException {
+        Domain d = Domain.forInput(input.getBytes(StandardCharsets.UTF_8), adapter, rules);
+        d.branches(a, commit(a), b, commit(b));
         assertTrue(d.parse(), d.judge().verdict().reasons().toString());
         for (Version v : Version.REQUIRED) {
             int s = status[v.ordinal()];
@@ -194,7 +206,66 @@ class CustomDomainTest {
         assertEquals(expected, stopped.notes().toString());
         Domain accepted = fourVersions(ADAPTER.replace("409", "403"), RULES, 0, 0, 200, 403);
         assertEquals(Outcome.PASS, accepted.judge().verdict().outcome());
-        assertEquals(expected, accepted.notes().toString());
+        assertEquals(expected.replace("rules=[]}]}", "rules=[], confirm="), accepted.notes().toString().replaceFirst("confirm=.*", "confirm="));
+    }
+
+    // ---- 사람이 정상적인 거절로 확인한 기록(refusalExpected)
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> note(Domain d) {
+        return ((List<Map<String, Object>>) d.notes().get("failedAfterMerge")).get(0);
+    }
+
+    /** 알림이 준 confirm에 이유만 더해 승인한 규칙 파일. */
+    @SuppressWarnings("unchecked")
+    private static String confirmed(Domain d) {
+        Map<String, Object> rule = new java.util.LinkedHashMap<>((Map<String, Object>) note(d).get("confirm"));
+        rule.put("title", "쿠폰은 한 장뿐");
+        String one = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(rule);
+        return RULES.strip().replaceFirst("\\]$", java.util.regex.Matcher.quoteReplacement("," + one + "]"));
+    }
+
+    @Test
+    void 확인한_거절은_똑같은_상황에서만_확인한_것으로_표시하고_알림은_지우지_않는다() throws IOException {
+        String rules = confirmed(fourVersions(ADAPTER, RULES, 0, 0, 200, 409));
+        Domain same = fourVersions(ADAPTER, rules, 0, 0, 200, 409);
+        assertEquals(Outcome.PASS, same.judge().verdict().outcome());
+        assertEquals("쿠폰은 한 장뿐", ((List<Map<String, Object>>) note(same).get("expectedBy")).get(0).get("title"));
+        assertFalse(note(same).containsKey("confirm"));
+        // 합치는 순서와 연결 파일의 띄어쓰기만 다른 것은 같은 상황이다
+        assertTrue(note(fourVersions(INPUT, "feature/b", "feature/a", ADAPTER + "\n", rules, 0, 200, 0, 409)).containsKey("expectedBy"));
+
+        // 새 커밋이 들어와도 응답이 같으면 확인한 거절이지만 코드가 바뀐 브랜치를 적는다
+        assertFalse(note(same).toString().contains("changed"), note(same).toString());
+        newCommit = "feature/b";
+        assertTrue(note(fourVersions(ADAPTER, rules, 0, 0, 200, 409)).toString().contains("changed=[feature/b]"));
+        assertTrue(note(fourVersions(INPUT, "feature/b", "feature/a", ADAPTER, rules, 0, 200, 0, 409)).toString().contains("changed=[feature/b]"));
+        newCommit = "";
+
+        // 하나라도 다르면 확인하지 않은 일이다
+        String accept = ADAPTER.replace("409", "409,403");
+        for (Domain other : List.of(
+                fourVersions(INPUT, "feature/a", "feature/c", ADAPTER, rules, 0, 0, 200, 409),
+                fourVersions(INPUT.replace("\"O1\"", "\"O1\",\"memo\":1"), "feature/a", "feature/b", ADAPTER, rules, 0, 0, 200, 409),
+                fourVersions(accept, rules, 0, 0, 200, 409),
+                fourVersions(ADAPTER, rules, 409, 409, 200, 409))) {
+            assertFalse(note(other).containsKey("expectedBy"), note(other).toString());
+            assertTrue(note(other).containsKey("confirm"));
+        }
+    }
+
+    @Test
+    void 끝나지_않은_실행과_404와_500과_성공해야_하는_요청은_정상으로_확인할_수_없다() throws IOException {
+        String rules = confirmed(fourVersions(ADAPTER, RULES, 0, 0, 200, 409));
+        for (int s : new int[] {403, 404, 500}) {
+            Domain d = fourVersions(ADAPTER, rules, 0, 0, 200, s);
+            assertEquals(Outcome.INCONCLUSIVE, d.judge().verdict().outcome());
+            assertFalse(note(d).containsKey("confirm") || note(d).containsKey("expectedBy"), note(d).toString());
+        }
+        // 확인한 기록이 있어도 성공해야 한다는 규칙의 위반은 그대로다
+        Domain must = fourVersions(ADAPTER, rules.strip().replaceFirst("^\\[", java.util.regex.Matcher.quoteReplacement(MUST.strip().replaceFirst("\\]$", ","))), 0, 0, 200, 409);
+        assertEquals(Outcome.VIOLATION, must.judge().verdict().outcome());
+        assertFalse(note(must).containsKey("expectedBy"));
     }
 
     @Test
