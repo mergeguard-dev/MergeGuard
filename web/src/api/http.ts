@@ -41,6 +41,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     listAnalyses: () => optional<Analysis[]>('/api/analyses?limit=50').then((l) => l?.map(normalizeAnalysis) ?? null),
     getAnalysis: (id) => request<Analysis>(`/api/analyses/${enc(id)}`).then(normalizeAnalysis),
     createAnalysis: (req) => post<Analysis>('/api/analyses', req).then(normalizeAnalysis),
+    cancelAnalysis: (id) => request<null>(`/api/analyses/${enc(id)}`, { method: 'DELETE' }).then(() => undefined),
     decideProposal: (id, pid, decision, note) => post<Analysis>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/decision`, { decision, note: note || null }).then(normalizeAnalysis),
     runProposal: (id, pid) => post<RunDetail>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/run`).then(normalize),
     getRunAi: (id) => optional<Analysis>(`/api/runs/${enc(id)}/ai`).then((a) => a && normalizeAnalysis(a)),

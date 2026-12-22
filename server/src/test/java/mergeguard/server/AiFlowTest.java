@@ -341,6 +341,24 @@ class AiFlowTest {
     }
 
     @Test
+    void 시작_전인_분석은_화면에서_지울_수_있고_시작한_분석은_지우지_않는다() throws Exception {
+        String body = "{\"projectId\":\"%s\",\"a\":\"feature/coupon\",\"b\":\"feature/point\"}".formatted(project);
+        String waiting = post("/api/analyses", body).json.path("id").asString();
+        HttpRequest.Builder del = HttpRequest.newBuilder(URI.create(base() + "/api/analyses/" + waiting)).DELETE();
+        // 스크립트나 AI 도구는 지우지 못한다
+        assertError(send(del.build()), 403, "FORBIDDEN_ORIGIN");
+        assertEquals(204, send(del.header("Origin", base()).build()).status);
+        assertError(get("/api/analyses/" + waiting), 404, "ANALYSIS_NOT_FOUND");
+        assertFalse(get("/api/analyses").body.contains(waiting));
+
+        String started = post("/api/analyses", body).json.path("id").asString();
+        tool("start_analysis", "{\"analysisId\":\"" + started + "\",\"model\":\"m\"}");
+        assertError(send(HttpRequest.newBuilder(URI.create(base() + "/api/analyses/" + started)).DELETE().header("Origin", base()).build()),
+                409, "ANALYSIS_NOT_CANCELLABLE");
+        assertEquals("in_progress", get("/api/analyses/" + started).json.path("status").asString());
+    }
+
+    @Test
     void 없는_브랜치와_분석_뒤_바뀐_브랜치는_거절한다() throws Exception {
         assertError(post("/api/analyses", "{\"projectId\":\"%s\",\"a\":\"nope\",\"b\":\"feature/point\"}".formatted(project)), 400, "UNKNOWN_BRANCH");
         approveRule();

@@ -76,6 +76,14 @@ class AnalysisController {
         return analyses.get(id);
     }
 
+    /** 시작되지 않은 분석(대기 항목)이나 제안 없이 실패한 분석을 지운다. 화면에서 누른 것만 받는다. */
+    @org.springframework.web.bind.annotation.DeleteMapping("/analyses/{id}")
+    ResponseEntity<Void> cancel(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        origin.screenOnly(req);
+        analyses.cancel(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** 사람이 AI 제안을 채택하거나 기각한다. 화면이나 사람이 연 터미널에서만 받는다({@link ApprovalToken}). */
     @PostMapping("/analyses/{id}/proposals/{pid}/decision")
     JsonNode decide(@PathVariable String id, @PathVariable String pid, @RequestBody Decision.Body body, jakarta.servlet.http.HttpServletRequest req) {
