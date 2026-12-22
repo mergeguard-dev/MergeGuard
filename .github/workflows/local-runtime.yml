@@ -26,6 +26,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          # 의존성을 Maven Central에서 매번 받다가 429(요청이 많음)로 자주 실패해서 Gradle 캐시를 쓴다
+          cache: gradle
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
