@@ -324,7 +324,7 @@ public class AnalysisService {
             o.set("inputSchema", ad.inputSchema());
             o.set("exampleInput", ad.exampleInput().get("values"));
             for (JsonNode r : runs.custom().rules(project).path("rules")) {
-                if ("adopted".equals(r.path("decision").path("status").asString())) {
+                if ("adopted".equals(r.path("decision").path("status").asString()) && CustomProjects.judges(r.path("rule"))) {
                     ObjectNode copy = ((ObjectNode) r).deepCopy();
                     copy.remove("decision");
                     rules.add(copy);

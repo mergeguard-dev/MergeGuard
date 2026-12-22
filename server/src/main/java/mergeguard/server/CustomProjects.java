@@ -104,6 +104,20 @@ public class CustomProjects {
         return approvedJson(read(p));
     }
 
+    /** 승인된 규칙 가운데 판정에 쓰는 것이 있는지. 정상적인 거절로 확인한 기록만 있으면 검사할 것이 없다. */
+    static boolean judging(String approvedRules) {
+        for (JsonNode r : JSON.readTree(approvedRules)) {
+            if (judges(r)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean judges(JsonNode rule) {
+        return !Rule.Type.refusalExpected.name().equals(rule.path("type").asString(""));
+    }
+
     private static String approvedJson(ArrayNode rules) {
         ArrayNode out = JSON.createArrayNode();
         rules.forEach(r -> {

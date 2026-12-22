@@ -345,7 +345,9 @@ Claude Code(`/mcp`)에만 나가는 오류 코드: `INVALID_ANALYSIS`, `NOT_IN_P
     "decision": { "status": "pending", "by": null, "via": null, "note": null, "at": null } } ] }
 ```
 
-`rule.type`은 `each`, `unique`, `group`, `perInput`, `noOverlap`, `succeeds`다. `succeeds`는 `table` 대신 `step`(연결 파일 `steps`의 `name`)을 받는다. 규칙과 관계없이, 브랜치에서 성공한 요청이 합친 결과에서 성공하지 못했으면 `record.failedAfterMerge`에 `[{ "step", "before": {"B": "200"}, "merged": "403", "rules": [그 요청을 보는 succeeds 규칙 id] }]`가 있다. 알림이고 판정(`outcome`)에는 쓰지 않는다. 없으면 필드가 없다.
+`rule.type`은 `each`, `unique`, `group`, `perInput`, `noOverlap`, `succeeds`, `refusalExpected`다. `succeeds`는 `table` 대신 `step`(연결 파일 `steps`의 `name`)을 받는다. 규칙과 관계없이, 브랜치에서 성공한 요청이 합친 결과에서 성공하지 못했으면 `record.failedAfterMerge`에 `[{ "step", "before": {"B": "200"}, "merged": "403", "rules": [그 요청을 보는 succeeds 규칙 id] }]`가 있다. 알림이고 판정(`outcome`)에는 쓰지 않는다. 없으면 필드가 없다. 네 버전을 끝까지 관측했고 404나 5xx가 아니며 `succeeds` 규칙이 보지 않는 거절이면 `confirm`(이유인 `title`만 더하면 되는 `refusalExpected` 규칙)이 함께 있다. 같은 상황을 확인한 승인된 규칙이 있으면 `confirm` 대신 `expectedBy: [{ "id", "title", "changed": [확인한 뒤 새 커밋이 들어온 브랜치] }]`가 있다(`changed`는 없으면 빠진다).
+
+`refusalExpected`는 `step`과 `seen: { "case", "setup", "a", "b", "responses": {"BASE", "A", "B", "MERGED"}, "commits": {"A", "B"} }`를 받는다. `commits`는 `changed`를 정하는 데만 쓰고, 같은 상황인지는 나머지로 본다. 판정에 쓰지 않으므로 승인된 규칙이 이것뿐이면 `NO_APPROVED_RULES`다.
 
 사람이 `adopted`로 정한 규칙만 판정에 쓴다. 공지·예약은 규칙이 판정 모듈에 고정되어 있어 `editable: false`이고 `rules`는 빈 목록이다.
 
