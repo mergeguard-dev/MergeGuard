@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # MergeGuard 설치본의 터미널 명령. 소스 폴더에서 쓰는 server/bin/mergeguard와 같은 명령을 받는다.
 #   mergeguard start [--server.port=8081] [--no-open]  서버와 화면을 켜고 브라우저로 연다 (Ctrl+C로 끔). 기본 http://127.0.0.1:8080
+#   mergeguard status                                 켜져 있는지, 어느 주소인지
+#   mergeguard stop                                   켜 둔 서버를 끈다 (다른 창에서 켠 것도)
+#   mergeguard list                                   등록한 프로젝트 목록
 #   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
@@ -22,8 +25,10 @@ MERGEGUARD_APP="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 export MERGEGUARD_APP
 JAR="$MERGEGUARD_APP/lib/mergeguard-server.jar"
 DATA="${MERGEGUARD_HOME:-$HOME/.mergeguard}"
+# 로캘이 UTF-8이 아니어도(ssh, Docker, 최소 설치 리눅스의 LANG이 비어 있을 때) 한글이 ??? 로 깨지지 않게 한다.
+JAVA_OPTS_UTF8=(-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8)
 
-usage() { sed -n '3,13p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
+usage() { sed -n '3,16p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
 
 java_major() {
   local v
@@ -51,14 +56,18 @@ need_java() {
   exit 1
 }
 
-# MergeGuard는 저장소와 예제를 읽을 때 git 명령을 쓴다. 없으면 켜지 않고 이유를 말한다.
+# MergeGuard는 저장소와 예제를 읽을 때 git 명령을 쓴다.
 # 맥의 /usr/bin/git 은 개발 도구가 없어도 있는 껍데기라서, 개발 도구가 깔렸는지를 따로 본다(껍데기를 부르면 설치 창이 뜬다).
-need_git() {
+has_git() {
   local git_path
   git_path="$(command -v git || true)"
-  if [ -n "$git_path" ]; then
-    if [ "$git_path" != /usr/bin/git ] || [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then return 0; fi
-  fi
+  [ -n "$git_path" ] || return 1
+  [ "$git_path" != /usr/bin/git ] || [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1
+}
+
+# start 말고 저장소를 바로 읽는 명령은 Git이 없으면 켜지 않고 이유를 말한다.
+need_git() {
+  has_git && return 0
   echo "Git을 찾지 못해 실행하지 않았습니다. MergeGuard는 저장소와 예제를 읽을 때 Git을 씁니다." >&2
   echo "Git을 설치한 뒤 같은 명령을 다시 실행하세요 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)" >&2
   exit 1
@@ -78,7 +87,33 @@ open_when_ready() {
   ) &
 }
 
+# 켜 둔 서버의 정보. 서버가 켜질 때 데이터 폴더의 server.json에 적고 꺼질 때 지운다(ServerInfoFile.java).
+INFO="$DATA/data/server.json"
+info_field() { sed -n "s/.*\"$1\":\"\{0,1\}\([^,\"}]*\).*/\1/p" "$INFO" 2>/dev/null | head -n 1; }
+# 적힌 프로세스가 아직 살아 있는 java인지. 번호가 다른 프로그램에 다시 쓰였으면 끄지 않는다.
+server_alive() { local pid; pid="$(info_field pid)"; [ -n "$pid" ] && ps -p "$pid" -o comm= 2>/dev/null | grep -qi java; }
+
 case "${1:-}" in
+  status)
+    if [ -f "$INFO" ] && server_alive; then
+      echo "켜져 있습니다: $(info_field url)   (판 $(info_field version), 프로세스 $(info_field pid))"
+    else
+      rm -f "$INFO"
+      echo "꺼져 있습니다. 켜려면: mergeguard start"
+      exit 1
+    fi ;;
+  stop)
+    if [ ! -f "$INFO" ] || ! server_alive; then rm -f "$INFO"; echo "켜져 있는 MergeGuard가 없습니다"; exit 0; fi
+    PID="$(info_field pid)"
+    kill "$PID"
+    for _ in $(seq 1 30); do ps -p "$PID" >/dev/null 2>&1 || break; sleep 1; done
+    if ps -p "$PID" >/dev/null 2>&1; then echo "30초 안에 꺼지지 않았습니다(프로세스 $PID). 켠 창에서 Ctrl+C를 누르거나 kill $PID 로 끄세요" >&2; exit 1; fi
+    rm -f "$INFO"
+    echo "껐습니다" ;;
+  list)
+    need_java
+    mkdir -p "$DATA" && cd "$DATA"
+    exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" list ;;
   version|--version|-v)
     echo "MergeGuard $(cat "$MERGEGUARD_APP/VERSION")"
     echo "설치 폴더: $MERGEGUARD_APP"
@@ -86,7 +121,14 @@ case "${1:-}" in
   start)
     shift
     need_java
-    need_git
+    # Git이 없어도 서버는 켠다. 화면과 설정, AI 연결은 쓸 수 있고, 저장소를 불러오거나 점검할 때 화면이 Git을 설치하라고 안내한다.
+    if has_git; then
+      unset MERGEGUARD_GIT_MISSING
+    else
+      echo "Git을 찾지 못했습니다. 화면과 설정은 열리지만 저장소를 불러오거나 점검하려면 Git이 필요합니다." >&2
+      echo "Git을 설치한 뒤 MergeGuard를 다시 시작하세요 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)" >&2
+      export MERGEGUARD_GIT_MISSING=1
+    fi
     PORT=8080
     for arg in "$@"; do case "$arg" in --server.port=*) PORT="${arg#--server.port=}" ;; esac; done
     # 포트 값은 아래에서 명령과 주소에 그대로 쓰이므로 숫자만 받는다.
@@ -145,17 +187,20 @@ case "${1:-}" in
             echo "$WEAK" >&2
           fi ;;
       esac
+      if [ "$(uname -s)" = Linux ]; then
+        echo "리눅스에서 Docker를 쓰려면: 엔진을 켜고(sudo systemctl start docker), 이 사용자에게 권한을 줍니다(sudo usermod -aG docker \$USER 뒤 다시 로그인)." >&2
+      fi
       echo "이 상황의 안내 코드는 START_DOCKER_OFF 입니다. 켜진 뒤 화면의 도움말에서 이 코드로 자세한 설명을 볼 수 있습니다." >&2
     fi
     mkdir -p "$DATA" && cd "$DATA"
     echo "http://127.0.0.1:$PORT 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C" >&2
     open_when_ready "http://127.0.0.1:$PORT"
-    exec java -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
+    exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
   init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     need_java
     need_git
     mkdir -p "$DATA" && cd "$DATA"
-    exec java -jar "$JAR" "$@" ;;
+    exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 64 ;;
 esac

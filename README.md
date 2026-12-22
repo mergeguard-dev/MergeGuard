@@ -81,9 +81,12 @@ mergeguard start
 **Windows (PowerShell)**
 
 ```powershell
-irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile "$env:TEMP\mergeguard-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mergeguard-install.ps1"
+$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"
 ```
+
+The third line lets this same window run `mergeguard start` right away; new windows pick up the PATH change on their own. The script is saved to your temp folder, so running from an administrator window (which opens in `C:\Windows\System32`) leaves nothing there.
 
 On Windows you can keep using the same window even if you just installed Git. Other ways to install, such as from a downloaded bundle, and what was and was not verified on Windows, are in [packaging/INSTALL.en.md](packaging/INSTALL.en.md).
 
