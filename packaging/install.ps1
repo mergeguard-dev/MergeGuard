@@ -149,6 +149,8 @@ try {
             Write-Host "사용자 PATH에 $Bin 을 더했습니다. 새 터미널부터 mergeguard 명령을 쓸 수 있습니다"
         }
     }
+    # 이 스크립트 안(그리고 여기서 켜는 mergeguard)에서도 명령을 찾게 한다. 이 스크립트를 부른 창의 PATH는 바꾸지 못한다(README의 셋째 줄이 그 일을 한다).
+    if (-not $NoPath -and -not ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\'))) { $env:Path = $env:Path.TrimEnd(';') + ';' + $Bin }
 
     # Java 21 이상이 있는지 본다. 없으면 Temurin JDK 21을 설치 폴더에 받는다(관리자 권한 없이, sha256 대조).
     function Get-JavaMajor([string]$Exe) {
@@ -275,13 +277,11 @@ try {
     if ($startNow) {
         # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모를 수 있다. 만든 명령 파일을 직접 부른다.
         Write-Host '다음부터는 새 터미널을 열고 mergeguard start 로 켭니다.'
-    } elseif ((($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }) -contains $Bin.TrimEnd('\')) {
-        Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
     } else {
-        # 이 창의 PATH는 설치 전 것이라 mergeguard 명령을 아직 모른다.
-        Write-Host '시작: 새 터미널을 열고 mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
-        Write-Host "  이 창에서 바로 켜려면: `"$Bin\mergeguard.cmd`" start"
-        Write-Host '  (방금 설치해서 이 창은 아직 mergeguard 명령을 모릅니다. "인식되지 않습니다"가 나오면 새 창을 여세요.)'
+        Write-Host '시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)'
+        # 이 스크립트를 부른 창의 PATH는 설치 전 것이다. README의 셋째 줄을 돌리지 않았으면 그 창은 mergeguard 명령을 아직 모른다.
+        Write-Host '  이 창에서 "인식되지 않습니다"가 나오면 먼저 다음 줄을 돌리세요(새 창은 그대로 됩니다):'
+        Write-Host "    `$env:Path += `";$Bin`""
     }
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue

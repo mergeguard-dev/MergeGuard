@@ -85,11 +85,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 ```
 
 - 터미널에서 직접 돌렸으면 다 설치한 뒤 "지금 MergeGuard를 켤까요?"를 묻는다. Enter를 누르면 그 창에서 바로 켜진다(PATH가 아직 옛것이어도 된다). 묻지 않으려면 `-NoStart`를 붙인다.
-- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 켜려면 설치 스크립트가 마지막에 보여 주는 전체 경로(`"%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd" start`)로 부른다. PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
+- 묶음은 `%LOCALAPPDATA%\MergeGuard\<판>`에 풀리고 명령은 `%LOCALAPPDATA%\MergeGuard\bin\mergeguard.cmd`로 생긴다. 이 폴더를 사용자 PATH에 넣으므로 새 터미널부터 `mergeguard`로 쓴다. 설치한 그 창에서 바로 쓰려면 `$env:Path += ";$env:LOCALAPPDATA\MergeGuard\bin"`을 한 번 돌린다(README의 셋째 줄). PATH를 바꾸지 않으려면 `-NoPath`를 붙인다. 관리자 권한을 쓰지 않는다.
 - 자료는 `%USERPROFILE%\.mergeguard`에 둔다. 명령은 macOS, Linux와 같다(`mergeguard start`, `register`, `try`, `check` 등).
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
-- README의 두 줄(`irm …/install.ps1 -OutFile install.ps1`, `powershell -ExecutionPolicy Bypass -File install.ps1`)은 지금 창의 폴더에 `install.ps1`을 받아 둔다. 관리자 창은 `C:\Windows\System32`에서 열리므로 그곳에 파일이 남는다. 관리자 권한은 필요 없으니 보통 창에서, 또는 먼저 `cd ~`로 옮긴 뒤 돌리길 권한다.
+- README의 세 줄은 설치 스크립트를 임시 폴더(`%TEMP%`)에 받아 돌리고, 마지막 줄로 그 창의 PATH에 명령 폴더를 더한다. `powershell -File`로 돌린 설치 스크립트는 따로 뜬 PowerShell이라 사용자 PATH는 바꿔도 부른 창의 PATH는 바꾸지 못하므로, 셋째 줄이 없으면 그 창에서는 `mergeguard`가 "인식되지 않습니다"로 나온다(새 창은 된다). 예전 README처럼 `-OutFile install.ps1`로 받으면 지금 창의 폴더에 파일이 남고, 관리자 창은 `C:\Windows\System32`에서 열린다. 관리자 권한은 필요 없다.
 - 릴리스에 올린 `install.ps1`은 그 릴리스의 판에 고정돼 있다(0.11.1부터). 최신 판을 찾으러 GitHub에 묻지 않고, 나중에 새 판이 나와도 그 파일은 자기 판을 설치한다. 새 판을 설치하려면 README의 두 줄을 다시 돌려 새 `install.ps1`을 받는다.
 - 0.11.0 이전의 `install.ps1`은 판을 적지 않으면 "최신 판을 찾지 못했습니다"로 멈춘다. 최신 판 주소에서 판을 읽은 뒤 이어지는 검사가 읽은 값을 지워 버리는 잘못이 있었다. 그 파일로는 `-Version 0.11.0`처럼 판을 적어 돌린다.
 - 판이 적히지 않은 `install.ps1`(저장소의 것)은 세 가지 방법(넘겨주는 주소, GitHub API, 넘겨 간 주소)으로 차례로 찾고, 모두 실패하면 각각의 이유를 보여 준다.
