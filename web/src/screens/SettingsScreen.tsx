@@ -68,8 +68,11 @@ function AiPanel({ back }: { back: string | null }) {
       setError(e as Error)
     }
   }
+  // 키 모양으로 서비스를 알 수 없고 사람이 서비스를 고르지도 않았으면 키를 어디로도 보내지 않는다
+  const unknownKey = !picked && apiKey.trim() !== '' && providerOfKey(apiKey) === null
   const save = () =>
     attempt(async () => {
+      if (unknownKey) throw new Error('연결하지 않았습니다. 서비스를 직접 고른 뒤 다시 눌러 주세요.')
       const next = await api.connectAi!({ provider, model: model.trim() || undefined, baseUrl: baseUrl.trim() || undefined, apiKey: apiKey.trim() || undefined })
       setStatus(next)
       setApiKey('')
@@ -246,9 +249,16 @@ function AiPanel({ back }: { back: string | null }) {
                   setBaseUrl('')
                 }
                 setDetected(guess)
+              } else {
+                setDetected(null)
               }
             }}
           />
+          {unknownKey && (
+            <span className="field-help" role="alert">
+              키 모양으로 서비스를 알 수 없습니다. 키가 엉뚱한 곳으로 가지 않게, 위의 "서비스"에서 이 키를 만든 곳을 직접 골라 주세요.
+            </span>
+          )}
           {detected && detected === provider && (
             <span className="field-help" role="status">
               키 모양을 보고 {p?.title}로 골랐습니다{p?.defaultModel ? `(모델 ${p.defaultModel})` : ''}. 다른 서비스의 키라면 위에서 서비스를 바꿔 주세요.
@@ -277,14 +287,15 @@ function AiPanel({ back }: { back: string | null }) {
 
 /**
  * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 서버의 AiSettings.providerOfKey와 같은 규칙이다.
- * 모르는 모양이면 null(고른 서비스를 그대로 둔다).
+ * 모르는 모양이면 null. 그때는 사람이 서비스를 고르기 전까지 연결하지 않는다.
  */
 export function providerOfKey(key: string): string | null {
   const k = key.trim()
   if (k.startsWith('sk-ant-')) return 'anthropic'
   if (k.startsWith('sk-or-')) return 'openrouter'
   if (k.startsWith('AIza')) return 'gemini'
-  if (k.startsWith('sk-')) return 'openai'
+  // 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로 짐작하지 않는다. 틀리면 키가 다른 회사로 나간다
+  if (k.startsWith('sk-proj-') || k.startsWith('sk-svcacct-') || k.startsWith('sk-admin-')) return 'openai'
   return null
 }
 

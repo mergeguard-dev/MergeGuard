@@ -207,7 +207,7 @@ MergeGuard는 자기가 받은 Ollama를 켜고 끕니다.
 
 ### 환경 변수로 AI 연결하기
 
-서버나 CI처럼 연결 화면을 누를 사람이 없을 때는 `mergeguard start` 전에 `MERGEGUARD_AI_API_KEY`를 둡니다(필요하면 `MERGEGUARD_AI_PROVIDER`, `MERGEGUARD_AI_MODEL`도). 서비스는 키 모양으로 고릅니다. Anthropic 키(`sk-ant-…`)면 Claude, OpenAI 키(`sk-…`, `sk-proj-…`)면 GPT(기본 `gpt-5-nano`), `sk-or-…`면 OpenRouter, `AIza…`면 Gemini입니다. 다르게 쓰려면 `MERGEGUARD_AI_PROVIDER`를 적습니다. `MERGEGUARD_AI_MAX_TOKENS`는 Claude와 OpenAI 답 하나의 길이, 곧 비용의 상한입니다. 연결 화면에서 연결한 것이 있으면 그쪽이 먼저이고, 그 화면의 키 칸도 같은 규칙으로 서비스를 골라 주며 바꿀 수 있습니다. 변수는 [.env.example](.env.example)에 모두 적혀 있습니다. 키는 화면과 로그에 나오지 않고, Claude와 OpenAI 호출마다 토큰 수만 로그에 남습니다.
+서버나 CI처럼 연결 화면을 누를 사람이 없을 때는 `mergeguard start` 전에 `MERGEGUARD_AI_API_KEY`를 둡니다(필요하면 `MERGEGUARD_AI_PROVIDER`, `MERGEGUARD_AI_MODEL`도). 서비스는 키 모양으로 고릅니다. Anthropic 키(`sk-ant-…`)면 Claude, OpenAI 키(`sk-proj-…`, `sk-svcacct-…`, `sk-admin-…`)면 GPT(기본 `gpt-5-nano`), `sk-or-…`면 OpenRouter, `AIza…`면 Gemini입니다. 그 밖의 모양은, 여러 회사가 쓰는 그냥 `sk-…`도, 짐작하지 않습니다. 키가 엉뚱한 회사로 가지 않게 `MERGEGUARD_AI_PROVIDER`를 적기 전에는 켜지 않습니다. 짐작과 다르게 쓸 때도 `MERGEGUARD_AI_PROVIDER`를 적습니다. `MERGEGUARD_AI_MAX_TOKENS`는 Claude와 OpenAI 답 하나의 길이, 곧 비용의 상한입니다. 연결 화면에서 연결한 것이 있으면 그쪽이 먼저이고, 그 화면의 키 칸도 같은 규칙으로 서비스를 골라 주고, 알 수 없으면 고르라고 하며, 바꿀 수 있습니다. 키는 점검하는 앱의 빌드와 실행에는 넘기지 않습니다. 변수는 [.env.example](.env.example)에 모두 적혀 있습니다. 키는 화면과 로그에 나오지 않고, Claude와 OpenAI 호출마다 토큰 수만 로그에 남습니다.
 
 `screen-e2e-claude` 워크플로는 이것으로 Claude나 OpenAI API를 써서 실제 화면에서 AI 경로를 끝까지 돌립니다. 밤마다와 직접 실행할 때만 돌고, 기본은 그 서비스의 가장 싼 모델입니다. 저장소 시크릿 `AI_API_KEY`를 읽고, 없으면 건너뜁니다.
 

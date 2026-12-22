@@ -74,7 +74,8 @@ public class AiSettings {
         }
         String id = blank(providerId) ? providerOfKey(key) : providerId.strip();
         if (id == null) {
-            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 모양으로 서비스를 알 수 없습니다. MERGEGUARD_AI_PROVIDER를 적어 주세요");
+            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 모양으로 서비스를 알 수 없습니다(sk-ant-, sk-proj-, sk-or-, AIza 가운데 어느 것으로도 시작하지 않음). "
+                    + "키를 보낼 곳을 짐작하지 않습니다. MERGEGUARD_AI_PROVIDER에 anthropic, openai, openrouter, gemini 가운데 하나를 적어 주세요");
         }
         Provider p = provider(id);
         if (!p.keyRequired() || p.baseUrl() == null && !p.id().equals("anthropic")) {
@@ -99,7 +100,8 @@ public class AiSettings {
 
     /**
      * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 모르는 모양이면 null. 화면(providerOfKey in SettingsScreen.tsx)과 같은 규칙이다.
-     * Anthropic은 sk-ant-, OpenRouter는 sk-or-, Gemini는 AIza, 나머지 sk-는 OpenAI(sk-proj- 포함)로 본다.
+     * Anthropic은 sk-ant-, OpenRouter는 sk-or-, Gemini는 AIza, OpenAI는 sk-proj-, sk-svcacct-, sk-admin-만 본다.
+     * 그냥 sk-로 시작하는 키는 여러 회사가 쓰므로(예: 다른 OpenAI 호환 서비스) 짐작하지 않는다. 짐작이 틀리면 키가 다른 회사로 나간다.
      */
     static String providerOfKey(String key) {
         String k = key == null ? "" : key.strip();
@@ -112,7 +114,10 @@ public class AiSettings {
         if (k.startsWith("AIza")) {
             return "gemini";
         }
-        return k.startsWith("sk-") ? "openai" : null;
+        if (k.startsWith("sk-proj-") || k.startsWith("sk-svcacct-") || k.startsWith("sk-admin-")) {
+            return "openai";
+        }
+        return null;
     }
 
     public synchronized Optional<Config> get() {

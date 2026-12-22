@@ -32,6 +32,7 @@ public final class ProcessRunnerLauncher implements RunnerLauncher {
         }
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
+        ChildEnv.scrub(pb);
         pb.environment().put("LC_ALL", "C.UTF-8");
         Process p = pb.start();
         try {
