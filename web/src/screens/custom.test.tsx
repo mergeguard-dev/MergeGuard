@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import App from '../App'
 import { recordToDetail } from '../api/fixtures'
@@ -114,4 +115,45 @@ it('연결한 AI가 만든 시험 상황은 어느 서비스가 만들었는지 
   expect(screen.getByText(/연결한 AI가 시험할 상황 \d+개를 제안했습니다/)).toBeInTheDocument()
   expect(screen.getByText(/분석한 도구: OpenRouter \(openrouter\/auto\)/)).toBeInTheDocument()
   expect(screen.queryByText(/Claude가 제안한/)).not.toBeInTheDocument()
+})
+
+it('시험 상황을 한 번에 모두 점검하고 결과를 한 표로 모아 보여 준다', async () => {
+  const inputs = analysis.proposals.filter((p) => p.type === 'input' && p.check.status === 'valid')
+  expect(inputs.length).toBeGreaterThanOrEqual(2)
+  let current = { ...analysis, proposals: inputs.map((p) => ({ ...p, runIds: [] as string[], supersededBy: null, decision: { ...p.decision, status: 'pending' as const } })) }
+  const results = [over, within2]
+  const started: string[] = []
+  window.location.hash = `#/analyses/${analysis.id}`
+  render(
+    <App
+      api={fakeApi({ [over.runId]: over, [within2.runId]: within2 }, [], {
+        getAnalysis: async () => current as never,
+        runProposal: async (_id, pid) => {
+          const r = results[started.length % results.length]
+          started.push(pid)
+          current = { ...current, proposals: current.proposals.map((p) => (p.id === pid ? { ...p, runIds: [r.runId] } : p)) }
+          return r
+        },
+      })}
+    />,
+  )
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: `아직 점검하지 않은 상황 ${inputs.length}개 모두 점검` }))
+  // 하나씩 누르지 않아도 전부 접수되고, 결과 화면으로 떠나지 않는다
+  await waitFor(() => expect(started).toEqual(inputs.map((p) => p.id)))
+  expect(window.location.hash).toBe(`#/analyses/${analysis.id}`)
+  const summary = await screen.findByText(new RegExp(`점검한 상황 ${inputs.length}개:`))
+  await waitFor(() => expect(summary.parentElement?.textContent).toMatch(/위반 [1-9]/))
+  const table = summary.parentElement!.parentElement!.querySelector('table') as HTMLElement
+  expect(within(table).getAllByRole('link', { name: '결과 보기' })).toHaveLength(inputs.length)
+  expect(screen.queryByRole('button', { name: /모두 점검/ })).not.toBeInTheDocument()
+})
+
+it('규칙이 없어 점검할 수 없으면 모두 점검 단추도 없다', async () => {
+  const pendingInputs = { ...analysis, proposals: analysis.proposals.map((p) => ({ ...p, runIds: [], decision: { ...p.decision, status: 'pending' as const } })) }
+  const rule = { decision: { status: 'pending' } } as unknown as RuleSet['rules'][number]
+  window.location.hash = `#/analyses/${analysis.id}`
+  render(<App api={fakeApi({}, [], { getAnalysis: async () => pendingInputs, getRules: async () => ({ projectId: 'shop-lab', editable: true, ruleVersion: null, rules: [rule] }) })} />)
+  expect(await screen.findByText('아직 점검할 수 없습니다.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /모두 점검/ })).not.toBeInTheDocument()
 })
