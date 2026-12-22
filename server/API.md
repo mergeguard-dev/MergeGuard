@@ -520,3 +520,8 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - `DELETE /api/projects/{id}/rules/{ruleId}`: 규칙을 지운다. 어떤 상태든 지울 수 있다. 응답은 규칙 목록. 없으면 404 `RULE_NOT_FOUND`. 승인한 규칙을 지우면 판정에 쓰는 규칙이 바뀌므로 승인과 같은 문을 지난다(403 `APPROVAL_NOT_FROM_PERSON`). 지운 규칙의 내용과 결정은 프로젝트 폴더의 `rules-removed.json`에 `removedAt`과 함께 남는다. 판정도 화면도 이 파일을 읽지 않는다.
 - `POST /api/projects/{id}/rules` 본문에 `"replace": true`: 같은 id의 규칙을 이 내용의 새 초안으로 바꾼다(화면의 "고치기"). 승인했던 규칙도 초안으로 돌아가므로 다시 승인해야 판정에 쓰인다. `replace`가 없으면 전과 같이 409 `RULE_EXISTS`. 화면에서 보낸 것만 받는 요청이라 AI(MCP `draft_rules`)와 터미널(`draft-rule`)은 사람이 승인한 규칙을 바꿔 끼울 수 없다.
 - 규칙 항목에 `history`가 생긴다: `[{"event": "reopened" | "replaced", "at", "decision", "requirement", "readable", "rule"}]`. 취소한 결정과 고치기 전 내용이고, 규칙마다 최근 20건까지 둔다. 판정은 `decision`만 본다.
+
+## 연결 파일 양식이 쓰는 것 (v1.10)
+
+- `GET /api/projects/{id}/adapter/scan` → `{"branches": [읽은 브랜치], "truncated": false, "endpoints": [{"method", "path", "file", "branches": [이 주소가 있는 브랜치], "body": [{"name", "kind"}], "feature": {"whenFile", "whenText"} | null}]}`. 저장소의 모든 로컬 브랜치(20개까지, 넘으면 `truncated`)에서 JSON API 주소를 찾는다. git으로 각 브랜치 끝의 소스를 글자로만 읽고 체크아웃, 빌드, 실행은 하지 않는다. `body`는 `@RequestBody` 타입의 필드(record, 클래스의 인스턴스 필드, 코틀린 data class)이고 `kind`는 `integer`, `number`, `boolean`, `string`, `array`, `object` 가운데 하나다. 읽지 못하면 빈 목록이다. `feature`는 일부 브랜치에만 있는 주소에 붙는 기능 구분 제안으로, 그 주소가 없는 브랜치에 그 파일이 없으면 `whenFile`만, 있으면 주소 표시의 글자를 `whenText`로 함께 준다. 연결 파일을 쓰지 않는 예제 프로젝트는 409 `ADAPTER_FIXED`.
+- `GET /api/projects/{id}/trial`의 응답에 `observed`: `[{"table", "count", "fields": [필드 이름], "rows": [행]}]`. 연결 시험이 읽은 표다. `rows`는 실행기가 알려 준 앞의 몇 행(지금은 3행까지)이고 `count`가 전체 행 수다. `output`에서는 JVM이 켜질 때 쓰는 줄(`Picked up …`)을 뺀다.

@@ -151,7 +151,7 @@ You can use MergeGuard with no AI at all. The options are below; **[docs/AI-SETU
 
 | Option | What it is |
 |---|---|
-| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen and try it with "이 브랜치로 연결 시험" ("Try on this branch"). Add rules with the "양식으로 규칙 쓰기" ("Rule form") form. "시험 상황 자동으로 만들기" ("Generate test situations") reads only the diff and the input format. It cannot read what the code means, so it gives no causes and no fixes |
+| No AI | Write the connection file with the "화면에서 직접 쓰기" ("Write it here") form on the project screen. Pick from the API addresses found on every branch and the body fields, input format and example input are filled in with them; only items the form does not cover are written as JSON. Try it with "이 브랜치로 연결 시험" ("Try on this branch"), which shows the tables it read. Add rules with the "양식으로 규칙 쓰기" ("Rule form") form, picking field names from what the trial saw. "시험 상황 자동으로 만들기" ("Generate test situations") reads only the diff and the input format. It cannot read what the code means, so it gives no causes and no fixes |
 | Claude Code | The plugin commands below. No separate paid API calls: they run inside Claude Code |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
 | Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "연결한 AI에게 맡기기" ("Ask the connected AI") on the check screen proposes test situations |
