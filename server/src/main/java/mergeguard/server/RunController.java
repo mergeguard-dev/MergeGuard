@@ -59,6 +59,8 @@ class RunController {
         m.put("isolation", weak.state());
         // 확인을 물어 정한 것인지. 그렇다면 화면에서 확인을 취소할 수 있다
         m.put("isolationAsked", weak.asks());
+        // Git이 없으면 화면이 "Git이 필요합니다"를 띄운다. 불러오기와 점검은 GIT_MISSING으로 거절된다
+        m.put("git", GitCheck.available());
         return m;
     }
 
@@ -105,6 +107,7 @@ class RunController {
 
     @PostMapping("/runs")
     ResponseEntity<Map<String, Object>> create(@RequestBody(required = false) RunService.CreateRun body) {
+        GitCheck.require();
         RunJob job = body != null && body.analysisId() != null ? analyses.runEdited(body) : runs.submit(body);
         return ResponseEntity.accepted().location(URI.create("/api/runs/" + job.runId())).body(runs.detail(job));
     }
