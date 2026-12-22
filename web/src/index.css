@@ -244,6 +244,7 @@ button.chip:hover { text-decoration: underline; }
 .verdict-word { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; color: var(--bg); background: var(--tone); }
 .verdict-word .st-icon { width: 14px; height: 14px; margin: 0; color: var(--bg); stroke: var(--tone); }
 .verdict-detail { font-size: 15px; color: var(--ink-2); max-width: 46em; }
+.verdict-warning { display: flex; gap: var(--s2); align-items: flex-start; max-width: 46em; margin-top: var(--s2); padding: 10px var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--warn-soft); font-size: 14px; }
 .verdict-branches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--fs-sm); }
 #ai-work { scroll-margin-top: var(--s4); }
 .verdict-rail, .latest { --mk-bg: var(--bg); }

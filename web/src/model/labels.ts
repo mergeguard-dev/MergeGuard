@@ -65,18 +65,51 @@ export const REASON: Record<string, string> = {
   ENVIRONMENT_ERROR: '환경 오류',
   FEATURE_MISMATCH: '켜진 기능이 규격과 다름',
   TIMEOUT: '시간 초과',
-  ISOLATION_UNAVAILABLE: '격리 실행 불가',
+  ISOLATION_UNAVAILABLE: 'Docker에 연결하지 못함',
+  IMAGE_UNAVAILABLE: '실행 이미지를 받지 못함',
+  OBSERVATION_INVALID: '규칙을 적용할 수 없음',
+  MISSING_OBSERVATION: '관측 결과 없음',
 }
 
 export function ruleLabel(rule: string) {
   return RULE[rule]?.label ?? rule
 }
 
+const VERSION_PREFIX = /^(BASE|A|B|MERGED|FIXED):([\s\S]*)$/
+
+/** 이유에서 버전을 뗀 나머지를 문장으로. "OBSERVATION_INVALID(규칙 R1, …)"의 괄호 안 설명은 그대로 살린다 */
+function reasonText(rest: string) {
+  const m = /^([A-Z][A-Z0-9_]*)(?:\(([\s\S]*)\))?$/.exec(rest)
+  if (m) return REASON[m[1]] ? (m[2] ? `${REASON[m[1]]}: ${m[2]}` : REASON[m[1]]) : rest
+  // "RULE_NOT_EVALUATED:R1"처럼 코드 뒤에 대상이 붙은 것
+  const i = rest.indexOf(':')
+  return i > 0 ? `${REASON[rest.slice(0, i)] ?? rest.slice(0, i)} ${rest.slice(i + 1)}` : rest
+}
+
 export function reasonLabel(reason: string) {
   // "B:BUILD_FAILED" 형태도 처리
-  const [v, code] = reason.includes(':') ? reason.split(':', 2) : [null, reason]
-  const text = REASON[code] ?? code
-  return v ? `${v} ${text}` : text
+  const m = VERSION_PREFIX.exec(reason)
+  return m ? `${m[1]} ${reasonText(m[2])}` : reasonText(reason)
+}
+
+/**
+ * 판정하지 못한 이유를 겹치지 않게 묶는다. 같은 이유가 여러 버전에서 나오면 한 번만 말한다
+ * (규칙의 필드 이름이 틀리면 네 버전에서 똑같은 문장이 나온다).
+ */
+export function reasonSummary(reasons: string[]): string[] {
+  const groups = new Map<string, string[]>()
+  for (const r of reasons) {
+    const m = VERSION_PREFIX.exec(r)
+    const text = reasonText(m ? m[2] : r)
+    const list = groups.get(text) ?? []
+    if (m && !list.includes(m[1])) list.push(m[1])
+    groups.set(text, list)
+  }
+  return [...groups].map(([text, vs]) => {
+    if (vs.length === 0) return text
+    const required = ['BASE', 'A', 'B', 'MERGED'].every((v) => vs.includes(v))
+    return `${required ? (vs.includes('FIXED') ? '모든 버전' : '네 버전 모두') : vs.join(', ')}: ${text}`
+  })
 }
 
 export function shortSha(sha?: string | null) {

@@ -1,6 +1,6 @@
 import type { Analysis, Finding, RunDetail, RunSummary, VersionName } from '../api/types'
 import { actualValue } from './custom'
-import { reasonLabel, ruleLabel, type Tone } from './labels'
+import { reasonLabel, reasonSummary, ruleLabel, type Tone } from './labels'
 import { groupFindings } from './notice'
 import { columnsOf } from './run'
 
@@ -76,6 +76,34 @@ function origin(f: Finding[]): string {
   return ''
 }
 
+const TESTED: VersionName[] = ['BASE', 'A', 'B', 'MERGED']
+
+/**
+ * 팀 테스트 실패 알림. 팀 테스트는 판정에 쓰지 않지만(판정은 승인한 규칙만 본다), 실패를 "문제 없음" 뒤에 숨기지 않는다.
+ * mergedOnly: 갈라지기 전과 두 브랜치는 통과했는데 합친 결과에서만 실패. 합쳐서 생긴 문제일 수 있어 따로 알린다.
+ */
+export interface TeamTestWarning {
+  mergedOnly: boolean
+  /** 실패한 버전 */
+  failed: VersionName[]
+  /** "5개 중 3개 실패" */
+  count: string
+  text: string
+}
+
+export function teamTestWarning(run: RunDetail): TeamTestWarning | null {
+  const tests = (v: VersionName) => run.record?.executions?.[v]?.teamTests
+  const failed = TESTED.filter((v) => tests(v)?.status === 'FAILED')
+  if (failed.length === 0) return null
+  const mergedOnly = failed.length === 1 && failed[0] === 'MERGED' && (['BASE', 'A', 'B'] as VersionName[]).every((v) => tests(v)?.status === 'PASSED')
+  const t = tests(failed.includes('MERGED') ? 'MERGED' : failed[0])
+  const count = t?.tests != null ? `${t.tests}개 중 ${t.failed ?? 0}개 실패` : '실패'
+  const text = mergedOnly
+    ? `합친 결과에서만 팀 테스트가 실패했습니다(${count}). 갈라지기 전과 두 브랜치에서는 통과했으므로 합쳐서 생긴 문제일 수 있습니다. 합친 결과의 빌드 로그에서 실패한 테스트를 확인하세요. 팀 테스트는 판정에 쓰지 않아 위 판정은 그대로입니다.`
+    : `팀 테스트가 실패한 버전이 있습니다: ${failed.join(', ')}. 팀 테스트는 판정에 쓰지 않아 위 판정은 그대로입니다. 그 버전의 빌드 로그에서 실패한 테스트를 확인하세요.`
+  return { mergedOnly, failed, count, text }
+}
+
 /** Git 병합과 팀 테스트만 봤을 때의 상황. 기록에 있는 것만 말한다. */
 export function surface(run: RunDetail): string {
   const clean = run.record?.merge?.clean
@@ -105,8 +133,18 @@ export function storyOf(run: RunDetail): Story {
   if (run.status === 'failed') return { tone: 'bad', word: '점검 실패', headline: '점검을 끝내지 못했습니다', detail: '판정이 없으므로 합쳐도 되는지 아직 알 수 없습니다.' }
   if (run.outcome === 'TEXT_CONFLICT')
     return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 합친 결과가 없어 실행하지 않았습니다.` }
-  if (run.outcome === 'PASS')
-    return { tone: 'ok', word: '문제 없음', headline: '이 상황에서는 합쳐도 규칙이 지켜집니다', detail: `${surface(run)} 모든 버전이 기대대로 동작했습니다. 다른 입력까지 안전하다는 뜻은 아닙니다.`.trim() }
+  if (run.outcome === 'PASS') {
+    const tt = teamTestWarning(run)
+    // 규칙은 지켰어도 합친 결과에서만 팀 테스트가 깨졌으면 초록 "문제 없음"으로 말하지 않는다. 판정(PASS)은 바꾸지 않는다
+    if (tt?.mergedOnly)
+      return {
+        tone: 'warn',
+        word: '규칙 위반 없음 · 확인 필요',
+        headline: '규칙은 지켜졌지만, 합친 결과에서만 팀 테스트가 실패했습니다',
+        detail: `네 버전 모두 승인한 규칙을 지켰습니다. 그런데 합친 결과의 팀 테스트는 ${tt.count}입니다. 합치기 전에 원인을 확인하세요.`,
+      }
+    return { tone: 'ok', word: '문제 없음', headline: '이 상황에서는 합쳐도 규칙이 지켜집니다', detail: `${surface(run)} 네 버전 모두 규칙을 지켰습니다. 다른 입력까지 안전하다는 뜻은 아닙니다.`.trim() }
+  }
   if (run.outcome === 'VIOLATION' && run.violations.length > 0) {
     const groups = groupFindings(run.violations)
     const headline = origin(run.violations) + symptom(groups[0].rule, groups[0].list)
@@ -122,7 +160,7 @@ export function storyOf(run: RunDetail): Story {
     tone: 'warn',
     word: '판단 보류',
     headline: '네 버전을 비교할 수 없어 판단을 미뤘습니다',
-    detail: `${run.reasons.map(reasonLabel).join(', ') || '관측값이 부족합니다'}. 문제가 없다는 뜻이 아닙니다.`,
+    detail: `${reasonSummary(run.reasons).join(' / ') || '관측값이 부족합니다'}. 문제가 없다는 뜻이 아닙니다.`,
   }
 }
 
@@ -131,6 +169,8 @@ export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | n
   if (run.status === 'queued' || run.status === 'running') return null
   if (run.status === 'failed') return { title: '설정을 확인하고 다시 점검하세요', why: '같은 브랜치와 입력을 채워 둡니다.', action: { label: '다시 점검', path: again } }
   if (run.outcome === 'TEXT_CONFLICT') return { title: 'Git 충돌부터 해결하세요', why: '충돌을 푼 브랜치를 커밋한 뒤 다시 점검할 수 있습니다.', action: { label: '다시 점검', path: again } }
+  if (run.outcome === 'PASS' && teamTestWarning(run)?.mergedOnly)
+    return { title: '합친 결과에서 실패한 팀 테스트를 확인하세요', why: '두 브랜치에서는 통과하던 테스트가 합친 뒤에만 깨졌습니다. 빌드 로그에 실패한 테스트 이름이 있습니다.', action: { label: '합친 결과 로그 보기', path: `/runs/${run.runId}/detail?v=MERGED` } }
   if (run.outcome === 'PASS') return { title: '다른 상황도 시험해 보세요', why: '경계에 걸친 입력에서 결과가 달라질 수 있습니다.', action: { label: '다른 입력으로 점검', path: again } }
   if (run.outcome === 'VIOLATION') {
     const fix = fixState(run)
