@@ -18,6 +18,7 @@ export function columnsOf(run: RunDetail): VersionName[] {
 }
 
 export function cellState(run: RunDetail, v: VersionName): CellState {
+  if (run.cancelled) return { kind: 'run-failed', label: '취소함', tone: 'warn', why: run.error?.message ?? '점검을 취소했습니다' }
   if (run.status === 'failed') {
     return { kind: 'run-failed', label: '실행 실패', tone: 'bad', why: run.error?.message ?? '실행기가 기록을 남기지 못했습니다' }
   }

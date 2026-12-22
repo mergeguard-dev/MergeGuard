@@ -137,9 +137,11 @@ function runningNow(run: RunDetail): string {
 }
 
 export function storyOf(run: RunDetail): Story {
+  if (run.status === 'running' && run.cancelling) return { tone: 'busy', word: '취소하는 중', headline: '점검을 멈추고 있습니다', detail: '돌던 빌드와 앱을 끝내고, 띄운 컨테이너와 임시 폴더를 치웁니다.' }
   if (run.status === 'queued') return { tone: 'busy', word: '점검 대기', headline: '앞선 점검이 끝나기를 기다리고 있습니다', detail: '차례가 되면 자동으로 시작합니다.' }
   if (run.status === 'running')
     return { tone: 'busy', word: '점검 중', headline: '두 브랜치를 실제로 합쳐서 돌려 보고 있습니다', detail: `${runningNow(run)}네 버전을 차례로 빌드하고 띄워 봅니다. 보통 1~2분이고, 처음 점검하는 저장소는 의존성을 받느라 몇 분 더 걸릴 수 있습니다.` }
+  if (run.cancelled) return { tone: 'warn', word: '점검 취소', headline: '점검을 취소했습니다', detail: '끝까지 돌리지 않아 합쳐도 되는지 아직 알 수 없습니다.' }
   if (run.status === 'failed') return { tone: 'bad', word: '점검 실패', headline: '점검을 끝내지 못했습니다', detail: '판정이 없으므로 합쳐도 되는지 아직 알 수 없습니다.' }
   if (run.outcome === 'TEXT_CONFLICT')
     return { tone: 'warn', word: 'Git 충돌', headline: 'Git이 두 브랜치를 합치지 못했습니다', detail: `같은 부분을 서로 다르게 고친 파일이 ${run.record?.merge?.conflictFiles.length ?? 0}개 있습니다. 합친 결과가 없어 실행하지 않았습니다.` }
@@ -177,6 +179,7 @@ export function storyOf(run: RunDetail): Story {
 export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | null = null): NextStep | null {
   const again = `/new?from=${run.runId}`
   if (run.status === 'queued' || run.status === 'running') return null
+  if (run.cancelled) return { title: '필요할 때 다시 점검하세요', why: '같은 브랜치와 입력을 채워 둡니다.', action: { label: '다시 점검', path: again } }
   if (run.status === 'failed') return { title: '설정을 확인하고 다시 점검하세요', why: '같은 브랜치와 입력을 채워 둡니다.', action: { label: '다시 점검', path: again } }
   if (run.outcome === 'TEXT_CONFLICT') return { title: 'Git 충돌부터 해결하세요', why: '충돌을 푼 브랜치를 커밋한 뒤 다시 점검할 수 있습니다.', action: { label: '다시 점검', path: again } }
   if (run.outcome === 'PASS' && teamTestWarning(run)?.mergedOnly)
@@ -219,6 +222,7 @@ export function versionViolations(run: RunDetail, v: VersionName): number {
 export function listVerdict(r: RunSummary, fix?: FixState): { tone: Tone; word: string } {
   if (r.status === 'queued') return { tone: 'busy', word: '대기 중' }
   if (r.status === 'running') return { tone: 'busy', word: '점검 중' }
+  if (r.cancelled) return { tone: 'warn', word: '취소함' }
   if (r.status === 'failed') return { tone: 'bad', word: '점검 실패' }
   if (fix === 'resolved') return { tone: 'ok', word: '수정본에서 해결됨' }
   if (r.outcome === 'PASS') return { tone: 'ok', word: '문제 없음' }

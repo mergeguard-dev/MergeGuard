@@ -61,6 +61,8 @@ export interface RunSummary {
   /** API v1.2: AI 분석에서 시작한 실행이면 그 ID. 예전 서버에는 없다. */
   analysisId?: string | null
   proposalId?: string | null
+  /** 사람이 취소한 점검. status는 failed이고 판정이 없다. 예전 서버에는 없다 */
+  cancelled?: boolean
 }
 
 export interface Finding {
@@ -88,6 +90,8 @@ export interface RunError {
 }
 
 export interface RunDetail extends RunSummary {
+  /** 취소를 눌러 실행기를 끝내고 뒷정리하는 중. status는 아직 running이다 */
+  cancelling?: boolean
   versions: Partial<Record<VersionName, string | null>>
   ruleVersion: string | null
   seed: number | null
