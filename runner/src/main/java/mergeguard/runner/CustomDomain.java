@@ -245,6 +245,11 @@ final class CustomDomain extends Domain {
     }
 
     @Override
+    Path projectRoot(Path src) {
+        return adapter.projectRoot(src);
+    }
+
+    @Override
     int buildParallelism() {
         return adapter.buildParallel() > 0 ? adapter.buildParallel() : 2;
     }
