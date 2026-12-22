@@ -152,6 +152,18 @@ button, select, textarea, input { font: inherit; color: inherit; }
 .theme button:hover { color: var(--ink); }
 .theme button[aria-pressed='true'] { background: var(--sunken); color: var(--ink); }
 .theme .icon { width: 15px; height: 15px; }
+/* 언어 고르기: 테마 고르기와 같은 모양, 글자 두 개짜리 단추 */
+.lang { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); overflow: hidden; }
+.lang button { display: grid; place-items: center; min-width: 30px; height: 26px; padding: 0 6px; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.lang button + button { border-left: 1px solid var(--line); }
+.lang button:hover { color: var(--ink); }
+.lang button[aria-pressed='true'] { background: var(--sunken); color: var(--ink); }
+.lang-note { margin: 0 0 var(--s4); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); color: var(--ink-2); font-size: var(--fs-sm); }
+/* 도움말의 개념 설명 */
+.help-concept { display: flex; flex-direction: column; gap: var(--s2); max-width: 60em; }
+.help-concept p { margin: 0; color: var(--ink-2); }
+.help-concept .table td:first-child { min-width: 10em; font-weight: 600; }
+.help-toc { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .main { padding-block: var(--s5) 80px; }
 .page { display: flex; flex-direction: column; gap: var(--s4); }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s5); padding-bottom: var(--s1); }

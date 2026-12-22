@@ -15,14 +15,25 @@ import { ErrorBoundary } from './components/Guide'
 import { currentPath, guidePath, markStartSeen, rememberError, startSeen } from './guides/guides'
 import { ErrorGuideScreen, HelpScreen, StartGuideScreen } from './screens/GuideScreens'
 import { PairScreen } from './screens/booking'
+import { LANGS, LangProvider, useLang, useT } from './i18n'
 
-const THEMES: [Theme, string, 'monitor' | 'sun' | 'moon'][] = [
-  ['system', '시스템 설정 따르기', 'monitor'],
-  ['light', '밝은 화면', 'sun'],
-  ['dark', '어두운 화면', 'moon'],
+const THEMES: [Theme, string, string, 'monitor' | 'sun' | 'moon'][] = [
+  ['system', '시스템 설정 따르기', 'Follow system setting', 'monitor'],
+  ['light', '밝은 화면', 'Light', 'sun'],
+  ['dark', '어두운 화면', 'Dark', 'moon'],
 ]
 
-export default function App({ api: injected }: { api?: MergeGuardApi }) {
+export default function App({ api }: { api?: MergeGuardApi }) {
+  return (
+    <LangProvider>
+      <Shell api={api} />
+    </LangProvider>
+  )
+}
+
+function Shell({ api: injected }: { api?: MergeGuardApi }) {
+  const t = useT()
+  const { lang, setLang } = useLang()
   const api = useMemo(() => injected ?? createApi(), [injected])
   const route = useRoute()
   const [theme, setTheme] = useTheme()
@@ -76,16 +87,16 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
               </span>
               MergeGuard
             </a>
-            <nav aria-label="주 메뉴">
+            <nav aria-label={t('주 메뉴', 'Main menu')}>
               <a className={route.name === 'list' ? 'active' : ''} aria-current={route.name === 'list' ? 'page' : undefined} href={href('/')}>
-                내 저장소와 이력
+                {t('내 저장소와 이력', 'My repositories')}
               </a>
               <a className={route.name === 'new' ? 'active' : ''} aria-current={route.name === 'new' ? 'page' : undefined} href={href('/new')}>
-                병합 전 점검
+                {t('병합 전 점검', 'Check before merge')}
               </a>
               {api.mode === 'http' && (
                 <a className={route.name === 'settings' ? 'active' : ''} aria-current={route.name === 'settings' ? 'page' : undefined} href={href('/settings')}>
-                  연결
+                  {t('연결', 'Connections')}
                 </a>
               )}
               {api.mode === 'http' && (
@@ -94,19 +105,26 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
                   aria-current={route.name === 'start' ? 'page' : undefined}
                   href={href('/start')}
                 >
-                  도움말
+                  {t('도움말', 'Help')}
                 </a>
               )}
             </nav>
             <div className="topbar-end">
               {api.mode === 'fixtures' && (
-                <span className="mode" title="runs/ 실행 기록 사본을 읽기 전용으로 표시">
-                  저장된 기록 보기
+                <span className="mode" title={t('runs/ 실행 기록 사본을 읽기 전용으로 표시', 'Read-only copy of the run records in runs/')}>
+                  {t('저장된 기록 보기', 'Saved records')}
                 </span>
               )}
-              <div className="theme" role="group" aria-label="화면 테마">
-                {THEMES.map(([t, label, icon]) => (
-                  <button key={t} aria-pressed={theme === t} aria-label={label} title={label} onClick={() => setTheme(t)}>
+              <div className="lang" role="group" aria-label={t('화면 언어', 'Language')}>
+                {LANGS.map(([l, name]) => (
+                  <button key={l} lang={l} aria-pressed={lang === l} aria-label={name} title={name} onClick={() => setLang(l)}>
+                    {l === 'ko' ? '한' : 'EN'}
+                  </button>
+                ))}
+              </div>
+              <div className="theme" role="group" aria-label={t('화면 테마', 'Theme')}>
+                {THEMES.map(([th, ko, en, icon]) => (
+                  <button key={th} aria-pressed={theme === th} aria-label={t(ko, en)} title={t(ko, en)} onClick={() => setTheme(th)}>
                     <Icon name={icon} />
                   </button>
                 ))}
@@ -115,39 +133,48 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
           </div>
         </header>
         <main className="main">
+          {lang === 'en' && route.name !== 'start' && route.name !== 'help' && (
+            <p className="lang-note" role="note">
+              English covers the menu, the getting-started guide and Help so far. Other screens and error guides are still in Korean.
+            </p>
+          )}
           {isolation === 'process' && (
             <div className="banner banner-warn isolation-note" role="status">
-              <strong>약한 격리로 실행 중입니다.</strong>
+              <strong>{t('약한 격리로 실행 중입니다.', 'Running with weak isolation.')}</strong>
               <span>
-                Docker가 꺼져 있어 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 실행합니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB처럼 함께 띄울 서비스는 쓸 수 없습니다.
-                믿을 수 있는 저장소에만 쓰세요. 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작하세요.
+                {t(
+                  'Docker가 꺼져 있어 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 실행합니다. 네트워크, 이 PC의 파일, 자원 사용에 제한이 없고 DB처럼 함께 띄울 서비스는 쓸 수 없습니다. 믿을 수 있는 저장소에만 쓰세요. 컨테이너로 격리하려면 Docker를 켜고 MergeGuard를 다시 시작하세요.',
+                  'Docker is off, so the app under check runs as a process on this computer instead of in a container. Nothing limits its network, file or resource use, and companion services such as a database are unavailable. Use it only on repositories you trust. To isolate with containers, start Docker and restart MergeGuard.',
+                )}
               </span>
               {asked && api.setWeakIsolation && (
-                <ActionButton className="btn btn-sm" busyLabel="취소하는 중…" run={decideWeak(false)}>
-                  확인 취소
+                <ActionButton className="btn btn-sm" busyLabel={t('취소하는 중…', 'Cancelling…')} run={decideWeak(false)}>
+                  {t('확인 취소', 'Withdraw confirmation')}
                 </ActionButton>
               )}
-              {weakErr && <ErrorBox error={weakErr} title="바꾸지 못했습니다" />}
+              {weakErr && <ErrorBox error={weakErr} title={t('바꾸지 못했습니다', 'Could not change it')} />}
             </div>
           )}
           {isolation === 'unconfirmed' && (
             <div className="banner banner-warn isolation-note" role="alert">
-              <strong>Docker가 꺼져 있어 점검을 막아 두었습니다.</strong>
+              <strong>{t('Docker가 꺼져 있어 점검을 막아 두었습니다.', 'Docker is off, so checks are blocked.')}</strong>
               <span>
-                Docker 없이도 점검할 수 있지만 격리가 약합니다. 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돌고, 네트워크, 이 PC의 파일, 자원 사용에 제한이 없습니다. 믿을 수 있는
-                저장소에만 쓰세요. 확인하면 이 PC에 기억하고 다음부터 묻지 않습니다. 컨테이너로 격리하려면 확인하지 말고 Docker를 켠 뒤 MergeGuard를 다시 시작하세요.{' '}
-                Docker가 없다면{' '}
+                {t(
+                  'Docker 없이도 점검할 수 있지만 격리가 약합니다. 점검하는 앱이 컨테이너 대신 이 PC의 프로세스로 돌고, 네트워크, 이 PC의 파일, 자원 사용에 제한이 없습니다. 믿을 수 있는 저장소에만 쓰세요. 확인하면 이 PC에 기억하고 다음부터 묻지 않습니다. 컨테이너로 격리하려면 확인하지 말고 Docker를 켠 뒤 MergeGuard를 다시 시작하세요.',
+                  'You can check without Docker, but isolation is weak: the app under check runs as a process on this computer, with no limit on its network, file or resource use. Use it only on repositories you trust. Your confirmation is remembered on this computer and you are not asked again. To isolate with containers, do not confirm; start Docker and restart MergeGuard.',
+                )}{' '}
+                {t('Docker가 없다면', 'If you do not have Docker, install')}{' '}
                 <a href="https://docs.docker.com/desktop/" target="_blank" rel="noreferrer">
                   Docker Desktop
                 </a>
-                을 설치하세요.
+                {t('을 설치하세요.', '.')}
               </span>
               {api.setWeakIsolation && (
-                <ActionButton className="btn" busyLabel="적는 중…" run={decideWeak(true)}>
-                  약한 격리로 점검하기
+                <ActionButton className="btn" busyLabel={t('적는 중…', 'Saving…')} run={decideWeak(true)}>
+                  {t('약한 격리로 점검하기', 'Check with weak isolation')}
                 </ActionButton>
               )}
-              {weakErr && <ErrorBox error={weakErr} title="확인을 적지 못했습니다" />}
+              {weakErr && <ErrorBox error={weakErr} title={t('확인을 적지 못했습니다', 'Could not save your confirmation')} />}
             </div>
           )}
           <ErrorBoundary resetKey={hash}>
@@ -164,8 +191,8 @@ export default function App({ api: injected }: { api?: MergeGuardApi }) {
             {route.name === 'help' && <HelpScreen />}
             {route.name === 'errorGuide' && <ErrorGuideScreen key={route.code} code={route.code} params={route.params} />}
             {route.name === 'notFound' && (
-              <Empty title="없는 화면입니다">
-                <a href={href('/')}>처음으로</a>
+              <Empty title={t('없는 화면입니다', 'This screen does not exist')}>
+                <a href={href('/')}>{t('처음으로', 'Back to the first screen')}</a>
               </Empty>
             )}
           </ErrorBoundary>
