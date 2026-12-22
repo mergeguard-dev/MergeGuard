@@ -82,6 +82,31 @@ class AdapterScanTest {
                         .map(f -> f.name() + ":" + f.kind()).toList());
     }
 
+    @Test
+    void 연결_시험의_글에서_관측한_표와_필드를_읽는다() {
+        String output = AutoSetup.withoutJvmNotes(String.join("\n",
+                "Picked up JAVA_TOOL_OPTIONS: -Dx=y",
+                "연결 시험: feature/cancel-order (16d78fe)",
+                "  요청   POST /api/products -> 201",
+                "         (건너뜀) post_confirm: 이 브랜치에 없는 기능",
+                "  관측   orders 1행",
+                "         {\"id\":\"1\",\"productId\":\"1\",\"qty\":2,\"status\":\"CANCELLED\"}",
+                "  관측   products 4행",
+                "         {\"id\":\"1\",\"stock\":5}",
+                "         {\"id\":\"2\",\"stock\":0,\"note\":\"x\"}",
+                "  관측   empty 0행",
+                "결과: 연결이 동작합니다."));
+        assertTrue(output.startsWith("연결 시험"), output);
+        tools.jackson.databind.JsonNode o = AutoSetup.observed(output);
+        assertEquals(3, o.size());
+        assertEquals("orders", o.get(0).path("table").asString());
+        assertEquals("[\"id\",\"productId\",\"qty\",\"status\"]", o.get(0).path("fields").toString());
+        assertEquals(4, o.get(1).path("count").asInt());
+        assertEquals(2, o.get(1).path("rows").size());
+        assertEquals("[\"id\",\"stock\",\"note\"]", o.get(1).path("fields").toString());
+        assertEquals(0, o.get(2).path("rows").size());
+    }
+
     private static AdapterScan.Found find(AdapterScan.Result r, String key) {
         return r.endpoints().stream().filter(e -> (e.method() + " " + e.path()).equals(key)).findFirst().orElseThrow();
     }
