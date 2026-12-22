@@ -440,6 +440,9 @@ a.rail-node:hover .stn-name { text-decoration: underline; text-underline-offset:
 .d-meta, .d-hunk { color: var(--ink-3); }
 .handoff { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s5); max-width: 46em; }
 .cmd { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); }
+.ci-export { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.ci-export > h3 { margin: 0 0 var(--s2); }
+.ci-export .fold .pre { margin-top: var(--s2); max-height: 22em; overflow: auto; }
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s6); }
 .side-col { display: flex; flex-direction: column; gap: var(--s3); border-top: 3px solid var(--a); padding-top: var(--s3); min-width: 0; }
 .side-col-B { border-top-color: var(--b); }
