@@ -80,3 +80,20 @@ it('옵션으로 약한 격리를 고른 서버에서는 경고만 보이고 확
   expect(screen.getByText(/믿을 수 있는 저장소에만 쓰세요/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '확인 취소' })).not.toBeInTheDocument()
 })
+
+it('Git 없이 켜진 서버면 모든 화면 위에 Git이 필요하다고 알리고 안내로 이어 준다', async () => {
+  window.location.hash = '#/'
+  const api = fakeApi({}, [], { listAnalyses: async () => [], getSystem: async () => ({ cli: '/w/mergeguard', plugin: '/w/plugin', isolation: 'docker', git: false }) })
+  render(<App api={api} />)
+  expect(await screen.findByText('Git이 필요합니다.')).toBeInTheDocument()
+  expect(screen.getByText('winget install Git.Git')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '자세한 안내' }).getAttribute('href')).toBe('#/help/errors/GIT_MISSING')
+})
+
+it('Git이 있는 서버에서는 Git 안내를 띄우지 않는다', async () => {
+  window.location.hash = '#/'
+  const api = fakeApi({}, [], { listAnalyses: async () => [], getSystem: async () => ({ cli: '/w/mergeguard', plugin: '/w/plugin', isolation: 'docker', git: true }) })
+  render(<App api={api} />)
+  expect(await screen.findByText('프로젝트 추가')).toBeInTheDocument()
+  expect(screen.queryByText('Git이 필요합니다.')).not.toBeInTheDocument()
+})

@@ -140,7 +140,7 @@ public final class ProjectRegistry {
 
     /** 로컬 브랜치 이름, 정렬됨. 저장소가 없거나 Git이 실패하면 빈 목록. */
     public List<String> branches(Project p) {
-        if (!Files.isDirectory(p.repo())) {
+        if (!Files.isDirectory(p.repo()) || !GitCheck.available()) {
             return List.of();
         }
         try {
