@@ -163,6 +163,24 @@ jobs:
 
       # 판을 적지 않고 설치하면 GitHub에서 최신 판을 찾아 받는다. 실제 윈도우 10 PC(PowerShell 5.1)에서 이 찾기가 실패한 적이 있다(2026-12-22).
       # 저장소의 install.ps1에는 판이 적혀 있지 않으므로 이 단계가 찾기를 그대로 돌린다. 받는 것은 지금 올라 있는 최신 릴리스다.
+      # 세 길을 하나씩만 켜고 각각 최신 판을 찾는지 본다. 한 길이 조용히 고장 나도 다른 길이 덮어 주면 보이지 않기 때문이다.
+      # (0.11.0까지는 첫 길이 판을 읽은 뒤 다른 -match가 $Matches를 덮어써서 늘 빈 값이 됐다.)
+      - name: 최신 판을 찾는 세 길을 하나씩 (PowerShell 5.1)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $want = ((gh release view --repo mergeguard-dev/MergeGuard --json tagName -q .tagName) -replace '^v', '').Trim()
+          if (-not $want) { throw 'could not read the latest release tag' }
+          foreach ($way in 'location', 'api', 'redirect') {
+            $env:MERGEGUARD_TEST_LOOKUP = $way
+            $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -NoPath -NoStart 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+            Write-Host "${way}: exit $code"
+            if ($code -ne 0 -or $out -notmatch "latest=$([regex]::Escape($want))") { Write-Host $out; throw "lookup '$way' did not find $want" }
+          }
+          $env:MERGEGUARD_TEST_LOOKUP = ''
+
       - name: 판을 적지 않으면 최신 판을 찾아 설치한다 (PowerShell 5.1)
         shell: powershell
         run: |

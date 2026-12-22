@@ -65,16 +65,19 @@ try {
         if (-not $Version) {
             # 세 가지로 차례로 찾는다. 하나가 막혀도(윈도우 PowerShell 5.1의 넘겨주기 처리, 프록시, API 한도) 다음 것으로 간다.
             $why = @()
+            # 시험용: MERGEGUARD_TEST_LOOKUP=location|api|redirect 이면 그 길 하나로만 찾고, 찾은 판을 찍고 끝낸다(설치하지 않는다).
+            $only = "$env:MERGEGUARD_TEST_LOOKUP"
             # 1) .../releases/latest 가 넘겨 주는 주소(Location)를 넘겨 가지 않고 읽는다.
-            try {
+            if (-not $only -or $only -eq 'location') { try {
                 $q = [System.Net.HttpWebRequest]::Create("https://github.com/$Repo/releases/latest")
                 $q.Method = 'HEAD'; $q.AllowAutoRedirect = $false; $q.UserAgent = 'mergeguard-install'; $q.Timeout = 30000
                 $res = $q.GetResponse()
                 try { $loc = $res.Headers['Location'] } finally { $res.Close() }
-                if ("$loc" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] } else { $why += "releases/latest: Location=$loc" }
-            } catch { $why += "releases/latest: $($_.Exception.Message)" }
+                $tag = if ("$loc" -match '/tag/v([0-9A-Za-z.-]+)$') { $Matches[1] } else { '' }
+                if ($tag -match $VersionRe) { $Version = $tag } else { $why += "releases/latest: Location=$loc" }
+            } catch { $why += "releases/latest: $($_.Exception.Message)" } }
             # 2) GitHub API의 최신 릴리스
-            if (-not $Version) {
+            if (-not $Version -and (-not $only -or $only -eq 'api')) {
                 try {
                     $j = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'mergeguard-install'; 'Accept' = 'application/vnd.github+json' }
                     $t = "$($j.tag_name)" -replace '^v', ''
@@ -82,18 +85,20 @@ try {
                 } catch { $why += "api: $($_.Exception.Message)" }
             }
             # 3) 넘겨 간 뒤의 주소
-            if (-not $Version) {
+            if (-not $Version -and (-not $only -or $only -eq 'redirect')) {
                 try {
                     $r = Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest" -UserAgent 'mergeguard-install'
                     $u = $r.BaseResponse.ResponseUri
                     if (-not $u) { $u = $r.BaseResponse.RequestMessage.RequestUri }
-                    if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$' -and $Matches[1] -match $VersionRe) { $Version = $Matches[1] } else { $why += "redirect: $u" }
+                    $tag = if ("$u" -match '/tag/v([0-9A-Za-z.-]+)$') { $Matches[1] } else { '' }
+                    if ($tag -match $VersionRe) { $Version = $tag } else { $why += "redirect: $u" }
                 } catch { $why += "redirect: $($_.Exception.Message)" }
             }
             if (-not $Version) {
                 throw ("최신 판을 찾지 못했습니다. -Version 으로 판을 적거나(예: -Version 0.11.1) -From 으로 받은 묶음을 주세요.`n" + ($why -join "`n"))
             }
             Write-Host "최신 판: $Version"
+            if ($only) { Write-Output "latest=$Version"; exit 0 }
         }
         $File = "mergeguard-$Version.tar.gz"
         $Url = "https://github.com/$Repo/releases/download/v$Version"

@@ -90,11 +90,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 - 배치 파일(`.bat`, `.cmd`) 안에서 부를 때는 `call mergeguard ...`로 쓴다. `call` 없이 부르면 그 줄에서 배치 파일이 끝난다.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
 - README의 두 줄(`irm …/install.ps1 -OutFile install.ps1`, `powershell -ExecutionPolicy Bypass -File install.ps1`)은 지금 창의 폴더에 `install.ps1`을 받아 둔다. 관리자 창은 `C:\Windows\System32`에서 열리므로 그곳에 파일이 남는다. 관리자 권한은 필요 없으니 보통 창에서, 또는 먼저 `cd ~`로 옮긴 뒤 돌리길 권한다.
-- 릴리스에 올린 `install.ps1`에는 그 판이 적혀 있어 최신 판을 찾으러 GitHub에 묻지 않는다(0.11.1부터). 0.11.0 이전의 `install.ps1`이 "최신 판을 찾지 못했습니다"로 멈추면 `-Version 0.11.0`처럼 판을 적어 돌린다. 판을 적지 않고 저장소의 `install.ps1`을 돌리면 세 가지 방법(넘겨주는 주소, GitHub API, 넘겨 간 주소)으로 차례로 찾고, 모두 실패하면 각각의 이유를 보여 준다.
+- 릴리스에 올린 `install.ps1`은 그 릴리스의 판에 고정돼 있다(0.11.1부터). 최신 판을 찾으러 GitHub에 묻지 않고, 나중에 새 판이 나와도 그 파일은 자기 판을 설치한다. 새 판을 설치하려면 README의 두 줄을 다시 돌려 새 `install.ps1`을 받는다.
+- 0.11.0 이전의 `install.ps1`은 판을 적지 않으면 "최신 판을 찾지 못했습니다"로 멈춘다. 최신 판 주소에서 판을 읽은 뒤 이어지는 검사가 읽은 값을 지워 버리는 잘못이 있었다. 그 파일로는 `-Version 0.11.0`처럼 판을 적어 돌린다.
+- 판이 적히지 않은 `install.ps1`(저장소의 것)은 세 가지 방법(넘겨주는 주소, GitHub API, 넘겨 간 주소)으로 차례로 찾고, 모두 실패하면 각각의 이유를 보여 준다.
 
 **Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 점검해도 되는지 처음 한 번 묻는다(위 "Docker가 없을 때").
 
-**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). README의 두 줄은 올라 있는 최신 릴리스로, 윈도우 PowerShell 5.1과 System32 폴더에서 밤마다와 릴리스 때 돌려 본다(`.github/workflows/install-latest-windows.yml`). 실제 Windows 10 PC(PowerShell 5.1, 관리자 창)에서 0.11.0의 두 줄이 최신 판 찾기에서 멈춘 것을 사람이 겪었다(2026-12-22). 원인은 그 PC에서 확인하지 못했고, 릴리스 파일에 판을 적어 찾기를 하지 않게 고쳤다. 실제 Windows 10 PC(명령 프롬프트, OneDrive 바탕 화면의 한글 경로 폴더)에서 v0.10.0을 `-From`으로 설치하고 Java를 받아 두는 것까지 사람이 확인했다(2026-12-22). 그때 Git을 방금 설치한 같은 창에서는 Git을 찾지 못했고, 그 다음 판부터는 찾는다. Windows에서 Docker 격리로 점검하는 것, Windows PC에서 서버를 켜고 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
+**확인한 범위.** GitHub Actions의 Windows 서버(windows-latest)에서 설치, 서버 시작, 프로젝트 등록, 규칙 적용, 예제 점검(프로세스 격리)까지 돌려 위반 1건을 찾는 것을 확인한다(`.github/workflows/windows.yml`). README의 두 줄은 올라 있는 최신 릴리스로, 윈도우 PowerShell 5.1과 System32 폴더에서 밤마다와 릴리스 때 돌려 본다(`.github/workflows/install-latest-windows.yml`). 실제 Windows 10 PC(PowerShell 5.1, 관리자 창)에서 0.11.0의 두 줄이 최신 판 찾기에서 멈춘 것을 사람이 겪었다(2026-12-22). 원인은 스크립트의 잘못(위)이라 어느 PC에서나 같았다. 세 찾는 길은 하나씩 따로 윈도우에서 시험한다(`windows.yml`). 실제 Windows 10 PC(명령 프롬프트, OneDrive 바탕 화면의 한글 경로 폴더)에서 v0.10.0을 `-From`으로 설치하고 Java를 받아 두는 것까지 사람이 확인했다(2026-12-22). 그때 Git을 방금 설치한 같은 창에서는 Git을 찾지 못했고, 그 다음 판부터는 찾는다. Windows에서 Docker 격리로 점검하는 것, Windows PC에서 서버를 켜고 화면을 직접 눌러 보는 것, 단위 테스트 전체를 Windows에서 돌리는 것은 아직 확인하지 못했다. WSL2 안에서는 Linux와 같은 방법으로 설치한다.
 
 ## 새 판으로 바꾸기, 지우기
 
