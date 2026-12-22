@@ -250,7 +250,7 @@ Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](doc
 
 ## Scope and limits
 
-- Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings). MergeGuard does not change the repository it checks.
+- Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When the project itself sits in a subfolder of the repository, write that folder as `projectDir` in the adapter file and the build runs there. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings). MergeGuard does not change the repository it checks.
 - One input per check. Passing one input does not prove other inputs are safe.
 - MergeGuard checks approved rules. It does not find problems nobody wrote a rule for.
 - The repository's own tests are not part of the verdict. But when they fail only in the merged result, the result screen and the terminal say "규칙 위반 없음, 확인 필요" (no rule broken, needs a look) instead of "문제 없음" (no problem). The verdict and the exit code stay the same.
