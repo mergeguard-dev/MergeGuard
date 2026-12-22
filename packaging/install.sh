@@ -133,5 +133,5 @@ if ! have_java; then
   fi
 fi
 command -v git >/dev/null || echo "Git이 필요합니다 (macOS: xcode-select --install, Linux: 배포판의 git 꾸러미)"
-docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. 컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요"
+docker info >/dev/null 2>&1 || echo "Docker가 꺼져 있거나 없습니다. 없어도 시작은 되지만, 처음 켤 때 약한 격리(점검하는 앱이 이 PC의 프로세스로 돌고 네트워크, 파일, 자원에 제한이 없음)로 점검해도 되는지 한 번 묻습니다. $( [ "$(uname -s)" = Linux ] && echo '컨테이너로 격리하려면 Docker 엔진을 켜고(sudo systemctl start docker) 이 사용자가 docker를 쓸 수 있게 하세요(sudo usermod -aG docker $USER 뒤 다시 로그인)' || echo '컨테이너로 격리하려면 Docker Desktop을 설치해 켜세요')"
 echo "시작: mergeguard start   (브라우저가 http://127.0.0.1:8080 으로 열립니다)"

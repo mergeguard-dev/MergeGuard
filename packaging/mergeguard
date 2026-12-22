@@ -22,6 +22,8 @@ MERGEGUARD_APP="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 export MERGEGUARD_APP
 JAR="$MERGEGUARD_APP/lib/mergeguard-server.jar"
 DATA="${MERGEGUARD_HOME:-$HOME/.mergeguard}"
+# 로캘이 UTF-8이 아니어도(ssh, Docker, 최소 설치 리눅스의 LANG이 비어 있을 때) 한글이 ??? 로 깨지지 않게 한다.
+JAVA_OPTS_UTF8=(-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8)
 
 usage() { sed -n '3,13p' "$MERGEGUARD_APP/bin/mergeguard" | sed 's/^# *//'; }
 
@@ -145,17 +147,20 @@ case "${1:-}" in
             echo "$WEAK" >&2
           fi ;;
       esac
+      if [ "$(uname -s)" = Linux ]; then
+        echo "리눅스에서 Docker를 쓰려면: 엔진을 켜고(sudo systemctl start docker), 이 사용자에게 권한을 줍니다(sudo usermod -aG docker \$USER 뒤 다시 로그인)." >&2
+      fi
       echo "이 상황의 안내 코드는 START_DOCKER_OFF 입니다. 켜진 뒤 화면의 도움말에서 이 코드로 자세한 설명을 볼 수 있습니다." >&2
     fi
     mkdir -p "$DATA" && cd "$DATA"
     echo "http://127.0.0.1:$PORT 에서 켭니다. 켜지면 브라우저가 열립니다(열지 않으려면 --no-open). 끄려면 Ctrl+C" >&2
     open_when_ready "http://127.0.0.1:$PORT"
-    exec java -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
+    exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" --spring.profiles.active=dist ${ARGS[@]+"${ARGS[@]}"} ;;
   init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)
     need_java
     need_git
     mkdir -p "$DATA" && cd "$DATA"
-    exec java -jar "$JAR" "$@" ;;
+    exec java "${JAVA_OPTS_UTF8[@]}" -jar "$JAR" "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 64 ;;
 esac

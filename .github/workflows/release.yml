@@ -79,6 +79,13 @@ jobs:
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:18080/api/system && break; sleep 2; done
           curl -sf http://127.0.0.1:18080/api/system | grep -q "\"version\":\"${{ steps.v.outputs.version }}\"" || { cat "$RUNNER_TEMP/server.log"; exit 1; }
           curl -sf http://127.0.0.1:18080/ | grep -qi "<!doctype html" || { echo "화면이 나오지 않습니다"; exit 1; }
+          # 켤 때 Spring 로고와 INFO 로그 대신 "켜졌습니다: 주소" 한 줄이 나온다. LANG이 비어 있어도 한글이 깨지지 않는다.
+          for i in $(seq 1 10); do grep -q "MergeGuard가 켜졌습니다: http://127.0.0.1:18080" "$RUNNER_TEMP/server.log" && break; sleep 1; done
+          grep -q "MergeGuard가 켜졌습니다: http://127.0.0.1:18080" "$RUNNER_TEMP/server.log" || { cat "$RUNNER_TEMP/server.log"; echo "켜졌다는 줄이 없습니다"; exit 1; }
+          if grep -q "Started ServerApplication\|:: Spring Boot ::" "$RUNNER_TEMP/server.log"; then cat "$RUNNER_TEMP/server.log"; echo "로고나 INFO 로그가 그대로 나옵니다"; exit 1; fi
+          env -u LANG -u LC_ALL -u LC_CTYPE "$MERGEGUARD_BIN/mergeguard" check no-such-project a b > "$RUNNER_TEMP/c-locale.log" 2>&1 || true
+          cat "$RUNNER_TEMP/c-locale.log"
+          if grep -q '??' "$RUNNER_TEMP/c-locale.log"; then echo "로캘이 비어 있을 때 한글이 깨집니다"; exit 1; fi
           # 화면의 "시험할 상황"에 나올 예시 입력을 서버가 준다. 비어 있으면 예제에서 "점검 시작"을 누를 수 없다.
           curl -sf http://127.0.0.1:18080/api/examples | python3 -c 'import json,sys; n=[e["name"] for e in json.load(sys.stdin)]; assert n==["booking-boundary","booking-overlap","notice-disjoint","notice-overlap"], n'
           # 묶음에 든 예제 두 개가 처음 켤 때 풀려 "예제로 써 보기"에 나와야 한다.
