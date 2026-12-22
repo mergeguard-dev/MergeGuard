@@ -41,6 +41,24 @@ class AdapterTest {
     }
 
     @Test
+    void 하위_폴더_프로젝트는_projectDir로_적고_저장소_밖을_가리키면_거절한다() {
+        ParseResult<Adapter> top = Adapter.parse(adapter(FILE_FEATURES));
+        assertNull(top.value().projectDir());
+        assertEquals(java.nio.file.Path.of("/r"), top.value().projectRoot(java.nio.file.Path.of("/r")), "적지 않으면 저장소 맨 위 그대로");
+
+        ParseResult<Adapter> sub = Adapter.parse(adapter(FILE_FEATURES + "\"projectDir\":\"services/order\","));
+        assertTrue(sub.ok(), sub.errors().toString());
+        assertEquals(java.nio.file.Path.of("/r/services/order"), sub.value().projectRoot(java.nio.file.Path.of("/r")));
+
+        for (String bad : List.of("../other", "a/../../b", "/etc", "a\\\\b", "", ".", "a//b", "a/")) {
+            ParseResult<Adapter> a = Adapter.parse(adapter(FILE_FEATURES + "\"projectDir\":\"" + bad + "\","));
+            assertFalse(a.ok(), bad);
+            assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("projectDir:")), bad + " " + a.errors());
+        }
+        assertFalse(Adapter.parse(adapter(FILE_FEATURES + "\"projectDir\":3,")).ok());
+    }
+
+    @Test
     void 예전_모양은_그대로_읽는다() {
         ParseResult<Adapter> a = Adapter.parse(adapter("\"featuresPath\":\"/mg/features\",\"resetPath\":\"/mg/reset\","));
         assertTrue(a.ok(), a.errors().toString());
