@@ -26,8 +26,8 @@ import tools.jackson.databind.node.ObjectNode;
 public class AiClient {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AiClient.class);
-    /** Anthropic 답 하나의 길이 끝(생각 포함). 요청 하나의 비용 상한이 된다. mergeguard.anthropic-max-tokens로 바꾼다 */
-    private int anthropicMaxTokens = 16000;
+    /** Anthropic과 OpenAI 답 하나의 길이 끝(생각 포함). 요청 하나의 비용 상한이 된다. mergeguard.ai-max-tokens로 바꾼다 */
+    private int maxTokens = 16000;
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
     /** 거절 시 서버 쪽 대체 모델 응답(fallbacks)을 켤 수 있는 모델. */
     private static final Set<String> FALLBACK_MODELS = Set.of("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
@@ -121,16 +121,16 @@ public class AiClient {
     private static final int RETRIES = 2;
 
     /** @param n 1024 이상 128000 이하 */
-    AiClient anthropicMaxTokens(int n) {
+    AiClient maxTokens(int n) {
         if (n < 1024 || n > 128_000) {
-            throw new IllegalArgumentException("mergeguard.anthropic-max-tokens는 1024 이상 128000 이하로 적어 주세요");
+            throw new IllegalArgumentException("mergeguard.ai-max-tokens는 1024 이상 128000 이하로 적어 주세요");
         }
-        anthropicMaxTokens = n;
+        maxTokens = n;
         return this;
     }
 
     private String anthropic(AiSettings.Config c, String system, String user) {
-        ObjectNode body = JSON.createObjectNode().put("model", c.model()).put("max_tokens", anthropicMaxTokens).put("system", system);
+        ObjectNode body = JSON.createObjectNode().put("model", c.model()).put("max_tokens", maxTokens).put("system", system);
         body.putArray("messages").addObject().put("role", "user").put("content", user);
         HttpResponse<String> res = null;
         if (FALLBACK_MODELS.contains(c.model())) {
@@ -232,16 +232,22 @@ public class AiClient {
         body.putArray("messages").addObject().put("role", "system").put("content", system);
         ((tools.jackson.databind.node.ArrayNode) body.get("messages")).addObject().put("role", "user").put("content", user);
         boolean local = c.provider().equals("local");
+        boolean openai = c.provider().equals("openai");
+        if (openai) {
+            // 새 OpenAI 모델은 max_tokens 대신 이 이름을 받는다. 생각에 쓰는 토큰도 여기에 든다
+            body.put("max_completion_tokens", maxTokens);
+        }
         if (local) {
             // 작은 모델은 같은 글자를 되풀이하다 기다리는 시간을 다 쓸 때가 있다. 답(연결 파일 하나)에 넉넉한 길이에서 끊는다
             body.put("max_tokens", LOCAL_MAX_TOKENS);
         }
-        if (schema != null && local) {
+        if (schema != null && (local || openai)) {
             if (schema.isEmpty()) {
                 body.putObject("response_format").put("type", "json_object");
             } else {
+                // OpenAI의 strict는 모든 필드가 required여야 해서 이 스키마를 받지 않는다. 모양을 따르도록 보내되 엄격하게 묶지는 않는다
                 ObjectNode format = body.putObject("response_format").put("type", "json_schema");
-                format.putObject("json_schema").put("name", "answer").put("strict", true).set("schema", schema);
+                format.putObject("json_schema").put("name", "answer").put("strict", local).set("schema", schema);
             }
         }
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(c.baseUrl() + "/chat/completions")).timeout(timeout)
@@ -254,7 +260,8 @@ public class AiClient {
         }
         HttpResponse<String> res = send(c, req.build());
         // 스키마를 받지 못하는 옛 Ollama이면 JSON이기만 하라는 요청으로 한 번 더 보낸다
-        if (local && schema != null && !schema.isEmpty() && res.statusCode() / 100 == 4) {
+        // OpenAI 모델이 이 스키마를 받지 않을 때(400)도 같다
+        if ((local && res.statusCode() / 100 == 4 || openai && res.statusCode() == 400) && schema != null && !schema.isEmpty()) {
             body.putObject("response_format").put("type", "json_object");
             req = req.copy().POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
             res = send(c, req.build());
@@ -275,7 +282,16 @@ public class AiClient {
             throw res.body().contains("repeat limit") ? new Repeated(message) : failed(message);
         }
         try {
-            JsonNode content = JSON.readTree(res.body()).path("choices").path(0).path("message").path("content");
+            JsonNode json = JSON.readTree(res.body());
+            if (openai) {
+                // 쓴 양을 남긴다(비용 확인용). 키나 내용은 싣지 않는다
+                JsonNode usage = json.path("usage");
+                LOG.info("AI 사용량 provider=openai model={} input_tokens={} output_tokens={} cache_read_input_tokens={} stop_reason={}",
+                        json.path("model").asString(c.model()), usage.path("prompt_tokens").asLong(0), usage.path("completion_tokens").asLong(0),
+                        usage.path("prompt_tokens_details").path("cached_tokens").asLong(0),
+                        json.path("choices").path(0).path("finish_reason").asString(""));
+            }
+            JsonNode content = json.path("choices").path(0).path("message").path("content");
             return content.isString() ? content.asString() : null;
         } catch (RuntimeException e) {
             throw failed("AI 서비스의 답을 읽지 못했습니다(형식이 다름)");

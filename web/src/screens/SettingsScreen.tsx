@@ -41,6 +41,9 @@ function AiPanel({ back }: { back: string | null }) {
   const [model, setModel] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
+  // 서비스를 손으로 고른 뒤에는 키 모양으로 바꾸지 않는다. 키 모양으로 고른 서비스는 알려 준다
+  const [picked, setPicked] = useState(false)
+  const [detected, setDetected] = useState<string | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [note, setNote] = useState<string | null>(back === 'connected' ? 'OpenRouter에 연결했습니다.' : null)
   useEffect(() => {
@@ -197,7 +200,7 @@ function AiPanel({ back }: { back: string | null }) {
           서비스
         </label>
         <div className="field-body">
-          <select id="ai-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setBaseUrl(''); setApiKey('') }}>
+          <select id="ai-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setBaseUrl(''); setApiKey(''); setPicked(true); setDetected(null) }}>
             {status.providers.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
@@ -231,7 +234,26 @@ function AiPanel({ back }: { back: string | null }) {
           키 {p && !p.keyRequired && <small>없어도 됨</small>}
         </label>
         <div className="field-body">
-          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={keyKept ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <input id="ai-key" className="text" type="password" autoComplete="off" spellCheck={false} placeholder={keyKept ? '저장된 키를 그대로 씁니다' : '키 붙여 넣기'} value={apiKey}
+            onChange={(e) => {
+              const key = e.target.value
+              setApiKey(key)
+              const guess = picked ? null : providerOfKey(key)
+              if (guess && status.providers.some((x) => x.id === guess)) {
+                if (guess !== provider) {
+                  setProvider(guess)
+                  setModel('')
+                  setBaseUrl('')
+                }
+                setDetected(guess)
+              }
+            }}
+          />
+          {detected && detected === provider && (
+            <span className="field-help" role="status">
+              키 모양을 보고 {p?.title}로 골랐습니다{p?.defaultModel ? `(모델 ${p.defaultModel})` : ''}. 다른 서비스의 키라면 위에서 서비스를 바꿔 주세요.
+            </span>
+          )}
           <span className="field-help">
             이 PC의 파일에만 저장되고 화면에 다시 보여 주지 않습니다.{' '}
             {p?.keyPage && (
@@ -251,6 +273,19 @@ function AiPanel({ back }: { back: string | null }) {
       </details>
     </section>
   )
+}
+
+/**
+ * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 서버의 AiSettings.providerOfKey와 같은 규칙이다.
+ * 모르는 모양이면 null(고른 서비스를 그대로 둔다).
+ */
+export function providerOfKey(key: string): string | null {
+  const k = key.trim()
+  if (k.startsWith('sk-ant-')) return 'anthropic'
+  if (k.startsWith('sk-or-')) return 'openrouter'
+  if (k.startsWith('AIza')) return 'gemini'
+  if (k.startsWith('sk-')) return 'openai'
+  return null
 }
 
 const gb = (bytes: number) => (bytes / 1e9).toFixed(1)

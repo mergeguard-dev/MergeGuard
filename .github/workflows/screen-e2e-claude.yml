@@ -1,10 +1,11 @@
-# 처음 쓰는 사람처럼 실제 화면을 눌러, Claude API로 AI 초안을 받아 점검 결과까지 간다(web/scripts/e2e-screen-ai.mjs, E2E_AI=env).
+# 처음 쓰는 사람처럼 실제 화면을 눌러, Claude API(또는 OpenAI API)로 AI 초안을 받아 점검 결과까지 간다(web/scripts/e2e-screen-ai.mjs, E2E_AI=env).
 # 저장소 불러오기 → AI에게 준비 맡기기 → 연결 파일 초안 승인 → 규칙 후보 승인 → 점검. 화면은 올려 둔 파일로 남는다.
 #
-# 키: 저장소 Settings → Secrets and variables → Actions → Repository secrets의 AI_API_KEY(Anthropic API 키).
+# 키: 저장소 Settings → Secrets and variables → Actions → Repository secrets의 AI_API_KEY.
+#   Anthropic 키(sk-ant-…)면 Claude, OpenAI 키(sk-…, sk-proj-…)면 GPT를 쓴다. 서버가 키 모양으로 고른다.
 #   서버를 켜는 단계에만 MERGEGUARD_AI_API_KEY로 넘긴다. 스크립트, 화면, 올려 둔 파일에는 들어가지 않는다. 없으면 건너뛴다.
-# 비용: 돈이 드므로 밤마다 한 번(기본 모델 claude-haiku-5-5)과 직접 실행할 때만 돈다. PR에서는 돌지 않는다(남의 PR에 키를 내주지 않으려고 pull_request_target도 쓰지 않는다).
-#   예제 저장소 하나(stockroom), 한 번만 돈다. 자동 준비의 AI 호출은 4번까지(AutoSetup.MAX_CALLS), 답 하나는 mergeguard.anthropic-max-tokens까지다.
+# 비용: 돈이 드므로 밤마다 한 번과 직접 실행할 때만 돈다. 기본은 그 서비스의 가장 싼 모델(claude-haiku-5-5, gpt-5-nano)이다. PR에서는 돌지 않는다(남의 PR에 키를 내주지 않으려고 pull_request_target도 쓰지 않는다).
+#   예제 저장소 하나(stockroom), 한 번만 돈다. 자동 준비의 AI 호출은 4번까지(AutoSetup.MAX_CALLS), 답 하나는 mergeguard.ai-max-tokens까지다.
 #   요청마다 쓴 토큰을 서버 로그에서 모아 작업 요약에 적는다.
 name: screen-e2e-claude
 
@@ -12,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "쓸 Claude 모델"
+        description: "쓸 모델(auto면 키의 서비스에서 가장 싼 모델). 키와 다른 서비스의 모델을 고르면 실패한다"
         type: choice
-        # 기본은 가장 싼 Haiku(1M 토큰당 입력 $0.10, 출력 $0.50, 2026-12 기준). 더 나은 초안을 볼 때만 위 모델을 고른다
-        options: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
-        default: "claude-haiku-5-5"
+        # 1M 토큰당 입력/출력(2026-12 기준): haiku $0.10/$0.50, sonnet $2/$10, opus $4/$20, gpt-5-nano $0.05/$0.40, gpt-5-mini $0.25/$2.00
+        options: ["auto", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "gpt-5-nano", "gpt-5-mini"]
+        default: "auto"
   schedule:
     - cron: "0 19 * * *" # 매일 04:00 KST
 
@@ -29,14 +30,14 @@ concurrency:
 
 jobs:
   screen-claude:
-    name: Claude API로 화면에서 처음부터 결과까지
+    name: AI API로 화면에서 처음부터 결과까지
     # 갈라 간 저장소에서는 돌지 않는다
     if: github.repository == 'mergeguard-dev/MergeGuard'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       PORT: "8098"
-      MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
+      MODEL_INPUT: ${{ inputs.model || 'auto' }}
       MAX_TOKENS: "16000"
       # 키가 있는지만 본다. 키 자체는 서버를 켜는 단계에만 넘긴다
       HAS_KEY: ${{ secrets.AI_API_KEY != '' }}
@@ -45,7 +46,7 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: |
           echo "::notice::AI_API_KEY 시크릿이 없어 건너뜁니다. 저장소 Settings → Secrets and variables → Actions에 넣으면 돕니다."
-          echo "### Claude API로 화면에서 처음부터 결과까지: 건너뜀 (AI_API_KEY 시크릿 없음)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### AI API로 화면에서 처음부터 결과까지: 건너뜀 (AI_API_KEY 시크릿 없음)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: env.HAS_KEY == 'true'
         with:
@@ -74,15 +75,24 @@ jobs:
           set -euo pipefail
           lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
           git config --global url."file://$RUNNER_TEMP/stockroom".insteadOf "https://github.com/mergeguard-lab/stockroom"
-      - name: 서버 켜기 (Docker 격리, Claude API를 환경 변수로 연결)
+      - name: 서버 켜기 (Docker 격리, AI API를 환경 변수로 연결)
         if: env.HAS_KEY == 'true'
         env:
           MERGEGUARD_AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          MERGEGUARD_AI_PROVIDER: anthropic
-          MERGEGUARD_AI_MODEL: ${{ env.MODEL }}
-          MERGEGUARD_ANTHROPIC_MAX_TOKENS: ${{ env.MAX_TOKENS }}
+          MERGEGUARD_AI_MAX_TOKENS: ${{ env.MAX_TOKENS }}
         run: |
           set -euo pipefail
+          # 키의 앞부분만 보고 서비스와 가장 싼 모델을 정한다(서버의 AiSettings.providerOfKey와 같은 규칙). 키는 찍지 않는다
+          case "$MERGEGUARD_AI_API_KEY" in
+            sk-ant-*) PROVIDER=anthropic; CHEAP=claude-haiku-5-5 ;;
+            sk-or-*) echo "::error::OpenRouter 키는 이 검사에서 쓰지 않습니다. Anthropic이나 OpenAI 키를 넣어 주세요"; exit 1 ;;
+            sk-*) PROVIDER=openai; CHEAP=gpt-5-nano ;;
+            *) echo "::error::AI_API_KEY의 모양으로 서비스를 알 수 없습니다(Anthropic sk-ant-…, OpenAI sk-…)"; exit 1 ;;
+          esac
+          MODEL="$CHEAP"; if [ "$MODEL_INPUT" != auto ]; then MODEL="$MODEL_INPUT"; fi
+          export MERGEGUARD_AI_MODEL="$MODEL"
+          { echo "PROVIDER=$PROVIDER"; echo "MODEL=$MODEL"; } >> "$GITHUB_ENV"
+          echo "AI: $PROVIDER, 모델 $MODEL"
           export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
           mkdir -p "$MERGEGUARD_HOME"
           nohup mergeguard start "--server.port=$PORT" --no-open "--mergeguard.ai-timeout=10m" > "$RUNNER_TEMP/server.log" 2>&1 &
@@ -97,7 +107,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           sudo apt-get install -y -qq fonts-noto-cjk > /dev/null
-      - name: Claude API로 화면에서 처음부터 결과까지 (stockroom)
+      - name: AI API로 화면에서 처음부터 결과까지 (stockroom)
         if: env.HAS_KEY == 'true'
         working-directory: web
         env:
@@ -109,19 +119,21 @@ jobs:
         if: always() && env.HAS_KEY == 'true'
         run: |
           # 서버 로그의 "AI 사용량" 줄(토큰 수만 있다)을 모은다. 값은 2026-12 기준 1M 토큰당 달러(입력/출력)로 어림한다
-          case "$MODEL" in
+          case "${MODEL:-}" in
             claude-opus-5-5) IN=4; OUT=20 ;;
             claude-sonnet-5-5) IN=2; OUT=10 ;;
             claude-haiku-5-5) IN=0.10; OUT=0.50 ;;
+            gpt-5-nano) IN=0.05; OUT=0.40 ;;
+            gpt-5-mini) IN=0.25; OUT=2.00 ;;
             *) IN=0; OUT=0 ;;
           esac
-          usage=$(grep -o 'AI 사용량 provider=anthropic .*' "$RUNNER_TEMP/server.log" 2>/dev/null || true)
+          usage=$(grep -o 'AI 사용량 provider=[a-z]* .*' "$RUNNER_TEMP/server.log" 2>/dev/null || true)
           calls=$(printf '%s' "$usage" | grep -c . || true)
           tin=$(printf '%s\n' "$usage" | sed -n 's/.* input_tokens=\([0-9]*\).*/\1/p' | awk '{s+=$1} END {print s+0}')
           tout=$(printf '%s\n' "$usage" | sed -n 's/.* output_tokens=\([0-9]*\).*/\1/p' | awk '{s+=$1} END {print s+0}')
           cost=$(awk -v a="$tin" -v b="$tout" -v i="$IN" -v o="$OUT" 'BEGIN {printf "%.3f", a/1e6*i + b/1e6*o}')
           {
-            echo "### Claude API로 화면에서 처음부터 결과까지 ($MODEL)"
+            echo "### AI API로 화면에서 처음부터 결과까지 (${PROVIDER:-?}, ${MODEL:-?})"
             echo '```'
             cat "$RUNNER_TEMP/screens/report.txt" 2>/dev/null || echo "기록 없음"
             echo '```'

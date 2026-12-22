@@ -42,7 +42,8 @@ public class AiSettings {
     static final List<Provider> PROVIDERS = List.of(
             new Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto", true, "https://openrouter.ai/keys"),
             new Provider("anthropic", "Anthropic (Claude)", null, "claude-opus-5-5", true, "https://platform.claude.com/"),
-            new Provider("openai", "OpenAI", "https://api.openai.com/v1", null, true, "https://platform.openai.com/api-keys"),
+            // 기본 모델은 가장 싼 gpt-5-nano(1M 토큰당 입력 $0.05, 출력 $0.40). 출처: https://developers.openai.com/api/docs/models/gpt-5-nano , 2026-12-22 확인
+            new Provider("openai", "OpenAI", "https://api.openai.com/v1", "gpt-5-nano", true, "https://platform.openai.com/api-keys"),
             new Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", null, true,
                     "https://aistudio.google.com/apikey"),
             new Provider("local", "이 PC에서 도는 모델 (Ollama 등)", "http://127.0.0.1:11434/v1", null, false, null),
@@ -64,13 +65,18 @@ public class AiSettings {
 
     /**
      * 환경 변수(MERGEGUARD_AI_API_KEY, MERGEGUARD_AI_PROVIDER, MERGEGUARD_AI_MODEL)로 준 연결. 키가 비어 있으면 null.
+     * 서비스를 적지 않으면 키 모양으로 고른다({@link #providerOfKey}).
      * 키가 필요한 서비스(anthropic, openai, openrouter, gemini)만 받는다. 키는 어디에도 적지 않는다.
      */
     static Config fromEnv(String providerId, String model, String key) {
         if (blank(key)) {
             return null;
         }
-        Provider p = provider(blank(providerId) ? "anthropic" : providerId.strip());
+        String id = blank(providerId) ? providerOfKey(key) : providerId.strip();
+        if (id == null) {
+            throw new IllegalStateException("MERGEGUARD_AI_API_KEY의 모양으로 서비스를 알 수 없습니다. MERGEGUARD_AI_PROVIDER를 적어 주세요");
+        }
+        Provider p = provider(id);
         if (!p.keyRequired() || p.baseUrl() == null && !p.id().equals("anthropic")) {
             throw new IllegalStateException("MERGEGUARD_AI_PROVIDER는 anthropic, openai, openrouter, gemini 가운데 하나여야 합니다");
         }
@@ -89,6 +95,24 @@ public class AiSettings {
     static Provider provider(String id) {
         return PROVIDERS.stream().filter(p -> p.id().equals(id)).findFirst()
                 .orElseThrow(() -> ApiException.badRequest("INVALID_REQUEST", "provider는 " + PROVIDERS.stream().map(Provider::id).toList() + " 중 하나"));
+    }
+
+    /**
+     * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 모르는 모양이면 null. 화면(providerOfKey in SettingsScreen.tsx)과 같은 규칙이다.
+     * Anthropic은 sk-ant-, OpenRouter는 sk-or-, Gemini는 AIza, 나머지 sk-는 OpenAI(sk-proj- 포함)로 본다.
+     */
+    static String providerOfKey(String key) {
+        String k = key == null ? "" : key.strip();
+        if (k.startsWith("sk-ant-")) {
+            return "anthropic";
+        }
+        if (k.startsWith("sk-or-")) {
+            return "openrouter";
+        }
+        if (k.startsWith("AIza")) {
+            return "gemini";
+        }
+        return k.startsWith("sk-") ? "openai" : null;
     }
 
     public synchronized Optional<Config> get() {

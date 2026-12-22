@@ -80,8 +80,20 @@ class AiClientSchemaTest {
 
     @Test
     void 다른_서비스에는_모양을_보내지_않는다() {
-        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openrouter"), "s", "u", AutoSetup.ANSWER_SCHEMA);
         assertFalse(JSON.readTree(bodies.get(0)).has("response_format"), bodies.get(0));
+    }
+
+    @Test
+    void OpenAI에는_모양을_엄격하지_않게_보내고_받지_않으면_JSON으로만_묻는다() {
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        JsonNode format = JSON.readTree(bodies.get(0)).path("response_format");
+        assertEquals("json_schema", format.path("type").asString());
+        assertFalse(format.path("json_schema").path("strict").asBoolean(), "strict는 모든 필드가 required여야 해서 이 스키마를 받지 않는다");
+        assertEquals(AutoSetup.ANSWER_SCHEMA, format.path("json_schema").path("schema"));
+        statuses.add(400);
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertEquals("json_object", JSON.readTree(bodies.get(2)).path("response_format").path("type").asString());
     }
 
     @Test
@@ -182,8 +194,10 @@ class AiClientSchemaTest {
     void 이_PC의_모델에는_답_길이의_끝을_정해_보낸다() {
         new AiClient(null, Duration.ofSeconds(5)).complete(config("local"), "s", "u", AutoSetup.ANSWER_SCHEMA);
         assertEquals(AiClient.LOCAL_MAX_TOKENS, JSON.readTree(bodies.get(0)).path("max_tokens").asInt());
-        new AiClient(null, Duration.ofSeconds(5)).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        new AiClient(null, Duration.ofSeconds(5)).complete(config("openrouter"), "s", "u", AutoSetup.ANSWER_SCHEMA);
         assertFalse(JSON.readTree(bodies.get(1)).has("max_tokens"), "다른 서비스의 길이는 건드리지 않는다");
+        new AiClient(null, Duration.ofSeconds(5)).maxTokens(8000).complete(config("openai"), "s", "u", AutoSetup.ANSWER_SCHEMA);
+        assertEquals(8000, JSON.readTree(bodies.get(2)).path("max_completion_tokens").asInt(), "OpenAI는 정한 상한을 이 이름으로 받는다");
     }
 
     @Test
