@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ProjectRule, RuleSet } from '../api/types'
+import type { ObservedTable, ProjectRule, RuleSet } from '../api/types'
 import { DecisionLine, serviceName } from '../components/Ai'
 import { ActionButton, ErrorBox, Fold } from '../components/ui'
 import { useApi } from '../hooks'
@@ -70,6 +70,8 @@ export function RuleForm({
   onAdded,
   editing,
   onCancelEdit,
+  observed,
+  observedOn,
 }: {
   id: string
   tables: string[]
@@ -78,6 +80,9 @@ export function RuleForm({
   onAdded: (s: RuleSet) => void
   editing?: ProjectRule | null
   onCancelEdit?: () => void
+  /** 마지막으로 통과한 연결 시험에서 관측한 표. 필드 이름을 여기서 고르게 한다 */
+  observed?: ObservedTable[]
+  observedOn?: string
 }) {
   const api = useApi()
   const from = editing ? ruleToForm(editing.rule) : null
@@ -125,10 +130,16 @@ export function RuleForm({
       setErr(e as Error)
     }
   }
+  // 표의 필드를 적는 칸. 나머지 칸(비교할 값, 입력의 대상)은 표의 필드가 아니다
+  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'] }
+  const seen = observed?.find((o) => o.table === table)
+  const known = seen && seen.fields.length > 0 ? seen.fields : null
+  const unknown = known ? [...new Set(TABLE_FIELDS[kind].flatMap((k) => list(v(k))))].filter((name) => !known.includes(name)) : []
+  const fieldList = `rule-fields-${id}`
   const field = (k: string, label: string, help: string, placeholder = '') => (
     <label className="rule-field" key={k}>
       <span>{label}</span>
-      <input type="text" value={f[k] ?? ''} onChange={set(k)} placeholder={placeholder} aria-label={label} />
+      <input type="text" value={f[k] ?? ''} onChange={set(k)} placeholder={placeholder} aria-label={label} list={known && TABLE_FIELDS[kind].includes(k) ? fieldList : undefined} />
       <small className="dim">{help}</small>
     </label>
   )
@@ -181,8 +192,19 @@ export function RuleForm({
               </option>
             ))}
           </select>
-          <small className="dim">연결 파일 observe의 표입니다. 필드 이름은 연결 시험 출력의 행에서 볼 수 있습니다.</small>
+          <small className="dim">
+            {known
+              ? `연결 시험(${observedOn ?? '마지막'})에서 본 필드: ${known.join(', ')}`
+              : '결과로 읽을 표입니다. 위 1단계의 연결 시험을 통과시키면 이 표의 필드 이름을 여기서 고를 수 있습니다.'}
+          </small>
         </label>
+        {known && (
+          <datalist id={fieldList}>
+            {known.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        )}
         {kind === 'each' && (
           <>
             {field('subject', '행을 구분하는 필드', '쉼표로 여러 개. 위반 행을 가리킬 때 씁니다', 'id')}
@@ -227,6 +249,12 @@ export function RuleForm({
           <small className="dim">{editing ? '고치는 동안에는 id를 바꾸지 않습니다. 다른 id로 쓰려면 지우고 새로 넣습니다.' : `대문자, 숫자, _만. 비우면 ${auto}`}</small>
         </label>
       </div>
+      {unknown.length > 0 && (
+        <p className="af-warn" role="alert">
+          연결 시험에서 본 <code>{table}</code> 표에는 <code>{unknown.join(', ')}</code> 필드가 없습니다. 있는 필드: {known!.join(', ')}. 다른 브랜치에서만 생기는 필드가 아니라면 오타입니다. 없는 필드를 가리키는 규칙을 승인하면 점검이 판단 보류로
+          끝납니다.
+        </p>
+      )}
       <div className="proposal-actions">
         <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || !table}>
           {editing ? '고친 규칙 다시 넣기' : '규칙 초안 넣기'}

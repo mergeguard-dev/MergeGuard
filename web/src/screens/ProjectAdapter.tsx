@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ProjectDetail, SetupState, TrialState } from '../api/types'
+import type { ObservedTable, ProjectDetail, SetupState, TrialState } from '../api/types'
 import { serviceName } from '../components/Ai'
 import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, ErrorBox, Fold, Loading } from '../components/ui'
@@ -14,7 +14,7 @@ import { AdapterForm } from './AdapterForm'
 const TRUNK = ['main', 'master', 'develop', 'dev', 'trunk']
 
 /** 지금 연결 파일로 한 브랜치를 빌드해 띄우고 예시 입력을 보내 본다. AI를 부르지 않는다 */
-export function TrialBox({ id, branches }: { id: string; branches: string[] }) {
+export function TrialBox({ id, branches, onTrial }: { id: string; branches: string[]; onTrial?: (t: TrialState) => void }) {
   const api = useApi()
   const work = branches.filter((x) => !TRUNK.includes(x))
   const [branch, setBranch] = useState(work[0] ?? branches[0] ?? '')
@@ -29,6 +29,12 @@ export function TrialBox({ id, branches }: { id: string; branches: string[] }) {
     }
   }, [api, id])
   const running = t?.status === 'running'
+  // 규칙 양식이 관측한 필드를 고르게 하려고 위로 알린다
+  useEffect(() => {
+    if (t) onTrial?.(t)
+    // onTrial은 부모가 매번 새로 만든다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t])
   useEffect(() => {
     if (!running || !api.getTrial) return
     const timer = window.setInterval(() => {
@@ -66,6 +72,14 @@ export function TrialBox({ id, branches }: { id: string; branches: string[] }) {
         {t?.status === 'failed' && <Badge tone="warn">{t.branch}에서 연결 시험 실패</Badge>}
       </div>
       {t?.status === 'failed' && <p className="dim">아래 출력에서 어느 요청이 몇 번 응답을 받았는지 보고 연결 파일을 고친 뒤 다시 시험합니다.</p>}
+      {t?.status === 'passed' && (t.observed?.length ?? 0) > 0 && (
+        <div className="observed" aria-label="연결 시험에서 관측한 표">
+          <p className="dim">요청을 다 보낸 뒤 읽은 표입니다. 규칙은 이 필드 이름으로 씁니다.</p>
+          {t.observed!.map((o) => (
+            <ObservedRows key={o.table} o={o} />
+          ))}
+        </div>
+      )}
       {(t?.status === 'passed' || t?.status === 'failed') && t.output && (
         <details className="fold" open={t.status === 'failed'}>
           <summary>
@@ -75,6 +89,45 @@ export function TrialBox({ id, branches }: { id: string; branches: string[] }) {
         </details>
       )}
       {error && <ErrorBox error={error} title="연결 시험을 시작하지 못했습니다" />}
+    </div>
+  )
+}
+
+const cellText = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+/** 관측한 표 하나. 실행기가 앞의 몇 행만 알려 주므로 전체 행 수를 함께 적는다 */
+export function ObservedRows({ o }: { o: ObservedTable }) {
+  return (
+    <div className="observed-table">
+      <h4>
+        <code>{o.table}</code> <span className="dim">{o.count}행{o.count > o.rows.length && o.rows.length > 0 ? `, 앞의 ${o.rows.length}행` : ''}</span>
+      </h4>
+      {o.rows.length === 0 ? (
+        <p className="dim">행이 없습니다. 예시 입력으로는 이 표에 아무것도 생기지 않았습니다. 필드 이름을 보려면 행이 생기는 예시 입력으로 바꿔 보세요.</p>
+      ) : (
+        <div className="table-scroll">
+          <table className="data" aria-label={`${o.table} 표의 관측한 행`}>
+            <thead>
+              <tr>
+                {o.fields.map((f) => (
+                  <th key={f} scope="col">
+                    {f}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {o.rows.map((r, i) => (
+                <tr key={i}>
+                  {o.fields.map((f) => (
+                    <td key={f}>{cellText(r[f])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

@@ -119,6 +119,67 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
   })
 })
 
+describe('연결 시험에서 본 표와 필드', () => {
+  beforeEach(() => {
+    window.location.hash = '#/projects/order-service'
+  })
+  const passed = {
+    status: 'passed' as const,
+    branch: 'feature/coupon',
+    output: '결과: 연결이 동작합니다.',
+    observed: [
+      { table: 'orders', count: 5, fields: ['id', 'stock'], rows: [{ id: 'o1', stock: 3 }, { id: 'o2', stock: 0 }] },
+      { table: 'empty', count: 0, fields: [], rows: [] },
+    ],
+  }
+
+  it('통과한 연결 시험의 관측한 행을 표로 보여 준다', async () => {
+    const api = fakeApi({}, [], { listProjects: async () => [mine], getProject: async () => human, getRules: async () => set([]), getTrial: async () => passed, startTrial: async () => passed })
+    render(<App api={api} />)
+    const table = await screen.findByRole('table', { name: 'orders 표의 관측한 행' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['id', 'stock'])
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByText('5행, 앞의 2행')).toBeInTheDocument()
+    expect(screen.getByText(/예시 입력으로는 이 표에 아무것도 생기지 않았습니다/)).toBeInTheDocument()
+  })
+
+  it('규칙 양식은 관측한 필드를 알려 주고, 없는 필드를 적으면 넣기 전에 알린다', async () => {
+    const api = fakeApi({}, [], {
+      listProjects: async () => [mine],
+      getProject: async () => human,
+      getRules: async () => set([]),
+      getTrial: async () => passed,
+      startTrial: async () => passed,
+      draftRule: async () => set([]),
+    })
+    render(<App api={api} />)
+    const section = (await screen.findByRole('heading', { name: '지켜야 할 규칙' })).closest('section') as HTMLElement
+    expect(await within(section).findByText('연결 시험(feature/coupon)에서 본 필드: id, stock')).toBeInTheDocument()
+    await userEvent.type(within(section).getByLabelText('행을 구분하는 필드'), 'id')
+    await userEvent.type(within(section).getByLabelText('확인할 필드'), 'stok')
+    expect(within(section).getByRole('alert')).toHaveTextContent('orders 표에는 stok 필드가 없습니다. 있는 필드: id, stock.')
+    await userEvent.clear(within(section).getByLabelText('확인할 필드'))
+    await userEvent.type(within(section).getByLabelText('확인할 필드'), 'stock')
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('준비가 안 된 프로젝트의 점검 단추', () => {
+  beforeEach(() => {
+    window.location.hash = '#/projects/order-service'
+  })
+  it('승인한 규칙이 없으면 꺼 두고 이유를 적는다. 승인한 규칙이 있으면 켠다', async () => {
+    const first = render(<App api={fakeApi({}, [], { listProjects: async () => [mine], getProject: async () => human, getRules: async () => set([]) })} />)
+    expect(await screen.findByRole('button', { name: '병합 전 점검' })).toBeDisabled()
+    expect(screen.getByText('아래 2단계에서 규칙을 하나 이상 승인해야 합니다')).toBeInTheDocument()
+    first.unmount()
+    render(<App api={fakeApi({}, [], { listProjects: async () => [mine], getProject: async () => human, getRules: async () => set([typo]) })} />)
+    await screen.findByRole('link', { name: '두 브랜치 골라 점검' })
+    expect(screen.getAllByRole('link', { name: '병합 전 점검' }).map((l) => l.getAttribute('href'))).toContain('#/new?project=order-service')
+    expect(screen.queryByRole('button', { name: '병합 전 점검' })).not.toBeInTheDocument()
+  })
+})
+
 describe('규칙 내용을 양식의 칸으로 되돌리기', () => {
   it('종류마다 칸을 채운다', () => {
     expect(ruleToForm({ type: 'group', table: 't', by: ['roomId', 'day'], aggregate: 'sum', field: 'amount', op: '<=', right: '$limit' })).toEqual({

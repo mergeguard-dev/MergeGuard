@@ -838,3 +838,15 @@ input.text:hover { border-color: var(--ink-3); }
 .af-warn { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); }
 .af-todo { margin: 0; padding: var(--s2) var(--s3) var(--s2) calc(var(--s3) + 1.2em); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
 @media (max-width: 560px) { .af-body .af-pair { grid-template-columns: 1fr; } }
+
+/* 연결 시험에서 관측한 표 */
+.observed { display: grid; gap: var(--s3); margin: var(--s3) 0; min-width: 0; }
+.observed > p { margin: 0; }
+.observed-table { min-width: 0; }
+.observed-table h4 { margin: 0 0 var(--s1); font-size: var(--fs-sm); font-weight: 600; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+table.data { border-collapse: collapse; font-size: var(--fs-sm); }
+table.data th, table.data td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; white-space: nowrap; }
+table.data th { background: var(--sunken); font-family: var(--mono); font-weight: 600; }
+table.data td { font-family: var(--mono); }
+.head-action { display: grid; justify-items: end; gap: 2px; }

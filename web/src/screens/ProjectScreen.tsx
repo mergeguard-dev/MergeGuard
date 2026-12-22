@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ProjectDetail, ProjectRule, RuleSet } from '../api/types'
+import type { ProjectDetail, ProjectRule, RuleSet, TrialState } from '../api/types'
 import { CommandLine } from '../components/Ai'
 import { ActionButton, Badge, Empty, ErrorBox, Loading } from '../components/ui'
 import { CiExport } from '../components/CiExport'
@@ -20,6 +20,8 @@ export function ProjectScreen({ id }: { id: string }) {
   const [changed, setChanged] = useState<RuleSet | null>(null)
   // 고치는 중인 규칙. 아래 양식에 그 내용을 채워 연다
   const [editing, setEditing] = useState<ProjectRule | null>(null)
+  // 마지막 연결 시험. 규칙 양식이 관측한 필드 이름을 고르게 한다
+  const [trial, setTrial] = useState<TrialState | null>(null)
   const startEdit = (r: ProjectRule) => {
     setEditing(r)
     window.setTimeout(openRuleForm, 0)
@@ -51,6 +53,10 @@ export function ProjectScreen({ id }: { id: string }) {
     )
   const rules = changed ?? (loaded.state === 'ready' ? loaded.data : null)
   const d = fresh?.id === id ? fresh : detail.state === 'ready' ? detail.data : null
+  // 직접 등록한 프로젝트는 연결 파일과 승인한 규칙이 있어야 점검할 수 있다. 예제는 언제나 된다
+  const adapterOk = d?.checks?.find((c) => c.name === 'adapter')?.ok ?? false
+  const approvedCount = rules?.rules.filter((r) => r.decision.status === 'adopted').length ?? 0
+  const notReady = !d?.adapterState ? null : !adapterOk ? '아래 1단계의 연결 파일을 먼저 마쳐야 합니다' : approvedCount === 0 && rules ? '아래 2단계에서 규칙을 하나 이상 승인해야 합니다' : null
   return (
     <div className="page">
       <div className="page-head">
@@ -68,11 +74,23 @@ export function ProjectScreen({ id }: { id: string }) {
           </div>
           <h1>{p.title}</h1>
         </div>
-        <a className="btn btn-primary" href={href(`/new?project=${p.id}`)}>
-          병합 전 점검
-        </a>
+        {notReady ? (
+          // 준비가 안 됐으면 눌러서 가 봐야 못 한다는 것을 안다. 미리 끄고 이유를 적는다
+          <span className="head-action">
+            <button type="button" className="btn btn-primary" disabled aria-describedby="not-ready-why">
+              병합 전 점검
+            </button>
+            <small id="not-ready-why" className="dim">
+              {notReady}
+            </small>
+          </span>
+        ) : (
+          <a className="btn btn-primary" href={href(`/new?project=${p.id}`)}>
+            병합 전 점검
+          </a>
+        )}
       </div>
-      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} branches={p.branches} onChange={setFresh} onSetupDone={onSetupDone} />}
+      {d?.adapterState && <Prepare id={id} d={d} rules={rules} available={p.available} branches={p.branches} onChange={setFresh} onSetupDone={onSetupDone} onTrial={setTrial} />}
       {d?.checks && d.checks.length > 0 && (
         <section className="block">
           <h2>등록 상태</h2>
@@ -107,6 +125,8 @@ export function ProjectScreen({ id }: { id: string }) {
                   onAdded={onRules}
                   editing={editing}
                   onCancelEdit={() => setEditing(null)}
+                  observed={trial?.status === 'passed' ? trial.observed : undefined}
+                  observedOn={trial?.branch}
                 />
               </div>
             )}
@@ -138,6 +158,7 @@ function Prepare({
   branches,
   onChange,
   onSetupDone,
+  onTrial,
 }: {
   id: string
   d: ProjectDetail
@@ -146,6 +167,7 @@ function Prepare({
   branches: string[]
   onChange: (d: ProjectDetail) => void
   onSetupDone: () => void
+  onTrial?: (t: TrialState) => void
 }) {
   const api = useApi()
   const [err, setErr] = useState<Error | null>(null)
@@ -191,7 +213,7 @@ function Prepare({
               )}
             </div>
           )}
-          {!needsDraft && <TrialBox id={id} branches={branches} />}
+          {!needsDraft && <TrialBox id={id} branches={branches} onTrial={onTrial} />}
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
               <p className="ai-note">
