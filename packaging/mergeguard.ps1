@@ -5,6 +5,7 @@
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
 #   mergeguard try <id> [브랜치 ...]                   연결 시험: 브랜치 하나만 띄워 요청과 관측이 되는지 확인
 #   mergeguard draft-rule <id> <규칙.json>              직접 쓴 규칙을 초안으로 넣기 (승인은 따로)
+#   mergeguard export <id> [저장소 폴더] [--workflow]   연결 파일과 승인한 규칙을 GitHub Action용 파일로 저장소에 쓰기
 #   mergeguard check <id> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]   터미널에서 점검 (위반이면 종료 코드 1)
 #   mergeguard approve|reject <분석 ID> <제안 ID>       AI 제안 결정 (사람 터미널에서만)
 #   mergeguard approve-rule|reject-rule <프로젝트 ID> <규칙 ID>
@@ -21,7 +22,7 @@ $Data = if ($env:MERGEGUARD_HOME) { $env:MERGEGUARD_HOME } else { Join-Path $env
 $JavaOpts = @('-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8')
 
 function Show-Usage {
-    Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 11 | ForEach-Object { $_ -replace '^# *', '' }
+    Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'mergeguard.ps1') | Select-Object -Skip 1 -First 12 | ForEach-Object { $_ -replace '^# *', '' }
 }
 
 function Get-JavaMajor([string]$Exe) {
@@ -202,7 +203,7 @@ switch -Regex ($cmd) {
         }
         Invoke-Jar (@('--spring.profiles.active=dist') + $rest)
     }
-    '^(init|register|doctor|try|check|draft-rule|approve|reject|approve-rule|reject-rule)$' {
+    '^(init|register|doctor|try|check|draft-rule|export|approve|reject|approve-rule|reject-rule)$' {
         Assert-Java
         Assert-Git
         Invoke-Jar (@($cmd) + $rest)
