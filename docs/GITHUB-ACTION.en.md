@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0          # the full history is needed to find the commit where the branches diverged
-      - uses: mergeguard-dev/MergeGuard@v0.11.1
+      - uses: mergeguard-dev/MergeGuard@v0.12.0
         with:
           language: en            # language of the summary. English (en) is the default; use ko for Korean
 ```
@@ -62,7 +62,7 @@ In a PR you do not have to name the branches. The PR's branch and its target bra
 Outside a PR (manual runs, schedules), or to look at two other branches, name them yourself.
 
 ```yaml
-      - uses: mergeguard-dev/MergeGuard@v0.11.1
+      - uses: mergeguard-dev/MergeGuard@v0.12.0
         with:
           branch-a: feature/coupon
           branch-b: feature/point
@@ -74,7 +74,7 @@ What you write after `uses: mergeguard-dev/MergeGuard@` decides both the Action'
 
 | What you write | Meaning | When to use it |
 |---|---|---|
-| `@v0.11.1` | Exactly that release. It does not change when the next release comes out | Recommended by default. To upgrade, change only the number |
+| `@v0.12.0` | Exactly that release. It does not change when the next release comes out | Recommended by default. To upgrade, change only the number |
 | `@v0` | A tag that moves to the most recent 0.x release | When you want to follow new releases automatically. Before 1.0, behaviour may change between releases |
 | `@<40-character commit ID>` | Exactly that commit. It does not change even if a tag is moved | When your organization requires Actions to be pinned to a commit |
 | `@main` | The Action's steps come from main, the installed MergeGuard is the last release | Not recommended. Steps that are still being worked on are used as they are |
@@ -134,7 +134,7 @@ The repository meets the Marketplace listing conditions: public, a single `actio
 
 The Action downloads the release bundle for the version written in the `VERSION` file of its own repository from GitHub Releases, and compares the sha256.
 
-- The same holds for `@main`. `VERSION` on main is currently 0.11.1 and that release exists, so **the v0.11.1 bundle** is downloaded. So even with `@main`, the MergeGuard that does the checking (server, runner, verdict) is the last release and does not include changes merged to main after it. Only the Action's own steps (`action.yml`, `packaging/action/`) come from main.
+- The same holds for `@main`. `VERSION` on main is currently 0.12.0 and that release exists, so **the v0.12.0 bundle** is downloaded. So even with `@main`, the MergeGuard that does the checking (server, runner, verdict) is the last release and does not include changes merged to main after it. Only the Action's own steps (`action.yml`, `packaging/action/`) come from main.
 - To run the latest source on main, set `version: source`. The Action repository's source is built, which takes a few more minutes.
 - With a version such as `version: 0.10.0`, only that version is used and the step fails if it cannot be downloaded.
 - If you give no version and the bundle cannot be downloaded, it is built from source. That happens while `VERSION` has been raised but the release does not exist yet, or when another repository uses the Action while the MergeGuard repository is private (that repository's token cannot read the release).
