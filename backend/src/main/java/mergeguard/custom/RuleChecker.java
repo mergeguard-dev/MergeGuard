@@ -37,7 +37,7 @@ final class RuleChecker {
                 case group -> group(r, rows, values);
                 case perInput -> perInput(r, rows, values);
                 case noOverlap -> noOverlap(r, rows);
-                case succeeds -> throw new IllegalStateException("표를 보지 않는 규칙");
+                case succeeds, refusalExpected -> throw new IllegalStateException("표를 보지 않는 규칙");
             };
         } catch (InvalidObservation e) {
             // 어느 규칙이 어느 표에서 막혔는지 알려야 규칙의 오타(없는 필드 이름)를 앱 탓으로 읽지 않는다

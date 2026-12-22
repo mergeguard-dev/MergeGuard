@@ -24,7 +24,9 @@ public final class CustomJudge {
     private CustomJudge() {
     }
 
-    public static Judgement judge(ParseResult<CustomCase> input, List<Rule> rules, Map<Version, CustomObservation> observations) {
+    public static Judgement judge(ParseResult<CustomCase> input, List<Rule> approved, Map<Version, CustomObservation> observations) {
+        // 거절을 정상으로 확인한 기록은 판정에 쓰지 않는다. 그것만 있으면 검사할 규칙이 없는 것이다.
+        List<Rule> rules = approved.stream().filter(Rule::judges).toList();
         if (!input.ok()) {
             return new Judgement(new Verdict(Outcome.INVALID_INPUT, List.of(), input.errors(), List.of()), Map.of());
         }
