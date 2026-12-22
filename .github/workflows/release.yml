@@ -159,6 +159,12 @@ jobs:
           # --version 으로 준 값도 같은 검사를 거친다.
           code=0; bash packaging/install.sh --version '../x' > /dev/null 2>&1 || code=$?
           test "$code" = 64
+          # 최신 판을 찾지 못하면 gh가 있고 gh도 실패해도 말없이 끝나지 않고 안내한다(예전에는 pipefail로 아무 말 없이 끝났다).
+          G="$RUNNER_TEMP/fake-gh"; mkdir -p "$G"; printf '#!/bin/sh\nexit 1\n' > "$G/gh"; chmod +x "$G/gh"
+          code=0; out="$(PATH="$G:$PATH" MERGEGUARD_REPO=mergeguard-dev/no-such-repo-for-test bash packaging/install.sh 2>&1)" || code=$?
+          echo "$out"
+          test "$code" = 1
+          echo "$out" | grep -q "최신 판을 찾지 못했습니다" || { echo "최신 판을 못 찾았다는 안내가 없습니다"; exit 1; }
       # Java 21과 Docker가 없는 PC처럼 꾸며 본다: 설치가 JDK를 받아 두고, 시작이 멈추지 않고 약한 격리로 켜지고, 브라우저를 여는지.
       # 받을 JDK(약 200MB)는 판이 고정돼 있으므로 한 번 받은 파일을 다시 쓴다. 설치 스크립트가 쓰기 전에 sha256을 다시 확인한다.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
