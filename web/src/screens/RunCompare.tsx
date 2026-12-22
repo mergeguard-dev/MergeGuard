@@ -14,7 +14,7 @@ import {
   VERSION_ROLE,
   formatMs,
   formatTime,
-  reasonLabel,
+  reasonSummary,
   ruleLabel,
   shortSha,
   type Tone,
@@ -23,7 +23,7 @@ import { expectedRecipients, isNoticeCheck, isNoticeInput, noticeRows } from '..
 import { q1Existing, q2What, q3Fixed } from '../model/questions'
 import { cellState, columnsOf, type CellState } from '../model/run'
 import { href, navigate } from '../router'
-import { nextStep, storyOf, versionOk } from '../model/story'
+import { nextStep, storyOf, teamTestWarning, versionOk } from '../model/story'
 import { BookingImpact, BookingMatrixRows, BookingSiblings, bookingFixRows } from './booking'
 import { CustomImpact } from './custom'
 import { isBookingCheck, isBookingInput } from '../model/booking'
@@ -57,7 +57,7 @@ export function CompareView({ run, related, input }: { run: RunDetail; related: 
   return (
     <div className="page">
       <Verdict run={run} related={related} ai={ai} />
-      <ReplayBanner run={run} />
+      <ReplayBanner run={run} related={related} />
       <ImpactSection run={run} input={input} related={related} />
       <AiSection run={run} onLoad={setAi} />
       <FixSection run={run} related={related} />
@@ -82,6 +82,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
   const done = run.status === 'done'
   const busy = story.tone === 'busy'
   const q1 = q1Existing(run)
+  const testWarning = teamTestWarning(run)
   const replay = async () => {
     setErr(null)
     try {
@@ -110,6 +111,17 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
             </p>
             <h1>{story.headline}</h1>
             <p className="verdict-detail">{story.detail}</p>
+            {done && run.outcome === 'INCONCLUSIVE' && run.record?.environmentError && (
+              <p className="verdict-detail">
+                실제 이유: <Mono>{run.record.environmentError}</Mono>
+              </p>
+            )}
+            {done && run.outcome === 'INCONCLUSIVE' && reasonCodes(run).map((code) => <GuideHint key={code} code={code} from={`/runs/${run.runId}`} />)}
+            {done && testWarning && (
+              <p className="verdict-warning" role="status">
+                <StatusIcon tone="warn" /> {testWarning.text}
+              </p>
+            )}
             {run.status === 'failed' && (
               <p className="verdict-detail">
                 {run.error?.message ?? '실행기가 기록을 남기지 못했습니다.'} {run.error?.code && <Mono>{run.error.code}</Mono>} 판정이 없으므로 "통과"로 보지 않습니다.
@@ -166,7 +178,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
   )
 }
 
-function ReplayBanner({ run }: { run: RunDetail }) {
+function ReplayBanner({ run, related }: { run: RunDetail; related: RunSummary[] }) {
   const c = run.comparedToParent
   if (!c) return null
   const items: [string, boolean][] = [
@@ -176,6 +188,22 @@ function ReplayBanner({ run }: { run: RunDetail }) {
     ['판정', c.sameVerdict],
   ]
   const allSame = items.every(([, v]) => v)
+  const parent = related.find((r) => r.runId === run.parentRunId)
+  // 원래 점검이 끝까지 가지 못했으면(판단 보류, 실행 실패) 관측값과 판정이 다른 것이 당연하다. 수상한 차이처럼 보이지 않게 따로 말한다
+  const parentUnfinished = !!parent && (parent.status === 'failed' || parent.outcome === 'INCONCLUSIVE')
+  const nowJudged = run.status === 'done' && run.outcome !== 'INCONCLUSIVE'
+  if (!allSame && parentUnfinished && c.sameInput && c.sameVersions)
+    return (
+      <div className="banner">
+        <strong>{nowJudged ? '원래 점검은 끝내지 못했고, 이번에는 판정까지 갔습니다' : '원래 점검은 끝내지 못했습니다'}</strong>
+        <span className="banner-items">
+          <Badge tone="ok" size="sm">입력 같음</Badge>
+          <Badge tone="ok" size="sm">네 버전 커밋 같음</Badge>
+        </span>
+        <span className="dim">원래 점검에 판정이 없어 관측값과 판정은 비교하지 않았습니다.</span>
+        {run.parentRunId && <a href={href(`/runs/${run.parentRunId}`)}>원래 점검 보기</a>}
+      </div>
+    )
   return (
     <div className={`banner ${allSame ? 'banner-ok' : 'banner-warn'}`}>
       <strong>{allSame ? '다시 돌려도 결과가 같습니다' : '원래 점검과 다른 점이 있습니다'}</strong>
@@ -433,7 +461,15 @@ function Matrix({ run, input }: { run: RunDetail; input: CaseInput | null }) {
                 const passed = run.record?.checks?.[v]?.passed
                 return (
                   <td key={v}>
-                    {n === 0 && passed !== false ? (
+                    {n === 0 && passed === true && run.outcome === 'INCONCLUSIVE' ? (
+                      <Badge tone="muted" title="이 버전만 보면 위반이 없지만, 다른 버전을 비교하지 못해 전체 판정은 보류입니다">
+                        이 버전은 위반 없음 · 전체 판정 보류
+                      </Badge>
+                    ) : n === 0 && run.outcome === 'INCONCLUSIVE' && passed == null ? (
+                      <Badge tone="warn" title="이 버전에는 규칙을 적용하지 못했습니다. 규칙을 지켰다는 뜻이 아닙니다">
+                        판정 못 함
+                      </Badge>
+                    ) : n === 0 && passed !== false ? (
                       <Badge tone="ok">규칙 충족</Badge>
                     ) : n === 0 && run.outcome === 'INCONCLUSIVE' ? (
                       <Badge tone="warn" title="다른 버전의 관측이 없어 병합 전용 여부를 분류하지 않았습니다">
@@ -535,19 +571,16 @@ function Findings({ run }: { run: RunDetail }) {
   const fixedOnly = run.record?.verdict?.fixedOnlyViolations ?? []
   const hasFixed = !!run.record?.executions?.FIXED
   if (run.violations.length === 0 && fixedOnly.length === 0) {
-    if (run.outcome === 'PASS') return <Fold title="위반 목록" hint="없음"><Empty title="위반 없음">모든 버전이 기대 조건을 충족했습니다.</Empty></Fold>
+    if (run.outcome === 'PASS') return <Fold title="위반 목록" hint="없음"><Empty title="위반 없음">모든 버전이 규칙을 지켰습니다.</Empty></Fold>
     return (
       <Fold title="위반 목록" hint="판정할 수 없음" open>
         <Empty title="판정할 수 있는 위반 없음">
           {run.outcome === 'TEXT_CONFLICT'
             ? `Git 텍스트 충돌로 실행하지 않았습니다 (${run.reasons.join(', ')})`
             : run.reasons.length > 0
-              ? `이유: ${run.reasons.map(reasonLabel).join(', ')}`
+              ? `이유: ${reasonSummary(run.reasons).join(' / ')}`
               : '관측값이 부족합니다'}. 빈 목록은 "문제 없음"이 아닙니다.
         </Empty>
-        {reasonCodes(run).map((code) => (
-          <GuideHint key={code} code={code} from={`/runs/${run.runId}`} />
-        ))}
       </Fold>
     )
   }

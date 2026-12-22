@@ -1,5 +1,5 @@
 import type { RunDetail, RunSummary } from '../api/types'
-import { CLASSIFICATION, reasonLabel, ruleLabel, type Tone } from './labels'
+import { CLASSIFICATION, reasonSummary, ruleLabel, type Tone } from './labels'
 import { groupFindings } from './notice'
 
 /** docs/01-plan.md: 첫 화면이 답해야 하는 세 질문 */
@@ -14,7 +14,7 @@ function notReady(run: RunDetail): Answer | null {
   if (run.status === 'queued' || run.status === 'running') return { tone: 'busy', headline: '실행 중', detail: '네 버전 실행이 끝나면 답합니다.' }
   if (run.status === 'failed') return { tone: 'bad', headline: '답할 수 없음', detail: `실행 실패: ${run.error?.message ?? '기록 없음'}` }
   if (run.outcome === 'TEXT_CONFLICT') return { tone: 'warn', headline: '답할 수 없음', detail: `Git 텍스트 충돌(${run.reasons.join(', ')}). 해결을 추측하지 않고 실행을 멈췄습니다.` }
-  if (run.outcome === 'INCONCLUSIVE') return { tone: 'warn', headline: '판정 보류', detail: `${run.reasons.map(reasonLabel).join(', ')} — 네 버전을 비교할 수 없어 "문제 없음"으로 보지 않습니다.` }
+  if (run.outcome === 'INCONCLUSIVE') return { tone: 'warn', headline: '판정 보류', detail: `${reasonSummary(run.reasons).join(' / ')} — 네 버전을 비교할 수 없어 "문제 없음"으로 보지 않습니다.` }
   return null
 }
 

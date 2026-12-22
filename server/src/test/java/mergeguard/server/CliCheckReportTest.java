@@ -1,0 +1,87 @@
+package mergeguard.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 터미널 check가 끝난 점검을 어떻게 알리는지. 팀 테스트 실패와 판정하지 못한 이유를 숨기지 않는다. */
+class CliCheckReportTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static String exec(String status, int failed) {
+        return "{\"status\":\"OK\",\"teamTests\":{\"status\":\"" + status + "\",\"tests\":5,\"failed\":" + failed + "}}";
+    }
+
+    private static JsonNode run(String outcome, String reasons, String record) {
+        return JSON.readTree("{\"status\":\"done\",\"outcome\":\"" + outcome + "\",\"reasons\":" + reasons + ",\"violations\":[],\"record\":" + record + "}");
+    }
+
+    private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+    private int report(JsonNode run) {
+        return Cli.report(new PrintStream(bytes, true, StandardCharsets.UTF_8), run, null, "http://127.0.0.1:8080/#/runs/R1", "http://127.0.0.1:8080");
+    }
+
+    private String out() {
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void 합친_결과에서만_팀_테스트가_실패하면_문제_없음이라고_하지_않고_따로_알린다() {
+        JsonNode run = run("PASS", "[]", "{\"executions\":{\"BASE\":" + exec("PASSED", 0) + ",\"A\":" + exec("PASSED", 0) + ",\"B\":"
+                + exec("PASSED", 0) + ",\"MERGED\":" + exec("FAILED", 3) + "}}");
+        // 판정은 그대로(PASS)이므로 종료 코드도 그대로 0이다
+        assertEquals(0, report(run), out());
+        assertFalse(out().contains("결과: 문제 없음"), out());
+        assertTrue(out().contains("결과: 규칙 위반 없음, 확인 필요"), out());
+        assertTrue(out().contains("주의: 합친 결과에서만 팀 테스트가 실패했습니다(5개 중 3개 실패)"), out());
+        assertTrue(out().contains("MERGED OK  팀 테스트 5개 중 3개 실패"), out());
+    }
+
+    @Test
+    void 팀_테스트가_모두_통과하면_전과_같다() {
+        JsonNode run = run("PASS", "[]", "{\"executions\":{\"BASE\":" + exec("PASSED", 0) + ",\"A\":" + exec("PASSED", 0) + ",\"B\":"
+                + exec("PASSED", 0) + ",\"MERGED\":" + exec("PASSED", 0) + "}}");
+        assertEquals(0, report(run), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertFalse(out().contains("주의:"), out());
+    }
+
+    @Test
+    void 한쪽_브랜치에서도_실패했으면_합쳐서_생긴_문제라고_하지_않는다() {
+        JsonNode run = run("PASS", "[]", "{\"executions\":{\"BASE\":" + exec("PASSED", 0) + ",\"A\":" + exec("FAILED", 1) + ",\"B\":"
+                + exec("PASSED", 0) + ",\"MERGED\":" + exec("FAILED", 1) + "}}");
+        assertEquals(0, report(run), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertTrue(out().contains("주의: 팀 테스트가 실패한 버전이 있습니다: A, MERGED"), out());
+    }
+
+    @Test
+    void 이미지를_받지_못하면_실제_이유와_할_일을_적는다() {
+        JsonNode run = run("INCONCLUSIVE", "[\"IMAGE_UNAVAILABLE\"]",
+                "{\"environmentError\":\"실행 이미지 eclipse-temurin:21-jre을(를) 받지 못함: toomanyrequests: rate limit\"}");
+        assertEquals(3, report(run), out());
+        assertTrue(out().contains("결과: 판정 보류"), out());
+        assertTrue(out().contains("실제 이유: 실행 이미지 eclipse-temurin:21-jre을(를) 받지 못함: toomanyrequests"), out());
+        assertTrue(out().contains("왜 생겼나: Docker는 켜져 있지만"), out());
+        assertTrue(out().contains("docker pull eclipse-temurin:21-jre"), out());
+        assertFalse(out().contains("Docker가 꺼져 있어"), out());
+    }
+
+    @Test
+    void 같은_이유가_네_버전에서_나오면_한_번만_적는다() {
+        String why = "OBSERVATION_INVALID(규칙 RULE_1, 표 products: stok 필드가 없음. 있는 필드: id, stock)";
+        JsonNode run = run("INCONCLUSIVE", "[\"BASE:" + why + "\",\"A:" + why + "\",\"B:" + why + "\",\"MERGED:" + why + "\"]", "{}");
+        assertEquals(3, report(run), out());
+        assertEquals(1, out().lines().filter(l -> l.contains("이유: ")).count(), out());
+        assertTrue(out().contains("이유: 네 버전 모두: " + why), out());
+        assertEquals(1, out().lines().filter(l -> l.startsWith("왜 생겼나: 관측한 결과에 규칙을 적용하지 못했습니다")).count(), out());
+    }
+}

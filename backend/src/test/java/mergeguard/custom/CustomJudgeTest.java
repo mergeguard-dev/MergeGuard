@@ -88,6 +88,16 @@ class CustomJudgeTest {
         Verdict v = judge(rule, obs);
         assertEquals(Outcome.INCONCLUSIVE, v.outcome());
         assertTrue(v.reasons().get(0).startsWith("MERGED:OBSERVATION_INVALID"), v.reasons().toString());
+        // 어느 규칙의 어느 필드인지, 대신 쓸 수 있는 필드가 무엇인지까지 알린다(규칙의 오타를 앱 탓으로 읽지 않게)
+        assertEquals("MERGED:OBSERVATION_INVALID(규칙 POS, 표 t: pay 필드가 없음. 있는 필드: id, payment)", v.reasons().get(0));
+    }
+
+    @Test
+    void 규칙이_가리킨_표가_없으면_있는_표를_알려_준다() {
+        String rule = "{'id':'POS','title':'t','type':'each','table':'orders','subject':['id'],'field':'pay','op':'>=','right':0}";
+        Verdict v = judge(rule, all("t", "[{'id':'O1','pay':1}]"));
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals("BASE:OBSERVATION_INVALID(규칙 POS: 관측한 표에 orders 없음. 있는 표: t)", v.reasons().get(0));
     }
 
     // ---------- 버전 간 판정 ----------

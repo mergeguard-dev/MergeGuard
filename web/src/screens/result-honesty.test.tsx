@@ -1,0 +1,132 @@
+import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import App from '../App'
+import type { RunDetail, VersionName } from '../api/types'
+import { reasonLabel, reasonSummary } from '../model/labels'
+import { nextStep, storyOf, teamTestWarning } from '../model/story'
+import { fakeApi } from '../test/fakeApi'
+import { detail, findRun } from '../test/fixtures'
+
+// 결과 화면이 "문제 없음"이나 "규칙 충족"을 말해서는 안 되는 상황들(2026-12-22 사용성 점검 5-1, 5-2, 5-7, 2-1, 2-3)
+
+const pass = findRun((r) => r.kind === 'run' && r.outcome === 'PASS')
+const go = (h: string) => {
+  window.location.hash = h
+}
+
+/** 기록의 팀 테스트 결과만 바꾼 사본. 판정(outcome)은 건드리지 않는다 */
+function withTests(base: RunDetail, id: string, failed: Partial<Record<VersionName, number>>): RunDetail {
+  const record = structuredClone(base.record!)
+  for (const v of ['BASE', 'A', 'B', 'MERGED'] as VersionName[]) {
+    const n = failed[v] ?? 0
+    record.executions![v]!.teamTests = { status: n ? 'FAILED' : 'PASSED', tests: 5, failed: n }
+  }
+  return { ...base, runId: id, record }
+}
+
+/** 실행 환경을 준비하지 못해 아무 버전도 돌리지 못한 판단 보류 */
+function inconclusive(base: RunDetail, id: string, reasons: string[], environmentError?: string): RunDetail {
+  const record = structuredClone(base.record!)
+  delete record.executions
+  Reflect.deleteProperty(record, 'checks')
+  if (environmentError) record.environmentError = environmentError
+  return { ...base, runId: id, outcome: 'INCONCLUSIVE', reasons, violations: [], violationCount: 0, record }
+}
+
+describe('합친 결과에서만 팀 테스트가 실패한 통과', () => {
+  beforeEach(() => go(''))
+
+  it('판정은 그대로 두되 초록 "문제 없음"으로 말하지 않는다', () => {
+    const run = withTests(detail(pass), 'T-MERGED-ONLY', { MERGED: 3 })
+    expect(run.outcome).toBe('PASS')
+    const s = storyOf(run)
+    expect(s.tone).toBe('warn')
+    expect(s.word).not.toBe('문제 없음')
+    expect(s.headline).toBe('규칙은 지켜졌지만, 합친 결과에서만 팀 테스트가 실패했습니다')
+    expect(s.detail).toContain('5개 중 3개 실패')
+    expect(teamTestWarning(run)).toMatchObject({ mergedOnly: true, failed: ['MERGED'] })
+    expect(nextStep(run, [])?.action?.path).toBe('/runs/T-MERGED-ONLY/detail?v=MERGED')
+  })
+
+  it('팀 테스트가 모두 통과한 통과는 전처럼 "문제 없음"이고, "모든 버전이 기대대로"라는 말은 쓰지 않는다', () => {
+    const run = withTests(detail(pass), 'T-ALL-OK', {})
+    const s = storyOf(run)
+    expect(s).toMatchObject({ tone: 'ok', word: '문제 없음' })
+    expect(s.detail).not.toContain('기대대로')
+    expect(teamTestWarning(run)).toBeNull()
+  })
+
+  it('한쪽 브랜치에서도 실패했으면 합쳐서 생긴 문제라고 하지 않고, 실패한 버전을 알린다', () => {
+    const run = withTests(detail(pass), 'T-BRANCH', { A: 1, MERGED: 1 })
+    const w = teamTestWarning(run)
+    expect(w).toMatchObject({ mergedOnly: false, failed: ['A', 'MERGED'] })
+    expect(w?.text).toContain('A, MERGED')
+    expect(storyOf(run).word).toBe('문제 없음')
+  })
+
+  it('화면 맨 위에 경고가 보인다', async () => {
+    const run = withTests(detail(pass), 'T-MERGED-ONLY', { MERGED: 3 })
+    go('#/runs/T-MERGED-ONLY')
+    render(<App api={fakeApi({ 'T-MERGED-ONLY': run })} />)
+    expect(await screen.findByRole('heading', { name: '규칙은 지켜졌지만, 합친 결과에서만 팀 테스트가 실패했습니다' })).toBeInTheDocument()
+    expect(screen.getByText(/합친 결과에서만 팀 테스트가 실패했습니다\(5개 중 3개 실패\)/)).toBeInTheDocument()
+    expect(screen.queryByText('문제 없음')).not.toBeInTheDocument()
+  })
+})
+
+describe('판정하지 못한 이유', () => {
+  beforeEach(() => go(''))
+
+  it('같은 이유가 네 버전에서 나오면 한 번만 말하고 괄호 안 설명을 살린다', () => {
+    const why = 'OBSERVATION_INVALID(규칙 RULE_1, 표 products: stok 필드가 없음. 있는 필드: id, stock)'
+    expect(reasonSummary(['BASE', 'A', 'B', 'MERGED'].map((v) => `${v}:${why}`))).toEqual([
+      '네 버전 모두: 규칙을 적용할 수 없음: 규칙 RULE_1, 표 products: stok 필드가 없음. 있는 필드: id, stock',
+    ])
+    expect(reasonSummary(['B:BUILD_FAILED', 'MERGED:BUILD_FAILED', 'RULE_NOT_EVALUATED:R1'])).toEqual(['B, MERGED: 빌드 실패', 'RULE_NOT_EVALUATED R1'])
+    expect(reasonLabel('B:BUILD_FAILED')).toBe('B 빌드 실패')
+    expect(reasonLabel('IMAGE_UNAVAILABLE')).toBe('실행 이미지를 받지 못함')
+  })
+
+  it('이미지를 받지 못한 것을 Docker가 꺼졌다고 하지 않고, 실제 이유 한 줄과 할 일을 맨 위에 보여 준다', async () => {
+    const error = '실행 이미지 eclipse-temurin:21-jre을(를) 받지 못함: toomanyrequests: You have reached your unauthenticated pull rate limit.'
+    const run = inconclusive(detail(pass), 'T-IMAGE', ['IMAGE_UNAVAILABLE'], error)
+    go('#/runs/T-IMAGE')
+    render(<App api={fakeApi({ 'T-IMAGE': run })} />)
+    expect(await screen.findByText(/^실행 이미지를 받지 못함\. 문제가 없다는 뜻이 아닙니다\.$/)).toBeInTheDocument()
+    expect(screen.getByText(error)).toBeInTheDocument()
+    expect(screen.queryByText(/Docker가 꺼져 있어 각 버전을/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^Docker는 켜져 있지만, 각 버전을 띄울 실행 이미지/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '해결 방법 보기' })).toHaveAttribute('href', expect.stringContaining('/help/errors/IMAGE_UNAVAILABLE'))
+  })
+
+  it('판정하지 못한 실행의 버전 칸은 "규칙 충족"이 아니라 "판정 못 함"이다', async () => {
+    const base = detail(pass)
+    const record = structuredClone(base.record!)
+    Reflect.deleteProperty(record, 'checks')
+    const run: RunDetail = { ...base, runId: 'T-NOCHECK', outcome: 'INCONCLUSIVE', reasons: ['MERGED:OBSERVATION_INVALID(규칙 R1, 표 t: x 필드가 없음. 있는 필드: id)'], record }
+    go('#/runs/T-NOCHECK')
+    render(<App api={fakeApi({ 'T-NOCHECK': run })} />)
+    expect((await screen.findAllByText('판정 못 함')).length).toBe(4)
+    expect(screen.queryByText('규칙 충족')).not.toBeInTheDocument()
+  })
+})
+
+describe('끝내지 못한 점검을 다시 돌렸을 때', () => {
+  beforeEach(() => go(''))
+
+  it('원래 점검이 판단 보류였으면 "다른 점이 있습니다"가 아니라 끝내지 못했다고 알린다', async () => {
+    const parent = inconclusive(detail(pass), 'T-PARENT', ['IMAGE_UNAVAILABLE'])
+    const child: RunDetail = { ...detail(pass), runId: 'T-CHILD', kind: 'replay', parentRunId: 'T-PARENT', comparedToParent: { sameInput: true, sameVersions: true, sameObservations: false, sameVerdict: false } }
+    go('#/runs/T-CHILD')
+    render(<App api={fakeApi({ 'T-PARENT': parent, 'T-CHILD': child })} />)
+    expect(await screen.findByText('원래 점검은 끝내지 못했고, 이번에는 판정까지 갔습니다')).toBeInTheDocument()
+    expect(screen.queryByText('원래 점검과 다른 점이 있습니다')).not.toBeInTheDocument()
+  })
+
+  it('원래 점검이 판정까지 갔는데 결과가 다르면 전처럼 다른 점을 알린다', async () => {
+    const child: RunDetail = { ...detail(pass), runId: 'T-CHILD2', kind: 'replay', parentRunId: pass, comparedToParent: { sameInput: true, sameVersions: true, sameObservations: false, sameVerdict: false } }
+    go('#/runs/T-CHILD2')
+    render(<App api={fakeApi({ 'T-CHILD2': child })} />)
+    expect(await screen.findByText('원래 점검과 다른 점이 있습니다')).toBeInTheDocument()
+  })
+})

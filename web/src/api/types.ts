@@ -154,6 +154,8 @@ export interface RunRecord {
   ruleVersion: string
   versions: Partial<Record<VersionName, string>>
   merge: { clean: boolean; conflictFiles: string[]; gitOutput: string }
+  /** 실행 환경(Docker, 실행 이미지)을 준비하지 못했을 때 실행기가 남긴 원인 한 줄 */
+  environmentError?: string
   environment?: {
     isolation: string
     id: string

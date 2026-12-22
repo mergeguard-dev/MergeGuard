@@ -159,7 +159,7 @@ RunSummary의 모든 필드에 다음이 붙는다.
 ```
 
 - `versions` — 네 버전(+FIXED) 커밋 ID. 실행 전, 또는 버전 해석 전에 끝났으면 값이 `null`.
-- `violations` — 판정 모듈의 findings 그대로(MERGED에서 처음 위반한 규칙과 근거). `reasons`는 INCONCLUSIVE 이유 코드(예 `BUILD_FAILED`, `FEATURE_MISMATCH`, `ISOLATION_UNAVAILABLE`).
+- `violations` — 판정 모듈의 findings 그대로(MERGED에서 처음 위반한 규칙과 근거). `reasons`는 INCONCLUSIVE 이유 코드(예 `BUILD_FAILED`, `FEATURE_MISMATCH`, `ISOLATION_UNAVAILABLE`, `IMAGE_UNAVAILABLE`). `ISOLATION_UNAVAILABLE`은 Docker 데몬에 닿지 못한 것이고, `IMAGE_UNAVAILABLE`은 Docker는 켜져 있는데 실행 이미지를 받거나 확인하지 못한 것이다(2026-12-22부터 나눔. 그 전 기록에는 둘 다 `ISOLATION_UNAVAILABLE`로 남아 있다). 두 경우 모두 원인 한 줄이 `record.environmentError`에 있다.
 - `violations`·`reasons`·`record`·`ruleVersion`·`seed` — `done`이 되기 전에는 `null`.
 - `progress` — `running`일 때만 값이 있다(그 외 `null`). 예 `{"BASE":"observed","A":"running","B":"pending","MERGED":"pending"}`. 값: `pending`(시작 전), `running`(빌드·실행 중), `observed`(관측 기록 남김), `finished`(관측 없이 끝남, 빌드 실패 등). 실행기의 버전 폴더와 observation.json 존재로 추정한 값이므로 최종 결과는 `record.executions`를 본다. 실행기가 병합 단계에 있을 때는 모두 `pending`이다.
 - `comparedToParent` — 재실행일 때만: `{ "sameInput": true, "sameVersions": true, "sameObservations": true, "sameVerdict": true }`.

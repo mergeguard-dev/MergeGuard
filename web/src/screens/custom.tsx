@@ -48,6 +48,14 @@ export function CustomImpact({ run, version }: { run: RunDetail; version: Versio
 function CustomFindings({ run, version }: { run: RunDetail; version: VersionName }) {
   const text = useRuleText(run)
   const list = findingsIn(run, version)
+  if (list.length === 0 && run.outcome === 'INCONCLUSIVE') {
+    // 판정하지 못한 실행에서 "모두 지켰습니다"라고 하면 위의 "판단 보류"와 어긋난다
+    return run.record?.checks?.[version]?.passed === true ? (
+      <Badge tone="muted">이 버전만 보면 위반이 없습니다. 다른 버전을 비교하지 못해 전체 판정은 보류입니다</Badge>
+    ) : (
+      <Badge tone="warn">판정 못 함: 이 버전에는 규칙을 적용하지 못했습니다</Badge>
+    )
+  }
   if (list.length === 0) return <Badge tone="ok">이 버전은 승인한 규칙을 모두 지켰습니다</Badge>
   return (
     <ul className="interactions">

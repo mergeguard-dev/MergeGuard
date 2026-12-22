@@ -172,6 +172,10 @@ final class FourVersionRunner {
             try {
                 isolation = "docker".equals(req.isolation()) ? Isolation.Docker.prepare(req.image(), work)
                         : new Isolation.LocalProcess();
+            } catch (Isolation.Docker.PrepareFailed e) {
+                // Docker가 꺼진 것과 이미지를 받지 못한 것을 다른 이유로 알린다(둘 다 판정 보류다)
+                record.put("environmentError", e.getMessage());
+                return finish(started, inconclusive(e.code()));
             } catch (IOException e) {
                 record.put("environmentError", e.getMessage());
                 return finish(started, inconclusive("ISOLATION_UNAVAILABLE"));

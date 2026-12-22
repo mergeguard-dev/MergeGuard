@@ -100,27 +100,54 @@ interface Isolation {
         }
 
         /**
+         * 준비하지 못한 이유를 나눠 알린다. Docker가 꺼진 것과 이미지를 받지 못한 것은 사용자가 할 일이 다르다.
+         * code는 판정 보류 이유로 그대로 나간다.
+         */
+        static final class PrepareFailed extends IOException {
+            /** Docker 데몬에 닿지 못함 */
+            static final String DOCKER_OFF = "ISOLATION_UNAVAILABLE";
+            /** Docker는 켜져 있으나 실행 이미지를 받거나 확인하지 못함(내려받기 한도, 오프라인, 프록시, 틀린 이미지 이름) */
+            static final String IMAGE = "IMAGE_UNAVAILABLE";
+            private final String code;
+
+            PrepareFailed(String code, String message) {
+                super(message);
+                this.code = code;
+            }
+
+            String code() {
+                return code;
+            }
+        }
+
+        /**
          * @param image       태그 또는 다이제스트 참조
          * @param scratchRoot 관측 프로그램 사본을 둘 임시 폴더
-         * @return 준비 실패 시 예외 메시지에 원인을 담는다
+         * @return 준비 실패 시 {@link PrepareFailed}에 이유 코드와 원인을 담는다
          */
         static Docker prepare(String image, Path scratchRoot) throws IOException {
-            Exec.Result info = Exec.run(List.of("docker", "info", "--format", "{{.ServerVersion}}"), null,
+            return prepare(image, scratchRoot, "docker");
+        }
+
+        /** @param docker 부를 docker 명령. 테스트에서 가짜 명령으로 바꾼다 */
+        static Docker prepare(String image, Path scratchRoot, String docker) throws IOException {
+            Exec.Result info = Exec.run(List.of(docker, "info", "--format", "{{.ServerVersion}}"), null,
                     Duration.ofSeconds(20));
             if (!info.ok()) {
-                throw new IOException("Docker 데몬에 연결하지 못함: " + info.output().strip());
+                throw new PrepareFailed(PrepareFailed.DOCKER_OFF, "Docker 데몬에 연결하지 못함: " + info.output().strip());
             }
-            Exec.Result inspect = inspectDigest(image);
+            Exec.Result inspect = inspectDigest(docker, image);
             if (!inspect.ok()) {
-                Exec.Result pull = Exec.run(List.of("docker", "pull", "--quiet", image), null, Duration.ofMinutes(5));
+                Exec.Result pull = Exec.run(List.of(docker, "pull", "--quiet", image), null, Duration.ofMinutes(5));
                 if (!pull.ok()) {
-                    throw new IOException("이미지를 받지 못함: " + pull.output().strip());
+                    throw new PrepareFailed(PrepareFailed.IMAGE, "실행 이미지 " + image + "을(를) 받지 못함: "
+                            + (pull.timedOut() ? "5분 안에 끝나지 않음" : lastLine(pull.output())));
                 }
-                inspect = inspectDigest(image);
+                inspect = inspectDigest(docker, image);
             }
             String digestRef = inspect.ok() ? inspect.output().strip() : "";
             if (digestRef.isEmpty()) {
-                throw new IOException("이미지 다이제스트를 확인하지 못함: " + image);
+                throw new PrepareFailed(PrepareFailed.IMAGE, "실행 이미지 " + image + "의 다이제스트를 확인하지 못함");
             }
 
             // 관측 프로그램(이 실행기의 클래스패스)을 컨테이너에 읽기 전용으로 넘길 사본
@@ -141,8 +168,15 @@ interface Isolation {
             return new Docker(digestRef, dir, String.join(":", cp));
         }
 
-        private static Exec.Result inspectDigest(String image) {
-            return Exec.run(List.of("docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image),
+        /** docker가 남긴 글의 마지막 줄. 원인(429, 연결 실패 등)은 보통 끝줄에 있다 */
+        static String lastLine(String output) {
+            String[] lines = output.strip().split("\\R");
+            String last = lines[lines.length - 1].strip();
+            return last.isEmpty() ? "원인을 알 수 없음" : last.length() > 300 ? last.substring(0, 300) + "…" : last;
+        }
+
+        private static Exec.Result inspectDigest(String docker, String image) {
+            return Exec.run(List.of(docker, "image", "inspect", "--format", "{{index .RepoDigests 0}}", image),
                     null, Duration.ofSeconds(20));
         }
 
