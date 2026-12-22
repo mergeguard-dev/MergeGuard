@@ -147,7 +147,8 @@ Note: the MergeGuard repository itself uses a repository secret `AI_API_KEY` to 
 ## How to tell it worked
 
 - The top of the **연결** ("Connect") screen shows "연결됨: service (model)" ("Connected").
-- **연결 시험** ("Test connection") sends one short message and says which model answered (key-based services charge a tiny amount).
+- Connecting with a key sends one short message right after saving to check that the service answers (from the release after 0.11.0). If it does not, the screen shows "저장했지만 답이 오지 않음" ("Saved, but no answer") with the reason instead of "연결됨".
+- **연결 시험** ("Test connection") sends one short message at any time and says which model answered (key-based services charge a tiny amount).
 - For Claude Code, check that `mergeguard` is connected in `/mcp`.
 
 ## Common errors
