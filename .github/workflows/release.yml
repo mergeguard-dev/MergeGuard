@@ -127,6 +127,7 @@ jobs:
           echo "결과: $ST"
           [ "$ST" = "done VIOLATION" ] || { curl -s "http://127.0.0.1:18080/api/runs/$RUN/log" | tail -n 80; exit 1; }
           # 다른 창에서 켠 서버를 찾아 상태를 보이고 끈다. 등록한 프로젝트 목록도 본다.
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg/home" MERGEGUARD_BIN="$RUNNER_TEMP/mg/bin"
           "$MERGEGUARD_BIN/mergeguard" status | tee "$RUNNER_TEMP/status.txt"
           grep -q "켜져 있습니다: http://127.0.0.1:18080" "$RUNNER_TEMP/status.txt"
           "$MERGEGUARD_BIN/mergeguard" list
