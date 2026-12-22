@@ -87,6 +87,28 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
     expect(within(section).getByLabelText('규칙 id')).not.toBeDisabled()
   })
 
+  it('요청이 성공해야 함 규칙은 표 대신 연결 파일의 요청을 고른다', async () => {
+    const calls: string[] = []
+    const steps = ['로그인: POST /api/login', '지표 조회: POST /api/metrics (METRICS 기능이 켜진 버전만)']
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => ({ ...human, steps }),
+      getRules: async () => set([]),
+      draftRule: async (_id, requirement, rule) => {
+        calls.push(`${requirement}:${JSON.stringify(rule)}`)
+        return set([])
+      },
+    })
+    render(<App api={api} />)
+    await userEvent.type(await screen.findByLabelText('지켜야 할 것'), '읽기 전용 사용자도 지표를 조회할 수 있다')
+    await userEvent.selectOptions(screen.getByLabelText('규칙 종류'), 'succeeds')
+    expect(screen.queryByLabelText('볼 표')).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('성공해야 할 요청'), '지표 조회')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(calls.at(-1)).toBe('읽기 전용 사용자도 지표를 조회할 수 있다:{"id":"RULE_1","title":"읽기 전용 사용자도 지표를 조회할 수 있다","type":"succeeds","step":"지표 조회"}')
+    expect(ruleToForm({ type: 'succeeds', step: '지표 조회' })).toMatchObject({ kind: 'succeeds', f: { step: '지표 조회' } })
+  })
+
   it('지우기는 한 번 더 확인하고, 그만두면 지우지 않는다', async () => {
     const calls: string[] = []
     const api = fakeApi({}, calls, {

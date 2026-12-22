@@ -24,14 +24,17 @@ export function draftSource(by: { tool: string; model?: string | null }): string
   return by.model ? `${tool} (${by.model})` : tool
 }
 
-type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap'
+type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap' | 'succeeds'
 const RULE_KINDS: { kind: RuleKind; label: string; hint: string }[] = [
   { kind: 'each', label: '각 행의 값 비교', hint: '표의 모든 행에서 한 필드가 조건을 지켜야 합니다. 예: 결제 금액은 0 이상' },
   { kind: 'unique', label: '중복 없음', hint: '고른 필드 조합이 표에 한 번만 나와야 합니다. 예: 같은 학생에게 같은 공지는 한 번' },
   { kind: 'group', label: '묶어서 개수·합계 비교', hint: '같은 값끼리 묶은 행 수나 합계가 조건을 지켜야 합니다. 예: 방마다 예약은 3건 이하' },
   { kind: 'perInput', label: '입력의 대상마다 행 수 비교', hint: '입력에 적은 대상마다 일치하는 행 수가 조건을 지켜야 합니다. 예: 신청한 학생마다 알림 1건' },
   { kind: 'noOverlap', label: '구간 겹침 없음', hint: '같은 대상의 시작~끝 구간이 서로 겹치면 안 됩니다(맞닿는 것은 허용). 예: 한 방의 예약 시간' },
+  { kind: 'succeeds', label: '요청이 성공해야 함', hint: '고른 요청은 보낼 때마다 성공(2xx)해야 합니다. 합친 뒤 권한이나 조건에 막혀 거절되면 위반입니다. 예: 읽기 전용 사용자도 지표를 조회할 수 있다' },
 ]
+/** 서버가 준 요청 목록("이름: POST /주소 (…)")에서 이름만 꺼낸다 */
+export const stepNames = (steps: string[]): string[] => steps.map((s) => /^(.*): (?:GET|POST|PUT|PATCH|DELETE) \//.exec(s)?.[1] ?? s)
 const OPS: { op: string; label: string }[] = [
   { op: '>=', label: '이상 (>=)' },
   { op: '<=', label: '이하 (<=)' },
@@ -52,7 +55,7 @@ const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Num
 export function ruleToForm(rule: Record<string, unknown> | null | undefined): { kind: RuleKind; table: string; f: Record<string, string> } | null {
   if (!rule || !RULE_KINDS.some((k) => k.kind === rule.type)) return null
   const f: Record<string, string> = { op: '>=', aggregate: 'count' }
-  for (const k of ['field', 'op', 'aggregate', 'values', 'itemField', 'start', 'end']) if (typeof rule[k] === 'string') f[k] = rule[k] as string
+  for (const k of ['field', 'op', 'aggregate', 'values', 'itemField', 'start', 'end', 'step']) if (typeof rule[k] === 'string') f[k] = rule[k] as string
   for (const k of ['subject', 'by']) if (Array.isArray(rule[k])) f[k] = (rule[k] as unknown[]).join(', ')
   if (rule.right !== undefined && rule.right !== null) f.right = String(rule.right)
   return { kind: rule.type as RuleKind, table: typeof rule.table === 'string' ? rule.table : '', f }
@@ -65,6 +68,7 @@ export function ruleToForm(rule: Record<string, unknown> | null | undefined): { 
 export function RuleForm({
   id,
   tables,
+  steps,
   taken,
   open,
   onAdded,
@@ -75,6 +79,8 @@ export function RuleForm({
 }: {
   id: string
   tables: string[]
+  /** 연결 파일의 요청 이름. "요청이 성공해야 함" 규칙이 고를 것 */
+  steps: string[]
   taken: string[]
   open: boolean
   onAdded: (s: RuleSet) => void
@@ -99,7 +105,7 @@ export function RuleForm({
   const auto = `RULE_${taken.length + 1}`
   const build = (): Record<string, unknown> => {
     const id2 = ruleId.trim() || (taken.includes(auto) ? `RULE_${Date.now() % 100000}` : auto)
-    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, table }
+    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, ...(kind === 'succeeds' ? {} : { table }) }
     switch (kind) {
       case 'each':
         return { ...base, subject: list(v('subject')), field: v('field'), op: v('op'), right: rightValue(v('right')) }
@@ -111,6 +117,8 @@ export function RuleForm({
         return { ...base, values: v('values'), ...(v('itemField') ? { itemField: v('itemField') } : {}), field: v('field'), op: v('op'), right: rightValue(v('right')) }
       case 'noOverlap':
         return { ...base, by: list(v('by')), subject: list(v('subject')), start: v('start'), end: v('end') }
+      case 'succeeds':
+        return { ...base, step: f.step ?? steps[0] }
     }
   }
   const save = async () => {
@@ -131,7 +139,7 @@ export function RuleForm({
     }
   }
   // 표의 필드를 적는 칸. 나머지 칸(비교할 값, 입력의 대상)은 표의 필드가 아니다
-  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'] }
+  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'], succeeds: [] }
   const seen = observed?.find((o) => o.table === table)
   const known = seen && seen.fields.length > 0 ? seen.fields : null
   const unknown = known ? [...new Set(TABLE_FIELDS[kind].flatMap((k) => list(v(k))))].filter((name) => !known.includes(name)) : []
@@ -183,21 +191,37 @@ export function RuleForm({
           </select>
           <small className="dim">{RULE_KINDS.find((k) => k.kind === kind)?.hint}</small>
         </label>
-        <label className="rule-field">
-          <span>표</span>
-          <select value={table} onChange={(e) => setTable(e.target.value)} aria-label="볼 표">
-            {tables.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <small className="dim">
-            {known
-              ? `연결 시험(${observedOn ?? '마지막'})에서 본 필드: ${known.join(', ')}`
-              : '결과로 읽을 표입니다. 위 1단계의 연결 시험을 통과시키면 이 표의 필드 이름을 여기서 고를 수 있습니다.'}
-          </small>
-        </label>
+        {kind === 'succeeds' ? (
+          <label className="rule-field">
+            <span>요청</span>
+            <select value={f.step ?? steps[0]} onChange={set('step')} aria-label="성공해야 할 요청">
+              {[...new Set([...steps, ...(f.step ? [f.step] : [])])].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <small className="dim">
+              연결 파일의 요청 가운데 하나입니다. 한쪽 브랜치에만 있는 요청이면 연결 파일의 기능 구분(features)도 적어 두세요. 그래야 그 기능이 없는 버전의 거절을 원래 있던 문제로 읽지 않습니다. 404와 5xx는 위반이 아니라 실행 실패(판단 보류)로 남습니다.
+            </small>
+          </label>
+        ) : (
+          <label className="rule-field">
+            <span>표</span>
+            <select value={table} onChange={(e) => setTable(e.target.value)} aria-label="볼 표">
+              {tables.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <small className="dim">
+              {known
+                ? `연결 시험(${observedOn ?? '마지막'})에서 본 필드: ${known.join(', ')}`
+                : '결과로 읽을 표입니다. 위 1단계의 연결 시험을 통과시키면 이 표의 필드 이름을 여기서 고를 수 있습니다.'}
+            </small>
+          </label>
+        )}
         {known && (
           <datalist id={fieldList}>
             {known.map((name) => (
@@ -256,7 +280,7 @@ export function RuleForm({
         </p>
       )}
       <div className="proposal-actions">
-        <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || !table}>
+        <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || (kind === 'succeeds' ? steps.length === 0 : !table)}>
           {editing ? '고친 규칙 다시 넣기' : '규칙 초안 넣기'}
         </ActionButton>
         {editing && (

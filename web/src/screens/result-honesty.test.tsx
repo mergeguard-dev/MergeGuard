@@ -6,7 +6,7 @@ import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { cellState } from '../model/run'
-import { listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
+import { failedAfterMerge, listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
 import { mockAnalysis } from '../test/analysis'
 import { asFailed, asRunning, fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
@@ -246,5 +246,29 @@ describe('점검이 도는 동안', () => {
     go('#/runs/T-RUNNING')
     render(<App api={fakeApi({ 'T-RUNNING': run })} />)
     expect((await screen.findByRole('timer')).textContent).toMatch(/^지난 시간 1분 2[5-9]초$/)
+  })
+})
+
+describe('브랜치에서 되던 요청이 합친 결과에서만 거절됨', () => {
+  const note = (rules: string[]) => [{ step: '지표 조회', before: { BASE: 'SKIPPED', A: 'SKIPPED', B: '200' }, merged: '403', rules }]
+  const withNote = (id: string, rules: string[] = []): RunDetail => ({ ...detail(pass), runId: id, record: { ...structuredClone(detail(pass).record!), failedAfterMerge: note(rules) } })
+
+  it('규칙이 없어 통과해도 초록 "문제 없음"으로 말하지 않고 화면에 알린다', async () => {
+    const run = withNote('T-REFUSED')
+    expect(storyOf(run)).toMatchObject({ tone: 'warn', word: '규칙 위반 없음 · 확인 필요' })
+    go('#/runs/T-REFUSED')
+    render(<App api={fakeApi({ 'T-REFUSED': run })} />)
+    expect(await screen.findByText(/요청 "지표 조회": B에서는 성공했는데 합친 결과에서는 응답 403입니다/)).toBeInTheDocument()
+  })
+
+  it('규칙이 잡은 위반은 요청 이름과 응답으로 말하고 같은 알림을 되풀이하지 않는다', () => {
+    const run: RunDetail = {
+      ...withNote('T-CAUGHT', ['READ']),
+      outcome: 'VIOLATION',
+      violationCount: 1,
+      violations: [{ rule: 'READ', subjectId: '지표 조회', classification: 'MERGE_ONLY', firstSeen: 'MERGED', violatedIn: ['MERGED'], presentInMerged: true, resolvedInFixed: null, expected: '성공(2xx)', actual: '응답 403' }],
+    }
+    expect(storyOf(run).headline).toBe('합치면 "지표 조회" 요청이 거절됩니다 (응답 403)')
+    expect(failedAfterMerge(run)).toEqual([])
   })
 })

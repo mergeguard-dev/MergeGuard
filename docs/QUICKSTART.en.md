@@ -111,7 +111,7 @@ It lists the requests sent identically to all four versions and the addresses th
 | `features[].whenText` | For a feature that adds a method or address to an existing file instead of a new file. The feature counts as present only in versions where that file contains this text. `{"name":"LOST","whenFile":"src/main/java/…/LoanController.java","whenText":"/{id}/lost"}` |
 | `steps[]` | Requests to send, in order: `name`, `method`, `path`, `body`. With `feature`, the request is sent only to versions that have that feature |
 | `steps[].forEach` | Name an input array such as `"$orders"` to send once per item. Use `"$item.id"`, or `{item.id}` in a path |
-| `steps[].accept` | 4xx codes to treat as a normal refusal (not 404). 2xx is always normal and 5xx is always a run failure |
+| `steps[].accept` | 4xx codes (not 404) for a request that is allowed to be refused. 2xx is always normal and 5xx is always a run failure. If a request that worked on a branch is refused only in the merged result, do not list the code here. Write a `succeeds` rule instead (section 4) |
 | `observe[]` | An observation table name and the GET address to read. The response must be an array of rows. If it is wrapped, as in `{"content":[…]}`, give the array's place with `rowsAt: "content"`. One row is one subject; values are numbers, strings or booleans |
 | `inputSchema` | JSON Schema of the input `values`. Inputs produced by AI are validated with it too |
 | `exampleInput` | An example input, used for registration and the connection test |
@@ -187,7 +187,7 @@ You get the response code of every request, the observed rows, and the build and
 
 Claude drafts the rule, and only what a person reads and approves is used for verdicts. Approve on the screen or in a terminal you opened yourself. To write a rule yourself, make a file and submit it as a draft (approval is separate in the same way).
 
-To write one on the screen without AI, open "양식으로 규칙 쓰기" (Write a rule with the form) under "지켜야 할 규칙" (Rules to keep) on the project screen. Write what must hold in one sentence, choose the kind (compare a value in every row, no duplicates, compare a count or sum per group, compare rows per input item, no overlapping ranges) and the table, fill in the fields for that kind, and press "규칙 초안 넣기" (Add rule draft). The list then shows a "검사 방법" (How it is checked) sentence that the server produced by reading the rule. Read whether that sentence matches what you meant, then approve. The field names you can use are in the rows of the connection test output. Items the form lacks, such as `whenFeature`, go in through a file as below.
+To write one on the screen without AI, open "양식으로 규칙 쓰기" (Write a rule with the form) under "지켜야 할 규칙" (Rules to keep) on the project screen. Write what must hold in one sentence, choose the kind (compare a value in every row, no duplicates, compare a count or sum per group, compare rows per input item, no overlapping ranges, a request must succeed) and the table (for "a request must succeed", a request from the connection file instead), fill in the fields for that kind, and press "규칙 초안 넣기" (Add rule draft). The list then shows a "검사 방법" (How it is checked) sentence that the server produced by reading the rule. Read whether that sentence matches what you meant, then approve. The field names you can use are in the rows of the connection test output. Items the form lacks, such as `whenFeature`, go in through a file as below.
 
 ```json
 {"requirement": "쿠폰과 포인트를 함께 써도 결제 금액은 0원보다 작아지면 안 된다",
@@ -212,8 +212,23 @@ A rule that was approved by mistake or has wrong content is fixed in the rule li
 | `group` | The sum of reserved quantity per product is at most the stock |
 | `perInput` | Every order in the input has exactly one payment record |
 | `noOverlap` | Booking times for the same room do not overlap |
+| `succeeds` | A read-only user can still query metrics. One request from the connection file (`step`) must succeed (2xx) every time it is sent |
 
-Requirements these five cannot express (comparing several tables, change over time and so on) cannot be judged yet.
+**Catching a request that is refused after the merge.** When one branch tightens a permission or a condition and the other adds a new address, each works alone and yet the merged result can answer 403. The stored data does not change, so a rule that reads tables cannot see it. `succeeds` names a `steps[].name` instead of a table.
+
+```json
+{"requirement": "읽기 전용 사용자도 지표를 조회할 수 있다",
+ "rule": {"id": "READER_CAN_QUERY", "title": "읽기 전용 사용자도 지표를 조회할 수 있다",
+          "type": "succeeds", "step": "읽기 전용 사용자가 지표 조회"}}
+```
+
+- A 4xx other than 404 is a violation, even when the code is listed in that step's `accept`. A 404 or 5xx may mean a broken app or a wrong address, so it is left as inconclusive and not called a violation.
+- If only one branch has the request, write `features` and that step's `feature`. The request is then not sent to versions without the feature, and their responses are not counted. Without it, a refusal in BASE can make the result read as a problem that existed before the merge.
+- A request sent several times through `forEach` is judged one by one (`주문 #2` is the second one).
+- If a later request needs a value (`save`) that the refused request should have returned, the run stops there. The result is then inconclusive, not a violation, and the reason also names the request that was refused first.
+- Even without a rule, the result screen and the terminal tell you when a request that succeeded on a branch does not succeed in the merged result. The verdict and the exit code do not change.
+
+Requirements these six cannot express (comparing several tables, change over time and so on) cannot be judged yet.
 
 ## 5. Check before merging
 
@@ -376,6 +391,7 @@ When an error occurs, the screen shows a one-line cause and "해결 방법 보�
 | `BUILD_FAILED` | Look at build.log on the run screen. See whether `./gradlew bootJar test` (`mvn package` for Maven) works in the repository. Try a single branch first with `mergeguard try` |
 | 404 or 5xx in the connection test | Match the addresses and bodies in `steps` to that branch's controllers. Put `feature` on requests for features that branch does not have |
 | The "기능 구분" (feature detection) check says it needs attention | The path in `features[].whenFile` exists on no branch, or the text in `whenText` is in that file on no branch. Check for a typo |
+| A request is refused (403 and so on) only in the merged result | The merge may have caused it, and listing the code in `accept` hides it. If the request must succeed, approve a `succeeds` rule and check again |
 | A 404 because the address exists only in some versions | 404 cannot go in `accept`. Put `feature` on that step and tell the versions apart in `features` (with `whenText` if there is no new file) |
 | An unknown Docker image is pulled during the connection test | The repository's own tests pulled it (Testcontainers and the like). `"runTests": false` in the connection file skips the tests |
 | A request or observation gets 401 or 403 | Look at `save` and `headers` of the login step. Make sure the login step was not skipped in that version |

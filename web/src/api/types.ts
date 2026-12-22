@@ -171,6 +171,8 @@ export interface RunRecord {
     buildCommand?: string
     limits?: Record<string, number>
   }
+  /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 판정에는 쓰지 않는 알림이다. rules는 그 요청을 보는 succeeds 규칙 */
+  failedAfterMerge?: { step: string; before: Partial<Record<VersionName, string>>; merged: string; rules: string[] }[]
   executions?: Partial<Record<VersionName, Execution>>
   checks: Partial<Record<VersionName, VersionCheck>>
   verdict: { outcome: Outcome; reasons: string[]; findings: Finding[]; fixedOnlyViolations: Finding[] }

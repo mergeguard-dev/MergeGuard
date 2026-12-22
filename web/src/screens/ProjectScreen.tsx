@@ -6,7 +6,7 @@ import { CiExport } from '../components/CiExport'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
 import { AdapterEditor, AdapterSummary, AutoSetup, TrialBox } from './ProjectAdapter'
-import { RuleForm, RuleRow, draftSource, openRuleForm } from './ProjectRules'
+import { RuleForm, RuleRow, draftSource, openRuleForm, stepNames } from './ProjectRules'
 
 /** 서버 등록 점검 항목(API.md checks[].name)의 화면 이름 */
 const CHECK_LABEL: Record<string, string> = { repo: '저장소', gradle: '빌드 도구', adapter: '연결 파일', features: '기능 구분', services: '함께 띄울 서비스', exampleInput: '예시 입력', rules: '규칙' }
@@ -120,6 +120,7 @@ export function ProjectScreen({ id }: { id: string }) {
                   key={editing ? `edit:${editing.id}:${editing.createdAt}` : 'new'}
                   id={id}
                   tables={(d.observe ?? []).map((o) => o.split(':')[0].trim())}
+                  steps={stepNames(d.steps ?? [])}
                   taken={rules.rules.map((r) => r.id)}
                   open={rules.rules.length === 0}
                   onAdded={onRules}

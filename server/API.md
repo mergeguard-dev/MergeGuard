@@ -345,6 +345,8 @@ Claude Code(`/mcp`)에만 나가는 오류 코드: `INVALID_ANALYSIS`, `NOT_IN_P
     "decision": { "status": "pending", "by": null, "via": null, "note": null, "at": null } } ] }
 ```
 
+`rule.type`은 `each`, `unique`, `group`, `perInput`, `noOverlap`, `succeeds`다. `succeeds`는 `table` 대신 `step`(연결 파일 `steps`의 `name`)을 받는다. 규칙과 관계없이, 브랜치에서 성공한 요청이 합친 결과에서 성공하지 못했으면 `record.failedAfterMerge`에 `[{ "step", "before": {"B": "200"}, "merged": "403", "rules": [그 요청을 보는 succeeds 규칙 id] }]`가 있다. 알림이고 판정(`outcome`)에는 쓰지 않는다. 없으면 필드가 없다.
+
 사람이 `adopted`로 정한 규칙만 판정에 쓴다. 공지·예약은 규칙이 판정 모듈에 고정되어 있어 `editable: false`이고 `rules`는 빈 목록이다.
 
 `custom` 실행의 입력은 `{ "caseId": "…", "domain": "custom", "values": { … } }`이고 `values`는 프로젝트의 `inputSchema`로 검사한다. `record.checks.<버전>`은 `{ "passed", "features", "tables": {"orders": 3}, "violations": ["…"], "responses": {…} }`, `record.executions.<버전>`에는 단계 이름별 응답 `responses`(`"200"`, `"SKIPPED"`)와 표별 행 수 `rowCounts`가 있다. 실행 기록의 `ruleVersion`은 `custom@<승인 규칙 해시 12자>`이고 `RuleSet.ruleVersion`은 `custom:<프로젝트>@<같은 해시>`다. 승인된 규칙이 없으면 `RuleSet.ruleVersion`은 `null`. 승인한 규칙 사본은 실행 기록에 함께 저장되고 재실행도 그 사본을 쓴다.

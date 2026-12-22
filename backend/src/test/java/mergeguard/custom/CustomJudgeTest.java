@@ -196,6 +196,81 @@ class CustomJudgeTest {
         assertFalse(missing.ok());
     }
 
+    // ---------- 요청이 성공해야 함(succeeds) ----------
+
+    static final String READ = "{'id':'READ','title':'t','type':'succeeds','step':'조회'}";
+
+    /** statuses가 비어 있으면 그 버전에 없는 기능이라 보내지 않은 것이다. */
+    static CustomObservation answered(Integer... statuses) {
+        List<Integer> list = List.of(statuses);
+        String joined = list.isEmpty() ? "SKIPPED" : String.join(",", list.stream().map(String::valueOf).distinct().toList());
+        return new CustomObservation(ObservationStatus.OK, List.of("COUPON"), Map.of("조회", joined), Map.of("t", List.of()),
+                list.isEmpty() ? Map.of() : Map.of("조회", list));
+    }
+
+    static Map<Version, CustomObservation> four(CustomObservation base, CustomObservation a, CustomObservation b, CustomObservation merged) {
+        return new EnumMap<>(Map.of(Version.BASE, base, Version.A, a, Version.B, b, Version.MERGED, merged));
+    }
+
+    @Test
+    void 한_브랜치에서_성공하던_요청이_병합본에서만_거절되면_MERGE_ONLY() {
+        // BASE와 A에는 아직 없는 요청이다. 양쪽에서 성공해야만 잡는다면 놓친다.
+        Map<Version, CustomObservation> obs = four(answered(), answered(), answered(200), answered(403));
+        obs.put(Version.FIXED, answered(200));
+        Verdict v = judge(READ, obs);
+        assertEquals(Outcome.VIOLATION, v.outcome());
+        Finding f = v.findings().get(0);
+        assertEquals("READ/조회", f.key().toString());
+        assertEquals(Classification.MERGE_ONLY, f.classification());
+        assertEquals(Boolean.TRUE, f.resolvedInFixed());
+        assertEquals("응답 403", f.evidence().get(Version.MERGED).actual());
+        assertEquals(Outcome.PASS, judge(READ, four(answered(), answered(), answered(200), answered(204))).outcome());
+    }
+
+    @Test
+    void 브랜치나_BASE에서_이미_거절되면_병합_탓으로_돌리지_않는다() {
+        assertEquals(Classification.BRANCH_FAILURE,
+                judge(READ, four(answered(200), answered(403), answered(200), answered(403))).findings().get(0).classification());
+        assertEquals(Classification.PRE_EXISTING,
+                judge(READ, four(answered(403), answered(403), answered(403), answered(403))).findings().get(0).classification());
+    }
+
+    @Test
+    void 반복_요청은_몇_번째가_거절됐는지_따로_본다() {
+        // 첫 요청은 전부터 거절됐고 둘째만 병합본에서 거절됐다. 한데 묶으면 둘째가 "전부터 있던 문제"에 가려진다.
+        Verdict v = judge(READ, four(answered(409, 200), answered(409, 200), answered(409, 200), answered(409, 409)));
+        assertEquals(List.of("READ/조회 #1:PRE_EXISTING", "READ/조회 #2:MERGE_ONLY"),
+                v.findings().stream().map(f -> f.key() + ":" + f.classification()).toList());
+    }
+
+    @Test
+    void 병합본에서_보내지_못했거나_실행이_끝나지_않으면_통과가_아니다() {
+        Verdict skipped = judge(READ, four(answered(200), answered(200), answered(200), answered()));
+        assertEquals(Outcome.INCONCLUSIVE, skipped.outcome());
+        assertEquals(List.of("STEP_NOT_RUN:조회"), skipped.reasons());
+        CustomObservation never = new CustomObservation(ObservationStatus.OK, List.of("COUPON"), Map.of(), Map.of("t", List.of()));
+        assertEquals(List.of("RULE_NOT_EVALUATED:READ"), judge(READ, four(never, never, never, never)).reasons());
+        Verdict failed = judge(READ, four(answered(200), answered(200), answered(200),
+                CustomObservation.failed(ObservationStatus.ENVIRONMENT_ERROR)));
+        assertEquals(Outcome.INCONCLUSIVE, failed.outcome());
+        CustomObservation noRecord = new CustomObservation(ObservationStatus.OK, List.of("COUPON"), Map.of("조회", "403"), Map.of());
+        Verdict missing = judge(READ, four(answered(200), answered(200), answered(200), noRecord));
+        assertEquals(Outcome.INCONCLUSIVE, missing.outcome());
+        assertTrue(missing.reasons().get(0).startsWith("MERGED:OBSERVATION_INVALID"), missing.reasons().toString());
+    }
+
+    @Test
+    void succeeds는_표가_아니라_연결_파일의_요청_이름을_받는다() {
+        assertErr("{'id':'READ','title':'t','type':'succeeds'}", "step: 필수 필드 누락");
+        assertErr("{'id':'READ','title':'t','type':'succeeds','step':'조회','table':'t'}", "table: 이 종류의 규칙에 없는 필드");
+        assertErr("{'id':'U','title':'t','type':'unique','by':['id']}", "table: 필수 필드 누락");
+        Adapter a = Adapter.parse(ADAPTER).value();
+        assertTrue(rule(READ).against(a).get(0).contains("[주문, 쿠폰]"), rule(READ).against(a).toString());
+        Rule ok = rule("{'id':'READ','title':'t','type':'succeeds','step':'쿠폰'}");
+        assertEquals(List.of(), ok.against(a));
+        assertTrue(ok.readable().contains("쿠폰") && ok.readable().contains("2xx"), ok.readable());
+    }
+
     // ---------- 도우미 ----------
 
     static JsonNode json(String s) {

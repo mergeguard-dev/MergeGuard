@@ -104,7 +104,7 @@ public class AutoSetup {
             the requests each branch adds. Every version starts empty in a fresh container.
 
             Rules are conditions that must hold in the observed tables after a run. Every rule has "id" \
-            (UPPER_SNAKE_CASE), "title", "type" and "table" (an observe name), plus exactly the fields of its type:
+            (UPPER_SNAKE_CASE), "title", "type" and "table" (an observe name; not for "succeeds"), plus exactly the fields of its type:
             - each: {"subject": ["id"], "field": "stock", "op": "<=", "right": "$stock"}. Every row must satisfy it. \
             "subject" names the columns that identify a row. "op" is one of ==, !=, <, <=, >, >=. "right" is a number, a \
             string, "$inputField", or {"field": "anotherColumn"} of the same row.
@@ -115,6 +115,9 @@ public class AutoSetup {
             "by" must not overlap in time.
             - perInput: {"values": "$orders", "itemField": "id", "field": "orderId", "op": "==", "right": 1}. For each \
             item of that input array, the number of rows whose "field" equals the item (its "itemField") is compared.
+            - succeeds: {"step": "place order"}. No "table". The request with that step name must get a 2xx response \
+            every time it is sent; a refusal (4xx except 404) breaks the rule. Use it when one branch changes who or what \
+            is allowed and the other adds or uses a request that must keep working.
             Do not add other fields to a rule.
             Propose at most three rules that this domain obviously requires for the data both branches touch. Base them on \
             what must be true, not on what the current code happens to do; the code may be wrong.

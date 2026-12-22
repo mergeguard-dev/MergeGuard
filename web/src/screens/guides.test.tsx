@@ -157,10 +157,10 @@ it('도움말 화면은 개념 설명과 자주 묻는 것을 오류 목록보�
   window.location.hash = '#/help'
   render(<App api={fakeApi()} />)
   const concepts = await screen.findByRole('heading', { name: '먼저 알아 둘 것' })
-  for (const title of ['MergeGuard가 하는 일', '어떤 저장소가 되나', '연결 파일(adapter.json)이란', '규칙 종류 다섯 가지', '결과 읽는 법'])
+  for (const title of ['MergeGuard가 하는 일', '어떤 저장소가 되나', '연결 파일(adapter.json)이란', '규칙 종류 여섯 가지', '결과 읽는 법'])
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-  // 규칙 종류 다섯 가지가 모두 표에 있다
-  for (const kind of ['each', 'unique', 'group', 'perInput', 'noOverlap']) expect(screen.getByText(new RegExp(`\\(${kind}\\)`))).toBeInTheDocument()
+  // 규칙 종류 여섯 가지가 모두 표에 있다
+  for (const kind of ['each', 'unique', 'group', 'perInput', 'noOverlap', 'succeeds']) expect(screen.getByText(new RegExp(`\\(${kind}\\)`))).toBeInTheDocument()
   expect(screen.getByText('AI가 꼭 있어야 하나요?')).toBeInTheDocument()
   const errors = screen.getByRole('heading', { name: '오류가 났을 때 할 일' })
   const faq = screen.getByRole('heading', { name: '자주 묻는 것' })
@@ -178,7 +178,7 @@ it('언어를 English로 바꾸면 메뉴와 도움말이 영어로 보이고 �
   await screen.findByRole('heading', { name: '도움말' })
   await userEvent.click(screen.getByRole('button', { name: 'English' }))
   expect(await screen.findByRole('heading', { name: 'Help' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'The five kinds of rule' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'The six kinds of rule' })).toBeInTheDocument()
   expect(screen.getByText('Do I need an AI?')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Check before merge' })).toHaveAttribute('href', '#/new')
   expect(document.documentElement.lang).toBe('en')

@@ -25,7 +25,7 @@ import { expectedRecipients, isNoticeCheck, isNoticeInput, noticeRows } from '..
 import { q1Existing, q2What, q3Fixed } from '../model/questions'
 import { cellState, columnsOf, type CellState } from '../model/run'
 import { href, navigate } from '../router'
-import { nextStep, storyOf, teamTestWarning, versionOk } from '../model/story'
+import { failedAfterMerge, nextStep, storyOf, teamTestWarning, versionOk } from '../model/story'
 import { BookingImpact, BookingMatrixRows, BookingSiblings, bookingFixRows } from './booking'
 import { CustomImpact } from './custom'
 import { isBookingCheck, isBookingInput } from '../model/booking'
@@ -122,6 +122,12 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
               </p>
             )}
             {done && run.outcome === 'INCONCLUSIVE' && reasonCodes(run).map((code) => <GuideHint key={code} code={code} from={`/runs/${run.runId}`} />)}
+            {done &&
+              failedAfterMerge(run).map((text) => (
+                <p key={text} className="verdict-warning" role="status">
+                  <StatusIcon tone="warn" /> {text}
+                </p>
+              ))}
             {done && testWarning && (
               <p className="verdict-warning" role="status">
                 <StatusIcon tone="warn" /> {testWarning.text}
