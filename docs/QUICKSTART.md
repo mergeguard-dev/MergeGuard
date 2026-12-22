@@ -315,6 +315,14 @@ AI가 없어도 위의 모든 단계를 끝낼 수 있다. 연결하면 연결 �
 
 토큰은 이 PC에만 저장되고, 저장소를 받아 오고 새로 고치는 데에만 쓴다.
 
+### PR마다 자동으로 점검하기
+
+여기까지 됐으면 같은 연결 파일과 승인한 규칙으로 GitHub Actions에서 PR마다 점검할 수 있다. 아래 명령이 저장소 폴더에 `mergeguard/adapter.json`, `mergeguard/rules.json`(승인한 규칙만), `.github/workflows/mergeguard.yml`을 쓴다. 커밋과 푸시는 직접 한다. 화면에서는 프로젝트 페이지의 "CI용 파일 받기"에서 같은 파일을 받는다. 자세한 것은 [GITHUB-ACTION.md](GITHUB-ACTION.md).
+
+```bash
+mergeguard export my-shop --workflow
+```
+
 ## 예시로 먼저 해 보기
 
 ```bash

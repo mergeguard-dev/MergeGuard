@@ -11,6 +11,25 @@ PR이 올라오면 그 브랜치와 합칠 대상 브랜치를 MergeGuard로 점
 | `mergeguard/adapter.json` | 연결 파일. 네 버전에 보낼 요청과 결과를 읽을 주소. 형식은 [QUICKSTART.md](QUICKSTART.md) 3번 |
 | `mergeguard/rules.json` | 지켜야 할 규칙. `{"requirement": 문장, "rule": {...}}` 하나 또는 그 배열. 형식은 [QUICKSTART.md](QUICKSTART.md) 4번 |
 
+### 화면에서 만든 것을 그대로 내보내기
+
+연결 파일과 규칙을 MergeGuard 화면이나 터미널에서 이미 만들고 승인했다면 손으로 옮겨 적지 않아도 된다.
+
+```sh
+mergeguard export my-shop --workflow      # 등록한 저장소 폴더에 쓴다
+mergeguard export my-shop ~/work/my-shop  # 다른 폴더에 쓴다 (화면에서 GitHub 주소로 불러온 프로젝트는 직접 복제한 폴더를 꼭 적는다)
+```
+
+- `mergeguard/adapter.json`과 `mergeguard/rules.json`을 쓴다. 규칙은 **승인한 것만** 들어가고, 승인을 기다리는 초안은 빠진다.
+- `--workflow`를 주면 `.github/workflows/mergeguard.yml` 예시도 만든다. 이미 있으면 건드리지 않는다.
+- 저장소에 같은 이름의 파일이 있고 내용이 다르면 아무것도 쓰지 않는다. 덮어쓰려면 `--force`를 준다.
+- 연결 파일이 뼈대이거나 아직 승인하지 않은 AI 초안이면, 또는 승인한 규칙이 없으면 내보내지 않고 이유를 말한다.
+- 화면에서는 프로젝트 페이지의 규칙 목록 아래 **CI용 파일 받기**에서 같은 파일을 내려받거나 복사할 수 있다.
+
+쓴 파일을 커밋해 PR로 올린다. 명령은 파일만 쓰고 커밋이나 푸시는 하지 않는다.
+
+### 규칙 파일이 곧 승인이다
+
 PC에서는 사람이 화면이나 터미널에서 규칙을 승인해야 판정에 쓴다. CI에는 승인할 사람이 없으므로, **저장소에 리뷰를 거쳐 올라온 규칙 파일을 승인된 규칙으로 본다.** 그래서 `mergeguard/rules.json`을 바꾸는 PR은 사람이 읽고 합쳐야 한다. 실행 기록에는 어느 커밋의 규칙 파일을 썼는지 남는다.
 
 PR에서는 **합칠 대상 브랜치에 있는 규칙 파일**로 점검한다. PR이 규칙 파일을 느슨하게 바꿔도 그 PR의 점검에는 쓰이지 않고, 요약에 "이 PR이 규칙 파일을 바꿨습니다"라고 나온다. 대상 브랜치에 규칙 파일이 아직 없으면(규칙을 처음 넣는 PR) 그 PR의 파일로 점검하고 경고를 남긴다. 체크아웃된 파일을 그대로 쓰려면 `rules-from: checkout`을 준다.
@@ -33,7 +52,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # 갈라지기 전 커밋을 찾으려면 전체 이력이 필요하다
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
+        with:
+          language: ko            # 요약의 언어. 빼면 영어(en)
 ```
 
 PR에서 돌면 브랜치를 적지 않아도 된다. 그 PR의 브랜치와 대상 브랜치를 점검한다. 포크에서 온 PR은 `refs/pull/<번호>/head`를 `pr-<번호>`라는 이름으로 받아 점검한다.
@@ -41,11 +62,26 @@ PR에서 돌면 브랜치를 적지 않아도 된다. 그 PR의 브랜치와 대
 PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 보려면 직접 적는다.
 
 ```yaml
-      - uses: mergeguard-dev/MergeGuard@main
+      - uses: mergeguard-dev/MergeGuard@v0.11.0
         with:
           branch-a: feature/coupon
           branch-b: feature/point
 ```
+
+## 어느 판으로 부를까
+
+`uses: mergeguard-dev/MergeGuard@` 뒤에 적는 것으로 Action의 단계와 설치할 MergeGuard의 판이 함께 정해진다.
+
+| 적는 것 | 뜻 | 쓰는 때 |
+|---|---|---|
+| `@v0.11.0` | 그 릴리스 그대로. 다음 릴리스가 나와도 바뀌지 않는다 | 기본으로 권한다. 올릴 때는 번호만 바꾼다 |
+| `@v0` | 0.x의 가장 최근 릴리스로 옮겨 가는 태그 | 새 릴리스를 자동으로 따라가고 싶을 때. 1.0 전이라 릴리스 사이에 동작이 달라질 수 있다 |
+| `@<커밋 ID 40자>` | 그 커밋 그대로. 태그가 옮겨져도 바뀌지 않는다 | 조직 규칙이 Action을 커밋으로 고정하게 할 때 |
+| `@main` | Action의 단계는 main의 것, 설치하는 MergeGuard는 마지막 릴리스 | 권하지 않는다. 고치는 중인 단계가 그대로 쓰인다 |
+
+`@v0` 태그는 릴리스 워크플로가 판 태그를 올릴 때 함께 옮긴다. 이 단계는 0.11.0 뒤에 더했으므로 **`@v0`는 그 다음 릴리스부터 있다.** 그 전에는 `@v0.11.0`을 쓴다.
+
+릴리스 목록은 <https://github.com/mergeguard-dev/MergeGuard/releases> 에 있다.
 
 ## PR에 남는 요약
 
@@ -66,13 +102,13 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
 | `project-dir` | `.` | 점검할 저장소 폴더 |
 | `project-id` | `project` | 프로젝트 ID |
 | `adapter` | 저장소의 `mergeguard/adapter.json` | 연결 파일 경로 |
-| `rules` | 저장소의 `mergeguard/rules.json` | 규칙 파일 경로 |
+| `rules` | 저장소의 `mergeguard/rules.json` | 규칙 파일 경로. `mergeguard export`로 만들 수 있다 |
 | `rules-from` | `base` | `base`면 PR에서 대상 브랜치의 규칙 파일을 쓴다. `checkout`이면 체크아웃된 파일을 쓴다 |
 | `input` | 연결 파일의 `exampleInput` | 입력 파일 경로 |
 | `fixed` | 없음 | 고친 브랜치. 주면 위반이 사라졌는지도 본다 |
 | `fail-on-violation` | `true` | 위반이나 Git 충돌이면 단계를 실패로 끝낸다 |
 | `comment` | `true` | PR이면 요약을 댓글로 남긴다 |
-| `language` | `ko` | 요약의 제목과 표 머리글 언어. `ko` 또는 `en`. 규칙 이름과 점검 출력은 바뀌지 않는다 |
+| `language` | `en` | 요약의 제목과 표 머리글 언어. `en` 또는 `ko`. 규칙 이름과 점검 출력은 바뀌지 않는다. 단계 이름과 오류 안내(annotation)는 영어다 |
 | `label` | 없음 | 요약 제목에 붙일 이름. 한 PR에서 점검을 여러 개 돌릴 때 구분한다(이때 `project-id`도 서로 다르게 준다) |
 | `version` | 이 Action과 같은 판 | 쓸 MergeGuard 판(예 `0.10.0`). `source`면 소스에서 빌드한다 |
 | `token` | `github.token` | 릴리스 묶음을 받고 댓글을 남길 때 쓰는 토큰 |
