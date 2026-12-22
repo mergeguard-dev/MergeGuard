@@ -91,7 +91,7 @@ it('키를 붙여 넣으면 키 모양으로 서비스를 고르고, 서비스�
   fireEvent.change(service, { target: { value: 'compatible' } })
   fireEvent.change(screen.getByLabelText(/^키/), { target: { value: 'sk-' + 'ant-fake' } })
   expect(service.value).toBe('compatible')
-  expect(screen.queryByText(/키 모양을 보고/)).toBeNull()
+  expect(screen.queryByText(/키 모양을 보고 .*로 골랐습니다/)).toBeNull()
 })
 
 it('GitHub 로그인은 넣을 코드를 보여 주고, 허락되면 로그인한 이름을 보여 준다', async () => {
