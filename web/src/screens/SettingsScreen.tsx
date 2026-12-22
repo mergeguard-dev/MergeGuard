@@ -101,7 +101,10 @@ function AiPanel({ back }: { back: string | null }) {
       )}
       <p className="settings-lead">
         아래에서 하나를 고르면 "연결한 AI에게 맡기기"로 두 브랜치의 변경을 읽고 시험할 상황을 제안받습니다. 고르지 않아도 점검과 시험 상황 자동 만들기는 그대로
-        됩니다.
+        됩니다.{' '}
+        <a href={AI_SETUP_GUIDE} target="_blank" rel="noreferrer">
+          단계별 안내
+        </a>
       </p>
       {back === 'failed' && !note && !error && (
         <p className="banner banner-warn" role="alert">
@@ -195,6 +198,22 @@ function AiPanel({ back }: { back: string | null }) {
           <p className="field-help">
             키를 넣어 연결하면 입력 형식, 승인한 규칙, 두 브랜치의 변경 내용이 그 서비스로 전송되고, 요금은 그 서비스의 내 계정에서 나갑니다.
           </p>
+          <ol className="connect-steps">
+            <li>
+              Claude는{' '}
+              <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">
+                platform.claude.com
+              </a>
+              , OpenAI는{' '}
+              <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">
+                platform.openai.com
+              </a>
+              에서 키를 만듭니다. 쓰는 돈에 월 한도를 걸어 두기를 권합니다.
+            </li>
+            <li>아래 키 칸에 붙여 넣으면 키 모양을 보고 서비스가 골라집니다. 다르면 서비스를 직접 고릅니다.</li>
+            <li>싸게 쓰려면 모델에 claude-haiku-5-5나 gpt-5-nano를 적고 연결을 누릅니다.</li>
+            <li>위의 "연결 시험"으로 답이 오는지 봅니다. 그만 쓰려면 "AI 없이 쓰기"를 누르면 이 PC에서 키가 지워집니다.</li>
+          </ol>
       <div className="field">
         <label className="field-label" htmlFor="ai-provider">
           서비스
@@ -274,6 +293,9 @@ function AiPanel({ back }: { back: string | null }) {
     </section>
   )
 }
+
+/** AI 연결을 길마다 처음부터 끝까지 적은 안내서 */
+const AI_SETUP_GUIDE = 'https://github.com/mergeguard-dev/MergeGuard/blob/main/docs/AI-SETUP.ko.md'
 
 /**
  * 키의 앞부분으로 어느 서비스의 키인지 짐작한다. 서버의 AiSettings.providerOfKey와 같은 규칙이다.

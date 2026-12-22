@@ -32,6 +32,8 @@ it('연결 화면에서 키를 넣어 AI를 연결하고, 넣은 키는 화면�
   )
   expect(await screen.findByText('AI 없이 쓰는 중')).toBeTruthy()
   expect(screen.getByText('로그인 안 함')).toBeTruthy()
+  // 길마다 처음부터 끝까지 적은 안내서로 가는 길이 있다
+  expect((screen.getByRole('link', { name: '단계별 안내' }) as HTMLAnchorElement).href).toContain('docs/AI-SETUP.ko.md')
   // 로그인으로 연결하는 길은 늘 보이고, 키를 넣는 곳은 "고급" 안에 접혀 있다.
   expect(screen.getByRole('button', { name: '로그인해서 연결' })).toBeTruthy()
   const advanced = screen.getByText('고급: API 키로 직접 연결').closest('details') as HTMLDetailsElement
