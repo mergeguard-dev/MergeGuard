@@ -511,3 +511,12 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 - `GET /api/projects/{id}/export`: 화면이나 터미널에서 만든 연결 파일과 **승인한 규칙만**을 GitHub Action이 읽는 저장소 파일의 모양으로 돌려준다. 읽기만 하고 이 PC의 어디에도 쓰지 않는다. 응답 `{"files": [{"path": "mergeguard/adapter.json", "content": "…"}, {"path": "mergeguard/rules.json", "content": "…"}, {"path": ".github/workflows/mergeguard.yml", "content": "…"}], "approved": 1, "pending": 0}`. `rules.json`은 `{"requirement", "rule"}`의 배열이고 결정 기록은 붙지 않는다. `pending`은 승인을 기다려서 넣지 않은 초안의 수다. 워크플로 예시는 이 서버가 릴리스한 판이면 그 태그(`@v0.11.0`)로, 아니면 `@main`으로 적는다.
 - 연결 파일이 없거나 뼈대·AI 초안(승인 전)이거나, 승인한 규칙이 하나도 없으면 409 `EXPORT_NOT_READY`와 `details`에 이유. 공지·예약 예제처럼 규칙이 고정된 프로젝트도 같다.
 - 저장소 폴더에 직접 쓰는 것은 터미널의 `mergeguard export <id> [저장소 폴더] [--workflow] [--force]`가 한다. 화면의 GitHub 불러오기로 받아 온 저장소 폴더에는 쓰지 않는다.
+
+## 규칙 고치기와 지우기 (v1.10)
+
+승인하거나 거절한 규칙도 되돌리고, 고치고, 지울 수 있다. 오타 난 규칙을 승인하면 그 프로젝트의 점검이 모두 판단 보류가 되는데, 전에는 `rules.json`을 손으로 고쳐야 했다.
+
+- `POST /api/projects/{id}/rules/{ruleId}/decision` 본문 `{"decision": "pending"}`: 내린 결정(승인, 거절)을 취소해 초안으로 되돌린다. 승인했던 규칙은 판정에서 빠진다. 아직 결정하지 않은 초안이면 409 `NOT_DECIDED`. 승인과 같은 문을 지난다("승인과 거절은 사람에게서만").
+- `DELETE /api/projects/{id}/rules/{ruleId}`: 규칙을 지운다. 어떤 상태든 지울 수 있다. 응답은 규칙 목록. 없으면 404 `RULE_NOT_FOUND`. 승인한 규칙을 지우면 판정에 쓰는 규칙이 바뀌므로 승인과 같은 문을 지난다(403 `APPROVAL_NOT_FROM_PERSON`). 지운 규칙의 내용과 결정은 프로젝트 폴더의 `rules-removed.json`에 `removedAt`과 함께 남는다. 판정도 화면도 이 파일을 읽지 않는다.
+- `POST /api/projects/{id}/rules` 본문에 `"replace": true`: 같은 id의 규칙을 이 내용의 새 초안으로 바꾼다(화면의 "고치기"). 승인했던 규칙도 초안으로 돌아가므로 다시 승인해야 판정에 쓰인다. `replace`가 없으면 전과 같이 409 `RULE_EXISTS`. 화면에서 보낸 것만 받는 요청이라 AI(MCP `draft_rules`)와 터미널(`draft-rule`)은 사람이 승인한 규칙을 바꿔 끼울 수 없다.
+- 규칙 항목에 `history`가 생긴다: `[{"event": "reopened" | "replaced", "at", "decision", "requirement", "readable", "rule"}]`. 취소한 결정과 고치기 전 내용이고, 규칙마다 최근 20건까지 둔다. 판정은 `decision`만 본다.

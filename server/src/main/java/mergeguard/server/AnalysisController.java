@@ -213,16 +213,37 @@ class AnalysisController {
         ProjectRegistry.Project p = find(id);
         JsonNode requirement = body == null ? null : body.get("requirement");
         custom.draft(p, requirement != null && requirement.isString() ? requirement.asString() : null, body == null ? null : body.get("rule"),
-                tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("tool", "screen").putNull("model"));
+                tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("tool", "screen").putNull("model"),
+                body != null && body.path("replace").asBoolean(false));
         return custom.rules(p);
     }
 
-    /** 사람이 규칙 초안을 승인하거나 거절한다. 화면이나 사람이 연 터미널에서만 받는다({@link ApprovalToken}). */
+    /**
+     * 사람이 규칙을 지운다. 승인한 규칙을 지우면 판정에 쓰는 규칙이 바뀌므로 승인과 같은 문을 지난다({@link ApprovalToken}).
+     * 지운 규칙의 내용과 결정 기록은 프로젝트 폴더의 rules-removed.json에 남는다.
+     */
+    @org.springframework.web.bind.annotation.DeleteMapping("/projects/{id}/rules/{ruleId}")
+    JsonNode removeRule(@PathVariable String id, @PathVariable String ruleId, jakarta.servlet.http.HttpServletRequest req) {
+        approval.require(req, origin);
+        ProjectRegistry.Project p = find(id);
+        if (!p.custom() || p.dir() == null) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "RULES_FIXED", "공지·예약 규칙은 판정 모듈에 고정되어 있습니다");
+        }
+        custom.remove(p, ruleId);
+        return custom.rules(p);
+    }
+
+    /** 사람이 규칙 초안을 승인하거나 거절하고, 내린 결정을 취소(pending)한다. 화면이나 사람이 연 터미널에서만 받는다({@link ApprovalToken}). */
     @PostMapping("/projects/{id}/rules/{ruleId}/decision")
     JsonNode decideRule(@PathVariable String id, @PathVariable String ruleId, @RequestBody Decision.Body body, jakarta.servlet.http.HttpServletRequest req) {
         approval.require(req, origin);
         ProjectRegistry.Project p = find(id);
-        custom.decide(p, ruleId, body.checked());
+        if (body != null && "pending".equals(body.decision())) {
+            // 결정 취소: 승인이나 거절을 초안으로 되돌린다. 잘못 승인한 규칙을 판정에서 빼는 길이다
+            custom.reopen(p, ruleId);
+        } else {
+            custom.decide(p, ruleId, body.checked());
+        }
         return custom.rules(p);
     }
 
