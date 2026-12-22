@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import type { Analysis, StateAccess } from '../api/types'
+import { useEffect, useState } from 'react'
+import type { Analysis, Proposal, RunSummary, StateAccess } from '../api/types'
 import { CommandLine, EvidenceList, ProposalCard, engineName } from '../components/Ai'
 import { GuideHint } from '../components/Guide'
 import { ActionButton, Badge, Branch, Empty, ErrorBox, Fold, Loading, StatusIcon } from '../components/ui'
 import { guidePath } from '../guides/guides'
 import { useAnalysis, useApi, useAsync } from '../hooks'
 import { formatMs, formatTime } from '../model/labels'
+import { listVerdict } from '../model/story'
 import { href, navigate } from '../router'
 import { CancelAnalysis } from './RunList'
 
@@ -202,6 +203,7 @@ export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onC
                   <a href={href(`/projects/${a.projectId}`)}>{ruleSet?.rules.some((r) => r.decision.status === 'pending') ? '규칙 초안 검토하기' : '규칙 만들기 안내'}</a>
                 </p>
               )}
+              <RunAll a={a} inputs={inputs} blocked={needsRule} onChange={onChange} />
               <div className="proposals">
                 {inputs.map((p) => (
                   <ProposalCard key={p.id} analysis={a} p={p} onChange={onChange} runs={runs} blocked={needsRule} />
@@ -222,6 +224,110 @@ export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onC
         </section>
       )}
       {a.engine && <p className="hint">{builtin ? `만든 방법: MergeGuard 내장 생성기 (${a.engine.model}), AI 아님` : `분석한 도구: ${engineName(a)}`}</p>}
+    </div>
+  )
+}
+
+/** 바로 점검할 수 있는 시험 상황인가(형식이 맞고, 기각하지 않았고, 다른 제안으로 바뀌지 않음) */
+function runnableInput(p: Proposal) {
+  return p.type === 'input' && p.check.status === 'valid' && !p.supersededBy && p.decision.status !== 'rejected'
+}
+
+/**
+ * 시험 상황을 한 번에 점검하고 결과를 한 표로 모아 보여 준다.
+ * 하나씩 누르고 결과 화면을 오가지 않아도 된다. 서버는 점검을 한 번에 하나씩 차례로 돌린다.
+ */
+function RunAll({ a, inputs, blocked, onChange }: { a: Analysis; inputs: Proposal[]; blocked: boolean; onChange: (a: Analysis) => void }) {
+  const api = useApi()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState<Error | null>(null)
+  const [runs, setRuns] = useState<RunSummary[]>([])
+  const todo = inputs.filter((p) => runnableInput(p) && p.runIds.length === 0)
+  const ran = inputs.filter((p) => p.runIds.length > 0)
+  const lastOf = (p: Proposal) => runs.find((r) => r.runId === p.runIds[p.runIds.length - 1])
+  const waiting = ran.some((p) => {
+    const r = lastOf(p)
+    return !r || r.status === 'queued' || r.status === 'running'
+  })
+  const key = ran.map((p) => p.runIds[p.runIds.length - 1]).join('|')
+  // 돌린 점검이 끝날 때까지 이력을 다시 읽는다. 다 끝나면 멈춘다
+  useEffect(() => {
+    if (!key) return
+    let alive = true
+    const load = () => api.listRuns().then((l) => alive && setRuns(l), () => undefined)
+    load()
+    const t = waiting ? window.setInterval(load, 3000) : undefined
+    return () => {
+      alive = false
+      window.clearInterval(t)
+    }
+  }, [api, key, waiting])
+
+  const runAll = async () => {
+    setErr(null)
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        setBusy(`${i + 1}/${todo.length} 접수 중…`)
+        await api.runProposal(a.id, todo[i].id)
+      }
+    } catch (e) {
+      setErr(e as Error)
+    } finally {
+      setBusy(null)
+      // 접수한 점검 번호가 제안에 붙도록 분석을 다시 읽는다. 중간에 멈췄어도 접수된 것까지는 보인다
+      await api.getAnalysis(a.id).then(onChange, () => undefined)
+    }
+  }
+
+  const verdicts = ran.map((p) => ({ p, r: lastOf(p) }))
+  const count = (tone: string) => verdicts.filter(({ r }) => r && r.status === 'done' && listVerdict(r).tone === tone).length
+  const running = verdicts.filter(({ r }) => !r || r.status === 'queued' || r.status === 'running').length
+  const other = verdicts.length - count('ok') - count('bad') - running
+  // 하나만 돌렸으면 그 결과는 아래 제안 줄에 이미 있다. 둘 이상일 때 한 표로 모은다
+  if (todo.length < 2 && ran.length < 2) return null
+  return (
+    <div className="run-all">
+      {!blocked && todo.length >= 2 && (
+        <p className="run-all-start">
+          <button className="btn btn-primary" onClick={runAll} disabled={busy !== null}>
+            {busy ?? `아직 점검하지 않은 상황 ${todo.length}개 모두 점검`}
+          </button>
+          <span className="dim">차례로 하나씩 돌립니다. 상황마다 1~2분쯤 걸리고, 이 화면을 떠나도 계속됩니다. 눌러서 점검한 상황은 채택한 것으로 기록합니다.</span>
+        </p>
+      )}
+      {err && <ErrorBox error={err} title="모두 접수하지 못했습니다. 접수된 것까지는 아래에 보입니다" />}
+      {ran.length >= 2 && (
+        <>
+          <p className="run-all-summary" role="status">
+            <strong>점검한 상황 {ran.length}개:</strong> 위반 {count('bad')}개, 문제 없음 {count('ok')}개
+            {other > 0 && `, 판정 못 함 ${other}개`}
+            {running > 0 && `, 진행 중 ${running}개`}
+          </p>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>시험 상황</th>
+                <th>결과</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {verdicts.map(({ p, r }) => {
+                const v = r ? listVerdict(r) : null
+                return (
+                  <tr key={p.id}>
+                    <td>{p.title}</td>
+                    <td>{v ? <Badge tone={v.tone}>{v.word}</Badge> : <span className="dim">확인 중</span>}</td>
+                    <td>
+                      <a href={href(`/runs/${p.runIds[p.runIds.length - 1]}`)}>결과 보기</a>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
     </div>
   )
 }
