@@ -1,4 +1,5 @@
 import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
+import type { AdapterScanResult } from '../model/adapterForm'
 
 /**
  * 이 서버의 터미널 명령과 플러그인 위치, 격리 방식.
@@ -61,6 +62,8 @@ export interface MergeGuardApi {
   getAdapter?(id: string): Promise<{ text: string | null; adapterState: AdapterState }>
   /** 사람이 화면에서 쓴 연결 파일을 저장한다. 형식이 틀리면 INVALID_ADAPTER (API v1.9) */
   saveAdapter?(id: string, adapter: unknown): Promise<ProjectDetail>
+  /** 저장소의 모든 브랜치에서 찾은 API 주소와 요청 본문 필드. 연결 파일 양식이 고를 거리다 (API v1.10) */
+  scanAdapter?(id: string): Promise<AdapterScanResult>
   /** 마지막 연결 시험의 상태 (API v1.9) */
   getTrial?(id: string): Promise<TrialState | null>
   /** 지금 연결 파일로 한 브랜치를 띄워 시험한다. AI를 부르지 않는다 (API v1.9) */

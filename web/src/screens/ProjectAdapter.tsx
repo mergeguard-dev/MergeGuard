@@ -6,6 +6,8 @@ import { ActionButton, Badge, ErrorBox, Fold, Loading } from '../components/ui'
 import { currentPath } from '../guides/guides'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
+import { emptyDoc, problems, type AdapterScanResult, type Doc } from '../model/adapterForm'
+import { AdapterForm } from './AdapterForm'
 
 /** 프로젝트 화면의 연결 파일 부분: 연결 시험, 직접 쓰기, 요약, AI에게 맡기기 */
 
@@ -77,73 +79,118 @@ export function TrialBox({ id, branches }: { id: string; branches: string[] }) {
   )
 }
 
-/** AI 없이 화면에서 연결 파일을 쓰고 고친다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 쓴다 */
+/**
+ * AI 없이 화면에서 연결 파일을 쓰고 고친다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 쓴다.
+ * 양식과 JSON 글상자는 같은 내용의 두 모습이다. 양식에서 고치면 글상자가, 글상자에서 고치면 양식이 따라 바뀐다.
+ */
 export function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean; onSaved: (d: ProjectDetail) => void }) {
   const api = useApi()
   const [text, setText] = useState<string | null>(null)
+  const [doc, setDoc] = useState<Doc>(emptyDoc)
+  // 글상자의 글이 JSON으로 읽히지 않는 동안에는 양식을 마지막으로 읽힌 내용에 둔다
+  const [syntax, setSyntax] = useState<string | null>(null)
   const [err, setErr] = useState<Error | null>(null)
   const [saved, setSaved] = useState(false)
+  const [scan, setScan] = useState<AdapterScanResult | null>(null)
+  const load = (t: string) => {
+    setText(t)
+    if (t.trim() === '') {
+      setDoc(emptyDoc())
+      setSyntax(null)
+      return
+    }
+    try {
+      const v: unknown = JSON.parse(t)
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('연결 파일은 { }로 싸인 묶음이어야 합니다')
+      setDoc(v as Doc)
+      setSyntax(null)
+    } catch (e) {
+      setSyntax((e as Error).message)
+    }
+  }
   useEffect(() => {
     let live = true
     api.getAdapter?.(id).then(
-      (r) => live && setText(r.text ?? ''),
+      (r) => live && load(r.text ?? ''),
       (e: Error) => live && setErr(e),
+    )
+    // 찾은 주소는 없어도 양식을 쓸 수 있다. 예전 서버나 읽지 못한 저장소에서는 조용히 넘어간다
+    api.scanAdapter?.(id).then(
+      (r) => live && setScan(r),
+      () => {},
     )
     return () => {
       live = false
     }
   }, [api, id])
   if (!api.getAdapter || !api.saveAdapter) return null
+  const change = (d: Doc) => {
+    setDoc(d)
+    setText(JSON.stringify(d, null, 2))
+    setSyntax(null)
+    setSaved(false)
+  }
+  const todo = syntax ? [] : problems(doc)
   const save = async () => {
     setErr(null)
     setSaved(false)
-    let value: unknown
-    try {
-      value = JSON.parse(text ?? '')
-    } catch (e) {
-      setErr(new Error(`JSON 문법이 맞지 않습니다. ${(e as Error).message}`))
+    if (syntax) {
+      setErr(new Error(`JSON 문법이 맞지 않습니다. ${syntax}`))
       return
     }
     try {
-      onSaved(await api.saveAdapter!(id, value))
+      onSaved(await api.saveAdapter!(id, doc))
       setSaved(true)
       const fresh = await api.getAdapter!(id)
-      setText(fresh.text ?? '')
+      load(fresh.text ?? '')
     } catch (e) {
       setErr(e as Error)
     }
   }
   return (
-    <Fold title="화면에서 직접 쓰기" hint="AI 없이 연결 파일을 고칩니다" open={open || saved || !!err}>
+    <Fold title="화면에서 직접 쓰기" hint="AI 없이 양식으로 연결 파일을 채웁니다" open={open || saved || !!err}>
       <p>
-        아래 내용을 채우고 저장합니다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 씁니다. 형식이 틀리면 저장하지 않고 틀린 곳을 알려 드립니다.
+        저장소에서 찾은 주소를 골라 넣고, 빈 칸을 채운 뒤 저장합니다. 저장하면 직접 쓴 파일이 되어 따로 승인하지 않아도 점검에 씁니다. 형식이 틀리면 저장하지 않고 틀린 곳을 알려 드립니다.
       </p>
-      <ul className="dim">
-        <li>
-          <code>steps</code>: 순서대로 보낼 요청. <code>name</code>, <code>method</code>, <code>path</code>, <code>body</code>. 본문의 <code>"$price"</code>는 입력의 price 값으로 바뀝니다.
-        </li>
-        <li>
-          <code>observe</code>: 결과로 읽을 표 이름과 GET 주소. 응답은 행의 배열이어야 합니다.
-        </li>
-        <li>
-          <code>inputSchema</code>: 입력 값(<code>values</code>)마다 종류와 범위. <code>exampleInput</code>: 모든 요청이 한 번은 나가는 예시 입력.
-        </li>
-        <li>다른 항목과 자세한 뜻은 docs/QUICKSTART.md의 "저장소 연결" 표에 있습니다.</li>
-      </ul>
       {text === null && !err ? (
         <Loading what="연결 파일을 읽는 중" />
       ) : (
-        <textarea
-          className="json-editor"
-          aria-label="연결 파일 (adapter.json)"
-          spellCheck={false}
-          rows={18}
-          value={text ?? ''}
-          onChange={(e) => {
-            setText(e.target.value)
-            setSaved(false)
-          }}
-        />
+        <>
+          {syntax ? <p className="af-warn">아래 JSON 글상자의 문법이 맞지 않아 양식을 잠시 멈췄습니다. 글상자를 고치면 다시 이어집니다.</p> : <AdapterForm doc={doc} onDoc={change} scan={scan} />}
+          <Fold title="JSON으로 직접 고치기" hint="양식에 없는 항목(로그인 머리글, 환경 변수, 함께 띄울 DB 등)은 여기서 적습니다" open={!!syntax}>
+            <ul className="dim">
+              <li>
+                <code>steps</code>: 순서대로 보낼 요청. <code>observe</code>: 결과로 읽을 표. <code>inputSchema</code>와 <code>exampleInput</code>: 입력 값의 형식과 예시. 위 양식과 같은 내용입니다.
+              </li>
+              <li>
+                양식에 없는 항목: <code>headers</code>, <code>env</code>, <code>services</code>, 단계의 <code>save</code>와 <code>saveKey</code>, <code>resetPath</code>, <code>readyPath</code>, <code>buildSeconds</code> 등. 뜻은{' '}
+                <a href="https://github.com/mergeguard-dev/MergeGuard/blob/main/docs/QUICKSTART.md#3-저장소-연결" target="_blank" rel="noreferrer">
+                  QUICKSTART의 "저장소 연결" 표
+                </a>
+                에 있습니다. 양식은 이 항목들을 건드리지 않습니다.
+              </li>
+            </ul>
+            <textarea
+              className="json-editor"
+              aria-label="연결 파일 (adapter.json)"
+              spellCheck={false}
+              rows={18}
+              value={text ?? ''}
+              onChange={(e) => {
+                load(e.target.value)
+                setSaved(false)
+              }}
+            />
+            {syntax && <p className="field-error">JSON 문법: {syntax}</p>}
+          </Fold>
+        </>
+      )}
+      {todo.length > 0 && (
+        <ul className="af-todo" aria-label="저장하기 전에 채울 것">
+          {todo.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
       )}
       <div className="proposal-actions">
         <ActionButton run={save} busyLabel="저장 중…" className="btn btn-primary" disabled={text === null}>

@@ -1,0 +1,283 @@
+// 연결 파일(adapter.json)을 양식으로 고치기 위한 계산. 화면 없이 시험할 수 있게 순수 함수로 둔다.
+// 양식이 다루지 않는 항목(headers, env, services, save 등)은 건드리지 않고 그대로 둔다.
+
+export type Doc = Record<string, unknown>
+export type InputKind = 'integer' | 'number' | 'string' | 'boolean' | 'array' | 'object'
+export interface FormInput {
+  name: string
+  kind: InputKind
+  example: unknown
+}
+/** 서버가 저장소의 모든 브랜치에서 찾은 주소 (GET /api/projects/{id}/adapter/scan) */
+export interface ScannedEndpoint {
+  method: string
+  path: string
+  file: string
+  branches: string[]
+  body: { name: string; kind: string }[]
+  feature: { whenFile: string; whenText: string | null } | null
+}
+export interface AdapterScanResult {
+  branches: string[]
+  endpoints: ScannedEndpoint[]
+  truncated: boolean
+}
+
+export const KIND_LABEL: Record<InputKind, string> = { integer: '정수', number: '소수', string: '글자', boolean: '참/거짓', array: '목록', object: '묶음(JSON)' }
+const NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/
+/** 입력 이름으로 쓸 수 없는 것: 반복 중인 항목과 앞 단계가 저장한 값을 가리키는 이름 */
+const RESERVED = new Set(['item', 'saved'])
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : [])
+
+export function emptyDoc(): Doc {
+  return { schemaVersion: 1, steps: [], observe: [], inputSchema: { type: 'object' }, exampleInput: { caseId: 'example', domain: 'custom', values: {} } }
+}
+
+export const stepsOf = (doc: Doc) => arr(doc.steps)
+export const observeOf = (doc: Doc) => arr(doc.observe)
+export const featuresOf = (doc: Doc) => arr(doc.features)
+
+export function validName(name: string): boolean {
+  return NAME.test(name) && !RESERVED.has(name)
+}
+
+function valuesOf(doc: Doc): Record<string, unknown> {
+  const ex = doc.exampleInput
+  return isObj(ex) && isObj(ex.values) ? ex.values : {}
+}
+function propsOf(doc: Doc): Record<string, unknown> {
+  const s = doc.inputSchema
+  return isObj(s) && isObj(s.properties) ? s.properties : {}
+}
+
+function kindOfValue(v: unknown): InputKind {
+  if (typeof v === 'number') return Number.isInteger(v) ? 'integer' : 'number'
+  if (typeof v === 'boolean') return 'boolean'
+  if (Array.isArray(v)) return 'array'
+  if (isObj(v)) return 'object'
+  return 'string'
+}
+
+/** 입력 값 목록: 입력 형식(inputSchema)과 예시 입력에 나오는 이름을 합친다 */
+export function inputsOf(doc: Doc): FormInput[] {
+  const props = propsOf(doc)
+  const values = valuesOf(doc)
+  const names = [...new Set([...Object.keys(props), ...Object.keys(values)])]
+  return names.map((name) => {
+    const t = isObj(props[name]) ? (props[name] as Record<string, unknown>).type : undefined
+    const kind = typeof t === 'string' && t in KIND_LABEL ? (t as InputKind) : kindOfValue(values[name])
+    return { name, kind, example: values[name] }
+  })
+}
+
+export function defaultExample(name: string, kind: InputKind): unknown {
+  switch (kind) {
+    case 'integer':
+      return 1
+    case 'number':
+      return 1.5
+    case 'boolean':
+      return true
+    case 'array':
+      return []
+    case 'object':
+      return {}
+    default:
+      return /id$/i.test(name) ? '1' : 'sample'
+  }
+}
+
+/** 입력 값을 더하거나 바꾼다. 입력 형식과 예시 입력을 함께 맞춘다. 종류가 그대로면 이미 적어 둔 범위 같은 조건은 지키고, 바뀌면 새로 쓴다 */
+export function setInput(doc: Doc, name: string, kind: InputKind, example: unknown): Doc {
+  const schema = isObj(doc.inputSchema) ? doc.inputSchema : { type: 'object' }
+  const props = { ...propsOf(doc) }
+  const old = props[name]
+  props[name] = isObj(old) && old.type === kind ? old : { type: kind }
+  const names = Object.keys(props)
+  const ex = isObj(doc.exampleInput) ? doc.exampleInput : { caseId: 'example', domain: 'custom' }
+  return {
+    ...doc,
+    inputSchema: { ...schema, type: 'object', required: names, additionalProperties: false, properties: props },
+    exampleInput: { caseId: 'example', domain: 'custom', ...ex, values: { ...valuesOf(doc), [name]: example } },
+  }
+}
+
+export function removeInput(doc: Doc, name: string): Doc {
+  const schema = isObj(doc.inputSchema) ? doc.inputSchema : { type: 'object' }
+  const props = { ...propsOf(doc) }
+  delete props[name]
+  const values = { ...valuesOf(doc) }
+  delete values[name]
+  const ex = isObj(doc.exampleInput) ? doc.exampleInput : { caseId: 'example', domain: 'custom' }
+  return { ...doc, inputSchema: { ...schema, required: Object.keys(props), properties: props }, exampleInput: { ...ex, values } }
+}
+
+function refsInValue(v: unknown, out: Set<string>) {
+  if (typeof v === 'string') {
+    const m = /^\$([A-Za-z][A-Za-z0-9_]*)/.exec(v)
+    if (m && !RESERVED.has(m[1])) out.add(m[1])
+  } else if (Array.isArray(v)) v.forEach((x) => refsInValue(x, out))
+  else if (isObj(v)) Object.values(v).forEach((x) => refsInValue(x, out))
+}
+
+/** 요청들이 쓰는 입력 이름: 본문의 "$이름", 주소의 {이름}, 반복의 "$이름" */
+export function refsOf(doc: Doc): string[] {
+  const out = new Set<string>()
+  for (const s of stepsOf(doc)) {
+    refsInValue(s.body, out)
+    refsInValue(s.forEach, out)
+    if (typeof s.path === 'string') for (const m of s.path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)[^}]*\}/g)) if (!RESERVED.has(m[1])) out.add(m[1])
+  }
+  return [...out]
+}
+
+/** 요청이 쓰는데 아직 입력 값으로 정하지 않은 이름 */
+export function missingInputs(doc: Doc): string[] {
+  const have = new Set(inputsOf(doc).map((i) => i.name))
+  return refsOf(doc).filter((n) => !have.has(n))
+}
+
+/** 반복(forEach)에 쓰이는 이름은 목록이어야 한다 */
+function guessKind(doc: Doc, name: string): InputKind {
+  return stepsOf(doc).some((s) => s.forEach === `$${name}`) ? 'array' : 'string'
+}
+
+/** 빠진 입력 값을 예시와 함께 채운다 */
+export function addMissingInputs(doc: Doc): Doc {
+  let d = doc
+  for (const n of missingInputs(doc)) {
+    const kind = guessKind(doc, n)
+    d = setInput(d, n, kind, defaultExample(n, kind))
+  }
+  return d
+}
+
+function unique(base: string, used: Set<string>): string {
+  let name = base
+  for (let i = 2; used.has(name); i++) name = `${base}_${i}`
+  return name
+}
+function lastWord(path: string): string {
+  let word = 'root'
+  for (const seg of path.split('/')) if (seg && !seg.startsWith('{')) word = seg
+  const clean = word.replace(/[^A-Za-z0-9_]/g, '_').replace(/^[^A-Za-z]+/, '')
+  return clean ? clean.slice(0, 28) : 'x'
+}
+
+export const endpointKey = (e: { method?: unknown; path?: unknown }) => `${String(e.method)} ${String(e.path)}`
+
+/** 이미 연결 파일에 들어 있는 주소인지(요청 또는 읽을 표) */
+export function used(doc: Doc, e: ScannedEndpoint): boolean {
+  return stepsOf(doc).some((s) => endpointKey(s) === endpointKey(e)) || (e.method === 'GET' && observeOf(doc).some((o) => o.path === e.path))
+}
+
+/** 결과를 읽을 표로 쓸 수 있는 주소: 자리표시 없는 GET */
+export const canObserve = (e: ScannedEndpoint) => e.method === 'GET' && !e.path.includes('{')
+
+/**
+ * 찾은 주소를 보낼 요청으로 넣는다. 본문 칸은 요청 타입의 필드로, 주소의 {이름}과 본문의 값은 입력 값으로 이어 주고 예시도 채운다.
+ * 일부 브랜치에만 있는 주소면 그 버전에서만 보내도록 기능 구분을 함께 넣는다.
+ */
+export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
+  const steps = stepsOf(doc)
+  const names = new Set(steps.map((s) => String(s.name)))
+  const have = new Map(inputsOf(doc).map((i) => [i.name, i.kind]))
+  const step: Record<string, unknown> = { name: unique(`${e.method.toLowerCase()}_${lastWord(e.path)}`, names), method: e.method, path: e.path }
+  let d = doc
+  const wire = (field: string, kind: InputKind): string => {
+    // 같은 이름의 입력이 이미 있고 종류가 같으면 함께 쓴다. 다르면 겹치지 않는 이름을 새로 만든다
+    let name = validName(field) ? field : 'value'
+    if (have.has(name) && have.get(name) !== kind) name = unique(name, new Set(have.keys()))
+    if (!have.has(name)) {
+      d = setInput(d, name, kind, defaultExample(name, kind))
+      have.set(name, kind)
+    }
+    return name
+  }
+  for (const m of e.path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)) if (!RESERVED.has(m[1]) && !have.has(m[1])) wire(m[1], 'string')
+  if (e.body.length > 0) {
+    const body: Record<string, unknown> = {}
+    for (const f of e.body) body[f.name] = `$${wire(f.name, f.kind in KIND_LABEL ? (f.kind as InputKind) : 'string')}`
+    step.body = body
+  } else if (e.method !== 'GET' && e.method !== 'DELETE') {
+    step.body = {}
+  }
+  let features = featuresOf(d)
+  if (e.feature && typeof d.featuresPath !== 'string') {
+    const same = features.find((f) => f.whenFile === e.feature!.whenFile && (f.whenText ?? null) === e.feature!.whenText)
+    if (same) step.feature = same.name
+    else {
+      const fname = unique(lastWord(e.path).toUpperCase(), new Set(features.map((f) => String(f.name))))
+      features = [...features, { name: fname, whenFile: e.feature.whenFile, ...(e.feature.whenText ? { whenText: e.feature.whenText } : {}) }]
+      step.feature = fname
+    }
+  }
+  return { ...d, steps: [...steps, step], ...(features.length > 0 ? { features } : {}) }
+}
+
+export function addObserve(doc: Doc, e: ScannedEndpoint): Doc {
+  const observe = observeOf(doc)
+  return { ...doc, observe: [...observe, { name: unique(lastWord(e.path), new Set(observe.map((o) => String(o.name)))), path: e.path }] }
+}
+
+/** 저장하기 전에 화면에서 바로 알려 줄 수 있는 빠진 것. 형식 검사는 서버가 다시 한다 */
+export function problems(doc: Doc): string[] {
+  const out: string[] = []
+  const steps = stepsOf(doc)
+  if (steps.length === 0) out.push('보낼 요청이 하나 이상 있어야 합니다.')
+  if (observeOf(doc).length === 0) out.push('결과로 읽을 표가 하나 이상 있어야 합니다.')
+  const missing = missingInputs(doc)
+  if (missing.length > 0) out.push(`요청이 쓰는 입력 값이 아직 없습니다: ${missing.join(', ')}`)
+  const featureNames = new Set(featuresOf(doc).map((f) => String(f.name)))
+  for (const s of steps) if (typeof s.feature === 'string' && typeof doc.featuresPath !== 'string' && !featureNames.has(s.feature)) out.push(`요청 ${String(s.name)}의 기능 ${s.feature}이(가) 기능 구분에 없습니다.`)
+  if (steps.length > 0 && inputsOf(doc).length === 0 && steps.every((s) => !isObj(s.body) || Object.keys(s.body).length === 0)) out.push('요청 본문이나 입력 값을 하나 이상 채워야 합니다(지금은 내용 없는 뼈대와 같습니다).')
+  return out
+}
+
+/** 글상자에 적은 값을 JSON 값으로: "$이름"은 입력 참조, 숫자·true·따옴표 글자·{…}·[…]는 그대로, 나머지는 글자 */
+export function parseLoose(text: string): unknown {
+  const t = text.trim()
+  if (t === '' || t.startsWith('$')) return t
+  try {
+    return JSON.parse(t)
+  } catch {
+    return t
+  }
+}
+/** parseLoose의 반대. 글자가 숫자처럼 보이면 따옴표를 붙여 숫자와 구분한다 */
+export function showLoose(v: unknown): string {
+  if (v === undefined) return ''
+  if (typeof v !== 'string') return JSON.stringify(v)
+  if (v === '' || v.startsWith('$')) return v
+  try {
+    JSON.parse(v)
+    return JSON.stringify(v)
+  } catch {
+    return v
+  }
+}
+
+/** 종류에 맞는 예시 값으로. 맞지 않으면 이유 */
+export function parseExample(kind: InputKind, text: string): { ok: true; value: unknown } | { ok: false; hint: string } {
+  const t = text.trim()
+  if (kind === 'string') return { ok: true, value: text }
+  if (kind === 'integer' || kind === 'number') {
+    const n = Number(t)
+    if (t === '' || !Number.isFinite(n) || (kind === 'integer' && !Number.isInteger(n))) return { ok: false, hint: kind === 'integer' ? '정수를 적습니다' : '숫자를 적습니다' }
+    return { ok: true, value: n }
+  }
+  if (kind === 'boolean') return t === 'true' || t === 'false' ? { ok: true, value: t === 'true' } : { ok: false, hint: 'true 또는 false' }
+  try {
+    const v: unknown = JSON.parse(t)
+    if (kind === 'array' ? Array.isArray(v) : isObj(v)) return { ok: true, value: v }
+  } catch {
+    // 아래에서 알린다
+  }
+  return { ok: false, hint: kind === 'array' ? '[1, 2]나 [{"id": "a"}]처럼 대괄호로 적습니다' : '{"id": "a"}처럼 중괄호로 적습니다' }
+}
+export function showExample(kind: InputKind, v: unknown): string {
+  if (v === undefined) return ''
+  return kind === 'string' && typeof v === 'string' ? v : JSON.stringify(v)
+}

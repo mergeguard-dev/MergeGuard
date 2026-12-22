@@ -811,3 +811,30 @@ input.text:hover { border-color: var(--ink-3); }
 .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-md); background: var(--bad-soft); font-size: var(--fs-sm); }
 .rule-id { font-size: var(--fs-sm); opacity: 0.75; }
 .rule-history { margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); color: var(--ink-3); }
+
+/* 연결 파일 양식 */
+.adapter-form { display: grid; gap: var(--s5); margin: var(--s4) 0; min-width: 0; }
+.af-section { display: grid; gap: var(--s3); min-width: 0; }
+.af-section > h3 { margin: 0; font-size: var(--fs-md); }
+.af-section > p { margin: 0; max-width: 62em; }
+.af-card { display: grid; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); min-width: 0; }
+.af-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s3); min-width: 0; }
+.af-row label, .af-body .af-pair { display: grid; gap: 2px; min-width: 0; }
+.af-row label > span:first-child, .af-label { font-size: var(--fs-xs); color: var(--ink-3); }
+.af-grow { flex: 1 1 16em; }
+.af-tools { display: inline-flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.af-name { align-self: center; min-width: 7em; }
+.af-body { display: grid; gap: var(--s2); min-width: 0; }
+.af-body .af-pair { grid-template-columns: minmax(6em, 14em) minmax(8em, 1fr) auto; align-items: start; gap: var(--s2); }
+.cell { display: grid; gap: 2px; min-width: 0; }
+.cell input { width: 100%; min-width: 0; }
+.cell-wide input { min-width: min(18em, 100%); }
+.cell input.mono, .af-row input.mono { font-family: var(--mono); font-size: var(--fs-sm); }
+.cell input[aria-invalid='true'] { border-color: var(--bad); }
+.af-found { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.af-found li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s1) 0; border-top: 1px solid var(--line); }
+.af-found li > code { flex: 1 1 14em; overflow-wrap: anywhere; }
+.af-found-actions { margin-left: auto; }
+.af-warn { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); }
+.af-todo { margin: 0; padding: var(--s2) var(--s3) var(--s2) calc(var(--s3) + 1.2em); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
+@media (max-width: 560px) { .af-body .af-pair { grid-template-columns: 1fr; } }
