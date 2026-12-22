@@ -94,6 +94,10 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
 
 포크에서 온 PR에는 GitHub이 워크플로의 댓글을 허락하지 않는다. 그때는 댓글을 시도하지 않고 "결과는 이 실행의 Summary에 있다"는 알림만 남긴다. 점검 결과는 그대로다.
 
+## GitHub Marketplace
+
+이 저장소는 Marketplace 목록의 조건을 갖췄다: 공개 저장소, 맨 위의 `action.yml` 하나, 이름(`MergeGuard check`), 125자 안의 설명, 아이콘과 색(`branding`). 목록에 올리는 것은 사람이 한다. 저장소 주인이 Marketplace 개발자 약관에 동의하고 2단계 인증을 켠 뒤, 릴리스를 만들 때 "Publish this Action to the GitHub Marketplace"를 고른다. 아직 올리지 않았다.
+
 ## 입력
 
 | 이름 | 기본값 | 뜻 |

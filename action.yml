@@ -1,5 +1,6 @@
 name: MergeGuard check
-description: Find functional conflicts that appear only when two branches are merged, by running base, both branches and the merge result before you merge
+# Marketplace에 보이는 설명은 125자 안이어야 한다
+description: "Catch conflicts that appear only after a merge: runs base, both branches and the merged result, and checks your rules"
 branding:
   icon: git-merge
   color: blue
@@ -212,7 +213,9 @@ runs:
         DIR="$(cd "$DIR" && pwd -P)"
         ARGS=("$ID" "$DIR")
         [ -z "$ADAPTER" ] || ARGS+=(--adapter "$(cd "$(dirname "$ADAPTER")" && pwd)/$(basename "$ADAPTER")")
-        mergeguard register "${ARGS[@]}"
+        # register는 등록 뒤 점검 항목을 보여 준다. 규칙은 바로 아래에서 저장소 파일로 적용하므로 "필요 rules: 승인된 규칙이 없습니다" 줄은 CI에서 빼고, 실패하면 모두 보인다.
+        REG_OUT="$(mergeguard register "${ARGS[@]}" 2>&1)" || { echo "$REG_OUT"; exit 1; }
+        printf '%s\n' "$REG_OUT" | grep -v '^ *필요 rules:' || true
 
         RULES="${RULES:-$DIR/mergeguard/rules.json}"
         NAME="$(basename "$RULES")"
