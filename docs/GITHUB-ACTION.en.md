@@ -148,16 +148,17 @@ Do not use it with `pull_request_target`. The Action fails at once when it sees 
 
 ## What has been verified
 
-This repository's self-test (`.github/workflows/action-selftest.yml`) runs the following on every PR with the example repository stockroom.
+This repository's self-test (`.github/workflows/action-selftest.yml`) runs the following on every PR that changes the Action or the verdict, runner or server code, with the example repository stockroom.
 
 | Test | What it looks at |
 |---|---|
 | Building the summary | Whether stored run records give the right summary for a violation, a Git conflict, a pass and a missing record (`packaging/action/summary-test.sh`) |
 | Checking the example repository (source) | Whether building and installing from the current source and checking two branches gives `VIOLATION` |
 | Checking the example repository (release) | Whether installing the most recent release bundle gives the same result |
+| A request refused only in the merged result | With no rule violation but a request refused only in the merged result, whether the summary says check needed, and whether it is listed as recorded once the reason is added to the rule file on the target branch and the check runs again. Both are `PASS` |
 | The PR path | Whether the PR's branch and target branch are picked when no branches are named, whether the target branch's rules are used instead of rules the PR loosened, and whether exactly one summary comment is left |
 
-"The PR path" runs against a branch created on the example repository's remote with the same name as the PR. So a PR that changes the Action gets one summary comment marked "Action 자체 시험" (Action self-test). That comment is the example repository's result, not a check of that PR.
+"The PR path" runs against a branch created on the example repository's remote with the same name as the PR. So a PR that runs this test gets one summary comment marked "Action 자체 시험" (Action self-test). That comment is the example repository's result, not a check of that PR.
 
 Calling it from another repository and PRs from forks were verified in the public test repository [mergeguard-action-sample](https://github.com/mergeguard-dev/mergeguard-action-sample) (2026-12-22). A PR from the same repository gets the result comment; a PR from a fork catches the violation and the result is only in the Summary.
 
