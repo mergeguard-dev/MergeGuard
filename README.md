@@ -1,5 +1,7 @@
 <div align="center">
 
+**English** · [한국어](README.ko.md)
+
 # MergeGuard
 
 **See what the merge does before you merge.**
@@ -8,13 +10,15 @@ Git merged both branches without a conflict. Every test passed. The bug only exi
 MergeGuard builds and runs the code **before, on each branch, and after the merge** with the same input,<br>
 and shows the first rule that breaks only in the merged version, with evidence.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Keimyung University AI+X WINTER CHALLENGE 2027 · team 장복이들
 
-English · [한국어](README.ko.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 </div>
 
-![A MergeGuard check on the bundled lab-booking example: four versions run, and the merged result is the only one that double-books a room](docs/images/demo.gif)
+> This README comes in English and Korean, with the same sections and the same content. Switch with the link at the top.
+
+![A MergeGuard check on the bundled lab-booking example: four versions run, and the merged result is the only one that double-books a lab](docs/images/demo.gif)
 
 ## The problem
 
@@ -60,9 +64,9 @@ MergeGuard does not change the repository it checks.
 
 ## Quick start
 
-> **Status.** Public preview. The first full release is planned for January 2027. No Release has been published in this repository yet, so the one-line install commands below do not work yet. Until then, install from source or from a bundle as described in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
+> **Status.** Public preview. The first full release is planned for January 2027. The commands below install the latest version on the [Releases](https://github.com/mergeguard-dev/MergeGuard/releases) page.
 
-You need Git 2.38 or newer. Docker is recommended, because each version then runs in its own container. Java 21 is downloaded into the install folder if you do not have it.
+You need Git 2.38 or newer. Docker is recommended, because each version then runs in its own container. Java 21 is downloaded into the install folder if you do not have it (Eclipse Temurin, with a pinned version and sha256).
 
 **macOS and Linux**
 
@@ -81,57 +85,57 @@ irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/instal
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
+On Windows you can keep using the same window even if you just installed Git. Other ways to install, such as from a downloaded bundle, and what was and was not verified on Windows, are in [packaging/INSTALL.md](packaging/INSTALL.md) (Korean).
+
 **Homebrew** is planned (`brew install mergeguard-dev/tap/mergeguard`). The formula draft is in [packaging/homebrew](packaging/homebrew), and the tap does not exist yet.
 
-`mergeguard start` opens `http://127.0.0.1:8080`. Click **예제로 써 보기** ("try an example") on the first screen to run a check on one of the two bundled example repositories right after installing. Nothing else needs to be set up.
+`mergeguard start` opens `http://127.0.0.1:8080` in your browser. Click **예제로 써 보기** ("try an example") on the first screen to run a check on one of the two bundled example repositories right after installing. Nothing else needs to be set up.
 
-To check your own Spring Boot project, paste its GitHub URL on the first screen and follow the three steps (connection file, rules, check). The walkthrough is in [docs/QUICKSTART.md](docs/QUICKSTART.md) (Korean).
+To check your own Spring Boot project, paste its GitHub URL on the first screen and follow the three steps (connection file, rules, check). The walkthrough, plugin setup, and settings for apps that need a login or a database are in [docs/QUICKSTART.md](docs/QUICKSTART.md) (Korean).
 
-## Check every pull request
+**If Docker is off**, MergeGuard can run the app under check as a process on your machine instead of in a container ("weak isolation"). In weak isolation the app reaches your network and your files directly, and its resource use is not limited. **Use it only on repositories you trust.** Check code from others, or code you do not know, with Docker on. MergeGuard asks once whether weak isolation is OK: in the terminal when you run `mergeguard start`, or, if you did not answer there, in the notice at the top of the screen. Until you confirm, no check is accepted and no app is started. The answer is remembered on this machine (`~/.mergeguard/data/weak-isolation.json`) and can be undone with "확인 취소" ("cancel confirmation") on the screen. When started from a script or CI rather than a terminal, MergeGuard does not ask and does not switch to weak isolation. There it uses weak isolation only if you pass the option yourself, as in `mergeguard start --mergeguard.isolation=process`.
 
-Add the action to a workflow. On a pull request it checks the PR branch against its base branch without any further input.
+## On screen
 
-```yaml
-name: mergeguard
-on:
-  pull_request:
+### Start from your repository
 
-permissions:
-  contents: read
-  pull-requests: write   # lets the action leave a summary comment
+Paste a GitHub repository URL on the first screen and MergeGuard clones it to this machine and registers it. It never changes the cloned repository or pushes anywhere.
 
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # the common ancestor is needed
-      - uses: mergeguard-dev/MergeGuard@main
-        with:
-          language: en
-```
+![The first screen: load a GitHub repository by URL](docs/images/home.png)
 
-The repository needs two files: `mergeguard/adapter.json` (the requests to send and where to read the result) and `mergeguard/rules.json` (the rules to hold).
+On the first start a step-by-step guide (`#/start`) comes up once. It walks through GitHub sign-in (only for private repositories), connecting an AI (optional), loading a repository, approving the connection file and rules, and the first check. It shows how far you are and where to click next. You can open it again from "도움말" ("Help") in the top menu.
 
-- If a rule breaks only in the merged result, the check fails and the PR gets a comment with the four versions and the violated rules.
-- The rules come from the base branch, so a PR cannot loosen its own rules to pass.
-- A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
-- Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
-- `@main` installs the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
+When something fails, the error shows one line of cause and a "해결 방법 보기" ("How to fix") link to that error's guide (`#/help/errors/<code>`). The guide says why it happened, what to do (for macOS, Windows and Linux), and offers a shortcut button. Terminal commands print the same guide under the error. Guides are fixed text, so they show without AI and even when the server is off. If no AI is connected, or it does not answer, MergeGuard does not stop: it continues on the path that needs no AI.
 
-Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) (Korean).
+### Three steps to prepare a check
+
+A loaded repository is prepared in order: connection file, rules, check. The connection file lists the requests to send to all four versions and where to read the results. Rules are drafted by Claude or written by a person, and **only rules a person approved** are used for the verdict.
+
+If an AI is connected, "AI에게 준비 맡기기" ("Let AI prepare") on this screen returns a connection-file draft and rule candidates in one click. The server reads the source and hands it to the connected AI, starts both branches to try the draft, and asks the AI to fix it if the try fails. One click calls the AI up to 4 times, so a paid service may charge that much, and the app from that repository runs on your machine with an AI draft that no person has read yet. Both points are written right above the button. Press it only on repositories you trust. No plugin or terminal is needed: your job is to read and approve the drafts. Preparing with Claude Code, or writing everything yourself, still works.
+
+![The project screen: preparation status in the order connection file, rules, check](docs/images/prepare.png)
+
+### Check results
+
+The result screen shows, in order, which version broke first, what went wrong for whom, and whether it is gone after the fix. Below is the lab-booking example: one branch extends an existing booking by 10 minutes, the other accepts new bookings, and after the merge two bookings of the same lab overlap by 10 minutes.
+
+![Result screen of the lab-booking example: after the merge, two bookings of the same lab overlap by 10 minutes](docs/images/result-booking.png)
+
+Every number on the screen is read or computed from the run record and the input file. No demo values are hard-coded.
 
 ## Bundled examples
+
+On the first start the installed build unpacks the notice-alert and lab-booking example repositories into the work folder (`~/.mergeguard/data/examples`). "예제로 써 보기" ("try an example") on the first screen runs them right after installing.
 
 | Example | The two branches | What breaks only after the merge |
 |---|---|---|
 | Notice alerts | department subscription, keyword subscription | students subscribed to both get the same notice twice |
-| Lab booking | extend a booking, make a new booking | two bookings of the same room overlap by 10 minutes |
+| Lab booking | extend a booking, make a new booking | two bookings of the same lab overlap |
+| Shop, stockroom | lab repositories | show how to connect your own project |
 
 ![Result screen of the notice example: after the merge, 8 students receive the same notice twice](docs/images/result-notice.png)
 
-Every number on the screen is read or computed from the run record and the input file. No demo values are hard-coded.
+The installed build contains the notice and booking examples. The shop and stockroom examples are created outside the product folder with the scripts in [lab/](lab) and then registered (see "예시로 먼저 해 보기" in [docs/QUICKSTART.md](docs/QUICKSTART.md), Korean).
 
 ## Where AI fits
 
@@ -145,10 +149,10 @@ You can use MergeGuard with no AI at all. The options:
 
 | Option | What it is |
 |---|---|
-| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen and try it with "이 브랜치로 연결 시험" ("Try on this branch"). Add rules with the "양식으로 규칙 쓰기" ("Rule form") form. "Generate test situations" reads only the diff and the input format. It cannot explain causes or suggest fixes |
-| Claude Code | A plugin with `/mergeguard:setup`, `/mergeguard:rules`, `/mergeguard:check`. No separate paid API calls. Install it as shown below |
+| No AI | Write the connection file in "화면에서 직접 쓰기" ("Write it here") on the project screen and try it with "이 브랜치로 연결 시험" ("Try on this branch"). Add rules with the "양식으로 규칙 쓰기" ("Rule form") form. "시험 상황 자동으로 만들기" ("Generate test situations") reads only the diff and the input format. It cannot read what the code means, so it gives no causes and no fixes |
+| Claude Code | The plugin commands below. No separate paid API calls: they run inside Claude Code |
 | Other MCP tools | Cursor, VS Code (Copilot), Gemini CLI, Codex. See [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) (Korean) |
-| Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "ask the connected AI" on the check screen proposes test situations |
+| Connected AI | Install the free local model, or connect an AI you already have, on the **연결** ("Connect") screen. Then "연결한 AI에게 맡기기" ("Ask the connected AI") on the check screen proposes test situations |
 
 The Connect screen lists, from the top:
 
@@ -158,9 +162,17 @@ The Connect screen lists, from the top:
 
 Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
 
-Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service and press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.md](docs/PRIVACY.md) (Korean).
+Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service, and even then only when you press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.md](docs/PRIVACY.md) (Korean).
+
+To load a private repository by URL, sign in to GitHub on the Connect screen. GitHub OAuth apps have no read-only scope, so MergeGuard asks for `repo`, but the token is stored only on this machine and used only to clone and refresh the repository. Public repositories, or a machine whose git is already signed in, do not need it.
 
 ### Claude Code plugin
+
+| Command | What it does |
+|---|---|
+| `/mergeguard:setup` | Reads the repository's API and both branches, writes a connection-file draft, and tries it once |
+| `/mergeguard:rules` | Turns requirements into rule drafts |
+| `/mergeguard:check` | Checks two branches before they are merged |
 
 Start MergeGuard first (`mergeguard start`), then type in Claude Code:
 
@@ -173,7 +185,7 @@ Start MergeGuard first (`mergeguard start`), then type in Claude Code:
 
 ### The free local model
 
-"무료 모델 설치하고 연결" downloads `qwen2.5-coder:1.5b` (about 1GB) and connects it. No account, no key, and your code never leaves the machine. It is a small model, so its proposals are weak: some do not match the input format, and on the examples it did not find the inputs that expose the conflict. You can pick the larger `qwen2.5-coder:7b` (about 4.7GB, slower) under "받을 모델" on the connect screen.
+"무료 모델 설치하고 연결" downloads `qwen2.5-coder:1.5b` (about 1GB) and connects it. No account, no key, and your code never leaves the machine. It is a small model, so its proposals are weak: some do not match the input format, and on the examples it did not find the inputs that expose the conflict. You can pick the larger `qwen2.5-coder:7b` (about 4.7GB, slower) under "받을 모델" ("Model to download") on the Connect screen.
 
 The model runs on [Ollama](https://ollama.com). If Ollama is not running, the installed build downloads it with the same click:
 
@@ -199,25 +211,64 @@ On a server or in CI, where nobody clicks the Connect screen, set `MERGEGUARD_AI
 
 The `screen-e2e-claude` workflow uses this to run the whole AI path on the real screen with the Claude or OpenAI API, nightly and on manual runs only, with the cheapest model of that service by default. It reads the repository secret `AI_API_KEY` and skips when the secret is not set.
 
+## Check every pull request
+
+Add the action to a workflow. On a pull request it checks the PR branch against its base branch without any further input.
+
+```yaml
+name: mergeguard
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write   # lets the action leave a summary comment
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the common ancestor is needed
+      - uses: mergeguard-dev/MergeGuard@main
+        with:
+          language: en     # language of the summary comment: ko (default) or en
+```
+
+The repository needs two files: `mergeguard/adapter.json` (the requests to send and where to read the result) and `mergeguard/rules.json` (the rules to hold).
+
+- If a rule breaks only in the merged result, the check fails and the PR gets a comment with the four versions and the violated rules.
+- The rules come from the base branch, so a PR cannot loosen its own rules to pass.
+- A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
+- Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
+- `@main` installs the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
+
+Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) (Korean).
+
 ## Scope and limits
 
-- Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings).
+- Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings). MergeGuard does not change the repository it checks.
 - One input per check. Passing one input does not prove other inputs are safe.
 - MergeGuard checks approved rules. It does not find problems nobody wrote a rule for.
 - The app under check runs in a container without outside network access. Its build and its own tests run on your machine with the repository's build tool.
-- Without Docker, MergeGuard can run the app as a local process ("weak isolation") after asking once. Use that only on repositories you trust.
-- The server accepts requests from this machine only (`localhost`, `127.0.0.1`).
-- The user interface, the command output and most documents are in Korean for now.
+- Only synthetic data and mock notifications are used. No real mail, text message or push notification is sent.
+- The server accepts requests from this machine only (`localhost`, `127.0.0.1`). Requests that other sites send through your browser are refused, and requests that handle keys or tokens are accepted only from the MergeGuard screen.
+- AI keys and GitHub tokens are stored only in files on this machine. They are never written to responses, records or logs.
+- Evaluation answer data, secrets and submission documents are not kept in this repository.
+- The screens, the command output and most documents are in Korean for now. This README and the action's PR comment (`language: en`) are also in English.
 
-## Build from source
+## Build from source and tests
 
-You need Java 21 and Node 20 or newer.
+You need Java 21 and Node 20 or newer, in addition to the requirements above.
 
 ```bash
 server/bin/mergeguard start
 ```
 
-Run the tests per module:
+This builds the runner, the server and the screens, then starts them. Open `http://127.0.0.1:8080` in your browser.
+
+Run the tests per module, each in its own folder:
 
 ```bash
 (cd backend && ./gradlew test)
@@ -227,25 +278,57 @@ Run the tests per module:
 (cd web && npm install && npm run fixtures && npm test)
 ```
 
+A new error code needs its cause, steps and shortcut in `server/src/main/resources/guides.json`. The screens and the terminal commands both use that one file. If a code has no guide, the server's `GuidesTest` and the screen's `guides.test.tsx` fail.
+
+Scripts that run all four versions end to end with Docker are `runner/verify-m2.sh`, `runner/verify-booking.sh` and `server/verify-server.sh`. Their logs go to each module's `evidence/` folder.
+
+```mermaid
+flowchart TB
+    subgraph user["You"]
+        WEB["web<br>result comparison screen"]
+        PLUGIN["plugin<br>Claude Code commands"]
+    end
+    SERVER["server<br>HTTP API, mergeguard command"]
+    RUNNER["runner<br>builds and runs four versions"]
+    BACKEND["backend<br>rule verdicts"]
+    INPUTGEN["inputgen<br>input generation and evaluation"]
+    REPO[("repository under check<br>Docker container")]
+
+    WEB --> SERVER
+    PLUGIN --> SERVER
+    SERVER --> RUNNER
+    RUNNER --> BACKEND
+    RUNNER --> REPO
+    INPUTGEN --> RUNNER
+    INPUTGEN --> BACKEND
+```
+
 | Folder | What it holds |
 |---|---|
-| [backend/](backend) | The verdict module: notice, booking and user-defined rules. Rules live only here |
+| [backend/](backend) | The verdict module: notice, booking and user-defined rules |
 | [runner/](runner/README.md) | Builds and runs the four versions and collects what they did |
-| [server/](server/README.md) | HTTP API and the `mergeguard` command. API reference: [server/API.md](server/API.md) |
+| [server/](server/README.md) | The HTTP API that the screens and the plugin call, and the `mergeguard` command. API reference: [server/API.md](server/API.md) |
 | [web/](web/README.md) | The React screen that compares the results |
-| [inputgen/](inputgen/README.md) | Imports AI-proposed inputs, generates random inputs, runs batches |
+| [inputgen/](inputgen/README.md) | Imports AI-proposed inputs, generates random inputs, runs and tallies batches per method |
 | [plugin/](plugin/mergeguard/README.md) | The Claude Code plugin |
 | [lab/](lab) | Scripts that create the example Spring Boot repositories |
+| [examples/](examples/README.md), [prompts/](prompts) | Input schema, example inputs, and the prompts for input generation |
+| [docs/](docs) | Plan, verdict contract, evaluation method, quick start |
+| [records/](records), [runs/](runs) | AI usage log, decision log, run records and screenshots |
 | [packaging/](packaging) | The install bundle, install scripts and the GitHub Action's helpers |
+
+Verdict rules live only in `backend/`. The runner and the server use them and never reimplement them.
 
 Built with Java 21, Spring Boot, Gradle, JUnit, React, TypeScript, Vite and Docker.
 
 ## Contributing
 
-Work happens on feature branches and lands on `main` through pull requests. The rules are in [CONTRIBUTING.md](CONTRIBUTING.md) (Korean).
+Do not commit to `main` directly. Create a feature branch such as `feature/server-repo-import`, commit as `feat(server): ...`, and merge through a pull request. The rules are in [CONTRIBUTING.md](CONTRIBUTING.md) (Korean).
 
-MergeGuard started as a team project for the Keimyung University AI+X Winter Challenge 2027 (team 장복이들).
+Progress is in [STATUS.md](STATUS.md), and the working rules for Claude Code are in [CLAUDE.md](CLAUDE.md) (both Korean).
 
 ## License
 
-[MIT](LICENSE). The install bundle also contains third-party libraries such as Spring Boot, Jackson and React under their own licenses, mostly Apache License 2.0 and MIT. The list and the license texts are in the bundle's `THIRD_PARTY_NOTICES` file.
+Released under the [MIT License](LICENSE). Anyone may use, change and redistribute it as long as the copyright notice and the license text are kept. There is no warranty.
+
+The install bundle also contains other people's libraries, such as Spring Boot, Jackson and React, under their own licenses, mostly Apache License 2.0 and MIT. The list and the license texts are in the bundle's `THIRD_PARTY_NOTICES` file. That file is built from the files that actually went into the bundle, and the bundle is not built if any library's license could not be confirmed.

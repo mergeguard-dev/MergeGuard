@@ -1,21 +1,24 @@
 <div align="center">
 
+[English](README.md) · **한국어**
+
 # MergeGuard
 
 **합치기 전에, 합친 뒤를 먼저 확인하세요**
 
 Git이 충돌 없이 합쳐 주고 테스트도 모두 통과했는데, 합친 뒤에야 드러나는 오류가 있습니다.<br>
-MergeGuard는 두 브랜치를 실제로 합쳐서 돌려 보고, 병합본에서 처음 깨지는 규칙을 근거와 함께 보여 줍니다.
+MergeGuard는 **갈라지기 전, 각 브랜치, 합친 뒤**의 코드를 같은 입력으로 실제로 빌드해 돌려 보고,<br>
+합친 결과에서만 처음 깨지는 규칙을 근거와 함께 보여 줍니다.
 
 계명대학교 AI+X WINTER CHALLENGE 2027 · 장복이들
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[English](README.md) · 한국어
-
 </div>
 
-![공지 알림 예제의 점검 결과 화면. 합치면 학생 8명이 같은 알림을 2번 받는다](docs/images/result-notice.png)
+> 이 README는 영어판과 한국어판이 있고, 두 판의 절과 내용이 같습니다. 맨 위의 링크로 바꿔 볼 수 있습니다.
+
+![번들 예제(실습실 예약)를 점검하는 화면. 네 버전을 돌리고, 합친 결과에서만 같은 실습실 예약이 겹친다](docs/images/demo.gif)
 
 ## 어떤 문제를 푸나
 
@@ -52,10 +55,45 @@ flowchart LR
 2. 버전마다 새 컨테이너에서 앱을 켜고 같은 요청을 순서대로 보냅니다.
 3. 앱이 원래 가진 API로 결과를 읽어 옵니다.
 4. 사람이 미리 승인한 규칙으로 네 버전을 판정합니다.
-5. A와 B에서는 지켜지다가 합친 결과에서만 깨진 규칙이 있으면 "지금 합치면 안 됩니다"라고 알려 줍니다.
+5. A와 B에서는 지켜지다가 합친 결과에서만 깨진 규칙이 있으면 "지금 합치면 안 됩니다"라고 알리고, 누구에게 무엇이 잘못됐는지 보여 줍니다.
 6. 고친 브랜치를 넣으면 같은 입력으로 다시 돌려 문제가 사라졌는지 확인합니다.
 
 이미 한쪽 브랜치에서부터 깨져 있던 규칙은 병합 때문에 생긴 문제가 아니므로 따로 구분합니다. 빌드가 실패했거나 결과를 읽지 못한 경우는 통과로 치지 않습니다.
+
+MergeGuard는 점검하는 저장소를 바꾸지 않습니다.
+
+## 빠르게 시작하기
+
+> **상태.** 공개 미리보기입니다. 첫 정식 판은 2027년 1월에 낼 예정입니다. 아래 명령은 [Releases](https://github.com/mergeguard-dev/MergeGuard/releases) 페이지의 최신 판을 설치합니다.
+
+Git 2.38 이상이 필요합니다. 버전마다 따로 컨테이너에서 돌리도록 Docker를 권합니다. Java 21이 없으면 설치 폴더에 받아 둡니다(판과 sha256을 고정해 둔 Eclipse Temurin).
+
+**macOS와 Linux**
+
+```bash
+curl -fsSL https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.sh | bash
+```
+
+```bash
+mergeguard start
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://github.com/mergeguard-dev/MergeGuard/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Windows에서는 Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. 받아 둔 묶음으로 설치하는 방법 같은 다른 설치 방법과, Windows에서 확인한 범위와 확인하지 못한 범위는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다.
+
+**Homebrew**는 준비 중입니다(`brew install mergeguard-dev/tap/mergeguard`). 포뮬러 초안은 [packaging/homebrew](packaging/homebrew)에 있고, tap 저장소는 아직 없습니다.
+
+`mergeguard start`는 브라우저로 `http://127.0.0.1:8080`을 엽니다. 첫 화면의 **예제로 써 보기**를 누르면 설치 직후 들어 있는 예제 저장소 둘 가운데 하나로 바로 점검해 볼 수 있습니다. 따로 준비할 것은 없습니다.
+
+내 Spring Boot 프로젝트를 점검하려면 첫 화면에 GitHub 주소를 넣고 세 단계(연결 파일, 규칙, 점검)를 따라갑니다. 순서, 플러그인 설치, 로그인이나 DB가 필요한 앱의 설정은 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있습니다.
+
+**Docker가 꺼져 있으면** 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 띄우는 "약한 격리"로 점검할 수 있습니다. 약한 격리에서는 점검하는 앱이 네트워크와 이 PC의 파일에 그대로 닿고 자원 사용에도 제한이 없습니다. 그래서 **믿을 수 있는 저장소에만 쓰세요.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검해야 합니다. MergeGuard는 약한 격리로 점검해도 되는지 처음 한 번 묻습니다. 터미널에서 `mergeguard start`를 켤 때 묻고, 거기서 답하지 않았으면 화면 맨 위의 알림에서 확인할 수 있습니다. 확인하기 전에는 점검이 접수되지 않아 점검하는 앱이 뜨지 않습니다. 답은 이 PC(`~/.mergeguard/data/weak-isolation.json`)에 기억하고, 화면의 "확인 취소"로 되돌립니다. 스크립트나 CI처럼 터미널이 아닌 곳에서 켜면 묻지 않고 약한 격리로 바꾸지도 않습니다. 그런 곳에서는 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적었을 때만 약한 격리로 켭니다.
 
 ## 화면으로 보기
 
@@ -79,7 +117,7 @@ AI를 연결해 두었으면 이 화면의 "AI에게 준비 맡기기" 하나로
 
 ### 점검 결과
 
-결과 화면은 어느 버전에서 처음 깨졌는지, 누구에게 무엇이 잘못됐는지, 고친 뒤 사라졌는지를 차례로 보여 줍니다. 아래는 실습실 예약 예제입니다. 기존 예약을 10분 연장하는 기능과 새 예약을 받는 기능을 합치면 같은 실습실 예약이 10분 겹칩니다.
+결과 화면은 어느 버전에서 처음 깨졌는지, 누구에게 무엇이 잘못됐는지, 고친 뒤 사라졌는지를 차례로 보여 줍니다. 아래는 실습실 예약 예제입니다. 한 브랜치는 기존 예약을 10분 연장하고 다른 브랜치는 새 예약을 받는데, 합치면 같은 실습실 예약이 10분 겹칩니다.
 
 ![실습실 예약 예제의 점검 결과 화면. 합치면 같은 실습실 예약이 10분 겹친다](docs/images/result-booking.png)
 
@@ -89,17 +127,46 @@ AI를 연결해 두었으면 이 화면의 "AI에게 준비 맡기기" 하나로
 
 설치본은 처음 켤 때 공지 알림과 실습실 예약 예제 저장소를 작업 폴더(`~/.mergeguard/data/examples`)에 풀어 둡니다. 첫 화면의 "예제로 써 보기"를 누르면 설치 직후 바로 돌려 볼 수 있습니다.
 
-| 예제 | 두 브랜치 | 합친 뒤 생기는 문제 |
+| 예제 | 두 브랜치 | 합친 뒤에만 생기는 문제 |
 |---|---|---|
 | 공지 알림 | 학과 구독, 키워드 구독 | 둘 다 구독한 학생이 같은 알림을 두 번 받는다 |
 | 실습실 예약 | 예약 연장, 새 예약 | 같은 실습실 예약 시간이 겹친다 |
 | 쇼핑, 재고 | 실험용 저장소 | 내 프로젝트를 연결하는 방법을 보여 주는 예시 |
 
-설치본에는 공지 알림과 실습실 예약 예제가 들어 있습니다. 쇼핑과 재고 예제는 소스 폴더에서 [lab/](lab)의 스크립트로 제품 폴더 밖에 따로 만들어 등록합니다([docs/QUICKSTART.md](docs/QUICKSTART.md)의 "예시로 먼저 해 보기").
+![공지 알림 예제의 점검 결과 화면. 합치면 학생 8명이 같은 알림을 2번 받는다](docs/images/result-notice.png)
+
+설치본에는 공지 알림과 실습실 예약 예제가 들어 있습니다. 쇼핑과 재고 예제는 [lab/](lab)의 스크립트로 제품 폴더 밖에 따로 만들어 등록합니다([docs/QUICKSTART.md](docs/QUICKSTART.md)의 "예시로 먼저 해 보기").
 
 ## AI는 어디까지 하나
 
-Claude Code 플러그인이 세 가지 명령을 제공합니다.
+AI는 **제안**만 합니다. 판정은 하지 않습니다.
+
+- 시험 입력, 연결 파일 초안, 규칙 초안은 AI가 쓸 수 있습니다.
+- 판정은 AI와 독립된 검증기가 승인된 규칙대로 합니다.
+- 규칙을 승인하거나 제안을 채택하는 일은 사람이 화면이나 터미널에서 직접 합니다.
+
+AI를 하나도 연결하지 않아도 MergeGuard를 쓸 수 있습니다. 쓰는 길은 다음과 같습니다.
+
+| 길 | 설명 |
+|---|---|
+| AI 없이 | 연결 파일은 프로젝트 화면의 "화면에서 직접 쓰기"에서 쓰고 "이 브랜치로 연결 시험"으로 확인합니다. 규칙은 "양식으로 규칙 쓰기"에서 넣습니다. "시험 상황 자동으로 만들기"는 두 브랜치의 변경과 입력 형식만 읽습니다. 코드의 뜻은 읽지 못해 원인 설명과 수정안은 나오지 않습니다 |
+| Claude Code | 아래의 플러그인 명령. 별도의 유료 API 호출 없이 Claude Code 안에서 동작합니다 |
+| 다른 MCP 도구 | Cursor, VS Code(Copilot), Gemini CLI, Codex. [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) |
+| 연결한 AI | **연결** 화면에서 무료 모델을 설치하거나 가진 AI를 연결합니다. 그러면 점검 화면의 "연결한 AI에게 맡기기"가 시험 상황을 제안합니다 |
+
+"연결" 화면에는 위에서부터 다음 순서로 나옵니다.
+
+1. **무료 모델 쓰기** (버튼 하나, "무료 모델 설치하고 연결")
+2. **Claude Code로 쓰기**. 이 PC에 Claude Code가 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다
+3. **OpenRouter 계정으로 로그인**
+
+Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 **고급: API 키로 직접 연결**에 접혀 있습니다. MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다.
+
+외부 AI 연결은 사용자가 직접 켜는 선택 기능입니다. 연결하지 않으면 유료 호출이 없고, 연결한 뒤에도 사용자가 버튼을 눌렀을 때만 그 서비스를 부릅니다. 키와 토큰은 이 PC의 파일에만 두고 응답, 기록, 로그에 남기지 않습니다. 무엇이 언제 이 PC 밖으로 나가는지는 [docs/PRIVACY.md](docs/PRIVACY.md)에 있습니다.
+
+비공개 저장소를 주소로 불러오려면 "연결"에서 GitHub 로그인을 합니다. GitHub의 OAuth 앱에는 읽기 전용 권한이 따로 없어서 `repo` 권한을 요청하지만, 토큰은 이 PC에만 저장하고 저장소를 받아 오고 새로 고치는 데에만 씁니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다.
+
+### Claude Code 플러그인
 
 | 명령 | 하는 일 |
 |---|---|
@@ -107,39 +174,93 @@ Claude Code 플러그인이 세 가지 명령을 제공합니다.
 | `/mergeguard:rules` | 요구사항을 규칙 초안으로 옮긴다 |
 | `/mergeguard:check` | 두 브랜치를 합치기 전에 점검한다 |
 
-설치는 MergeGuard를 켠 뒤(`mergeguard start`) Claude Code에서 두 줄을 입력합니다. `/mcp`에 mergeguard가 connected로 보이면 됩니다.
+MergeGuard를 먼저 켜고(`mergeguard start`) Claude Code에서 두 줄을 입력합니다.
 
 ```text
 /plugin marketplace add mergeguard-dev/MergeGuard
 /plugin install mergeguard@mergeguard
 ```
 
-AI의 역할은 **제안까지**입니다. 판정은 AI와 독립된 검증기가 규칙대로 하고, 규칙을 승인하거나 제안을 채택하는 일은 사람이 화면이나 터미널에서 직접 합니다.
+`/mcp`에 `mergeguard`가 connected로 보이면 됩니다. 서버가 다른 주소에서 돌면 Claude Code를 켜기 전에 `MERGEGUARD_URL`을 둡니다. 자세한 것은 [plugin/mergeguard/README.md](plugin/mergeguard/README.md)에 있습니다.
 
-AI를 쓰는 길은 넷이고, 어느 것도 연결하지 않아도 점검은 됩니다.
+### 무료 로컬 모델
 
-| 길 | 설명 |
-|---|---|
-| AI 없이 | 연결 파일은 프로젝트 화면의 "화면에서 직접 쓰기"에서 쓰고 "이 브랜치로 연결 시험"으로 확인합니다. 규칙은 "양식으로 규칙 쓰기"에서 종류를 골라 넣습니다. 화면의 "시험 상황 자동으로 만들기"가 두 브랜치의 변경과 입력 형식만 읽어 시험 입력을 만듭니다. 코드의 뜻은 읽지 못해 원인 설명과 수정안은 나오지 않습니다 |
-| Claude Code | 위의 플러그인 명령. 별도의 유료 API 호출 없이 Claude Code 안에서 동작합니다 |
-| 다른 AI 도구 | Cursor, VS Code(Copilot), Gemini CLI, Codex처럼 MCP를 쓰는 도구에서 붙습니다. [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) |
-| 연결한 AI | 화면 위쪽 "연결"에서 무료 모델을 설치하거나 가진 AI를 연결하면 "병합 전 점검"의 "연결한 AI에게 맡기기"로 시험 상황을 제안받습니다 |
+"무료 모델 설치하고 연결"을 누르면 `qwen2.5-coder:1.5b`(약 1GB)를 받아 연결합니다. 계정과 키가 필요 없고 코드가 이 PC 밖으로 나가지 않습니다. 다만 작은 모델이라 제안이 서툽니다. 형식에 맞지 않는 제안이 섞이고, 예제에서 충돌을 드러내는 입력은 만들지 못했습니다. 연결 화면의 "받을 모델"에서 더 큰 `qwen2.5-coder:7b`(약 4.7GB, 더 느림)를 고를 수도 있습니다.
 
-"연결" 화면은 위에서부터 무료 모델 쓰기(버튼 하나), Claude Code로 쓰기(이 PC에 있는지 보고 쓰는 순서나 설치 순서를 보여 줍니다), OpenRouter 계정으로 로그인 순으로 나옵니다. Anthropic·OpenAI·Gemini의 키나 OpenAI와 같은 형식을 받는 다른 주소로 연결하는 곳은 "고급: API 키로 직접 연결"에 접혀 있습니다. MergeGuard는 Claude 로그인을 받거나 대신 쓰지 않습니다. Claude Code는 사용자가 자기 Claude Code 안에서 플러그인 명령으로 씁니다. 외부 AI 연결은 사용자가 직접 켜는 선택 기능이고, 연결하지 않으면 유료 호출이 없습니다. 연결한 뒤에도 사용자가 눌렀을 때만 그 서비스를 부릅니다. 무엇이 언제 이 PC 밖으로 나가는지는 [docs/PRIVACY.md](docs/PRIVACY.md)에 있습니다.
+모델은 [Ollama](https://ollama.com)에서 돕니다. Ollama가 켜져 있지 않으면 설치본이 같은 누름으로 Ollama까지 받습니다.
 
-가진 AI가 없으면 이 PC의 무료 모델을 쓸 수 있습니다. "무료 모델 설치하고 연결"을 누르면 `qwen2.5-coder:1.5b`(약 1GB)를 받아 연결합니다. 모델을 돌리는 [Ollama](https://ollama.com)가 없는 PC에서는 설치본이 같은 누름으로 Ollama 릴리스 파일까지 받아 켭니다(윈도우는 1.8GB를 받아 2.3GB로 풀리고, 맥은 0.2GB를 받습니다. 받는 동안 디스크 여유가 윈도우 기준 7GB쯤 필요합니다. 받다가 연결이 끊기면 받은 데부터 이어 받습니다. 받는 중에 디스크가 차면 연결 화면에 남은 공간, 필요한 공간, 비울 곳을 보여 주고, 비운 뒤 다시 누르면 이어서 받습니다. 판과 sha256을 정해 둔 파일만 받고, 정해 둔 크기보다 많이 오면 멈추고 지우며, 시스템에 설치하지 않고 작업 폴더의 `data/ollama`에 풀어 둡니다. 지우려면 그 폴더를 지웁니다). 이렇게 받은 Ollama는 MergeGuard가 켜고 끕니다. 무료 모델로 연결돼 있으면 MergeGuard를 켤 때 함께 켜지고, 연결 화면에서 "AI 없이 쓰기"를 누르거나 다른 AI로 바꾸면 바로 꺼집니다. 직접 받고 켜는 일을 아예 하지 않게 하려면 `mergeguard start --mergeguard.local-runtime=off`로 켜거나 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`를 둡니다. 따로 설치해 켜 둔 Ollama는 MergeGuard가 끄지 않습니다. 리눅스는 이 PC에 zstd가 있으면 같은 방식으로 받습니다(1.8GB). zstd가 없는 리눅스와 소스 폴더에서 켠 서버는 Ollama를 직접 설치해 켜 두어야 합니다. 계정과 키가 필요 없고 변경 내용이 이 PC 밖으로 나가지 않습니다. 다만 작은 모델이라 제안이 서툽니다. 형식에 맞지 않는 제안이 섞이고, 예제에서 충돌을 드러내는 입력은 만들지 못했습니다. 연결 화면의 "받을 모델"에서 더 큰 `qwen2.5-coder:7b`(약 4.7GB, 더 느림)를 고를 수도 있습니다. 다른 AI가 이미 연결돼 있으면 바꾸기 전에 묻습니다.
+- **Windows**는 1.8GB를 받아 2.3GB로 풉니다. 받는 동안 7GB쯤 비어 있어야 합니다.
+- **macOS**는 0.2GB를 받습니다.
+- **Linux**는 1.8GB를 받는데, `zstd`가 있을 때만 받습니다. `zstd`가 없으면 Ollama를 직접 설치해 켜 둡니다.
+- 소스 폴더에서 켠 서버는 Ollama를 받지 않습니다. 직접 설치해 켜 둡니다.
 
-비공개 저장소를 주소로 불러오려면 "연결"에서 GitHub 로그인을 합니다. GitHub의 OAuth 앱에는 읽기 전용 권한이 따로 없어서 `repo` 권한을 요청하지만, 토큰은 이 PC에만 저장하고 저장소를 받아 오고 새로 고치는 데에만 씁니다. 공개 저장소이거나 이 PC의 git이 이미 로그인돼 있으면 필요 없습니다.
+판과 sha256을 정해 둔 파일만 받고, 정해 둔 크기보다 많이 오면 멈추고 지웁니다. 받다가 연결이 끊기면 받은 데부터 이어 받습니다. 받는 중에 디스크가 차면 연결 화면에 남은 공간, 필요한 공간, 비울 곳을 보여 주고, 비운 뒤 다시 누르면 이어서 받습니다. 시스템에 설치하지 않고 작업 폴더의 `data/ollama`에 풀어 둡니다. 지우려면 그 폴더를 지웁니다.
 
-## 써 보기
+MergeGuard는 자기가 받은 Ollama를 켜고 끕니다.
 
-> 아직 이 저장소에 Release가 올라가지 않아 설치 한 줄 명령은 동작하지 않아요. 그 전까지는 소스나 묶음으로 설치합니다([packaging/INSTALL.md](packaging/INSTALL.md)).
+- 무료 모델로 연결돼 있으면 MergeGuard를 켤 때 Ollama도 함께 켜집니다.
+- 연결 화면에서 "AI 없이 쓰기"를 누르거나 다른 AI로 바꾸면 바로 꺼집니다.
+- 따로 설치해 켜 둔 Ollama는 MergeGuard가 끄지 않습니다.
+- Ollama를 받고 켜는 일을 아예 하지 않게 하려면 `mergeguard start --mergeguard.local-runtime=off`로 켜거나 환경 변수 `MERGEGUARD_LOCAL_RUNTIME=off`를 둡니다.
 
-**설치본으로**: macOS, Linux, Windows에서 됩니다. Git 2.38 이상이 필요합니다. Java 21이 없으면 설치 스크립트가 받아 둡니다(판과 sha256을 고정해 둔 Eclipse Temurin). 실행 묶음을 받아 설치하면 빌드 없이 `mergeguard start`로 켜고, 켜지면 브라우저가 열립니다. 순서는 [packaging/INSTALL.md](packaging/INSTALL.md)에 있습니다. Windows는 PowerShell용 설치 스크립트(`install.ps1`)를 씁니다. Git을 방금 설치한 창에서도 터미널을 새로 열지 않고 이어서 쓸 수 있습니다. Windows에서 확인한 범위와 확인하지 못한 범위도 같은 문서에 적어 두었습니다.
+다른 AI가 이미 연결돼 있으면 바꾸기 전에 묻습니다.
 
-**Docker가 꺼져 있으면** 점검하는 앱을 컨테이너 대신 이 PC의 프로세스로 띄우는 "약한 격리"로 점검할 수 있습니다. 약한 격리에서는 점검하는 앱이 네트워크와 이 PC의 파일에 그대로 닿고 자원 사용에도 제한이 없습니다. 그래서 **믿을 수 있는 저장소에만 쓰세요.** 남이 올린 코드나 내용을 모르는 저장소는 Docker를 켜고 점검해야 합니다. MergeGuard는 약한 격리로 점검해도 되는지 처음 한 번 묻습니다. 터미널에서 `mergeguard start`를 켤 때 묻고, 거기서 답하지 않았으면 화면 맨 위의 알림에서 확인할 수 있습니다. 확인하기 전에는 점검이 접수되지 않아 점검하는 앱이 뜨지 않습니다. 답은 이 PC(`~/.mergeguard/data/weak-isolation.json`)에 기억하고, 화면의 "확인 취소"로 되돌립니다. 스크립트나 CI처럼 터미널이 아닌 곳에서 켜면 묻지 않고 약한 격리로 바꾸지도 않습니다. 그런 곳에서는 `mergeguard start --mergeguard.isolation=process`처럼 옵션을 직접 적었을 때만 약한 격리로 켭니다.
+### 환경 변수로 AI 연결하기
 
-**소스 폴더에서**: 위에 더해 Node 20 이상이 필요합니다.
+서버나 CI처럼 연결 화면을 누를 사람이 없을 때는 `mergeguard start` 전에 `MERGEGUARD_AI_API_KEY`를 둡니다(필요하면 `MERGEGUARD_AI_PROVIDER`, `MERGEGUARD_AI_MODEL`도). 서비스는 키 모양으로 고릅니다. Anthropic 키(`sk-ant-…`)면 Claude, OpenAI 키(`sk-…`, `sk-proj-…`)면 GPT(기본 `gpt-5-nano`), `sk-or-…`면 OpenRouter, `AIza…`면 Gemini입니다. 다르게 쓰려면 `MERGEGUARD_AI_PROVIDER`를 적습니다. `MERGEGUARD_AI_MAX_TOKENS`는 Claude와 OpenAI 답 하나의 길이, 곧 비용의 상한입니다. 연결 화면에서 연결한 것이 있으면 그쪽이 먼저이고, 그 화면의 키 칸도 같은 규칙으로 서비스를 골라 주며 바꿀 수 있습니다. 변수는 [.env.example](.env.example)에 모두 적혀 있습니다. 키는 화면과 로그에 나오지 않고, Claude와 OpenAI 호출마다 토큰 수만 로그에 남습니다.
+
+`screen-e2e-claude` 워크플로는 이것으로 Claude나 OpenAI API를 써서 실제 화면에서 AI 경로를 끝까지 돌립니다. 밤마다와 직접 실행할 때만 돌고, 기본은 그 서비스의 가장 싼 모델입니다. 저장소 시크릿 `AI_API_KEY`를 읽고, 없으면 건너뜁니다.
+
+## PR마다 자동으로 점검하기
+
+워크플로에 Action을 더합니다. PR이 올라오면 따로 입력하지 않아도 그 PR 브랜치와 합칠 대상 브랜치를 점검합니다.
+
+```yaml
+name: mergeguard
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write   # 요약 댓글을 남기려면 필요하다
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 갈라지기 전 커밋이 필요하다
+      - uses: mergeguard-dev/MergeGuard@main
+        with:
+          language: ko     # 요약 댓글의 언어: ko(기본) 또는 en
+```
+
+대상 저장소에는 파일 두 개가 있어야 합니다. `mergeguard/adapter.json`(보낼 요청과 결과를 읽을 곳)과 `mergeguard/rules.json`(지켜야 할 규칙)입니다.
+
+- 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
+- 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
+- 검토를 거쳐 합쳐진 규칙 파일은 승인된 것으로 봅니다. CI에서 누가 눌러 줄 필요가 없습니다.
+- `on: pull_request`로 돌립니다. PR의 코드를 빌드하고 실행하므로 `pull_request_target`에서는 돌지 않습니다.
+- `@main`으로 불러도 `main`의 끝이 아니라 마지막 릴리스의 묶음을 받아 설치합니다. 소스에서 빌드하려면 `version: source`를 줍니다.
+
+입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
+
+## 범위와 주의
+
+- 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)입니다. 여러 모듈 저장소는 맨 위에서 빌드하고 모듈 폴더에서 실행 jar를 찾습니다. 여럿이면 연결 파일의 `artifact`에 적습니다. 빌드나 실행이 실패하면 연결 시험이 다음 할 일(Java 판, 컴파일 오류, 팀 테스트, 의존성 받기, DB나 설정 없음)을 알려 줍니다. 점검하는 저장소의 코드는 바꾸지 않습니다.
+- 점검 한 번에 입력 하나를 씁니다. 한 입력에서 통과했다고 다른 입력도 안전하다는 뜻은 아닙니다.
+- MergeGuard는 승인된 규칙이 깨지는지를 확인합니다. 규칙으로 적지 않은 문제까지 찾아 주지는 않습니다.
+- 앱은 바깥 네트워크가 없는 컨테이너에서 켭니다. 다만 빌드와 팀 테스트는 이 PC에서 그 저장소의 빌드 도구로 돕니다.
+- 합성 데이터와 모의 알림만 씁니다. 실제 메일, 문자, 푸시는 보내지 않습니다.
+- 서버는 이 PC에서 온 요청만 받습니다(`localhost`, `127.0.0.1`). 다른 사이트가 브라우저를 통해 보낸 요청은 거절하고, 키와 토큰을 다루는 요청은 MergeGuard 화면에서 보낸 것만 받습니다.
+- AI 키와 GitHub 토큰은 이 PC의 파일에만 저장합니다. 응답, 기록, 로그에 남기지 않습니다.
+- 평가 정답 자료, 비밀 값, 제출 문서는 이 저장소에 두지 않습니다.
+- 화면, 명령 출력, 문서 대부분은 지금 한국어로만 되어 있습니다. 이 README와 Action의 PR 댓글(`language: en`)은 영어로도 볼 수 있습니다.
+
+## 소스에서 빌드와 테스트
+
+위에 더해 Java 21과 Node 20 이상이 필요합니다.
 
 ```bash
 server/bin/mergeguard start
@@ -147,30 +268,23 @@ server/bin/mergeguard start
 
 실행기, 서버, 화면을 빌드해 켭니다. 브라우저에서 `http://127.0.0.1:8080`을 열면 됩니다.
 
-내 Spring Boot 프로젝트에 연결하는 순서, 플러그인 설치, 로그인이나 DB가 필요한 앱의 설정은 [docs/QUICKSTART.md](docs/QUICKSTART.md)에 있습니다.
+테스트는 모듈마다 자기 폴더에서 돌립니다.
 
-## PR마다 자동으로 점검하기
-
-GitHub Actions에서 쓰는 Action이 들어 있습니다. 대상 저장소에 연결 파일(`mergeguard/adapter.json`)과 규칙 파일(`mergeguard/rules.json`)을 두고 워크플로에 한 단계를 더하면, PR이 올라올 때마다 그 브랜치와 합칠 대상 브랜치를 점검합니다.
-
-```yaml
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: mergeguard-dev/MergeGuard@main
+```bash
+(cd backend && ./gradlew test)
+(cd runner && ./gradlew test)
+(cd inputgen && ./gradlew test)
+(cd server && ./gradlew test)
+(cd web && npm install && npm run fixtures && npm test)
 ```
 
-- 합친 결과에서만 규칙이 깨지면 그 PR의 검사가 실패하고, 네 버전의 실행 결과와 위반한 규칙이 PR 댓글로 남습니다.
-- 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
-- MergeGuard는 마지막 릴리스의 묶음을 받아 설치합니다(`@main`으로 불러도 그렇습니다). `on: pull_request`로 돌립니다. `pull_request_target`에서는 쓸 수 없습니다.
+오류 코드를 새로 만들면 `server/src/main/resources/guides.json`에 그 코드의 원인, 할 일, 바로 가기를 함께 적습니다. 화면과 터미널 명령이 이 파일 하나를 씁니다. 안내가 빠진 코드가 있으면 서버의 `GuidesTest`와 화면의 `guides.test.tsx`가 실패합니다.
 
-입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
-
-## 구성
+Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/verify-m2.sh`, `runner/verify-booking.sh`, `server/verify-server.sh`입니다. 실행 로그는 각 모듈의 `evidence/` 폴더에 남깁니다.
 
 ```mermaid
 flowchart TB
-    subgraph 사용자
+    subgraph user["사용자"]
         WEB["web<br>결과 비교 화면"]
         PLUGIN["plugin<br>Claude Code 명령"]
     end
@@ -201,36 +315,11 @@ flowchart TB
 | [examples/](examples/README.md), [prompts/](prompts) | 입력 스키마와 예시 입력, 입력 생성 요청문 |
 | [docs/](docs) | 계획, 판정 계약, 평가 방법, 빠른 시작 |
 | [records/](records), [runs/](runs) | AI 활용 기록, 결정 기록, 실행 기록과 화면 캡처 |
+| [packaging/](packaging) | 설치 묶음, 설치 스크립트, GitHub Action이 쓰는 도구 |
 
 판정 규칙은 `backend/` 한 곳에만 있습니다. 실행기와 서버는 규칙을 다시 구현하지 않고 가져다 씁니다.
 
 기술은 Java 21, Spring Boot, Gradle, JUnit, React, TypeScript, Vite, Docker를 씁니다.
-
-## 테스트
-
-모듈마다 자기 폴더에서 돌립니다.
-
-```bash
-(cd backend && ./gradlew test)
-(cd runner && ./gradlew test)
-(cd inputgen && ./gradlew test)
-(cd server && ./gradlew test)
-(cd web && npm install && npm test)
-```
-
-오류 코드를 새로 만들면 `server/src/main/resources/guides.json`에 그 코드의 원인, 할 일, 바로 가기를 함께 적습니다. 화면과 터미널 명령이 이 파일 하나를 씁니다. 안내가 빠진 코드가 있으면 서버의 `GuidesTest`와 화면의 `guides.test.tsx`가 실패합니다.
-
-Docker로 네 버전을 끝까지 돌려 보는 검증 스크립트는 `runner/verify-m2.sh`, `runner/verify-booking.sh`, `server/verify-server.sh`입니다. 실행 로그는 각 모듈의 `evidence/` 폴더에 남깁니다.
-
-## 범위와 주의
-
-- 대상은 Spring Boot 프로젝트(Gradle Wrapper 또는 Maven)입니다. 여러 모듈 저장소는 맨 위에서 빌드하고 모듈 폴더에서 실행 jar를 찾습니다. 여럿이면 연결 파일의 `artifact`에 적습니다. 빌드나 실행이 실패하면 연결 시험이 다음 할 일(Java 판, 컴파일 오류, 팀 테스트, 의존성 받기, DB나 설정 없음)을 알려 줍니다. 점검하는 저장소의 코드는 바꾸지 않습니다.
-- 앱은 바깥 네트워크가 없는 컨테이너에서 켭니다. 다만 빌드와 팀 테스트는 이 PC에서 그 저장소의 빌드 도구로 돕니다.
-- 합성 데이터와 모의 알림만 씁니다. 실제 메일, 문자, 푸시는 보내지 않습니다.
-- MergeGuard는 승인된 규칙이 깨지는지를 확인합니다. 규칙으로 적지 않은 문제까지 찾아 주지는 않습니다.
-- 서버는 이 PC에서 온 요청만 받습니다(`localhost`, `127.0.0.1`). 다른 사이트가 브라우저를 통해 보낸 요청은 거절하고, 키와 토큰을 다루는 요청은 MergeGuard 화면에서 보낸 것만 받습니다.
-- AI 키와 GitHub 토큰은 이 PC의 파일에만 저장합니다. 응답, 기록, 로그에 남기지 않습니다.
-- 평가 정답 자료, 비밀 값, 제출 문서는 이 저장소에 두지 않습니다.
 
 ## 작업 규칙
 
