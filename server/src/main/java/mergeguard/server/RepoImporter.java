@@ -202,11 +202,14 @@ public final class RepoImporter {
         boolean maven = Files.isRegularFile(repo.resolve("pom.xml"));
         boolean gradle = Files.isRegularFile(repo.resolve("build.gradle")) || Files.isRegularFile(repo.resolve("build.gradle.kts"))
                 || Files.isRegularFile(repo.resolve("settings.gradle")) || Files.isRegularFile(repo.resolve("settings.gradle.kts"));
+        List<String> nested = gradlew || maven || gradle ? List.of() : projectFolders(repo);
         if (!gradlew && !maven) {
             why.add(gradle ? "Gradle 프로젝트인데 저장소 최상위에 Gradle Wrapper(gradlew)가 없습니다. 저장소에서 gradle wrapper를 실행해 생긴 파일을 올리면 됩니다"
-                    : "저장소 최상위에 Gradle이나 Maven 빌드 파일(gradlew, pom.xml)이 없습니다. 하위 폴더에 든 프로젝트와 다른 언어의 프로젝트는 아직 점검하지 못합니다");
+                    : !nested.isEmpty() ? "저장소 최상위에는 빌드 파일이 없고 하위 폴더 " + String.join(", ", nested) + " 에 있습니다. "
+                            + "프로젝트를 연 뒤 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 점검할 폴더를 적으면 그 폴더에서 빌드합니다"
+                    : "저장소 최상위에 Gradle이나 Maven 빌드 파일(gradlew, pom.xml)이 없습니다. 다른 언어의 프로젝트는 아직 점검하지 못합니다");
         }
-        if ((gradlew || maven || gradle) && !mentionsSpringBoot(repo)) {
+        if ((gradlew || maven || gradle || !nested.isEmpty()) && !mentionsSpringBoot(repo)) {
             why.add("빌드 파일에서 Spring Boot를 찾지 못했습니다. 지금은 Spring Boot로 만든 서버만 띄워 점검합니다");
         }
         Object html = registered.get("htmlOnly");
@@ -214,6 +217,21 @@ public final class RepoImporter {
             why.add("화면(HTML)을 그리는 주소만 " + n + "개 찾았습니다. 지금은 JSON을 주고받는 API만 점검합니다");
         }
         return why;
+    }
+
+    /**
+     * 저장소 맨 위에 빌드 파일이 없을 때, 빌드할 수 있는 하위 폴더(gradlew나 pom.xml이 있는 곳)를 두 단계 안에서 찾는다. 많아도 다섯 개.
+     * 연결 파일의 projectDir에 적을 후보다. 읽기만 한다.
+     */
+    static List<String> projectFolders(Path repo) {
+        try (java.util.stream.Stream<Path> files = Files.find(repo, 3, (f, a) -> a.isRegularFile()
+                && !repo.relativize(f).startsWith(".git")
+                && (f.getFileName().toString().equals("gradlew") || f.getFileName().toString().equals("pom.xml")))) {
+            return files.map(f -> repo.relativize(f.getParent()).toString().replace('\\', '/'))
+                    .filter(d -> !d.isEmpty()).distinct().sorted().limit(5).toList();
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return List.of();
+        }
     }
 
     /** 최상위에서 세 단계 안의 빌드 파일 가운데 Spring Boot를 적은 것이 있는지. 여러 모듈로 나뉜 프로젝트는 하위 모듈에 적혀 있다. */
