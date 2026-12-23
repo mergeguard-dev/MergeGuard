@@ -100,6 +100,8 @@ export interface RunDetail extends RunSummary {
   error: RunError | null
   violations: Finding[]
   reasons: string[]
+  /** API v1.13: 점검을 접수할 때 승인하지 않은 규칙 후보. 판정에 들어가지 않았다. 예제와 예전 점검은 null */
+  pendingRules?: { id: string; title: string }[] | null
   comparedToParent: ParentComparison | null
   record: RunRecord | null
   /** API v1.1: running일 때만 버전별 진행(pending/running/observed/finished). 그 밖에는 null. */
@@ -184,6 +186,8 @@ export interface RunRecord {
   }
   /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. accept에도 없고 아무도 확인하지 않은 거절이면 reasons에 REFUSED_AFTER_MERGE도 있다. rules는 그 요청을 보는 succeeds 규칙 */
   failedAfterMerge?: FailedAfterMerge[]
+  /** 앞 요청(cause)이 거절돼 대상이 없어서 뒤따라 거절된 요청. versions는 버전별 응답이고, 보내지 못했으면 NOT_SENT */
+  followOnRefusals?: { step: string; cause: string; versions: Partial<Record<VersionName, string>> }[]
   executions?: Partial<Record<VersionName, Execution>>
   checks: Partial<Record<VersionName, VersionCheck>>
   verdict: { outcome: Outcome; reasons: string[]; findings: Finding[]; fixedOnlyViolations: Finding[] }

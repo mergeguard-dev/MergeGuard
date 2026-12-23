@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.12)
+# MergeGuard 실행 서버 API (v1.13)
+
+v1.13 (2026-12-23): 실행 상세의 `pendingRules`(점검을 접수할 때 승인하지 않은 규칙 후보)와 `record.followOnRefusals`(앞 요청이 거절돼 뒤따라 거절된 요청). 자동으로 만든 상황의 제안 `title`이 상황마다 다르다.
 
 v1.12 (2026-12-23): Docker 상태(`GET /api/system/docker`), 서버 끄기(`POST /api/system/stop`), `/api/system`의 `pid`, 새 오류 코드 `SERVER_STOPPED`. "화면 안내용"과 "점검 취소" 참고.
 
@@ -169,6 +171,8 @@ RunSummary의 모든 필드에 다음이 붙는다.
 - `violations`·`reasons`·`record`·`ruleVersion`·`seed` — `done`이 되기 전에는 `null`.
 - `progress` — `running`일 때만 값이 있다(그 외 `null`). 예 `{"BASE":"observed","A":"running","B":"pending","MERGED":"pending"}`. 값: `pending`(시작 전), `running`(빌드·실행 중), `observed`(관측 기록 남김), `finished`(관측 없이 끝남, 빌드 실패 등). 실행기의 버전 폴더와 observation.json 존재로 추정한 값이므로 최종 결과는 `record.executions`를 본다. 실행기가 병합 단계에 있을 때는 모두 `pending`이다.
 - `comparedToParent` — 재실행일 때만: `{ "sameInput": true, "sameVersions": true, "sameObservations": true, "sameVerdict": true }`.
+- `pendingRules` — 점검을 접수할 때 승인도 거절도 하지 않은 규칙 후보 `[{ "id", "title" }]`(v1.13). 판정에 쓰지 않았다. 나중에 승인해도 바뀌지 않는다. 예제와 이 기록이 없던 때의 점검은 `null`.
+- `record.followOnRefusals` — `accept`에 적은 거절 등으로 만들어지지 않은 대상을 가리켜 뒤따라 거절된 요청 `[{ "step", "cause", "versions": { "A": "400" } }]`(v1.13). 앞 응답의 값이 없어 보내지 못했으면 `NOT_SENT`. 있을 때만 있고, 판정에는 쓰지 않는다.
 - `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_STOPPED" | "SERVER_RESTARTED" | "LAUNCH_FAILED" | "RUN_CANCELLED", "message": "…" }`.
 - `record` — 비교 화면용 원문. 버전별 실행 상태는 `record.executions.<버전>`(`status`, `buildMs`, `runMs`, `teamTests`, `deliveryCount`, `features`), 규칙별 기대·실제는 `record.checks.<버전>`, Git 병합 결과는 `record.merge`, 격리 환경은 `record.environment`. 필드 설명은 runner/README.md의 "기록" 절. 실행 전이면 `null`.
 - `logPath` — 저장 폴더 기준 상대 경로. 내용은 `GET /api/runs/{runId}/log`.

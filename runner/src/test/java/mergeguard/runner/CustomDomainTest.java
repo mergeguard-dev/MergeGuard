@@ -394,6 +394,128 @@ class CustomDomainTest {
         assertEquals(List.of("coupon"), json.readValue(json.writeValueAsString(in), HttpProbe.Input.class).mustSucceed());
     }
 
+    // ---- 앞 요청이 거절돼 뒤따라 거절된 요청
+
+    static final String ORDERS = """
+            {"schemaVersion":1,
+             "steps":[{"name":"입고","method":"POST","path":"/products","body":{"id":"$productId"}},
+                      {"name":"주문","method":"POST","path":"/orders","forEach":"$orders","body":{"id":"$item.id","productId":"$productId","grade":"$item.grade","qty":"$item.qty"},"accept":[409]},
+                      {"name":"확정","method":"POST","path":"/orders/{item}/confirm","forEach":"$confirms","accept":[409]}],
+             "observe":[{"name":"orders","path":"/orders"}],
+             "inputSchema":{"type":"object","properties":{"orders":{"items":{"properties":{"grade":{"enum":["VIP"]}}}}}}}""";
+    static final String ORDERS_INPUT = """
+            {"caseId":"c-1","domain":"custom","values":{"productId":"P1","orders":[{"id":"O1","grade":"VIP","qty":7},{"id":"O2","grade":"VIP","qty":1}],"confirms":["O1","O2"]}}""";
+
+    /** 버전마다 응답이 다른 가짜 앱. 적지 않은 요청은 201, 관측은 빈 목록이다. */
+    private Domain orders(String adapter, String rules, Map<Version, Map<String, Integer>> answers) throws IOException {
+        Domain d = Domain.forInput(ORDERS_INPUT.getBytes(StandardCharsets.UTF_8), adapter, rules);
+        d.branches("fa", commit("fa"), "fb", commit("fb"), (then, now) -> false);
+        assertTrue(d.parse(), d.judge().verdict().reasons().toString());
+        for (Version v : Version.REQUIRED) {
+            stop();
+            received.clear();
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", ex -> {
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                String key = ex.getRequestURI().getPath() + (body.contains("O2") ? "#O2" : body.contains("O1") ? "#O1" : "");
+                received.add(key);
+                boolean get = ex.getRequestMethod().equals("GET");
+                byte[] b = (get ? "[]" : "{\"no\":\"n" + received.size() + "\"}").getBytes(StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(get ? 200 : answers.getOrDefault(v, Map.of()).getOrDefault(key, 201), b.length);
+                ex.getResponseBody().write(b);
+                ex.close();
+            });
+            server.start();
+            ProbeResult r = d.probeCall(2, v).inProcess().apply("http://127.0.0.1:" + server.getAddress().getPort());
+            if ("OK".equals(r.status())) {
+                d.accept(v, r);
+            } else {
+                d.fail(v, d.incomplete(v, r));
+            }
+        }
+        return d;
+    }
+
+    private static Map<Version, Map<String, Integer>> every(Map<String, Integer> answers) {
+        Map<Version, Map<String, Integer>> m = new HashMap<>();
+        Version.REQUIRED.forEach(v -> m.put(v, answers));
+        return m;
+    }
+
+    @Test
+    void 거절된_주문을_뒤에서_가리켜_거절돼도_멈추지_않고_무엇을_못_봤는지_알린다() throws IOException {
+        for (int code : new int[] {400, 404}) {
+            Domain d = orders(ORDERS, RULES, every(Map.of("/orders#O1", 409, "/orders/O1/confirm", code)));
+            assertEquals(Outcome.PASS, d.judge().verdict().outcome(), d.judge().verdict().reasons().toString());
+            assertTrue(received.contains("/orders/O2/confirm"), "남은 요청을 이어 간다");
+            assertEquals("{followOnRefusals=[{step=확정, cause=주문, versions={BASE=" + code + ", A=" + code + ", B=" + code + ", MERGED=" + code + "}}]}",
+                    d.notes().toString());
+        }
+    }
+
+    @Test
+    void 뒤따른_거절이_아니면_전처럼_멈춘다() throws IOException {
+        for (Map<String, Integer> answers : List.<Map<String, Integer>>of(
+                Map.of("/orders/O1/confirm", 400),                          // 주문은 받았다
+                Map.of("/orders#O1", 409, "/orders/O2/confirm", 400),       // 다른 주문이다
+                Map.of("/orders#O1", 409, "/orders#O2", 400),               // 상품과 등급이 같을 뿐 다른 주문이다
+                Map.of("/orders#O1", 409, "/orders/O1/confirm", 403),       // 권한 문제일 수 있다
+                Map.of("/orders#O1", 409, "/orders/O1/confirm", 500),
+                Map.of("/orders#O1", 400, "/orders/O1/confirm", 400))) {    // 앞의 거절부터 약속한 응답이 아니다
+            Domain d = orders(ORDERS, RULES, every(answers));
+            assertEquals(Outcome.INCONCLUSIVE, d.judge().verdict().outcome(), answers.toString());
+            assertTrue(d.judge().verdict().reasons().contains("A:ENVIRONMENT_ERROR"), answers.toString());
+        }
+    }
+
+    @Test
+    void 합친_뒤에만_주문이_거절되면_주문을_알리고_뒤따른_확정은_따로_설명을_요구하지_않는다() throws IOException {
+        Domain d = orders(ORDERS, RULES, Map.of(Version.MERGED, Map.of("/orders#O1", 409, "/orders/O1/confirm", 400)));
+        assertEquals(Outcome.PASS, d.judge().verdict().outcome(), d.judge().verdict().reasons().toString());
+        assertEquals("주문", note(d).get("step"));
+        assertEquals(1, ((List<?>) d.notes().get("failedAfterMerge")).size());
+        // 앞의 거절이 약속한 응답이 아니면 그것 때문에 판정을 미룬다. 뒤따른 404에서 멈추지는 않는다
+        Domain held = orders(ORDERS, RULES, Map.of(Version.MERGED, Map.of("/orders#O1", 422, "/orders/O1/confirm", 404)));
+        assertEquals(List.of("MERGED:REFUSED_AFTER_MERGE(요청 \"주문\" 응답 422)"), held.judge().verdict().reasons());
+        // 뒤따른 것이 아닌 거절이 섞여 있으면 확정도 설명해야 한다
+        Domain mixed = orders(ORDERS, RULES, Map.of(Version.MERGED, Map.of("/orders#O1", 409, "/orders/O1/confirm", 400, "/orders/O2/confirm", 422)));
+        assertEquals(List.of("MERGED:REFUSED_AFTER_MERGE(요청 \"확정\" 응답 422)"), mixed.judge().verdict().reasons());
+    }
+
+    @Test
+    void 성공해야_한다는_규칙이_보는_요청은_뒤따른_거절이어도_위반이다() throws IOException {
+        String rules = "[{\"id\":\"CONFIRM_OK\",\"title\":\"t\",\"type\":\"succeeds\",\"step\":\"확정\"}]";
+        assertEquals(Outcome.VIOLATION, orders(ORDERS, rules, Map.of(Version.MERGED, Map.of("/orders#O1", 409, "/orders/O1/confirm", 400)))
+                .judge().verdict().outcome());
+        assertEquals(List.of("MERGED:ENVIRONMENT_ERROR"), orders(ORDERS, rules, Map.of(Version.MERGED, Map.of("/orders#O1", 409, "/orders/O1/confirm", 404)))
+                .judge().verdict().reasons());
+    }
+
+    @Test
+    void 거절된_주문이_번호를_돌려주지_않으면_그_주문의_확정은_보내지_않고_나머지를_이어_간다() throws IOException {
+        String adapter = ORDERS.replaceFirst("\"accept\":\\[409]", java.util.regex.Matcher.quoteReplacement(
+                "\"accept\":[409],\"save\":{\"no\":\"no\"},\"saveKey\":\"$item.id\""))
+                .replace("/orders/{item}/confirm", "/orders/{saved.no[item]}/confirm");
+        assertTrue(adapter.contains("saveKey") && adapter.contains("saved.no"), adapter);
+        Domain d = orders(adapter, RULES, every(Map.of("/orders#O1", 409)));
+        assertEquals(Outcome.PASS, d.judge().verdict().outcome(), d.judge().verdict().reasons().toString());
+        assertEquals(1, received.stream().filter(r -> r.endsWith("/confirm")).count());
+        assertTrue(d.notes().toString().contains("versions={BASE=NOT_SENT"), d.notes().toString());
+    }
+
+    @Test
+    void 뒤따른_거절은_컨테이너를_오갈_때도_남는다() {
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        Domain d = Domain.forInput(ORDERS_INPUT.getBytes(StandardCharsets.UTF_8), ORDERS, RULES);
+        assertTrue(d.parse());
+        HttpProbe.Input in = json.readValue(json.writeValueAsString(d.probeCall(2).input()), HttpProbe.Input.class);
+        assertEquals(java.util.Set.of("O1", "P1"), in.calls().get(1).names(), "등급(enum)과 수량은 대상의 이름이 아니다");
+        assertEquals(java.util.Set.of("O1"), in.calls().get(3).names());
+        HttpProbe.FollowOn f = new HttpProbe.FollowOn("주문", List.of(0), 0);
+        HttpProbe.Result r = new HttpProbe.Result("OK", "", List.of(), Map.of(), Map.of(), List.of(), Map.of(), null, null, Map.of("확정", f));
+        assertEquals(Map.of("확정", f), json.readValue(json.writeValueAsString(r), HttpProbe.Result.class).followOns());
+    }
+
     // ---- 저장소에 연결 코드를 더하지 않는 방식 (features를 파일로, 초기화 없음)
 
     static final String PLAIN_ADAPTER = """

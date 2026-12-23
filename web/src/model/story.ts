@@ -127,6 +127,20 @@ export function expectedRefusals(run: RunDetail): string[] {
   )
 }
 
+/** 앞 요청이 거절돼 뒤따라 거절된 요청. 판정은 그대로지만 이 상황에서 보지 못한 것을 적는다 */
+export function followOnRefusals(run: RunDetail): string[] {
+  return (run.record?.followOnRefusals ?? []).map((m) => {
+    const seen = Object.entries(m.versions).map(([v, s]) => `${v} ${s === 'NOT_SENT' ? '보내지 않음' : s}`)
+    return `요청 "${m.step}"은(는) 앞의 "${m.cause}"이(가) 거절돼 대상이 없었습니다(${seen.join(', ')}). "${m.step}"이(가) 성공했을 때의 결과는 이 상황으로 알 수 없습니다.`
+  })
+}
+
+/** 점검할 때 승인하지 않은 규칙 후보가 있었으면 그 말. 후보는 판정에 쓰지 않으므로 "문제 없음"만 보고 지나치지 않게 한다 */
+export function pendingRulesNote(run: RunDetail): string | null {
+  const p = run.pendingRules ?? []
+  return p.length ? `승인하지 않은 규칙 후보 ${p.length}개는 이 결과에 들어 있지 않습니다: ${p.map((r) => r.title || r.id).join(', ')}` : null
+}
+
 /** 이 버전에서 설명되지 않은 거절 때문에 판정을 미뤘는지 */
 export function refusedIn(run: RunDetail, v: VersionName): boolean {
   return run.reasons.some((r) => r.startsWith(`${v}:REFUSED_AFTER_MERGE`))
@@ -247,6 +261,8 @@ export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | n
     return { title: '합친 결과에서 실패한 팀 테스트를 확인하세요', why: '두 브랜치에서는 통과하던 테스트가 합친 뒤에만 깨졌습니다. 빌드 로그에 실패한 테스트 이름이 있습니다.', action: { label: '합친 결과 로그 보기', path: `/runs/${run.runId}/detail?v=MERGED` } }
   if (run.outcome === 'PASS' && failedAfterMerge(run).length > 0)
     return { title: '합친 결과에서 성공하지 못한 요청을 확인하세요', why: '버전별 요청과 응답을 나란히 볼 수 있습니다.', action: { label: '요청과 응답 보기', path: `/runs/${run.runId}/detail?v=MERGED` } }
+  if (run.outcome === 'PASS' && pendingRulesNote(run) && run.projectId)
+    return { title: '남은 규칙 후보를 검토하세요', why: '승인한 규칙만 검사했습니다. 후보를 승인하고 다시 점검하면 다른 문제가 나올 수 있습니다.', action: { label: '규칙 후보 보기', path: `/projects/${run.projectId}` } }
   if (run.outcome === 'PASS') return { title: '다른 상황도 시험해 보세요', why: '경계에 걸친 입력에서 결과가 달라질 수 있습니다.', action: { label: '다른 입력으로 점검', path: again } }
   if (run.outcome === 'VIOLATION') {
     const fix = fixState(run)

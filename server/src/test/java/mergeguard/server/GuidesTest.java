@@ -40,7 +40,7 @@ class GuidesTest {
             // 켜려던 포트를 읽는 Spring의 환경 변수 이름
             "SERVER_PORT",
             // 네 버전과 판정 결과, 실행 상태 (오류가 아니라 결과다)
-            "BASE", "MERGED", "FIXED", "PASS", "PASSED", "VIOLATION", "INCONCLUSIVE", "MERGE_ONLY", "FAILED", "NOT_RUN", "SKIPPED", "VALID",
+            "BASE", "MERGED", "FIXED", "PASS", "PASSED", "VIOLATION", "INCONCLUSIVE", "MERGE_ONLY", "FAILED", "NOT_RUN", "SKIPPED", "NOT_SENT", "VALID",
             // 재실행 비교에 쓰는 표식
             "FIXED_ONLY",
             // 예제 도메인의 요청 종류와 응답, 입력 생성기의 분류

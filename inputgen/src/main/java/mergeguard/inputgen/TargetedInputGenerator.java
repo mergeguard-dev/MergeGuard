@@ -38,8 +38,11 @@ public final class TargetedInputGenerator {
         public static final Hints NONE = new Hints(Set.of(), Set.of(), List.of());
     }
 
-    /** @param strategy overlap, touch, constant, bound 중 하나 */
-    public record Candidate(ObjectNode values, String strategy, String reason) {
+    /**
+     * @param strategy overlap, touch, constant, bound 중 하나
+     * @param title    목록에서 서로 구별되는 짧은 이름. 무엇을 어떤 값으로 맞췄는지 적는다(예: stock = orders[0].qty + 1 (7))
+     */
+    public record Candidate(ObjectNode values, String strategy, String title, String reason) {
     }
 
     private record IntLeaf(List<Object> path, long min, long max) {
@@ -52,9 +55,9 @@ public final class TargetedInputGenerator {
     }
 
     /** @param key 같은 관계를 가리키는 후보끼리 같은 값. 한 관계에서는 유효한 후보 하나만 쓴다(null이면 제한 없음) */
-    private record Draft(int tier, ObjectNode values, String strategy, String reason, String key) {
-        Draft(int tier, ObjectNode values, String strategy, String reason) {
-            this(tier, values, strategy, reason, null);
+    private record Draft(int tier, ObjectNode values, String strategy, String title, String reason, String key) {
+        Draft(int tier, ObjectNode values, String strategy, String title, String reason) {
+            this(tier, values, strategy, title, reason, null);
         }
     }
 
@@ -135,8 +138,16 @@ public final class TargetedInputGenerator {
         if (d.key != null) {
             usedKeys.add(d.key);
         }
-        out.add(new Candidate(v, d.strategy, d.reason + note));
+        String title = d.title;
+        for (int n = 2; used(out, title); n++) {
+            title = d.title + " #" + n;
+        }
+        out.add(new Candidate(v, d.strategy, title, d.reason + note));
         return true;
+    }
+
+    private static boolean used(List<Candidate> out, String title) {
+        return out.stream().anyMatch(c -> c.title.equals(title));
     }
 
     /**
@@ -240,17 +251,20 @@ public final class TargetedInputGenerator {
             String b = name(p[1].path);
             String x = pool.get(0);
             out.add(new Draft(tier, with(base, p[0].path, strings(List.of(x)), p[1].path, strings(List.of(x))), "overlap",
+                    a + ", " + b + " 모두 " + x,
                     a + "와(과) " + b + "가 같은 대상 " + x + " 하나를 함께 가리키게 했습니다."));
             if (pool.size() >= 3) {
                 out.add(new Draft(tier, with(base, p[0].path, strings(pool.subList(0, 2)), p[1].path, strings(pool.subList(1, 3))),
-                        "overlap", a + "와(과) " + b + "가 일부만 겹치게 했습니다(" + pool.get(1) + ")."));
+                        "overlap", a + ", " + b + " 일부만 겹침 (" + pool.get(1) + ")", a + "와(과) " + b + "가 일부만 겹치게 했습니다(" + pool.get(1) + ")."));
             }
             if (pool.size() >= 2) {
                 List<String> all = pool.subList(0, Math.min(pool.size(), Math.min(p[0].max, p[1].max)));
                 out.add(new Draft(tier, with(base, p[0].path, strings(all), p[1].path, strings(all)), "overlap",
+                        a + ", " + b + " 전부 겹침 (" + all.size() + "개)",
                         a + "와(과) " + b + "가 전부 겹치게 했습니다(" + all.size() + "개)."));
             }
             out.add(new Draft(4, with(base, p[0].path, strings(List.of(x)), p[1].path, strings(List.of())), "bound",
+                    a + "만 " + x + ", " + b + " 비움",
                     a + "에만 " + x + "를 넣고 " + b + "는 비웠습니다(겹치지 않는 대조)."));
         }
     }
@@ -303,7 +317,7 @@ public final class TargetedInputGenerator {
                 String key = a.compareTo(b) < 0 ? a + "|" + b + "|" + delta : b + "|" + a + "|" + -delta;
                 String why = name(p[0].path) + "을(를) " + name(p[1].path) + (delta == 0 ? "와(과) 같게" : delta > 0 ? "보다 1 크게" : "보다 1 작게")
                         + " 맞췄습니다(" + target + ").";
-                move(base, ints, p[0], target, tier, "touch", why, key, !siblings, out);
+                move(base, ints, p[0], target, tier, "touch", a + " = " + b + step(delta) + " (" + target + ")", why, key, !siblings, out);
             }
         }
         List<IntLeaf[]> triples = new ArrayList<>();
@@ -333,9 +347,14 @@ public final class TargetedInputGenerator {
                 long target = get(base, p[1].path).asLong() + get(base, p[2].path).asLong() + delta;
                 String why = name(p[0].path) + "을(를) " + name(p[1].path) + " + " + name(p[2].path)
                         + (delta == 0 ? "와(과) 같게" : delta > 0 ? "보다 1 크게" : "보다 1 작게") + " 맞췄습니다(" + target + ").";
-                move(base, ints, p[0], target, tier, "touch", why, name(p[0].path) + "=" + name(p[1].path) + "+" + name(p[2].path) + "|" + delta, !group, out);
+                String title = name(p[0].path) + " = " + name(p[1].path) + " + " + name(p[2].path) + step(delta) + " (" + target + ")";
+                move(base, ints, p[0], target, tier, "touch", title, why, name(p[0].path) + "=" + name(p[1].path) + "+" + name(p[2].path) + "|" + delta, !group, out);
             }
         }
+    }
+
+    private static String step(long delta) {
+        return delta == 0 ? "" : delta > 0 ? " + " + delta : " - " + -delta;
     }
 
     private static boolean oneGroup(IntLeaf i, IntLeaf j, IntLeaf l) {
@@ -351,7 +370,7 @@ public final class TargetedInputGenerator {
 
     /** 정수 하나를 옮긴다. 같은 묶음에 다른 정수가 있으면(시작과 끝처럼) 간격을 지키도록 함께 옮긴 후보를 먼저 낸다. */
     private static void move(ObjectNode base, List<IntLeaf> ints, IntLeaf leaf, long target, int tier, String strategy,
-            String why, String key, boolean shift, List<Draft> out) {
+            String title, String why, String key, boolean shift, List<Draft> out) {
         if (target < leaf.min || target > leaf.max) {
             return;
         }
@@ -372,11 +391,11 @@ public final class TargetedInputGenerator {
         }
         if (moved && fits) {
             set(shifted, leaf.path, Json.MAPPER.getNodeFactory().numberNode(target));
-            out.add(new Draft(tier, shifted, strategy, why + " 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다.", key));
+            out.add(new Draft(tier, shifted, strategy, title, why + " 같은 묶음의 값도 간격을 지켜 함께 옮겼습니다.", key));
         }
         ObjectNode plain = base.deepCopy();
         set(plain, leaf.path, Json.MAPPER.getNodeFactory().numberNode(target));
-        out.add(new Draft(tier, plain, strategy, why, key));
+        out.add(new Draft(tier, plain, strategy, title, why, key));
     }
 
     // ------------------------------------------------------------------ 변경에 나온 숫자, 경계
@@ -388,7 +407,7 @@ public final class TargetedInputGenerator {
                     continue;
                 }
                 for (long v : new long[] {c, c + 1, c - 1}) {
-                    move(base, ints, i, v, 2, "constant", name(i.path) + "에 변경에 적힌 숫자 " + c + (v == c ? "" : v > c ? "보다 1 큰 값" : "보다 1 작은 값")
+                    move(base, ints, i, v, 2, "constant", name(i.path) + " = 변경에 적힌 " + c + step(v - c) + (v == c ? "" : " (" + v + ")"), name(i.path) + "에 변경에 적힌 숫자 " + c + (v == c ? "" : v > c ? "보다 1 큰 값" : "보다 1 작은 값")
                             + "을 넣었습니다(" + v + ").", null, true, out);
                 }
             }
@@ -399,17 +418,18 @@ public final class TargetedInputGenerator {
             List<Draft> out) {
         for (IntLeaf i : ints) {
             if (i.min > Long.MIN_VALUE / 8) {
-                move(base, ints, i, i.min, 4, "bound", name(i.path) + "을(를) 가장 작은 값으로 했습니다(" + i.min + ").", null, false, out);
+                move(base, ints, i, i.min, 4, "bound", name(i.path) + " 가장 작은 값 (" + i.min + ")", name(i.path) + "을(를) 가장 작은 값으로 했습니다(" + i.min + ").", null, false, out);
             }
             if (i.max < Long.MAX_VALUE / 8) {
-                move(base, ints, i, i.max, 4, "bound", name(i.path) + "을(를) 가장 큰 값으로 했습니다(" + i.max + ").", null, false, out);
+                move(base, ints, i, i.max, 4, "bound", name(i.path) + " 가장 큰 값 (" + i.max + ")", name(i.path) + "을(를) 가장 큰 값으로 했습니다(" + i.max + ").", null, false, out);
             }
         }
         for (StrList l : lists) {
-            out.add(new Draft(4, with(base, l.path, strings(List.of()), null, null), "bound", name(l.path) + "을(를) 비웠습니다."));
+            out.add(new Draft(4, with(base, l.path, strings(List.of()), null, null), "bound", name(l.path) + " 비움", name(l.path) + "을(를) 비웠습니다."));
             List<String> pool = pool(base, l.pattern, lists, ids, new StrList[] {l, l});
             List<String> all = pool.subList(0, Math.min(pool.size(), l.max));
             out.add(new Draft(4, with(base, l.path, strings(all), null, null), "bound",
+                    name(l.path) + "에 가능한 대상 모두 (" + all.size() + "개)",
                     name(l.path) + "에 넣을 수 있는 대상을 모두 넣었습니다(" + all.size() + "개)."));
         }
     }

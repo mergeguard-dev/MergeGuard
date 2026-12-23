@@ -25,7 +25,7 @@ import { expectedRecipients, isNoticeCheck, isNoticeInput, noticeRows } from '..
 import { q1Existing, q2What, q3Fixed } from '../model/questions'
 import { cellState, columnsOf, type CellState } from '../model/run'
 import { href, navigate } from '../router'
-import { expectedRefusals, failedAfterMerge, nextStep, storyOf, teamTestWarning, unexplainedRefusals, versionOk } from '../model/story'
+import { expectedRefusals, failedAfterMerge, followOnRefusals, nextStep, pendingRulesNote, storyOf, teamTestWarning, unexplainedRefusals, versionOk } from '../model/story'
 import { BookingImpact, BookingMatrixRows, BookingSiblings, bookingFixRows } from './booking'
 import { CustomImpact } from './custom'
 import { isBookingCheck, isBookingInput } from '../model/booking'
@@ -191,6 +191,20 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
                   확인한 거절: {text}
                 </p>
               ))}
+            {done &&
+              followOnRefusals(run).map((text) => (
+                <p key={text} className="verdict-detail">
+                  {text}
+                </p>
+              ))}
+            {done && pendingRulesNote(run) && (
+              <p className="verdict-warning" role="status">
+                <StatusIcon tone="warn" />
+                <span>
+                  {pendingRulesNote(run)}. {run.projectId && <a href={href(`/projects/${run.projectId}`)}>규칙 후보를 읽고 승인하거나 거절하기</a>}
+                </span>
+              </p>
+            )}
             {done && testWarning && (
               <p className="verdict-warning" role="status">
                 <StatusIcon tone="warn" /> {testWarning.text}

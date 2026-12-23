@@ -209,7 +209,7 @@ class McpController {
         Map<String, Object> d = runs.detail(j);
         Map<String, Object> out = new LinkedHashMap<>();
         for (String k : List.of("runId", "kind", "status", "caseId", "refs", "versions", "outcome", "violationCount", "reasons",
-                "progress", "error", "ruleVersion", "durationMs")) {
+                "progress", "error", "ruleVersion", "pendingRules", "durationMs")) {
             out.put(k, d.get(k));
         }
         JsonNode findings = runs.findings(j);
@@ -225,6 +225,9 @@ class McpController {
             out.put("fixedOnlyViolations", rec.path("verdict").path("fixedOnlyViolations"));
             if (rec.has("failedAfterMerge")) {
                 out.put("failedAfterMerge", rec.get("failedAfterMerge"));
+            }
+            if (rec.has("followOnRefusals")) {
+                out.put("followOnRefusals", rec.get("followOnRefusals"));
             }
             Map<String, Object> ex = new LinkedHashMap<>();
             for (Map.Entry<String, JsonNode> e : rec.path("executions").properties()) {

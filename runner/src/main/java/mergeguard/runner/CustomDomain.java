@@ -40,6 +40,8 @@ final class CustomDomain extends Domain {
     private final Map<Version, CustomObservation> observations = new EnumMap<>(Version.class);
     /** 버전별로 단계가 받은 응답(상태 코드). 관측이 중간에 멈춘 버전도 알게 된 만큼 남긴다. 알림에만 쓴다. */
     private final Map<Version, Map<String, String>> answers = new EnumMap<>(Version.class);
+    /** 버전별로 앞 요청이 거절돼 뒤따라 거절된 요청. */
+    private final Map<Version, Map<String, HttpProbe.FollowOn>> followOns = new EnumMap<>(Version.class);
     private String branchA;
     private String branchB;
     private Map<String, String> commits = Map.of();
@@ -311,6 +313,7 @@ final class CustomDomain extends Domain {
         HttpProbe.Result p = (HttpProbe.Result) result;
         observations.put(v, new CustomObservation(ObservationStatus.OK, List.copyOf(p.features()), p.responses(), p.tables(), p.statuses()));
         answers.put(v, p.responses());
+        followOns.put(v, p.followOns());
         List<String> lines = new ArrayList<>();
         p.responses().forEach((k, r) -> lines.add("response\t" + k + "\t" + r));
         Map<String, Integer> rows = new LinkedHashMap<>();
@@ -362,8 +365,49 @@ final class CustomDomain extends Domain {
      */
     @Override
     Map<String, Object> notes() {
-        List<Map<String, Object>> out = failedAfterMerge();
-        return out.isEmpty() ? Map.of() : Map.of("failedAfterMerge", out);
+        Map<String, Object> notes = new LinkedHashMap<>();
+        List<Map<String, Object>> refused = failedAfterMerge();
+        if (!refused.isEmpty()) {
+            notes.put("failedAfterMerge", refused);
+        }
+        List<Map<String, Object>> after = followOnRefusals();
+        if (!after.isEmpty()) {
+            notes.put("followOnRefusals", after);
+        }
+        return notes;
+    }
+
+    /** 앞 요청이 거절돼 뒤따라 거절되거나 보내지 못한 요청. 이 상황으로는 그 요청이 된 결과를 보지 못했다는 것을 알린다. */
+    private List<Map<String, Object>> followOnRefusals() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Adapter.Step s : adapter == null ? List.<Adapter.Step>of() : adapter.steps()) {
+            Map<String, String> versions = new LinkedHashMap<>();
+            String cause = null;
+            for (Version v : Version.values()) {
+                HttpProbe.FollowOn f = failed(v) ? null : followOns.getOrDefault(v, Map.of()).get(s.name());
+                if (f != null) {
+                    cause = cause == null ? f.cause() : cause;
+                    List<Integer> all = observations.get(v).statuses().getOrDefault(s.name(), List.of());
+                    versions.put(v.name(), f.at().isEmpty() ? "NOT_SENT"
+                            : String.join(",", f.at().stream().map(i -> String.valueOf(all.get(i))).distinct().toList()));
+                }
+            }
+            if (cause != null) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("step", s.name());
+                m.put("cause", cause);
+                m.put("versions", versions);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** 이 버전에서 이 요청이 받은 응답 가운데 앞의 거절을 뒤따른 것을 뺀 나머지. */
+    private List<Integer> ownStatuses(Version v, String step) {
+        List<Integer> all = observations.get(v).statuses().getOrDefault(step, List.of());
+        HttpProbe.FollowOn f = followOns.getOrDefault(v, Map.of()).get(step);
+        return f == null ? all : java.util.stream.IntStream.range(0, all.size()).filter(i -> !f.at().contains(i)).mapToObj(all::get).toList();
     }
 
     private List<Map<String, Object>> failedAfterMerge() {
@@ -371,6 +415,11 @@ final class CustomDomain extends Domain {
         Map<String, String> merged = answers.getOrDefault(Version.MERGED, Map.of());
         for (Adapter.Step s : adapter.steps()) {
             if (!refused(merged.get(s.name())) || !workedBefore(s.name())) {
+                continue;
+            }
+            // 앞의 거절을 뒤따른 거절뿐이면 앞의 요청 하나만 알린다
+            if (!failed(Version.MERGED) && followOns.getOrDefault(Version.MERGED, Map.of()).containsKey(s.name())
+                    && ownStatuses(Version.MERGED, s.name()).stream().allMatch(c -> c / 100 == 2)) {
                 continue;
             }
             Map<String, String> before = new LinkedHashMap<>();
@@ -412,7 +461,7 @@ final class CustomDomain extends Domain {
             List<String> list = new ArrayList<>();
             for (Adapter.Step s : adapter.steps()) {
                 List<Integer> got = observations.get(v).statuses().getOrDefault(s.name(), List.of());
-                List<Integer> codes = got.stream().filter(c -> c / 100 != 2 && !s.accept().contains(c)).distinct().toList();
+                List<Integer> codes = ownStatuses(v, s.name()).stream().filter(c -> c / 100 != 2 && !s.accept().contains(c)).distinct().toList();
                 boolean known = rules.stream().anyMatch(r -> r.type() == Rule.Type.succeeds && r.step().equals(s.name()))
                         || confirmed.contains(s.name()) && got.equals(observations.get(Version.MERGED).statuses().get(s.name()));
                 if (!codes.isEmpty() && !known) {

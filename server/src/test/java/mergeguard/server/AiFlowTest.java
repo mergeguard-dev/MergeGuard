@@ -100,6 +100,7 @@ class AiFlowTest {
             assertEquals("mergeguard", p.path("engine").path("tool").asString());
             assertFalse(p.path("reason").asString().isBlank());
             assertTrue(seen.add(p.path("input").path("values").toString()), "서로 다른 입력");
+            assertTrue(seen.add(p.path("title").asString()), "목록에서 구별되는 이름: " + p.path("title"));
         }
         // 같은 커밋이면 같은 입력이 나온다.
         Res again = post("/api/analyses", body);
@@ -218,6 +219,25 @@ class AiFlowTest {
         assertEquals(1, used.size());
         assertEquals("PAYABLE_NOT_NEGATIVE", used.get(0).path("id").asString());
         assertTrue(args.contains("--adapter"));
+    }
+
+    @Test
+    void 점검할_때_남아_있던_규칙_후보를_결과에_적고_나중에_승인해도_그_기록은_그대로다() throws Exception {
+        String second = RULE.replace("PAYABLE_NOT_NEGATIVE", "SECOND");
+        assertFalse(tool("draft_rules", "{\"projectId\":\"%s\",\"rules\":[%s,%s,%s]}".formatted(project, RULE, second,
+                RULE.replace("PAYABLE_NOT_NEGATIVE", "THIRD"))).error);
+        String rules = "/api/projects/" + project + "/rules/";
+        assertEquals(200, decide(rules + "PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\"}").status);
+        assertEquals(200, decide(rules + "THIRD/decision", "{\"decision\":\"rejected\"}").status);
+        String id = analyzed();
+        tool("propose_inputs", inputs(id, over("c1")));
+        String run = tool("start_run", ids(id, "P1")).json().path("runId").asString();
+        finished(run);
+        assertEquals(200, decide(rules + "SECOND/decision", "{\"decision\":\"adopted\"}").status);
+        JsonNode pending = get("/api/runs/" + run).json.path("pendingRules");
+        assertEquals(1, pending.size(), pending.toString());
+        assertEquals("SECOND", pending.get(0).path("id").asString());
+        assertFalse(pending.get(0).path("title").asString().isBlank());
     }
 
     @Test
