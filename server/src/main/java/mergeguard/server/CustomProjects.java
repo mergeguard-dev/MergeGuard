@@ -39,7 +39,7 @@ public class CustomProjects {
     public ParseResult<Adapter> adapter(ProjectRegistry.Project p) {
         Path f = p.dir() == null ? null : p.dir().resolve("adapter.json");
         if (f == null || !Files.isRegularFile(f)) {
-            return new ParseResult<>(null, List.of("연결 파일 adapter.json이 없습니다. server/bin/mergeguard register로 다시 등록하세요"));
+            return new ParseResult<>(null, List.of("연결 파일이 없습니다. 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 채우세요"));
         }
         try {
             return Adapter.parse(Files.readString(f));
@@ -611,9 +611,9 @@ public class CustomProjects {
                 // 자동으로 만든 뼈대는 형식은 맞지만 요청 본문과 입력이 비어 있어 그대로는 점검이 뜻이 없다.
                 add(out, "adapter", false, "작성 필요: 내용 없는 뼈대입니다. 요청 본문과 입력 형식, 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
                         + " (AI 없이는 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 채웁니다. 항목의 뜻은 docs/QUICKSTART.md의 표에 있습니다. Claude Code를 쓴다면 저장소 폴더에서 /mergeguard:setup에 맡겨도 됩니다)");
-            } else if (p.origin() != null && adapterFile != null && !Files.isRegularFile(adapterFile)) {
-                add(out, "adapter", false, "연결 파일이 없습니다. 저장소에서 JSON API 주소를 찾지 못해 뼈대를 만들지 못했습니다. 직접 써서 여기에 두세요: "
-                        + adapterFile + " (형식은 docs/QUICKSTART.md)");
+            } else if (adapterFile != null && !Files.isRegularFile(adapterFile)) {
+                add(out, "adapter", false, "연결 파일이 없습니다. 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 저장소에서 찾은 주소를 골라 채우세요"
+                        + " (Claude Code를 쓴다면 저장소 폴더에서 /mergeguard:setup에 맡겨도 됩니다. 직접 쓴 파일은 여기에 둡니다: " + adapterFile + ")");
             } else {
                 add(out, "adapter", a.ok(), a.ok() ? "연결 파일 정상, 요청 단계 " + a.value().steps().size() + "개"
                         + (a.value().fileFeatures() ? ", 저장소 코드 변경 없이 연결" : ", 앱의 연결 코드 사용")

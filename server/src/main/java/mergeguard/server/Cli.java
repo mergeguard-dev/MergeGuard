@@ -139,9 +139,10 @@ final class Cli {
             if (!opt.containsKey("adapter") && !Files.isRegularFile(adapter) && Files.isRegularFile(kept)) {
                 adapter = kept; // 저장소에 파일을 두지 않고 --adapter로 등록했던 프로젝트는 등록해 둔 사본을 그대로 쓴다
             }
-            if (!Files.isRegularFile(adapter)) {
-                errors.add("연결 파일이 없습니다: " + adapter + " (저장소에서 Claude Code를 열고 /mergeguard:setup을 쓰면 만들어 줍니다. "
-                        + "Claude Code 없이는 'mergeguard init'으로 뼈대를 만들고 docs/QUICKSTART.md를 보며 채우세요. 저장소 밖에 두었다면 --adapter <경로>)");
+            if (!Files.isRegularFile(adapter) && !opt.containsKey("adapter")) {
+                adapter = null; // 연결 파일 없이 등록한다. 화면의 양식에서 채운다
+            } else if (!Files.isRegularFile(adapter)) {
+                errors.add("연결 파일이 없습니다: " + adapter);
             } else {
                 ParseResult<Adapter> a = Adapter.parse(Files.readString(adapter));
                 a.errors().forEach(e -> errors.add("adapter.json " + e));
@@ -177,9 +178,9 @@ final class Cli {
         if (opt.containsKey("example") || old.path("example").asBoolean(false)) {
             n.put("example", true);
         }
-        for (String keep : List.of("origin", "skeletonSha")) {
-            if (old.path(keep).isString()) {
-                n.put(keep, old.path(keep).asString());
+        for (String keep : List.of("origin", "skeletonSha", "projectDir", "adapterDraft", "adapterApproved")) {
+            if (old.has(keep)) {
+                n.set(keep, old.get(keep)); // AI 초안 표시를 지우면 승인 전의 초안이 사람이 쓴 파일로 보인다
             }
         }
         JSON.writeValue(file.toFile(), n);
@@ -189,9 +190,28 @@ final class Cli {
             out.println("등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.");
         }
         if (domain.equals("custom")) {
+            nextSteps(new ProjectRegistry(List.of(), projectsDir).find(id).orElseThrow(), adapter == null);
+        }
+        if (domain.equals("custom") && adapter != null) {
             out.println("연결이 실제로 되는지는 'mergeguard try " + id + " <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).");
         }
         return 0;
+    }
+
+    /** 등록한 뒤 화면에서 이어 할 일: 연결 파일 채우기, 저장소에 있는 규칙 파일 넣기 */
+    private void nextSteps(ProjectRegistry.Project p, boolean noAdapter) {
+        String screen = server + "/#/projects/" + p.id();
+        if (noAdapter) {
+            out.println("연결 파일은 화면에서 채우세요: " + screen + " (서버가 꺼져 있으면 'mergeguard start'로 켭니다."
+                    + " 터미널에서 뼈대부터 만들려면 'mergeguard init', Claude Code가 있으면 /mergeguard:setup)");
+        }
+        RepoRules rules = new CustomProjects().repoRules(p);
+        if (!rules.fresh().isEmpty()) {
+            out.println("저장소에 규칙 파일이 있습니다: " + CiExport.RULES + " (새 규칙 " + rules.fresh().size() + "개). "
+                    + (noAdapter ? "연결 파일을 마친 뒤 " : "") + "화면에서 초안으로 넣고 승인할 수 있습니다: " + screen);
+        } else if (rules.problem() != null) {
+            out.println(rules.problem());
+        }
     }
 
     /** 등록한 프로젝트를 한 줄씩 보여 준다. 예제는 서버가 켜질 때 따로 준비하므로 여기에 없다. */
