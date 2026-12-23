@@ -249,6 +249,25 @@ describe('점검이 도는 동안', () => {
   })
 })
 
+describe('결과가 보지 않은 것을 말한다', () => {
+  it('승인하지 않은 규칙 후보가 남아 있으면 통과해도 알리고 검토하러 보낸다', async () => {
+    const run: RunDetail = { ...detail(pass), runId: 'T-PENDING', projectId: 'shop', pendingRules: [{ id: 'STOCK', title: '재고는 음수가 아니다' }] }
+    expect(nextStep(run, [])).toMatchObject({ title: '남은 규칙 후보를 검토하세요', action: { path: '/projects/shop' } })
+    go('#/runs/T-PENDING')
+    render(<App api={fakeApi({ 'T-PENDING': run })} />)
+    expect(await screen.findByText(/승인하지 않은 규칙 후보 1개는 이 결과에 들어 있지 않습니다: 재고는 음수가 아니다/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '규칙 후보를 읽고 승인하거나 거절하기' })).toHaveAttribute('href', '#/projects/shop')
+    for (const none of [[], null, undefined]) expect(nextStep({ ...run, pendingRules: none }, [])?.title).toBe('다른 상황도 시험해 보세요')
+  })
+
+  it('앞 요청이 거절돼 뒤따라 거절된 요청은 이 상황으로 알 수 없다고 적는다', async () => {
+    const run: RunDetail = { ...detail(pass), runId: 'T-FOLLOW', record: { ...structuredClone(detail(pass).record!), followOnRefusals: [{ step: '확정', cause: '주문', versions: { B: '400', MERGED: 'NOT_SENT' } }] } }
+    go('#/runs/T-FOLLOW')
+    render(<App api={fakeApi({ 'T-FOLLOW': run })} />)
+    expect(await screen.findByText(/요청 "확정"은\(는\) 앞의 "주문"이\(가\) 거절돼 대상이 없었습니다\(B 400, MERGED 보내지 않음\)/)).toBeInTheDocument()
+  })
+})
+
 describe('브랜치에서 되던 요청이 합친 결과에서만 거절됨', () => {
   const note = (rules: string[]) => [{ step: '지표 조회', before: { BASE: 'SKIPPED', A: 'SKIPPED', B: '200' }, merged: '403', rules }]
   const withNote = (id: string, rules: string[] = []): RunDetail => ({ ...detail(pass), runId: id, record: { ...structuredClone(detail(pass).record!), failedAfterMerge: note(rules) } })
