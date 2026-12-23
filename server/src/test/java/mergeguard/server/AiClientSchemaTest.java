@@ -248,6 +248,9 @@ class AiClientSchemaTest {
         assertTrue(fed.contains("ERROR 7 --- [main] o.s.web : Request failed"), fed);
         assertFalse(fed.contains("Spring Boot") || fed.contains("INFO"), fed);
         assertEquals("요약만", AutoSetup.trialFeedback("요약만"), "앱 로그가 없으면 그대로");
+        // 앱이 돌려준 본문에는 앱의 데이터가 섞일 수 있어 바깥 AI로 보내지 않는다
+        assertEquals("  요청   POST /orders -> 400\n결과: 실패. 응답 400\n",
+                AutoSetup.trialFeedback("  요청   POST /orders -> 400\n  앱의 답  {\"error\":\"홍길동\"}\n결과: 실패. 응답 400\n"));
     }
 
     @Test
