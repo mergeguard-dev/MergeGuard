@@ -393,6 +393,42 @@ public class CustomProjects {
         return n;
     }
 
+    /** 저장소에 들어 있는 규칙 파일과, 그 가운데 아직 이 프로젝트에 없는 규칙. */
+    public synchronized RepoRules repoRules(ProjectRegistry.Project p) {
+        java.util.Set<String> have = new java.util.HashSet<>();
+        read(p).forEach(r -> have.add(r.path("id").asString("")));
+        return RepoRules.read(p.repo(), have);
+    }
+
+    /**
+     * 저장소 규칙 파일의 새 규칙을 초안으로 넣는다. 이미 있는 id는 건드리지 않는다(사람이 승인하거나 거절한 결정을 저장소의 파일이 바꾸지 못한다).
+     *
+     * @return 형식이나 연결 파일과 맞지 않아 넣지 못한 것
+     */
+    public synchronized List<RepoRules.Refused> draftRepoRules(ProjectRegistry.Project p) {
+        RepoRules file = repoRules(p);
+        if (file.fresh().isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_REPO_RULES", file.problem() != null ? file.problem()
+                    : "저장소의 " + CiExport.RULES + "에 새로 넣을 규칙이 없습니다");
+        }
+        String block = adapterBlock(p);
+        ParseResult<Adapter> a = adapter(p);
+        if (block != null || !a.ok()) {
+            // 규칙이 가리키는 표와 단계는 연결 파일에 있다. 연결 파일이 없으면 맞는지 볼 수 없다
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", block != null ? block : "연결 파일을 먼저 마쳐야 규칙을 넣을 수 있습니다", a.errors());
+        }
+        List<RepoRules.Refused> refused = new ArrayList<>();
+        ObjectNode by = JSON.createObjectNode().put("tool", "repo").putNull("model");
+        for (JsonNode r : file.fresh()) {
+            try {
+                draft(p, r.path("requirement").isString() ? r.path("requirement").asString() : null, r.path("rule"), by);
+            } catch (ApiException e) {
+                refused.add(new RepoRules.Refused(RepoRules.id(r), e.details().isEmpty() ? e.getMessage() : String.join(" / ", e.details())));
+            }
+        }
+        return refused;
+    }
+
     /** GitHub 주소에 적혀 있던 하위 폴더(…/tree/main/complete). 없으면 null */
     public String importedFolder(ProjectRegistry.Project p) {
         return meta(p).path("projectDir").asString(null);
@@ -742,6 +778,7 @@ public class CustomProjects {
                 + (f.whenText() == null ? "" : " 안의 \"" + f.whenText() + "\"")).toList());
         if (p.custom()) {
             m.put("adapterState", adapterState(p));
+            m.put("repoRules", repoRules(p).view());
         }
         m.put("checks", checks(p, branches));
         return m;

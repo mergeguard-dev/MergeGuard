@@ -249,6 +249,18 @@ class AnalysisController {
     }
 
     /**
+     * 저장소에 들어 있는 규칙 파일(mergeguard/rules.json)의 규칙 가운데 아직 없는 것을 초안으로 넣는다. 승인은 따로 한다.
+     * 넣지 못한 규칙은 refused에 이유와 함께 돌려준다.
+     */
+    @PostMapping(path = "/projects/{id}/rules/from-repo", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> draftRepoRules(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        origin.screenOnly(req);
+        ProjectRegistry.Project p = find(id);
+        List<RepoRules.Refused> refused = custom.draftRepoRules(p);
+        return Map.of("rules", custom.rules(p), "refused", refused);
+    }
+
+    /**
      * 사람이 규칙을 지운다. 승인한 규칙을 지우면 판정에 쓰는 규칙이 바뀌므로 승인과 같은 문을 지난다({@link ApprovalToken}).
      * 지운 규칙의 내용과 결정 기록은 프로젝트 폴더의 rules-removed.json에 남는다.
      */
