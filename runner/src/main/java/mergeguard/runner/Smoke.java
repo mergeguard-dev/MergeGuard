@@ -103,8 +103,11 @@ final class Smoke {
                 out.println((i == 0 ? "  요청   " : "         ") + r.steps().get(i));
             }
             if (!"OK".equals(r.status())) {
+                if (r.answer() != null) {
+                    out.println(ANSWER + (r.answer().isEmpty() ? "(본문 없음)" : r.answer()));
+                }
                 return fail(out, "NOT_READY".equals(r.status()) ? r.detail() + ". 앱이 켜지지 못했거나 준비 확인 주소가 틀렸습니다" : r.detail(),
-                        BuildHints.app(appLog), null, appLog);
+                        Stream.concat(order(domain, r).stream(), BuildHints.app(appLog).stream()).toList(), null, appLog);
             }
             r.responses().forEach((step, status) -> {
                 if ("SKIPPED".equals(status)) {
@@ -145,6 +148,19 @@ final class Smoke {
         return "빌드는 끝났지만 실행할 jar를 하나로 정하지 못했습니다. 찾은 jar: "
                 + String.join(", ", found.stream().limit(6).map(p -> src.relativize(p).toString().replace('\\', '/')).toList())
                 + ". 연결 파일의 artifact에 실행할 것 하나를 적으세요(예: \"artifact\": \"" + src.relativize(found.get(0)).toString().replace('\\', '/') + "\")";
+    }
+
+    /** 앱이 돌려준 본문을 적는 줄의 머리글. 서버의 AutoSetup은 이 글로 시작하는 줄을 바깥 AI에 보내지 않는다. */
+    static final String ANSWER = "  앱의 답  ";
+
+    /** 거절된 요청이 있을 때, 먼저 만들어야 하는 것을 빠뜨리지 않았는지 보게 한다. 401과 403은 순서가 아니라 로그인 문제일 때가 많아 뺀다. */
+    private static List<String> order(Domain domain, HttpProbe.Result r) {
+        if (r.unexpected() == null || r.unexpected().step() == null || r.unexpected().status() == 401 || r.unexpected().status() == 403) {
+            return List.of();
+        }
+        List<String> names = ((CustomDomain) domain).stepNames();
+        return List.of("이 요청보다 먼저 만들어야 하는 것이 있는지 보세요(예: 주문보다 상품이 먼저). 요청은 연결 파일의 steps에 적힌 순서로 보냅니다: "
+                + String.join(" → ", names));
     }
 
     private static int fail(PrintStream out, String why, List<String> hints, String buildLog, String appLog) {

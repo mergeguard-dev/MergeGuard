@@ -8,9 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -30,15 +32,17 @@ public final class HttpProbe {
      * @param resetPath    null이면 초기화 요청을 보내지 않는다
      * @param readyPath    featuresPath가 없을 때 앱이 켜졌는지 물어볼 주소
      * @param mustSucceed  사람이 승인한 "요청이 성공해야 함" 규칙이 보는 단계. 거절(404를 뺀 4xx)돼도 멈추지 않고 요청마다 응답을 남긴다
+     * @param carryOn      합치기 전 브랜치에서 성공한 단계(합친 결과와 고친 브랜치에서만 있다). 거절돼도 멈추지 않고 남은 요청과 관측을 이어 간다.
+     *                     거절은 statuses에 남으므로 판정하는 쪽이 통과로 세지 않는다
      * @param headers      모든 요청에 붙일 헤더. {saved.이름}은 앞 단계가 저장한 값으로 바뀌고, 아직 없으면 그 헤더를 뺀다
      */
     public record Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
             List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
-            Map<String, String> headers, List<String> mustSucceed) {
+            Map<String, String> headers, List<String> mustSucceed, List<String> carryOn) {
         public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
                 List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
                 Map<String, String> headers) {
-            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, headers, List.of());
+            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, headers, List.of(), List.of());
         }
 
         public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
@@ -54,26 +58,28 @@ public final class HttpProbe {
         }
     }
 
-    /** 예상하지 못한 응답을 받아 관측을 멈춘 요청. */
+    /** 관측을 멈추게 한 응답. step은 단계 이름이고, 관측 주소였으면 null이다. */
     public record Unexpected(String step, int status) {
     }
 
     /**
      * responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED.
      * statuses: mustSucceed 단계와 거절이 있었던 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
-     * 뒤의 둘은 있을 때만 기록 파일에 적는다.
+     * answer: 관측을 멈추게 한 응답의 본문 앞부분. 비밀 값은 가렸다. 본문이 비어 있었으면 빈 글이다.
+     * 뒤의 셋은 있을 때만 기록 파일에 적는다.
      */
     public record Result(String status, String detail, List<String> features, Map<String, String> responses,
             Map<String, List<JsonNode>> tables, List<String> steps,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, List<Integer>> statuses,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Unexpected unexpected) implements ProbeResult {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Unexpected unexpected,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String answer) implements ProbeResult {
         public Result {
             statuses = statuses == null ? Map.of() : statuses;
         }
 
         Result(String status, String detail, List<String> features, Map<String, String> responses,
                 Map<String, List<JsonNode>> tables, List<String> steps) {
-            this(status, detail, features, responses, tables, steps, Map.of(), null);
+            this(status, detail, features, responses, tables, steps, Map.of(), null, null);
         }
     }
 
@@ -107,7 +113,7 @@ public final class HttpProbe {
                 }
             }
         }
-        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected());
+        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected(), r.answer());
     }
 
     /** 거절을 뜻하는 응답. 404와 5xx는 거절이 아니라 고장이나 없는 주소일 수 있어 넣지 않는다(accept와 같은 범위). */
@@ -123,11 +129,13 @@ public final class HttpProbe {
 
     private static Result run(String base, Input in, Map<String, List<Integer>> statuses) {
         List<String> mustSucceed = in.mustSucceed() == null ? List.of() : in.mustSucceed();
+        List<String> carryOn = in.carryOn() == null ? List.of() : in.carryOn();
         // 세션 쿠키로 로그인하는 앱도 이어서 부를 수 있게 쿠키를 기억한다(이 실행 안에서만).
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .cookieHandler(new java.net.CookieManager()).build();
         Map<String, String> global = in.headers() == null ? Map.of() : in.headers();
         Map<String, String> saved = new LinkedHashMap<>();
+        Map<String, Unexpected> notSaved = new LinkedHashMap<>(); // 거절돼서 저장하지 못한 값 → 거절된 요청
         List<String> steps = new ArrayList<>();
         List<String> features = null;
         try {
@@ -150,7 +158,7 @@ public final class HttpProbe {
                 features = new ArrayList<>(in.features() == null ? List.of() : in.features());
             } else {
                 if (ready.statusCode() != 200) {
-                    return failed("기능 목록 " + in.featuresPath() + " 응답 " + ready.statusCode(), null, steps);
+                    return failed("기능 목록 " + in.featuresPath() + " 응답 " + ready.statusCode(), null, steps, null, answer(ready, in, saved));
                 }
                 JsonNode list = JSON.readTree(ready.body()).path("features");
                 if (!list.isArray()) {
@@ -168,7 +176,7 @@ public final class HttpProbe {
                         noBody ? "" : JSON.writeValueAsString(in.resetBody()), headers(global, Map.of(), saved));
                 steps.add("POST " + in.resetPath() + " -> " + reset.statusCode());
                 if (reset.statusCode() / 100 != 2) {
-                    return failed("초기화 " + in.resetPath() + " 응답 " + reset.statusCode(), features, steps);
+                    return failed("초기화 " + in.resetPath() + " 응답 " + reset.statusCode(), features, steps, null, answer(reset, in, saved));
                 }
             }
 
@@ -185,15 +193,23 @@ public final class HttpProbe {
                             body == null || body.isNull() ? null : JSON.writeValueAsString(body),
                             headers(global, c.headers(), saved));
                 } catch (MissingSaved e) {
+                    Unexpected refused = notSaved.get(e.getMessage());
+                    if (refused != null) {
+                        return failed("단계 \"" + c.step() + "\"에 쓸 saved." + e.getMessage() + " 값이 없음. 그 값을 돌려줄 단계 \"" + refused.step()
+                                + "\"이(가) 거절됐다(응답 " + refused.status() + ")", features, steps, refused, null);
+                    }
                     return failed("단계 \"" + c.step() + "\"에 쓸 saved." + e.getMessage() + " 값이 없음. 그 값을 저장하는 단계가 이 버전에서 "
                             + "건너뛰어졌거나 거절됐는지 본다", features, steps);
                 }
                 int s = r.statusCode();
                 steps.add(c.method() + " " + c.path() + " -> " + s);
                 boolean watched = mustSucceed.contains(c.step());
-                if (s / 100 != 2 && !c.accept().contains(s) && !(watched && refusal(s))) {
-                    return new Result("PROBE_FAILED", "단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
-                            + hint(s), features, Map.of(), Map.of(), steps, Map.of(), new Unexpected(c.step(), s));
+                if (s / 100 != 2 && !c.accept().contains(s) && !(refusal(s) && (watched || carryOn.contains(c.step())))) {
+                    return failed("단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
+                            + hint(s), features, steps, new Unexpected(c.step(), s), answer(r, in, saved));
+                }
+                if (s / 100 != 2 && c.save() != null) {
+                    c.save().keySet().forEach(name -> notSaved.put(name, new Unexpected(c.step(), s)));
                 }
                 statuses.computeIfAbsent(c.step(), k -> new ArrayList<>()).add(s);
                 if (s / 100 == 2 && c.save() != null && !c.save().isEmpty()) {
@@ -226,7 +242,7 @@ public final class HttpProbe {
                 steps.add("GET " + o.path() + " -> " + r.statusCode());
                 if (r.statusCode() != 200) {
                     return failed("관측 " + o.path() + " 응답 " + r.statusCode() + (r.statusCode() == 401 || r.statusCode() == 403
-                            ? ". 로그인이 필요한 주소면 연결 파일의 headers와 로그인 단계의 save를 본다" : ""), features, steps);
+                            ? ". 로그인이 필요한 주소면 연결 파일의 headers와 로그인 단계의 save를 본다" : ""), features, steps, new Unexpected(null, r.statusCode()), answer(r, in, saved));
                 }
                 JsonNode rows = JSON.readTree(r.body());
                 if (o.rowsAt() != null) {
@@ -262,7 +278,70 @@ public final class HttpProbe {
     }
 
     private static Result failed(String detail, List<String> features, List<String> steps) {
-        return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps);
+        return failed(detail, features, steps, null, null);
+    }
+
+    private static Result failed(String detail, List<String> features, List<String> steps, Unexpected unexpected, String answer) {
+        return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps, Map.of(), unexpected, answer);
+    }
+
+    /** 이 이름의 값은 보여 주지 않는다. */
+    private static final String SECRET = "[\\w.-]*(?:passw|passcode|passphrase|pwd|secret|token|authorization|api[-_]?key|credential|session|cookie|jwt|signature|private[-_]?key)[\\w.-]*";
+    private static final Pattern SECRET_NAME = Pattern.compile("(?i)" + SECRET);
+    /** 글 속의 이름=값, 이름: 값, "이름":"값". 잘린 JSON에서도 가린다. */
+    private static final Pattern SECRET_PAIR = Pattern.compile("(?i)(\"?" + SECRET + "\"?\\s*[:=]\\s*)(?:(?:Bearer|Basic)\\s+)?(\"(?:\\\\.|[^\"\\\\])*\"?|[^\\s,;&}<]+)");
+    private static final Pattern CREDENTIAL = Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[\\w.~+/=-]+|\\beyJ[\\w-]+\\.[\\w-]+(?:\\.[\\w-]*)?");
+    private static final String HIDDEN = "***";
+    private static final int ANSWER_READ = 20_000;
+    private static final int ANSWER_SHOWN = 300;
+
+    /**
+     * 앱이 왜 거절했는지 사람이 읽을 응답 본문의 앞부분. 이 실행에서 저장한 값과 보낸 인증 헤더의 값, 이름이 비밀 값처럼 보이는 필드는 가린다.
+     */
+    private static String answer(HttpResponse<String> r, Input in, Map<String, String> saved) {
+        String body = r.body() == null ? "" : r.body();
+        String text = body.substring(0, Math.min(body.length(), ANSWER_READ));
+        try {
+            JsonNode json = JSON.readTree(text);
+            text = json == null || json.isMissingNode() ? "" : json.isString() ? hidePairs(json.asString()) : JSON.writeValueAsString(hide(json));
+        } catch (RuntimeException notJson) {
+            text = hidePairs(text.replaceAll("(?is)<(script|style)\\b.*?</\\1>", " ").replaceAll("<[^>]*>", " "));
+        }
+        List<String> known = new ArrayList<>(saved.values());
+        List<Map<String, String>> sent = new ArrayList<>();
+        sent.add(in.headers() == null ? Map.of() : in.headers());
+        in.calls().forEach(c -> sent.add(c.headers() == null ? Map.of() : c.headers()));
+        sent.forEach(h -> h.forEach((name, value) -> {
+            if (SECRET_NAME.matcher(name).matches()) {
+                known.add(value);
+                known.add(value.substring(value.lastIndexOf(' ') + 1));
+            }
+        }));
+        // 긴 것부터 가려야 짧은 값이 긴 값의 일부만 가리고 나머지를 남기지 않는다. 아주 짧은 값은 다른 글까지 가리므로 뺀다.
+        for (String k : known.stream().filter(k -> k.length() >= 4).distinct().sorted(Comparator.comparingInt(String::length).reversed()).toList()) {
+            text = text.replace(k, HIDDEN);
+        }
+        text = text.replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
+        return text.length() <= ANSWER_SHOWN ? text : text.substring(0, ANSWER_SHOWN) + "…";
+    }
+
+    private static String hidePairs(String text) {
+        return CREDENTIAL.matcher(SECRET_PAIR.matcher(text).replaceAll("$1" + HIDDEN)).replaceAll(HIDDEN);
+    }
+
+    private static JsonNode hide(JsonNode n) {
+        if (n.isObject()) {
+            tools.jackson.databind.node.ObjectNode o = JSON.createObjectNode();
+            n.properties().forEach(e -> o.set(e.getKey(), SECRET_NAME.matcher(e.getKey()).matches()
+                    ? JSON.getNodeFactory().stringNode(HIDDEN) : hide(e.getValue())));
+            return o;
+        }
+        if (n.isArray()) {
+            tools.jackson.databind.node.ArrayNode a = JSON.createArrayNode();
+            n.forEach(x -> a.add(hide(x)));
+            return a;
+        }
+        return n.isString() ? JSON.getNodeFactory().stringNode(hidePairs(n.asString())) : n;
     }
 
     /** 공통 헤더 위에 단계 헤더를 덮는다. 공통 헤더는 저장한 값이 아직 없으면 빼고, 단계 헤더는 없으면 실패다. */
