@@ -332,3 +332,31 @@ describe('브랜치에서 되던 요청이 합친 결과에서만 거절됨', ()
     expect(failedAfterMerge(run)).toEqual([])
   })
 })
+
+describe('네 버전을 어떻게 돌렸는지 적은 글', () => {
+  beforeEach(() => go(''))
+
+  const ran = (id: string, isolation: string): RunDetail => {
+    const record = structuredClone(detail(pass).record!)
+    record.environment = { ...record.environment!, isolation }
+    return { ...detail(pass), runId: id, record }
+  }
+  const text = async (run: RunDetail) => {
+    go(`#/runs/${run.runId}`)
+    const view = render(<App api={fakeApi({ [run.runId]: run }, [])} />)
+    await screen.findByText('네 버전 나란히 비교')
+    const all = view.container.textContent ?? ''
+    view.unmount()
+    return all
+  }
+
+  it('컨테이너로 돌았을 때만 컨테이너라고 말한다', async () => {
+    expect(await text(ran('T-DOCKER', 'docker'))).toContain('버전마다 새 컨테이너에서 실행')
+    const weak = await text(ran('T-PROCESS', 'process'))
+    expect(weak).toContain('이 PC의 새 프로세스에서 실행 (약한 격리)')
+    expect(weak).not.toContain('새 컨테이너에서 실행')
+    const none = inconclusive(detail(pass), 'T-NONE', ['ISOLATION_UNAVAILABLE'])
+    delete none.record!.environment
+    expect(await text(none)).not.toContain('새 컨테이너에서 실행')
+  })
+})

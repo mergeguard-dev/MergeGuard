@@ -549,6 +549,29 @@ class RunApiTest {
         assertTrue(awaitFinished(id).get("error").get("message").asString().contains("남아 있을 수 있습니다"));
     }
 
+    @Test
+    void 터미널의_check를_멈추면_승인용_값으로_점검을_취소하고_뒷정리를_기다린다() throws Exception {
+        fake.mode = FakeRunner.Mode.BLOCK;
+        fake.release = new CountDownLatch(1);
+        String id = post("/api/runs", runBody("feature/department", "feature/keyword", null, null)).json.get("runId").asString();
+        assertTrue(fake.blocked.await(10, TimeUnit.SECONDS));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream print = new java.io.PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8);
+        // 작업 폴더가 달라 승인용 값을 읽지 못하면 취소했다고 말하지 않는다
+        new Cli(TMP.resolve("elsewhere/projects"), TMP, base(), print).cancelRun(id);
+        assertTrue(out.toString(java.nio.charset.StandardCharsets.UTF_8).contains("아직 돌고 있을 수 있습니다"));
+        assertEquals("running", get("/api/runs/" + id).json.get("status").asString());
+
+        out.reset();
+        Cli cli = new Cli(TMP.resolve("projects"), TMP, base(), print);
+        cli.cancelRun(id);
+        assertTrue(out.toString(java.nio.charset.StandardCharsets.UTF_8).contains("사용자가 점검을 취소했습니다"), out.toString(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("RUN_CANCELLED", get("/api/runs/" + id).json.get("error").get("code").asString());
+        out.reset();
+        cli.cancelRun(id);
+        assertTrue(out.toString(java.nio.charset.StandardCharsets.UTF_8).contains("이미 끝났습니다"));
+    }
+
     // ---------- 기록 지우기 ----------
 
     /** 화면이 보내는 것처럼 Origin을 붙인 DELETE. screen이 false면 스크립트처럼 Origin 없이 보낸다 */

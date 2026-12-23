@@ -54,6 +54,14 @@ export function RunCompare({ runId }: { runId: string }) {
   return <CompareView run={run.data} related={related} input={input.state === 'ready' ? input.data : null} />
 }
 
+/** 실제로 돈 방식대로 말한다. 격리를 준비하지 못했거나 기록이 없으면 방식은 말하지 않는다. */
+function howRun(run: RunDetail): string {
+  const isolation = run.record?.environment?.isolation
+  if (isolation === 'docker') return '같은 입력과 규칙을 버전마다 새 컨테이너에서 실행'
+  if (isolation === 'process') return '같은 입력과 규칙을 버전마다 이 PC의 새 프로세스에서 실행 (약한 격리)'
+  return '버전마다 같은 입력과 규칙을 사용'
+}
+
 export function CompareView({ run, related, input }: { run: RunDetail; related: RunSummary[]; input: CaseInput | null }) {
   const [ai, setAi] = useState<Analysis | null>(null)
   return (
@@ -65,7 +73,7 @@ export function CompareView({ run, related, input }: { run: RunDetail; related: 
       <FixSection run={run} related={related} />
       <section className="evidence">
         <h2>실행 근거</h2>
-        <Fold title="네 버전 나란히 비교" hint="같은 입력과 규칙을 버전마다 새 컨테이너에서 실행" open={run.status !== 'done' || run.outcome === 'INCONCLUSIVE'}>
+        <Fold title="네 버전 나란히 비교" hint={howRun(run)} open={run.status !== 'done' || run.outcome === 'INCONCLUSIVE'}>
           <Matrix run={run} input={input} />
         </Fold>
         <Findings run={run} />

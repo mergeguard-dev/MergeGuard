@@ -37,8 +37,11 @@ class RunController {
     private final AnalysisService analyses;
     private final WeakIsolation weak;
     private final SameOrigin origin;
+    private final ApprovalToken approval;
 
-    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses, WeakIsolation weak, SameOrigin origin) {
+    RunController(RunService runs, ProjectRegistry projects, AnalysisService analyses, WeakIsolation weak, SameOrigin origin,
+            ApprovalToken approval) {
+        this.approval = approval;
         this.weak = weak;
         this.origin = origin;
         this.runs = runs;
@@ -50,10 +53,12 @@ class RunController {
     @GetMapping("/system")
     Map<String, Object> system() {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("api", "1.11");
+        m.put("api", "1.12");
         m.put("import", true);
         java.nio.file.Path app = Install.app();
         m.put("version", Install.version(app));
+        // mergeguard stop이 끄려는 프로세스가 이 서버인지 확인할 때 쓴다
+        m.put("pid", ProcessHandle.current().pid());
         m.put("cli", Install.cli(app).toString());
         m.put("plugin", Install.plugin(app).toString());
         // 각 버전을 어떻게 띄우는지. process면 화면이 격리가 약하다고 알리고, unconfirmed면 약한 격리로 점검해도 되는지 묻는다.
@@ -131,10 +136,12 @@ class RunController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 기다리거나 돌고 있는 점검을 취소한다. 돌던 점검은 뒷정리가 끝나야 status가 failed로 바뀐다. 화면에서 누른 것만 받는다. */
+    /** 기다리거나 돌고 있는 점검을 취소한다. 돌던 점검은 뒷정리가 끝나야 status가 failed로 바뀐다. 화면에서 누른 것과 터미널의 check를 Ctrl+C로 멈춘 것만 받는다. */
     @PostMapping("/runs/{runId}/cancel")
     ResponseEntity<Map<String, Object>> cancel(@PathVariable String runId, HttpServletRequest req) {
-        origin.screenOnly(req);
+        if (!approval.matches(req)) {
+            origin.screenOnly(req);
+        }
         return ResponseEntity.accepted().body(runs.detail(runs.cancel(runId)));
     }
 

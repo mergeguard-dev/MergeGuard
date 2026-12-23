@@ -113,12 +113,22 @@ if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)] | ForEach-Object 
 
 # 켜 둔 서버의 정보. 서버가 켜질 때 데이터 폴더의 server.json에 적고 꺼질 때 지운다(ServerInfoFile.java).
 $Info = Join-Path (Join-Path $Data 'data') 'server.json'
-# 적힌 프로세스가 아직 살아 있는 java면 그 정보를, 아니면 $null. 번호가 다른 프로그램에 다시 쓰였으면 끄지 않는다.
+# 서버의 주소에 묻는다. 답이 없으면 $null
+function Get-ServerAnswer($i) {
+    try { return Invoke-RestMethod -UseBasicParsing -TimeoutSec 3 -Uri "$($i.url)/api/system" } catch { return $null }
+}
+# 적힌 프로세스가 아직 그 MergeGuard 서버면 그 정보를, 아니면 $null. 비정상 종료 뒤 번호가 다른 프로그램(다른 Java 포함)에 다시 쓰였으면 끄지 않는다.
+# 서버가 응답하면 알려 준 번호가 맞아야 하고, 응답하지 않으면(멈춰 있을 때) 명령줄로 알아본다.
 function Get-RunningServer {
     if (-not (Test-Path -LiteralPath $Info)) { return $null }
     try { $i = Get-Content -LiteralPath $Info -Raw | ConvertFrom-Json } catch { return $null }
     $p = Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue
-    if ($p -and $p.ProcessName -match '^javaw?$') { return $i }
+    if (-not $p -or $p.ProcessName -notmatch '^javaw?$') { return $null }
+    $sys = Get-ServerAnswer $i
+    if ($sys -and $sys.pid) { if ([int]$sys.pid -eq [int]$i.pid) { return $i } else { return $null } }
+    $line = ''
+    try { $line = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$i.pid)" -ErrorAction Stop).CommandLine } catch { }
+    if ($line -match 'mergeguard-server\.jar.*--spring\.profiles\.active=dist') { return $i }
     return $null
 }
 
@@ -133,7 +143,19 @@ switch -Regex ($cmd) {
     '^stop$' {
         $i = Get-RunningServer
         if (-not $i) { Remove-Item -LiteralPath $Info -Force -ErrorAction SilentlyContinue; Write-Output '켜져 있는 MergeGuard가 없습니다'; exit 0 }
-        Stop-Process -Id ([int]$i.pid) -Force
+        Write-Output '끄는 중입니다. 돌고 있는 점검이 있으면 멈추고 띄운 것을 치웁니다...'
+        # 윈도우에는 끝내 달라고 알리는 신호가 없어 Stop-Process는 뒷정리 없이 바로 끝낸다. 그래서 먼저 서버에 스스로 끄라고 부탁한다.
+        $asked = $false
+        try {
+            $token = (Get-Content -LiteralPath (Join-Path (Join-Path $Data 'data') 'approval-token') -Raw).Trim()
+            Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 -Method Post -ContentType 'application/json' -Body '{}' -Headers @{ 'X-MergeGuard-Approval' = $token } -Uri "$($i.url)/api/system/stop" | Out-Null
+            $asked = $true
+        } catch { }
+        if ($asked) { for ($n = 0; $n -lt 30 -and (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Seconds 1 } }
+        if (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue) {
+            Write-Output '서버가 스스로 꺼지지 않아 강제로 끝냅니다. 돌던 점검이 있었다면 남은 것은 다음에 켤 때 치웁니다'
+            Stop-Process -Id ([int]$i.pid) -Force -ErrorAction SilentlyContinue
+        }
         for ($n = 0; $n -lt 30 -and (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Seconds 1 }
         if (Get-Process -Id ([int]$i.pid) -ErrorAction SilentlyContinue) { [Console]::Error.WriteLine("30초 안에 꺼지지 않았습니다(프로세스 $($i.pid)). 켠 창에서 Ctrl+C를 누르세요"); exit 1 }
         Remove-Item -LiteralPath $Info -Force -ErrorAction SilentlyContinue

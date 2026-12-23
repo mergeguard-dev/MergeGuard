@@ -171,13 +171,9 @@ await step(`6. 두 브랜치(${branchA}, ${branchB})를 골라 점검하고 결�
   await shot('점검-설정')
   await page.getByRole('button', { name: '점검 시작' }).click()
   await page.waitForURL(/#\/runs\//, { timeout: 60_000 })
-  const until = Date.now() + 30 * 60_000
-  let text = ''
-  while (Date.now() < until) {
-    text = await page.locator('main').innerText()
-    if (/합치면 안 됩니다|문제 없음|규칙 위반|판정 보류|실행 실패|합쳐도 됩니다/.test(text) && !/빌드·실행 중|대기 중|실행 중입니다/.test(text)) break
-    await page.waitForTimeout(5000)
-  }
+  // 화면 위의 알림에도 "실행 중입니다"가 있어 글로 끝을 짐작하지 않는다
+  await page.locator('section.verdict:not(.verdict-busy)').waitFor({ timeout: 30 * 60_000 })
+  const text = await page.locator('main .page').innerText()
   await page.waitForTimeout(5000)
   await shot('결과')
   note(`판정 화면 첫 줄: ${text.split('\n').filter((l) => l.trim()).slice(2, 5).join(' / ')}`)

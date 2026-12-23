@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createApi, type MergeGuardApi } from './api'
 import type { SystemInfo } from './api/client'
-import { ApiContext, useAsync, useTheme, type Theme } from './hooks'
+import { ApiContext, useAsync, useDockerOff, useTheme, type Theme } from './hooks'
 import { href, navigate, useRoute } from './router'
 import { AnalysisScreen } from './screens/AnalysisScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
@@ -44,6 +44,8 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
   const system = decided ?? (sys.state === 'ready' ? sys.data : null)
   const isolation = system?.isolation
   const asked = !!system?.isolationAsked
+  // 점검을 시작할 수 있는 화면에서만 알린다. 지난 결과를 읽을 때는 Docker가 필요 없다
+  const dockerOff = useDockerOff(api, ['list', 'examples', 'new', 'project'].includes(route.name))
   const decideWeak = (confirm: boolean) => async () => {
     setWeakErr(null)
     try {
@@ -147,6 +149,20 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
               </span>
               <a className="btn btn-sm" href={`#${guidePath('GIT_MISSING')}`}>
                 자세한 안내
+              </a>
+            </div>
+          )}
+          {dockerOff && (
+            <div className="banner banner-warn docker-note" role="alert">
+              <strong>{t('Docker에 연결할 수 없습니다.', 'Cannot reach Docker.')}</strong>
+              <span>
+                {t(
+                  '점검은 Docker 컨테이너에서 돌기 때문에 지금 시작하면 끝내지 못합니다. Docker가 꺼져 있으면 켜세요. 연결되면 이 알림은 저절로 사라지고, MergeGuard를 다시 시작할 필요는 없습니다.',
+                  'Checks run in Docker containers, so a check started now cannot finish. If Docker is off, start it. This notice goes away by itself once Docker is reachable, and you do not need to restart MergeGuard.',
+                )}
+              </span>
+              <a className="btn btn-sm" href={`#${guidePath('ISOLATION_UNAVAILABLE')}`}>
+                {t('자세한 안내', 'Details')}
               </a>
             </div>
           )}

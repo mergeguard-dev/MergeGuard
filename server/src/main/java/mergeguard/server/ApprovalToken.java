@@ -80,14 +80,19 @@ class ApprovalToken {
      * 다른 사이트는 {@link SameOrigin}이 FORBIDDEN_ORIGIN으로, Origin도 표도 없는 요청은 {@value #CODE}로 거절한다.
      */
     void require(HttpServletRequest req, SameOrigin origin) {
-        String sent = req.getHeader(HEADER);
-        if (sent != null && MessageDigest.isEqual(token, sent.strip().getBytes(StandardCharsets.US_ASCII))) {
+        if (matches(req)) {
             return;
         }
         if (req.getHeader("Origin") == null) {
             throw new ApiException(HttpStatus.FORBIDDEN, CODE, "승인과 거절은 MergeGuard 화면이나 사람이 연 터미널(mergeguard approve)에서만 할 수 있습니다");
         }
         origin.screenOnly(req);
+    }
+
+    /** 이 서버의 작업 폴더를 읽을 수 있는 터미널 명령이 보낸 요청인가 */
+    boolean matches(HttpServletRequest req) {
+        String sent = req.getHeader(HEADER);
+        return sent != null && MessageDigest.isEqual(token, sent.strip().getBytes(StandardCharsets.US_ASCII));
     }
 
     /** 터미널 명령이 읽는 값. 파일이 없거나 읽지 못하면 null(서버가 꺼져 있거나 다른 작업 폴더). */

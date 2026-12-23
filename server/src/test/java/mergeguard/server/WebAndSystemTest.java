@@ -92,4 +92,45 @@ class WebAndSystemTest {
         // 격리 방식을 설정으로 정한 서버는 확인을 묻지 않고, 화면에서 바꿀 수도 없다
         assertFalse(s.path("isolationAsked").asBoolean(), s.toString());
     }
+
+    @Autowired
+    SystemController system;
+
+    @Test
+    void 끄기는_작업_폴더의_승인용_값을_보낸_터미널만_할_수_있고_프로세스_번호를_알려_준다() throws Exception {
+        JsonNode s = JsonMapper.builder().build().readTree(get("/api/system").body());
+        assertEquals(ProcessHandle.current().pid(), s.path("pid").asLong(), s.toString());
+
+        java.util.concurrent.CountDownLatch exited = new java.util.concurrent.CountDownLatch(1);
+        Runnable before = system.exit;
+        system.exit = exited::countDown;
+        try {
+            String base = "http://127.0.0.1:" + env.getProperty("local.server.port");
+            HttpRequest.Builder stop = HttpRequest.newBuilder(URI.create(base + "/api/system/stop")).POST(HttpRequest.BodyPublishers.noBody());
+            assertEquals(403, HttpClient.newHttpClient().send(stop.build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertEquals(403, HttpClient.newHttpClient().send(stop.copy().header("Origin", base).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertEquals(1, exited.getCount());
+            String token = ApprovalToken.read(TMP.resolve("data"));
+            assertEquals(202, HttpClient.newHttpClient().send(stop.copy().header(ApprovalToken.HEADER, token).build(),
+                    HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertTrue(exited.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            system.exit = before;
+        }
+    }
+
+    @Test
+    void Docker가_필요한지와_지금_닿는지를_따로_알려_준다() throws Exception {
+        JsonNode d = JsonMapper.builder().build().readTree(get("/api/system/docker").body());
+        assertTrue(d.path("needed").asBoolean(), d.toString());
+        assertTrue(d.path("available").isBoolean(), d.toString());
+
+        Path docker = TMP.resolve("docker");
+        assertFalse(new DockerCheck(docker.toString()).available(), "명령이 없음");
+        for (String[] c : new String[][] {{"echo linux", "true"}, {"echo windows", "false"}, {"exit 1", "false"}}) {
+            Files.writeString(docker, "#!/bin/sh\n" + c[0] + "\n");
+            assertTrue(docker.toFile().setExecutable(true));
+            assertEquals(Boolean.parseBoolean(c[1]), new DockerCheck(docker.toString()).available(), c[0]);
+        }
+    }
 }
