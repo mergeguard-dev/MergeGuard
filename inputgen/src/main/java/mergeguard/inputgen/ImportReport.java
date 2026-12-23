@@ -10,7 +10,7 @@ import java.util.List;
  * @param shortfall     K보다 모자란 원소 수 (채우지 않는다)
  * @param topLevelError 배열로 읽을 수 없을 때의 사유
  */
-public record ImportReport(Domain domain, int budget, int attempted, int overBudget, int shortfall,
+public record ImportReport(InputKind domain, int budget, int attempted, int overBudget, int shortfall,
         String topLevelError, List<AcceptedInput> valid, List<Rejected> rejected) {
 
     public int invalidCount() {

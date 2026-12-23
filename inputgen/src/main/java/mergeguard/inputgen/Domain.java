@@ -12,7 +12,7 @@ import mergeguard.verdict.ParseResult;
 import tools.jackson.databind.JsonNode;
 
 /** 입력 도메인. 검증은 backend의 파서(스키마 + examples/README.md 추가 검사)를 그대로 쓴다. */
-public enum Domain {
+public enum Domain implements InputKind {
     NOTICE("notice"),
     BOOKING("booking");
 
@@ -22,6 +22,7 @@ public enum Domain {
         this.id = id;
     }
 
+    @Override
     public String id() {
         return id;
     }
@@ -37,6 +38,17 @@ public enum Domain {
         }
     }
 
+    @Override
+    public String random(int k, long seed) {
+        return RandomInputGenerator.generate(this, k, seed);
+    }
+
+    @Override
+    public String randomVersion() {
+        return RandomInputGenerator.VERSION;
+    }
+
+    @Override
     public Check check(JsonNode element, String json) {
         JsonNode d = element.get("domain");
         String got = d != null && d.isString() ? d.asString() : String.valueOf(d);

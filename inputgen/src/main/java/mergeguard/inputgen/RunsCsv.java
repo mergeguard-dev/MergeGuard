@@ -26,8 +26,19 @@ public final class RunsCsv {
     private RunsCsv() {
     }
 
+    /** 파일이 없으면 헤더 한 줄만 있는 새 파일을 만든다. 있으면 건드리지 않는다. */
+    public static synchronized void createIfMissing(Path csv) throws IOException {
+        if (Files.exists(csv)) {
+            return;
+        }
+        if (csv.toAbsolutePath().getParent() != null) {
+            Files.createDirectories(csv.toAbsolutePath().getParent());
+        }
+        Files.writeString(csv, String.join(",", HEADER) + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+    }
+
     /** 헤더가 다르거나 이미 있는 run_id면 아무것도 쓰지 않고 IllegalStateException. */
-    public static void append(Path csv, List<SummaryRow> rows) throws IOException {
+    public static synchronized void append(Path csv, List<SummaryRow> rows) throws IOException {
         List<Map<String, String>> existing = read(csv);
         Set<String> ids = new HashSet<>();
         existing.forEach(r -> ids.add(r.get("run_id")));
@@ -89,7 +100,7 @@ public final class RunsCsv {
         return out;
     }
 
-    private static List<List<String>> parse(String text) {
+    static List<List<String>> parse(String text) {
         List<List<String>> out = new ArrayList<>();
         List<String> row = new ArrayList<>();
         StringBuilder cell = new StringBuilder();
