@@ -83,7 +83,7 @@ Other things to know:
 
 - Registered projects and run records live in `~/.mergeguard`. Change it with `MERGEGUARD_HOME`.
 - `mergeguard version` shows the installed version and both folders.
-- `mergeguard status` shows whether MergeGuard is running and at which address, and `mergeguard stop` stops the running server (also one started in another window). A running server writes its process number and port to `data/server.json` in the work folder and removes the file when it stops. `mergeguard list` shows the registered projects.
+- `mergeguard status` shows whether MergeGuard is running and at which address, and `mergeguard stop` stops the running server (also one started in another window). A running server writes its process number and port to `data/server.json` in the work folder and removes the file when it stops. If a check is running, `stop` ends it and removes the app, containers and temporary folders it started before shutting down. Anything left behind by a crash is removed at the next start. If another program now uses the recorded process number, `stop` leaves it alone. `mergeguard list` shows the registered projects.
 - The Claude Code plugin is in `plugin/mergeguard` in the install folder. "점검 준비" (Prepare to check) on the screen shows the command to paste.
 
 ## On Windows

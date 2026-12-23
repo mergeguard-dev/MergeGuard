@@ -79,7 +79,7 @@ Docker가 꺼져 있거나 없어도 MergeGuard는 켜진다. 다만 점검은 �
 
 - 등록한 프로젝트와 실행 기록은 `~/.mergeguard`에 둔다. `MERGEGUARD_HOME`으로 바꿀 수 있다.
 - `mergeguard version`은 설치한 판과 두 폴더를 보여 준다.
-- `mergeguard status`는 켜져 있는지와 주소를, `mergeguard stop`은 켜 둔 서버를 끈다(다른 창에서 켠 것도). 켜진 서버는 작업 폴더의 `data/server.json`에 프로세스 번호와 포트를 적어 두고 꺼질 때 지운다. `mergeguard list`는 등록한 프로젝트를 보여 준다.
+- `mergeguard status`는 켜져 있는지와 주소를, `mergeguard stop`은 켜 둔 서버를 끈다(다른 창에서 켠 것도). 켜진 서버는 작업 폴더의 `data/server.json`에 프로세스 번호와 포트를 적어 두고 꺼질 때 지운다. 점검이 도는 동안 끄면 그 점검을 멈추고 띄운 앱, 컨테이너, 임시 폴더를 치운 뒤 꺼진다. PC나 서버가 갑자기 꺼져 남은 것은 다음에 켤 때 치운다. 적어 둔 번호를 다른 프로그램이 쓰고 있으면 끄지 않는다. `mergeguard list`는 등록한 프로젝트를 보여 준다.
 - Claude Code 플러그인은 설치 폴더의 `plugin/mergeguard`에 있다. 화면의 "점검 준비"가 붙여 넣을 명령을 보여 준다.
 
 ## Windows에서
