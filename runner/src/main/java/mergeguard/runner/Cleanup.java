@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 도중에 멈춘 실행 하나가 남긴 것을 치운다: 컨테이너, 전용 네트워크, 임시 복제본.
+ * 도중에 멈춘 실행 하나가 남긴 것을 치운다: 약한 격리로 띄운 앱, 컨테이너, 전용 네트워크, 임시 복제본.
  * docker 명령을 강제로 끝내도 컨테이너는 따로 남으므로, 실행기를 끝낸 쪽이 이 명령을 한 번 더 부른다.
  * 이름에 그 실행의 ID가 들어간 것만 건드리고, 실행 기록 폴더(runs)는 지우지 않는다.
  */
@@ -35,6 +35,10 @@ final class Cleanup {
             throw new IllegalArgumentException("실행 ID 형식이 아닙니다: " + runId);
         }
         boolean clean = true;
+        int apps = endApps(runId, tmp);
+        if (apps > 0) {
+            out.println("정리: 앱 프로세스 " + apps + "개 끝냄");
+        }
         if (docker != null) {
             String name = "name=mergeguard-" + runId.toLowerCase(Locale.ROOT) + "-";
             remove(docker, name, out);
@@ -67,6 +71,37 @@ final class Cleanup {
             out.println("정리: 끝");
         }
         return clean;
+    }
+
+    /**
+     * 약한 격리에서 실행기만 먼저 죽으면 앱이 이 PC의 프로세스로 남는다. 이 실행의 임시 폴더에 있는 jar를 띄운 java만 끝낸다.
+     * 윈도우는 다른 프로세스의 인자를 알려 주지 않아 찾지 못한다. 그때는 임시 폴더가 지워지지 않아 남았다고 알리게 된다.
+     */
+    private static int endApps(String runId, Path tmp) {
+        String mine = tmp.resolve("mergeguard-" + runId + "-").toString();
+        List<ProcessHandle> found = ProcessHandle.allProcesses().filter(p -> jarOf(p).startsWith(mine)).toList();
+        for (ProcessHandle p : found) {
+            p.destroyForcibly();
+            try {
+                p.onExit().get(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                // 끝나지 않았으면 아래에서 임시 폴더를 지우다 드러난다
+            }
+        }
+        return found.size();
+    }
+
+    /** java -jar로 띄운 프로세스면 그 jar의 경로, 아니면 빈 글자 */
+    private static String jarOf(ProcessHandle p) {
+        String command = p.info().command().orElse("");
+        if (!command.endsWith("java")) {
+            return "";
+        }
+        List<String> args = List.of(p.info().arguments().orElse(new String[0]));
+        int i = args.indexOf("-jar");
+        return i < 0 || i + 1 >= args.size() ? "" : args.get(i + 1);
     }
 
     private static void remove(String docker, String name, PrintStream out) {
