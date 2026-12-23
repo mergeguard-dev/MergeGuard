@@ -7,16 +7,20 @@ import {
   addStep,
   canObserve,
   defaultExample,
+  endpointsIn,
   featuresOf,
   fillBodies,
   fillable,
   inputsOf,
   missingInputs,
+  needsProjectDir,
   observeOf,
   parseExample,
   parseLoose,
+  projectDirOf,
   removeInput,
   setInput,
+  setProjectDir,
   showExample,
   showLoose,
   stepsOf,
@@ -152,11 +156,45 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
   }
   const [newInput, setNewInput] = useState('')
   const [newKind, setNewKind] = useState<InputKind>('string')
-  const found = scan?.endpoints ?? []
+  const dir = projectDirOf(doc)
+  const dirs = scan?.projectDirs ?? []
+  const pickDir = needsProjectDir(doc, scan)
+  const found = scan && !pickDir ? endpointsIn(scan, dir) : []
   const everywhere = scan?.branches.length ?? 0
 
   return (
     <div className="adapter-form">
+      {(dirs.length > 0 || dir !== null) && (
+        <Section title="점검할 폴더" help="이 저장소에는 따로 빌드하는 프로젝트가 하위 폴더에 있습니다. 고른 폴더에서 빌드해 띄우고, 아래에는 그 폴더에서 찾은 주소만 나옵니다. 폴더를 바꿔도 이미 넣은 요청은 그대로 남습니다.">
+          <div className="af-row">
+            <label>
+              <span>폴더</span>
+              <select value={dir ?? ''} aria-label="점검할 폴더" onChange={(e) => onDoc(setProjectDir(doc, e.target.value || null))}>
+                <option value="">{scan?.rootBuild === false ? '고르기' : '저장소 맨 위'}</option>
+                {dir !== null && !dirs.includes(dir) && <option value={dir}>{dir}</option>}
+                {dirs.map((x) => {
+                  const n = scan!.endpoints.filter((e) => e.projectDir === x).length
+                  return (
+                    <option key={x} value={x}>
+                      {x} (주소 {n}개)
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          </div>
+          {pickDir && (
+            <p className="af-warn" role="status">
+              저장소 맨 위에는 빌드 파일이 없습니다. 점검할 폴더를 먼저 고르세요.
+            </p>
+          )}
+        </Section>
+      )}
+      {scan && !pickDir && found.length === 0 && (
+        <p className="af-warn" role="status">
+          {dir ? `${dir} 폴더` : '저장소'}의 소스에서 JSON API 주소를 찾지 못했습니다. <code>@RestController</code>의 <code>@GetMapping</code> 같은 표시를 글자로 찾기 때문에 다른 방식으로 적은 주소는 나오지 않습니다. 아래에서 직접 더하세요.
+        </p>
+      )}
       {found.length > 0 && (
         <Section title="저장소에서 찾은 주소" count={found.length} help={`브랜치 ${everywhere}개의 소스를 글자로 읽어 찾았습니다(실행하지 않습니다). 넣으면 아래 칸들이 함께 채워집니다. 점검할 두 브랜치가 바꾼 기능을 거치는 요청부터 넣으세요.`}>
           {scan?.truncated && <p className="dim">브랜치가 많아 앞의 {everywhere}개만 읽었습니다.</p>}
