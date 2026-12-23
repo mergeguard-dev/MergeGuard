@@ -111,6 +111,11 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
                   {t('도움말', 'Help')}
                 </a>
               )}
+              {api.mode === 'fixtures' && (
+                <a className={route.name === 'howto' ? 'active' : ''} aria-current={route.name === 'howto' ? 'page' : undefined} href={href('/howto')}>
+                  {t('사용법 영상', 'How-to videos')}
+                </a>
+              )}
             </nav>
             <div className="topbar-end">
               {api.mode === 'fixtures' && (

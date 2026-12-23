@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { HOWTO, HOWTO_ITEMS, howtoVideo } from '../guides/howto'
+import { useApi } from '../hooks'
 import { useLang, useT } from '../i18n'
 import { href } from '../router'
 
@@ -12,6 +13,7 @@ function Step({ text }: { text: string }) {
 export function HowtoScreen({ id }: { id?: string }) {
   const t = useT()
   const { lang } = useLang()
+  const installed = useApi().mode === 'http'
   const n = HOWTO_ITEMS.findIndex((x) => x.id === id)
   const item = n < 0 ? undefined : HOWTO_ITEMS[n]
   const near = (k: number, label: string) => {
@@ -26,11 +28,13 @@ export function HowtoScreen({ id }: { id?: string }) {
     <div className="page">
       <h1>{t('영상으로 보는 사용법', 'How-to videos')}</h1>
       <p className="block-detail">
+        {t('하려는 일을 고르면 그 부분만 짧은 영상으로 보여 줍니다.', 'Pick what you want to do and watch only that part as a short video.')}{' '}
+        {installed && t('영상은 이 PC에 함께 설치된 파일이라 인터넷 없이 나옵니다.', 'The videos are installed with the app, so they play without the internet.')}{' '}
         {t(
-          '하려는 일을 고르면 그 부분만 짧은 영상으로 보여 줍니다. 영상은 이 PC에 함께 설치된 파일이라 인터넷 없이 나옵니다. 0.12.0 화면을 찍은 것이라 지금 화면과 문구가 조금 다를 수 있고, 소리는 없습니다.',
-          'Pick what you want to do and watch only that part as a short video. The videos are installed with the app, so they play without the internet. They were recorded on 0.12.0, so wording may differ slightly from the current screens. They have no sound, and the captions in them are in Korean.',
+          '0.12.0 화면을 찍은 것이라 지금 화면과 문구가 조금 다를 수 있고, 소리는 없습니다.',
+          'They were recorded on 0.12.0, so wording may differ slightly from the current screens. They have no sound, and the captions in them are in Korean.',
         )}{' '}
-        <a href={href('/help')}>{t('글로 된 도움말 보기', 'Read the written Help')}</a>
+        {installed && <a href={href('/help')}>{t('글로 된 도움말 보기', 'Read the written Help')}</a>}
       </p>
       <div className="howto">
         <nav className="howto-list" aria-label={t('사용법 목록', 'How-to list')}>

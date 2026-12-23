@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it } from 'vitest'
 import App from '../App'
 import { HOWTO_ITEMS } from '../guides/howto'
@@ -65,4 +66,15 @@ it('도움말과 처음 쓰는 방법에서 영상 사용법으로 갈 수 있�
   expect(await screen.findByRole('heading', { name: 'How-to videos' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Install' })).toBeInTheDocument()
   expect(screen.queryByRole('note')).toBeNull()
+})
+
+it('저장된 기록 보기에서는 위 메뉴로 들어가고, 설치본에만 맞는 말은 하지 않는다', async () => {
+  window.location.hash = '#/'
+  render(<App api={{ ...fakeApi(), mode: 'fixtures' }} />)
+  const link = await screen.findByRole('link', { name: '사용법 영상' })
+  expect(link).toHaveAttribute('href', '#/howto')
+  await userEvent.click(link)
+  expect(await screen.findByRole('heading', { name: '영상으로 보는 사용법' })).toBeInTheDocument()
+  expect(screen.queryByText(/이 PC에 함께 설치된/)).toBeNull()
+  expect(screen.queryByRole('link', { name: '글로 된 도움말 보기' })).toBeNull()
 })
