@@ -549,17 +549,49 @@ public class AutoSetup {
             try (GitReader git = new GitReader(p.repo())) {
                 src = SetupSource.read(git, a, b);
             }
-            synchronized (s) {
-                s.put("filesSent", src.files()).put("charsSent", src.text().length()).put("filesNotSent", src.skipped());
-            }
             ObjectNode by = JSON.createObjectNode().put("tool", c.provider()).put("model", c.model());
             JsonNode last = null;
             JsonNode answer = null;
             String feedback = null;
             boolean accepted = false;
             boolean passed = false;
+            if (c.provider().equals("local")) {
+                SourceDraft.Result draft = SourceDraft.read(p.repo(), a, b, src.projectDir());
+                if (draft.adapter() == null) {
+                    log(s, "소스에서 읽은 것만으로는 초안을 만들지 못해 AI에게 맡깁니다: " + clip(draft.note(), 300));
+                } else {
+                    log(s, "소스에서 찾은 주소와 필드로 연결 파일 초안을 만들었습니다(이 PC의 작은 모델은 연결 파일을 자주 틀려 먼저 이렇게 해 봅니다)");
+                    try {
+                        custom.proposeAdapter(p, draft.adapter(), bySource(), draft.note());
+                        accepted = true;
+                    } catch (ApiException e) {
+                        if (!"INVALID_ADAPTER".equals(e.code())) {
+                            throw e;
+                        }
+                        log(s, "만든 초안이 형식에 맞지 않아 AI에게 맡깁니다: " + clip(String.join(" / ", e.details()), 300));
+                    }
+                }
+                if (accepted) {
+                    String failed = tryBoth(s, p, a, b);
+                    if (failed.isEmpty()) {
+                        rulesFromTrials(s, p, draft.adapter(), requirement);
+                        synchronized (s) {
+                            s.put("trialPassed", true).put("status", "done").put("finishedAt", Instant.now().toString());
+                        }
+                        log(s, "끝났습니다. 연결 파일 초안과 규칙 후보를 읽고 승인해 주세요");
+                        return;
+                    }
+                    log(s, "소스에서 만든 초안이 연결 시험을 통과하지 못해, 그 출력과 함께 AI에게 고치기를 맡깁니다");
+                    last = draft.adapter();
+                    feedback = TRIAL_FAILED + failed;
+                }
+            }
+            // 여기까지 오면 소스를 AI에 보낸다. 그 전에 끝났으면 보낸 것이 없다
+            synchronized (s) {
+                s.put("filesSent", src.files()).put("charsSent", src.text().length()).put("filesNotSent", src.skipped());
+            }
             for (int call = 1; call <= MAX_CALLS && !passed; call++) {
-                log(s, call == 1 ? "AI에게 연결 파일 초안을 맡기는 중 (소스 파일 " + src.files() + "개 전송)" : "AI에게 고쳐 달라고 하는 중 (" + call + "번째)");
+                log(s, call == 1 && last == null ? "AI에게 연결 파일 초안을 맡기는 중 (소스 파일 " + src.files() + "개 전송)" : "AI에게 고쳐 달라고 하는 중 (" + call + "번째)");
                 synchronized (s) {
                     s.put("aiCalls", call);
                 }
@@ -598,31 +630,18 @@ public class AutoSetup {
                 }
                 accepted = true;
                 last = adapter;
-                StringBuilder failed = new StringBuilder();
-                synchronized (s) {
-                    s.putArray("trials");
-                }
-                for (String branch : List.of(a, b)) {
-                    log(s, "연결 시험: " + branch + " 을(를) 빌드해 띄우고 예시 입력을 보내는 중");
-                    Trial.Result r = trial.run(p, branch);
-                    synchronized (s) {
-                        s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
-                    }
-                    if (!r.ok()) {
-                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
-                    }
-                }
+                String failed = tryBoth(s, p, a, b);
                 passed = failed.isEmpty();
                 if (!passed) {
                     log(s, "연결 시험이 실패했습니다" + (call < MAX_CALLS ? ". 출력을 AI에게 돌려줍니다" : ""));
-                    feedback = "The format check accepted your adapter, but the connection trial failed. Fix the adapter (not the app).\n\n" + failed;
+                    feedback = TRIAL_FAILED + failed;
                 }
             }
             if (!accepted) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI가 형식에 맞는 연결 파일을 쓰지 못했습니다(" + MAX_CALLS
                         + "번 시도). 다시 해 보거나, " + AiAssist.BIGGER + ". AI 없이 아래 '화면에서 직접 쓰기'로 이어 갈 수도 있습니다");
             }
-            draftRules(s, p, by, answer, requirement);
+            draftRules(s, p, by, answer, requirement, MAX_RULES);
             synchronized (s) {
                 s.put("trialPassed", passed);
                 s.put("status", "done").put("finishedAt", Instant.now().toString());
@@ -637,10 +656,54 @@ public class AutoSetup {
         }
     }
 
-    private void draftRules(ObjectNode s, ProjectRegistry.Project p, ObjectNode by, JsonNode answer, String requirement) {
+    /** 초안을 쓴 것이 AI가 아니라 소스를 읽은 서버({@link SourceDraft})라는 표시. 화면이 "AI 초안"이라고 하지 않게 한다 */
+    static final String SOURCE = "source";
+    private static final String TRIAL_FAILED = "The format check accepted your adapter, but the connection trial failed. Fix the adapter (not the app).\n\n";
+
+    /** 두 브랜치를 차례로 빌드해 띄우고 예시 입력을 보낸다. @return AI에게 돌려줄 실패 내용. 둘 다 통과하면 빈 글 */
+    private String tryBoth(ObjectNode s, ProjectRegistry.Project p, String a, String b) {
+        StringBuilder failed = new StringBuilder();
+        synchronized (s) {
+            s.putArray("trials");
+        }
+        for (String branch : List.of(a, b)) {
+            log(s, "연결 시험: " + branch + " 을(를) 빌드해 띄우고 예시 입력을 보내는 중");
+            Trial.Result r = trial.run(p, branch);
+            synchronized (s) {
+                s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
+            }
+            if (!r.ok()) {
+                failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
+            }
+        }
+        return failed.toString();
+    }
+
+    /** 두 브랜치의 시험에서 지켜진 조건을 규칙 후보로 넣는다. 모델을 부르지 않는다({@link RuleOptions}). 승인은 사람이 한다 */
+    private void rulesFromTrials(ObjectNode s, ProjectRegistry.Project p, JsonNode adapter, String requirement) {
+        List<JsonNode> seen = new java.util.ArrayList<>();
+        synchronized (s) {
+            s.path("trials").forEach(x -> seen.add(observed(x.path("output").asString(""))));
+        }
+        ObjectNode answer = JSON.createObjectNode();
+        for (RuleOptions.Option o : RuleOptions.of(seen, adapter)) {
+            answer.withArray("rules").addObject().put("requirement", o.text()).put("basis", "두 브랜치의 연결 시험에서 모두 지켜졌습니다").set("rule", o.rule());
+        }
+        draftRules(s, p, bySource(), answer, null, RuleOptions.MAX);
+        // 적어 준 문장과 같은 뜻인지는 기계로 알 수 없다. 다른 뜻의 규칙에 그 문장을 붙이지 않고 사람에게 맡긴다
+        log(s, answer.path("rules").isEmpty() ? "연결 시험에서 읽은 행으로 만들 수 있는 규칙이 없습니다. 규칙은 화면에서 직접 써 주세요"
+                : "두 브랜치의 시험에서 지켜진 조건 " + answer.path("rules").size() + "개를 규칙 후보로 넣었습니다"
+                        + (requirement == null ? "" : ". 적어 준 문장과 같은 뜻의 후보를 골라 승인하고, 없으면 화면에서 직접 써 주세요: " + clip(requirement, 200)));
+    }
+
+    private static ObjectNode bySource() {
+        return JSON.createObjectNode().put("tool", SOURCE).putNull("model");
+    }
+
+    private void draftRules(ObjectNode s, ProjectRegistry.Project p, ObjectNode by, JsonNode answer, String requirement, int max) {
         int n = 0;
         for (JsonNode r : answer.path("rules")) {
-            if (n++ >= MAX_RULES || !r.path("rule").isObject()) {
+            if (n++ >= max || !r.path("rule").isObject()) {
                 continue;
             }
             // 사용자가 적은 요구사항은 첫 규칙에만 그 문장 그대로 붙인다. 나머지는 AI가 코드를 읽고 낸 후보라고 표시한다.

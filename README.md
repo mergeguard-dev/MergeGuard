@@ -192,7 +192,7 @@ Start MergeGuard first (`mergeguard start`), then type in Claude Code:
 
 ### The free local model
 
-"무료 모델 설치하고 연결" downloads `qwen2.5-coder:1.5b` (about 1GB) and connects it. No account, no key, and your code never leaves the machine. It is a small model, so its proposals are weak: some do not match the input format, and on the examples it did not find the inputs that expose the conflict. You can pick the larger `qwen2.5-coder:7b` (about 4.7GB, slower) under "받을 모델" ("Model to download") on the Connect screen.
+"무료 모델 설치하고 연결" downloads `qwen2.5-coder:1.5b` (about 1GB) and connects it. No account, no key, and your code never leaves the machine. It is a small model, so its proposals are weak: some do not match the input format, and on the examples it did not find the inputs that expose the conflict. For that reason, with the free model the server builds the connection-file draft from the source itself, and offers conditions that held in both branches' tests as rule candidates. You can pick the larger `qwen2.5-coder:7b` (about 4.7GB, slower) under "받을 모델" ("Model to download") on the Connect screen.
 
 The model runs on [Ollama](https://ollama.com). If Ollama is not running, the installed build downloads it with the same click:
 

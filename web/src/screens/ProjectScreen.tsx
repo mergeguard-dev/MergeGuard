@@ -185,6 +185,8 @@ function Prepare({
   const ready = available && adapterOk && approved > 0
   const needsDraft = src === 'none' || src === 'skeleton' || src === 'ai-rejected'
   const who = st.draftedBy ? draftSource(st.draftedBy) : 'AI'
+  // 무료 모델로 준비할 때는 서버가 소스에서 읽은 것으로 초안을 만든다. AI가 썼다고 하지 않는다
+  const bySource = st.draftedBy?.tool === 'source'
   return (
     <section className="block">
       <h2>점검 준비</h2>
@@ -192,8 +194,8 @@ function Prepare({
         <li className={adapterOk ? 'is-done' : 'is-now'}>
           <div className="prep-head">
             <strong>1. 연결 파일</strong>
-            {src === 'ai-draft' && <Badge tone="warn">AI 초안, 승인 필요</Badge>}
-            {src === 'ai-approved' && <Badge tone="ok">AI 초안을 승인함</Badge>}
+            {src === 'ai-draft' && <Badge tone="warn">{bySource ? '소스에서 만든 초안, 승인 필요' : 'AI 초안, 승인 필요'}</Badge>}
+            {src === 'ai-approved' && <Badge tone="ok">{bySource ? '소스에서 만든 초안을 승인함' : 'AI 초안을 승인함'}</Badge>}
             {src === 'human' && <Badge tone={adapterOk ? 'ok' : 'warn'}>{adapterOk ? '직접 쓴 파일' : '직접 쓴 파일, 고칠 곳 있음'}</Badge>}
             {src === 'skeleton' && <Badge tone="warn">자동 뼈대, 내용 없음</Badge>}
             {src === 'none' && <Badge tone="warn">아직 없음</Badge>}
@@ -219,8 +221,8 @@ function Prepare({
           {(src === 'ai-draft' || src === 'ai-approved') && (
             <div className="prep-body">
               <p className="ai-note">
-                <span className="ai-tag">AI 초안</span> {who}가 썼습니다{st.at ? ` (${new Date(st.at).toLocaleString('ko-KR')})` : ''}. 서버는 형식만 검사했습니다. 요청과 관측이 이 프로젝트에 맞는지 읽어 보세요.
-                {st.note && <span className="ai-basis">AI의 메모: {st.note}</span>}
+                <span className="ai-tag">{bySource ? '자동 초안' : 'AI 초안'}</span> {bySource ? 'MergeGuard가 소스에서 찾은 주소와 필드로 만들었습니다. AI가 쓴 것이 아닙니다' : `${who}가 썼습니다`}{st.at ? ` (${new Date(st.at).toLocaleString('ko-KR')})` : ''}. 서버는 형식만 검사했습니다. 요청과 관측이 이 프로젝트에 맞는지 읽어 보세요.
+                {st.note && <span className="ai-basis">{bySource ? '만든 내용' : 'AI의 메모'}: {st.note}</span>}
               </p>
               {(st.serverRepairs?.length ?? 0) > 0 && (
                 // AI의 메모와 섞이지 않게 서버가 준 필드만 보인다. 메모 글로는 이 목록을 흉내 낼 수 없다

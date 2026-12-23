@@ -497,7 +497,7 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 ## 자동 준비 (v1.8)
 
-연결한 AI로 연결 파일 초안과 규칙 후보를 만들고 두 브랜치를 실제로 띄워 시험한다. Claude Code의 `/mergeguard:setup`이 하던 일을 서버가 한다. 승인은 하지 않는다.
+연결한 AI로 연결 파일 초안과 규칙 후보를 만들고 두 브랜치를 실제로 띄워 시험한다. Claude Code의 `/mergeguard:setup`이 하던 일을 서버가 한다. 승인은 하지 않는다. 연결한 것이 이 PC의 모델(`local`)이면 서버가 소스에서 읽은 주소와 필드로 초안을 먼저 만들고(`adapterState.draftedBy.tool`이 `source`), 그 초안이 시험을 통과하면 두 브랜치의 시험에서 지켜진 조건을 규칙 후보로 낸다(`draftedBy.tool`이 `source`). 이때 모델은 부르지 않는다(`aiCalls`가 없다). 만들지 못하거나 시험에서 떨어지면 모델이 연결 파일을 쓴다.
 
 | 요청 | 설명 |
 |---|---|

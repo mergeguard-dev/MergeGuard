@@ -39,6 +39,8 @@ class GuidesTest {
             "OLLAMA_HOST",
             // 켜려던 포트를 읽는 Spring의 환경 변수 이름
             "SERVER_PORT",
+            // 서버가 내는 규칙 후보의 id 끝부분(RuleOptions)
+            "NOT_ABOVE_INITIAL", "NOT_NEGATIVE",
             // 네 버전과 판정 결과, 실행 상태 (오류가 아니라 결과다)
             "BASE", "MERGED", "FIXED", "PASS", "PASSED", "VIOLATION", "INCONCLUSIVE", "MERGE_ONLY", "FAILED", "NOT_RUN", "SKIPPED", "NOT_SENT", "VALID",
             // 재실행 비교에 쓰는 표식
