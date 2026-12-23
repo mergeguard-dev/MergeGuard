@@ -298,6 +298,8 @@ mergeguard check my-shop feature/coupon feature/point --input case.json
 | 2 | Git 충돌 |
 | 3 | 판정 보류나 시작 실패 |
 
+도중에 Ctrl+C로 멈추면 점검도 함께 취소하고, 그 점검이 띄운 앱과 컨테이너, 임시 폴더를 치운다.
+
 위반이 나와 고친 브랜치를 만들었다면 같은 입력으로 함께 돌려 본다. 위반이 모두 사라졌으면 종료 코드 0, 남았거나 새로 생겼으면 1이다.
 
 ```bash

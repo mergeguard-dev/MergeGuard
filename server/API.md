@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.11)
+# MergeGuard 실행 서버 API (v1.12)
+
+v1.12 (2026-12-23): Docker 상태(`GET /api/system/docker`), 서버 끄기(`POST /api/system/stop`), `/api/system`의 `pid`, 새 오류 코드 `SERVER_STOPPED`. "화면 안내용"과 "점검 취소" 참고.
 
 v1.11 (2026-12-23): 하위 폴더의 프로젝트 고르기(`/adapter/scan`의 `rootBuild`, `projectDirs`), 저장소의 규칙 파일을 초안으로 넣기(`POST /api/projects/{id}/rules/from-repo`). "연결 파일 양식이 쓰는 것"과 "저장소의 규칙 파일 (v1.11)" 참고.
 
@@ -167,7 +169,7 @@ RunSummary의 모든 필드에 다음이 붙는다.
 - `violations`·`reasons`·`record`·`ruleVersion`·`seed` — `done`이 되기 전에는 `null`.
 - `progress` — `running`일 때만 값이 있다(그 외 `null`). 예 `{"BASE":"observed","A":"running","B":"pending","MERGED":"pending"}`. 값: `pending`(시작 전), `running`(빌드·실행 중), `observed`(관측 기록 남김), `finished`(관측 없이 끝남, 빌드 실패 등). 실행기의 버전 폴더와 observation.json 존재로 추정한 값이므로 최종 결과는 `record.executions`를 본다. 실행기가 병합 단계에 있을 때는 모두 `pending`이다.
 - `comparedToParent` — 재실행일 때만: `{ "sameInput": true, "sameVersions": true, "sameObservations": true, "sameVerdict": true }`.
-- `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_RESTARTED" | "LAUNCH_FAILED" | "RUN_CANCELLED", "message": "…" }`.
+- `error` — `failed`일 때만: `{ "code": "RUNNER_EXIT" | "RUNNER_TIMEOUT" | "NO_RECORD" | "SERVER_STOPPED" | "SERVER_RESTARTED" | "LAUNCH_FAILED" | "RUN_CANCELLED", "message": "…" }`.
 - `record` — 비교 화면용 원문. 버전별 실행 상태는 `record.executions.<버전>`(`status`, `buildMs`, `runMs`, `teamTests`, `deliveryCount`, `features`), 규칙별 기대·실제는 `record.checks.<버전>`, Git 병합 결과는 `record.merge`, 격리 환경은 `record.environment`. 필드 설명은 runner/README.md의 "기록" 절. 실행 전이면 `null`.
 - `logPath` — 저장 폴더 기준 상대 경로. 내용은 `GET /api/runs/{runId}/log`.
 
@@ -373,7 +375,17 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 
 `isolation`(`docker` 또는 `process`)도 함께 준다. `process`이면 각 버전을 컨테이너가 아니라 이 PC의 프로세스로 띄우고 있다는 뜻이고, 화면이 모든 화면 위에 격리가 약하다는 안내를 보여 준다. 설치본의 `mergeguard start`는 Docker가 꺼져 있으면 멈추지 않고 `process`로 켠다.
 
+`pid`는 이 서버의 프로세스 번호다(v1.12). `mergeguard stop`이 끄려는 프로세스가 이 서버인지 확인할 때 쓴다.
+
 `git`(참/거짓)도 준다. 거짓이면 이 서버는 Git 없이 켜졌다는 뜻이고, 화면이 모든 화면 위에 "Git이 필요합니다"를 보여 준다. 그때 저장소를 읽는 요청(`POST /api/projects/import`, `POST /api/runs`, `POST /api/analyses`, `POST /api/projects/{id}/trial`, `POST /api/projects/{id}/setup`, `POST /api/projects/{id}/refresh`)은 409 `GIT_MISSING`으로 거절하고, 프로젝트의 `branches`는 비어 있으며, 예제는 준비하지 않는다. Git이 있는지는 서버를 켤 때 한 번 정하므로, Git을 설치한 뒤에는 다시 켠다. 설치본의 `mergeguard start`는 Git을 찾지 못하면 멈추지 않고 이 상태로 켠다(그 밖의 명령은 Git이 없으면 켜지 않는다).
+
+## GET /api/system/docker (v1.12)
+
+`{"needed": true, "available": false}`. `needed`는 이 서버가 점검에 Docker를 쓰는지, `available`은 지금 Docker에 닿는지다(쓰지 않으면 `null`이고 Docker를 불러 보지 않는다). 서버를 켠 뒤에도 바뀌므로 점검을 시작할 수 있는 화면이 15초마다, 그리고 다른 창에서 돌아올 때 다시 묻는다. 3초 안에 다시 물으면 앞의 답을 준다.
+
+## POST /api/system/stop (v1.12)
+
+→ `202`. 서버를 끈다. 돌던 점검은 멈추고 치운다. 작업 폴더의 승인용 값(`X-MergeGuard-Approval`)을 보낸 터미널 명령만 받는다(그 밖에는 화면이라도 403 `APPROVAL_NOT_FROM_PERSON`). 윈도우의 `mergeguard stop`이 쓴다.
 
 ## 프로젝트 점검 항목 `features`
 
@@ -557,13 +569,15 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 
 ### 점검 취소
 
-`POST /api/runs/{runId}/cancel`(본문 없음) → `202`와 RunDetail. 기다리거나(`queued`) 돌고 있는(`running`) 점검을 멈춘다. 화면에서 보낸 것만 받는다(403 `FORBIDDEN_ORIGIN`).
+`POST /api/runs/{runId}/cancel`(본문 없음) → `202`와 RunDetail. 기다리거나(`queued`) 돌고 있는(`running`) 점검을 멈춘다. 화면에서 보낸 것과, 작업 폴더의 승인용 값(`X-MergeGuard-Approval`)을 보낸 터미널 명령만 받는다(그 밖에는 403 `FORBIDDEN_ORIGIN`). 터미널의 `mergeguard check`를 Ctrl+C로 멈추면 이것을 부른다.
 
 - 기다리던 점검은 바로 `failed`가 된다. 돌던 점검은 실행기와 그가 띄운 빌드·앱 프로세스를 끝내고, 그 실행의 컨테이너·전용 네트워크·임시 폴더를 치운 뒤에 `failed`가 된다. 그동안 `status`는 `running`이고 RunDetail의 `cancelling`이 `true`다. 다음 점검은 뒷정리가 끝난 뒤에 시작한다.
 - 취소한 점검은 `error.code`가 `RUN_CANCELLED`, RunSummary의 `cancelled`가 `true`다. 판정(`outcome`)은 `null`이다.
 - 치운 것을 확인하지 못하면(Docker에 닿지 않는 등) `error.message`에 남아 있을 수 있다고 적는다. 내용은 runner.log 끝부분에 있다.
 - 409 `RUN_NOT_CANCELLABLE`: 이미 끝난 점검. 404 `RUN_NOT_FOUND`.
 - 제한 시간(`RUNNER_TIMEOUT`)을 넘겨 끝낸 점검도 같은 뒷정리를 한다.
+- 서버를 끄면(`mergeguard stop`, Ctrl+C) 돌던 점검을 같은 방법으로 멈추고 `SERVER_STOPPED`로 적는다. 기다리던 점검도 `SERVER_STOPPED`다. 뒷정리는 20초까지 기다린다.
+- 서버가 갑자기 꺼졌거나 뒷정리를 마치지 못했으면 실행 폴더에 `leftover.json`이 남는다. 다음에 켤 때 그 실행의 실행기, 앱, 컨테이너, 전용 네트워크, 임시 폴더만 치운다. 서버가 갑자기 꺼진 점검은 `SERVER_RESTARTED`다. 같은 작업 폴더로 켠 다른 서버가 돌리고 있는 점검은 건드리지 않는다.
 
 ### 시작 전 분석 지우기
 

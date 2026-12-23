@@ -139,17 +139,12 @@ await step(`7. 두 브랜치(${branchA}, ${branchB})를 골라 점검을 시작�
 })
 
 await step('8. 결과를 읽는다', async () => {
-  const until = Date.now() + 30 * 60_000
-  let text = ''
-  while (Date.now() < until) {
-    text = await page.locator('main').innerText()
-    if (/합치면 안 됩니다|문제 없음|규칙 위반|판정 보류|실행 실패/.test(text) && !/빌드·실행 중|대기 중|실행 중입니다/.test(text)) break
-    await page.waitForTimeout(5000)
-  }
+  // 화면의 글로 끝을 짐작하지 않는다. 화면 위의 알림("약한 격리로 실행 중입니다")은 점검이 끝나도 남고, 도는 중에도 "점검 취소" 같은 글이 있다.
+  await page.locator('section.verdict:not(.verdict-busy)').waitFor({ timeout: 30 * 60_000 })
   // 결과의 그림은 천천히 그려지므로, 다 그려진 뒤에 찍는다(헤드리스에서 일찍 찍으면 반만 그려져 보인다).
   await page.waitForTimeout(5000)
   await shot('결과')
-  text = await page.locator('main').innerText()
+  const text = await page.locator('main .page').innerText()
   console.log('----- 결과 화면 앞부분 -----\n' + text.slice(0, 1500))
   if (!text.includes(expectText)) throw new Error(`결과 화면에 "${expectText}"가 없습니다`)
   if (!text.includes(rule.id)) throw new Error(`결과 화면에 규칙 ${rule.id}가 보이지 않습니다`)

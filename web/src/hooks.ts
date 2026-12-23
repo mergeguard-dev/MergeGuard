@@ -86,6 +86,39 @@ export function useAnalysis(id: string): [Async<Analysis>, (a: Analysis) => void
   return [s, useCallback((data: Analysis) => setS({ state: 'ready', data }), [])]
 }
 
+export const DOCKER_POLL_MS = 15_000
+
+/**
+ * 점검에 필요한 Docker가 꺼져 있는가. on인 동안 되풀이해 묻고, 다른 창을 보다 돌아오면 바로 다시 묻는다.
+ * 묻지 못했으면(예전 서버, 서버가 꺼짐) 꺼졌다고 말하지 않는다.
+ */
+export function useDockerOff(api: MergeGuardApi, on: boolean): boolean {
+  const [off, setOff] = useState(false)
+  useEffect(() => {
+    if (!on || !api.getDocker) {
+      setOff(false)
+      return
+    }
+    let alive = true
+    const ask = () => {
+      if (document.hidden) return
+      api.getDocker!().then(
+        (d) => alive && setOff(!!d?.needed && d.available === false),
+        () => alive && setOff(false),
+      )
+    }
+    ask()
+    const timer = window.setInterval(ask, DOCKER_POLL_MS)
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', ask)
+    }
+  }, [api, on])
+  return off
+}
+
 export type Theme = 'system' | 'light' | 'dark'
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [t, setT] = useState<Theme>(() => {

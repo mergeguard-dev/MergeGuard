@@ -1115,6 +1115,18 @@
    ]
   },
   {
+   "code": "SERVER_STOPPED",
+   "kind": "run",
+   "cause": "점검하는 동안 MergeGuard 서버를 꺼서 멈췄습니다. 판정이 없으므로 문제가 없다는 뜻이 아닙니다.",
+   "steps": [
+    "같은 입력으로 새 점검을 시작합니다."
+   ],
+   "action": {
+    "label": "새 점검 시작",
+    "to": "new"
+   }
+  },
+  {
    "code": "SERVER_RESTARTED",
    "kind": "run",
    "cause": "점검하는 동안 MergeGuard 서버가 꺼졌다 켜져서 그 실행이 끊겼습니다.",

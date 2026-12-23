@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   job.json      서버 상태(접수·진행·완료·실패)
  *   input.json    실행에 쓴 입력 바이트(해시 대상)
  *   runner.log    실행기 출력
+ *   leftover.json 실행기를 띄우기 전에 적고 뒷정리까지 끝나면 지운다. 남아 있으면 치울 것이 있을 수 있다(Leftover)
  *   runner/       실행기의 --runs 폴더. 실행기가 &lt;runnerRunId&gt;/run.json 등을 남긴다
  * </pre>
  */
@@ -156,6 +157,34 @@ public final class RunStore {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    void markLeftover(String runId, Leftover l) {
+        JSON.writeValue(dir(runId).resolve(Leftover.FILE).toFile(), l);
+    }
+
+    void clearLeftover(String runId) {
+        try {
+            Files.deleteIfExists(dir(runId).resolve(Leftover.FILE));
+        } catch (IOException e) {
+            // 남아도 다음에 켤 때 한 번 더 치워 볼 뿐이다
+        }
+    }
+
+    /** 뒷정리를 끝냈다는 확인이 없는 실행. 실행 ID와 그때 적어 둔 것 */
+    Map<String, Leftover> leftovers() {
+        Map<String, Leftover> found = new java.util.TreeMap<>();
+        for (String id : jobs.keySet()) {
+            Path f = dir(id).resolve(Leftover.FILE);
+            if (Files.isRegularFile(f)) {
+                try {
+                    found.put(id, JSON.readValue(f.toFile(), Leftover.class));
+                } catch (tools.jackson.core.JacksonException e) {
+                    // 쓰다가 끊긴 파일. 누가 띄웠는지 알 수 없으므로 건드리지 않는다
+                }
+            }
+        }
+        return found;
     }
 
     /** 완료된 실행의 run.json. 완료 뒤에는 바뀌지 않으므로 한 번 읽고 기억한다. */

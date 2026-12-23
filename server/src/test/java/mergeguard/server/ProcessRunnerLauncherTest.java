@@ -80,4 +80,26 @@ class ProcessRunnerLauncherTest {
         assertFalse(r.timedOut());
         child.onExit().get(10, TimeUnit.SECONDS);
     }
+
+    @Test
+    void 기다리던_줄이_끊기면_시간_초과가_아니라_멈춘_것으로_알린다() throws Exception {
+        Path cmd = script("sleep 60");
+        CompletableFuture<ProcessHandle> started = new CompletableFuture<>();
+        CompletableFuture<RunnerLauncher.Result> result = new CompletableFuture<>();
+        Thread t = new Thread(() -> {
+            try {
+                result.complete(new ProcessRunnerLauncher(cmd).launch(List.of(), tmp.resolve("l.log"), Duration.ofSeconds(50),
+                        new CompletableFuture<>(), started::complete));
+            } catch (IOException e) {
+                result.completeExceptionally(e);
+            }
+        });
+        t.start();
+        ProcessHandle p = started.get(10, TimeUnit.SECONDS);
+        t.interrupt();
+        RunnerLauncher.Result r = result.get(10, TimeUnit.SECONDS);
+        assertTrue(r.stopped());
+        assertFalse(r.timedOut());
+        p.onExit().get(10, TimeUnit.SECONDS);
+    }
 }

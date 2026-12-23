@@ -300,6 +300,8 @@ The exit code gives the result, so you can use it in scripts.
 | 2 | Git conflict |
 | 3 | Inconclusive, or could not start |
 
+If you stop it with Ctrl+C, the check is cancelled too, and the app, containers and temporary folders it started are removed.
+
 If a violation came out and you made a fixed branch, run it together with the same input. Exit code 0 if every violation is gone, 1 if any remains or a new one appears.
 
 ```bash

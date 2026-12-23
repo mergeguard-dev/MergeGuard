@@ -76,4 +76,37 @@ class CleanupTest {
         assertFalse(run(fakeDocker("exit 1")));
         assertEquals(1, out.toString(StandardCharsets.UTF_8).lines().filter(l -> l.contains("Docker에 연결하지 못해")).count());
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void 약한_격리로_남은_그_실행의_앱만_끝낸다() throws Exception {
+        Path src = tmp.resolve("Sleep.java");
+        Files.writeString(src, "public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }");
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", tmp.toString(), src.toString()));
+        Path mine = jar(Files.createDirectories(tmp.resolve("mergeguard-" + ID + "-123/A")).resolve("app.jar"));
+        Path other = jar(Files.createDirectories(tmp.resolve("mergeguard-R20261222-010203-ab13-9/A")).resolve("app.jar"));
+        String command = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process a = new ProcessBuilder(command, "-Duser.timezone=UTC", "-jar", mine.toString()).start();
+        Process b = new ProcessBuilder(command, "-Duser.timezone=UTC", "-jar", other.toString()).start();
+        try {
+            assertTrue(run(null));
+            assertTrue(a.waitFor(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(b.isAlive());
+            assertTrue(out.toString(StandardCharsets.UTF_8).contains("앱 프로세스 1개 끝냄"));
+        } finally {
+            a.destroyForcibly();
+            b.destroyForcibly();
+        }
+    }
+
+    private Path jar(Path at) throws IOException {
+        java.util.jar.Manifest m = new java.util.jar.Manifest();
+        m.getMainAttributes().putValue("Manifest-Version", "1.0");
+        m.getMainAttributes().putValue("Main-Class", "Sleep");
+        try (java.util.jar.JarOutputStream j = new java.util.jar.JarOutputStream(Files.newOutputStream(at), m)) {
+            j.putNextEntry(new java.util.zip.ZipEntry("Sleep.class"));
+            j.write(Files.readAllBytes(tmp.resolve("Sleep.class")));
+        }
+        return at;
+    }
 }

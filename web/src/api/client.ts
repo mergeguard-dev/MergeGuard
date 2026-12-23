@@ -16,6 +16,12 @@ export interface SystemInfo {
   git?: boolean
 }
 
+/** needed는 이 서버가 점검에 Docker를 쓰는지, available은 지금 Docker에 닿는지(쓰지 않으면 null). */
+export interface DockerState {
+  needed: boolean
+  available: boolean | null
+}
+
 /** 화면이 쓰는 API. 실서버(http)와 고정 기록(fixtures) 두 구현이 있다. */
 export interface MergeGuardApi {
   readonly mode: 'http' | 'fixtures'
@@ -58,6 +64,8 @@ export interface MergeGuardApi {
   removeRule?(id: string, ruleId: string): Promise<RuleSet>
   /** API v1.3. 이 서버의 터미널 명령과 플러그인 위치. 모르면 null */
   getSystem?(): Promise<SystemInfo | null>
+  /** 지금 Docker에 닿는지. 켠 뒤에도 바뀌므로 되풀이해 묻는다. 모르면 null */
+  getDocker?(): Promise<DockerState | null>
   /** Docker 없이 약한 격리로 점검해도 된다는 확인을 적거나(true) 취소한다(false). 화면에서 누른 것만 서버가 받는다 */
   setWeakIsolation?(confirm: boolean): Promise<SystemInfo>
   /** GitHub 저장소를 받아 등록한다 (API v1.4). 없으면 이 서버는 지원하지 않는다 */

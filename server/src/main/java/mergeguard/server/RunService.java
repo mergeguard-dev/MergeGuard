@@ -16,13 +16,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+
+import jakarta.annotation.PreDestroy;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,8 +43,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class RunService {
     static final String CANCELLED = "RUN_CANCELLED";
+    static final String STOPPED = "SERVER_STOPPED";
+    /** 서버가 꺼질 때 돌던 점검의 뒷정리를 기다리는 시간. mergeguard stop은 30초를 기다린다 */
+    static final Duration CLOSE_LIMIT = Duration.ofSeconds(20);
+    private static final String LEFT = ". 띄운 컨테이너나 임시 폴더가 남아 있을 수 있습니다(runner.log 끝부분 참고). MergeGuard를 다시 켜면 한 번 더 치웁니다";
     static final Duration CLEANUP_LIMIT = Duration.ofMinutes(2);
     static final List<String> VERSIONS = List.of("BASE", "A", "B", "MERGED", "FIXED");
+    private static final Logger LOG = LoggerFactory.getLogger(RunService.class);
     private static final int SOURCE_MAX = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
@@ -55,6 +70,10 @@ public class RunService {
     private final WeakIsolation weak;
     /** 아직 끝나지 않은 점검의 취소 요청. 접수할 때 넣고 끝나면 뺀다 */
     private final Map<String, CompletableFuture<Void>> stops = new ConcurrentHashMap<>();
+    /** 서버가 꺼지기 시작하면 완료된다 */
+    private final CompletableFuture<Void> closing = new CompletableFuture<>();
+    /** 사용자가 취소한 것이 아니라 서버가 꺼져서 멈춘 점검 */
+    private final Set<String> closed = ConcurrentHashMap.newKeySet();
 
     RunService(ProjectRegistry projects, InputValidator validator, RunStore store, RunnerLauncher launcher,
             ExecutorService runExecutor, MergeGuardProperties props, AnalysisStore analyses, CustomProjects custom, WeakIsolation weak) {
@@ -254,6 +273,72 @@ public class RunService {
         return j.status() == RunStatus.RUNNING && stop != null && stop.isDone();
     }
 
+    // ---------------------------------------------------------------- 끄기와 다시 켜기
+
+    /** 서버가 꺼지기 시작했다. 기다리던 점검은 바로 끝내고, 돌던 점검에는 멈추라고 알린다. */
+    @EventListener(ContextClosedEvent.class)
+    void close() {
+        synchronized (store) {
+            closing.complete(null);
+            stops.forEach((id, stop) -> {
+                RunJob job = store.find(id).orElse(null);
+                if (job != null && job.status() == RunStatus.QUEUED) {
+                    stops.remove(id);
+                    store.update(job.failed(Instant.now(), null, STOPPED, "차례가 오기 전에 MergeGuard 서버를 껐습니다"));
+                } else if (stop.complete(null)) {
+                    closed.add(id);
+                }
+            });
+        }
+    }
+
+    /** 돌던 점검이 뒷정리를 마칠 때까지 잠시 기다린다. 넘기면 leftover.json이 남아 다음에 켤 때 치운다. */
+    @PreDestroy
+    void awaitClosed() throws InterruptedException {
+        long until = System.nanoTime() + CLOSE_LIMIT.toNanos();
+        while (!stops.isEmpty() && System.nanoTime() < until) {
+            Thread.sleep(50);
+        }
+    }
+
+    /** 지난번에 서버가 갑자기 꺼져 치우지 못한 것을 치운다. 새 점검은 이것이 끝난 뒤에 시작한다. */
+    @EventListener(ApplicationReadyEvent.class)
+    void sweepOnStart() {
+        Map<String, Leftover> found = store.leftovers();
+        if (!found.isEmpty()) {
+            executor.execute(() -> found.forEach(this::sweep));
+        }
+    }
+
+    private void sweep(String runId, Leftover l) {
+        // 같은 작업 폴더로 켠 다른 서버가 지금 돌리고 있는 점검일 수 있다
+        if (closing.isDone() || l.server().alive().isPresent()) {
+            return;
+        }
+        RunJob job = store.find(runId).orElse(null);
+        if (job == null) {
+            return;
+        }
+        // 서버만 죽고 실행기가 살아 있으면 계속 새 컨테이너를 띄우므로 먼저 끝낸다
+        if (l.runner() != null) {
+            l.runner().alive().ifPresent(p -> {
+                ProcessRunnerLauncher.kill(p);
+                p.onExit().completeOnTimeout(p, 10, TimeUnit.SECONDS).join();
+            });
+        }
+        String runnerId = store.runnerDir(job).map(p -> p.getFileName().toString()).orElse(null);
+        if (!cleanup(runId, runnerId, l.isolation())) {
+            LOG.warn("지난 점검 {}이(가) 남긴 것을 다 치우지 못했습니다. 다음에 켤 때 다시 치웁니다. 자세한 내용: {}", runId, store.logFile(runId));
+            return;
+        }
+        store.clearLeftover(runId);
+        LOG.info("지난 점검 {}이(가) 남긴 것을 치웠습니다", runId);
+        if (job.error() != null) {
+            store.update(job.failed(job.finishedAt(), job.runnerRunId(), job.error().code(),
+                    job.error().message().replace(LEFT, "") + ". 그 점검이 띄운 것은 서버를 다시 켤 때 치웠습니다"));
+        }
+    }
+
     // ---------------------------------------------------------------- 실행
 
     void execute(String runId, List<String> args, String exclude, String isolation) {
@@ -263,7 +348,7 @@ public class RunService {
             // 기다리는 동안 취소했거나 취소한 뒤 기록까지 지웠으면 시작하지 않는다
             job = store.find(runId).filter(j -> j.status() == RunStatus.QUEUED).orElse(null);
             stop = stops.get(runId);
-            if (job == null || stop == null) {
+            if (job == null || stop == null || closing.isDone()) {
                 stops.remove(runId);
                 return;
             }
@@ -272,27 +357,63 @@ public class RunService {
         }
         Path runs = store.runnerRuns(runId);
         try {
-            RunnerLauncher.Result r = launcher.launch(args, store.logFile(runId), props.runTimeout(), stop);
+            Leftover mark = Leftover.of(isolation);
+            store.markLeftover(runId, mark);
+            RunnerLauncher.Result r = launcher.launch(args, store.logFile(runId), props.runTimeout(), stop,
+                    p -> store.markLeftover(runId, mark.runner(p)));
             Optional<Path> out = RunStore.newestRunnerDir(runs, exclude);
             String runnerId = out.map(p -> p.getFileName().toString()).orElse(null);
-            // 실행기를 도중에 끝내면 컨테이너와 임시 폴더가 남는다. 치운 뒤에 끝났다고 알린다
-            String left = (r.timedOut() || r.stopped()) && !cleanup(runId, runnerId, isolation)
-                    ? ". 띄운 컨테이너나 임시 폴더가 남아 있을 수 있습니다(runner.log 끝부분 참고)" : "";
-            if (r.stopped()) {
+            boolean recorded = out.isPresent() && Files.isRegularFile(out.get().resolve("run.json"));
+            boolean serverStopped = closed.contains(runId) || !recorded && signalled(r) && closingSoon();
+            // 실행기가 끝까지 가지 못하면 컨테이너와 임시 폴더가 남는다. 치운 뒤에 끝났다고 알린다
+            boolean clean = recorded && !r.timedOut() && !r.stopped() || cleanup(runId, runnerId, isolation);
+            if (Thread.currentThread().isInterrupted()) {
+                return; // 기다릴 시간을 넘겨 서버가 꺼지는 중이다. 다음에 켤 때 leftover.json을 보고 마저 치운다
+            }
+            if (clean) {
+                store.clearLeftover(runId);
+            }
+            String left = clean ? "" : LEFT;
+            if (serverStopped && !recorded) {
+                store.update(job.failed(Instant.now(), runnerId, STOPPED, "점검하는 동안 MergeGuard 서버를 꺼서 멈췄습니다" + left));
+            } else if (r.stopped()) {
                 store.update(job.failed(Instant.now(), runnerId, CANCELLED, "사용자가 점검을 취소했습니다" + left));
             } else if (r.timedOut()) {
                 store.update(job.failed(Instant.now(), runnerId, "RUNNER_TIMEOUT",
                         "실행 제한 시간(" + props.runTimeout() + ")을 넘겨 중단했습니다" + left));
-            } else if (out.isEmpty() || !Files.isRegularFile(out.get().resolve("run.json"))) {
+            } else if (!recorded) {
                 store.update(job.failed(Instant.now(), runnerId, "RUNNER_EXIT",
-                        "실행기가 기록(run.json) 없이 끝났습니다(종료 코드 " + r.exitCode() + "). runner.log 참고"));
+                        "실행기가 기록(run.json) 없이 끝났습니다(종료 코드 " + r.exitCode() + "). runner.log 참고" + left));
             } else {
                 store.update(job.done(Instant.now(), runnerId));
             }
         } catch (IOException | RuntimeException e) {
+            if (store.runnerDir(job).isEmpty()) {
+                store.clearLeftover(runId); // 실행기가 아무것도 띄우기 전이다
+            }
             store.update(job.failed(Instant.now(), null, "LAUNCH_FAILED", String.valueOf(e.getMessage())));
         } finally {
             stops.remove(runId);
+        }
+    }
+
+    /** 신호를 받아 끝났는가. 터미널에서 서버를 Ctrl+C로 끄면 실행기도 같은 신호를 받아 서버보다 먼저 끝날 수 있다 */
+    private static boolean signalled(RunnerLauncher.Result r) {
+        return !r.timedOut() && (r.exitCode() < 0 || r.exitCode() >= 128);
+    }
+
+    /** 서버도 꺼지는 중인지 잠깐 기다려 본다 */
+    private boolean closingSoon() {
+        try {
+            closing.get(2, TimeUnit.SECONDS);
+            return true;
+        } catch (TimeoutException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return false;
         }
     }
 
