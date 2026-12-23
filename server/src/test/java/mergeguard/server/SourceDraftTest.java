@@ -92,12 +92,21 @@ class SourceDraftTest {
     }
 
     @Test
-    void 규칙의_답은_읽은_표와_필드와_입력_이름으로만_묶는다() {
-        JsonNode tables = JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":10}]},{\"table\":\"empty\",\"rows\":[]}]");
+    void 규칙은_두_브랜치의_시험에서_지켜진_것만_늘어놓고_모델은_번호로_고른다() {
+        List<JsonNode> seen = List.of(
+                JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":7}]},{\"table\":\"orders\",\"rows\":[{\"id\":\"O1\",\"productId\":\"P1\",\"qty\":2},{\"id\":\"O2\",\"productId\":\"P1\",\"qty\":30}]}]"),
+                JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":5}]},{\"table\":\"empty\",\"rows\":[]}]"));
         JsonNode adapter = JSON.readTree("{\"exampleInput\":{\"values\":{\"productId\":\"P1\",\"stock\":10,\"orders\":[]}}}");
-        String s = RuleAsk.schema(tables, adapter).toString();
-        assertTrue(s.contains("\"enum\":[\"stock\"]") && s.contains("\"enum\":[\"$stock\"]") && s.contains("\"enum\":[\"products\"]"), s);
-        assertFalse(s.contains("empty") || s.contains("$productId") || s.contains("$orders"), s);
-        assertNull(RuleAsk.schema(JSON.readTree("[]"), adapter));
+        List<RuleAsk.Option> options = RuleAsk.options(seen, adapter);
+        assertEquals(List.of("PRODUCTS_STOCK_NOT_NEGATIVE", "PRODUCTS_STOCK_MAX_STOCK", "PRODUCTS_ID_UNIQUE", "ORDERS_QTY_NOT_NEGATIVE", "ORDERS_ID_UNIQUE"),
+                options.stream().map(o -> o.rule().path("id").asString()).toList(), "주문 수량 30은 재고 10을 넘고 상품은 겹치므로 그 규칙은 없다");
+        options.forEach(o -> assertTrue(mergeguard.custom.Rule.parse(o.rule()).ok(), o.toString()));
+
+        JsonNode a = RuleAsk.answer(JSON.readTree("{\"picks\":[{\"number\":2,\"why\":\"취소\"},{\"number\":2},{\"number\":99}]}"), options, "재고는 늘 수 없다");
+        assertEquals(1, a.path("rules").size(), "겹친 번호와 없는 번호는 버린다");
+        assertEquals("재고는 늘 수 없다", a.path("rules").path(0).path("requirement").asString());
+        a = RuleAsk.answer(JSON.readTree("{\"picks\":[{\"number\":0},{\"number\":1}]}"), options, "재고는 늘 수 없다");
+        assertFalse(a.path("rules").path(0).path("asked").asBoolean(), "맞는 것이 없다고 했으면 사람의 문장을 다른 규칙에 붙이지 않는다");
+        assertTrue(RuleAsk.options(List.of(JSON.readTree("[]")), adapter).isEmpty());
     }
 }

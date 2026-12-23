@@ -401,7 +401,7 @@ class AutoSetupTest {
         String seen = "  관측   orders 1행\n         {\"id\":\"O1\",\"price\":10000,\"payable\":4000}\n결과: 연결이 동작합니다.";
         TRIALS.add(new AutoSetup.Trial.Result(true, seen));
         TRIALS.add(new AutoSetup.Trial.Result(true, seen));
-        ANSWERS.add("{\"rules\": [" + RULE + "]}");
+        ANSWERS.add("{\"picks\": [{\"number\": 2, \"why\": \"쿠폰과 포인트가 함께 줄인다\"}]}");
         call("POST", "/api/projects/" + id + "/setup", ask, true, 200);
         JsonNode s = waitEnd(id);
         assertEquals("done", s.path("status").asString(), s.toString());
@@ -411,6 +411,8 @@ class AutoSetupTest {
         assertTrue(ASKED.get(0).contains("PAYABLE") || ASKED.get(0).contains("payable"), ASKED.get(0));
         assertFalse(ASKED.get(0).contains("inputSchema"), "연결 파일을 쓰라는 안내를 보내지 않는다");
         assertEquals("pending", s.path("rules").path(0).path("status").asString(), s.toString());
+        JsonNode rule = call("GET", "/api/projects/" + id + "/rules", null, false, 200).path("rules").get(0);
+        assertEquals("결제 금액은 음수가 되면 안 된다", rule.path("requirement").asString());
         JsonNode state = call("GET", "/api/projects/" + id, null, false, 200).path("adapterState");
         assertEquals("ai-draft", state.path("source").asString(), "사람이 승인하기 전에는 점검에 쓰이지 않는다");
         assertEquals("source", state.path("draftedBy").path("tool").asString(), "AI가 썼다고 표시하지 않는다");

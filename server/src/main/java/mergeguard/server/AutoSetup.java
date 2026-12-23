@@ -679,26 +679,31 @@ public class AutoSetup {
     }
 
     /**
-     * 연결 파일이 이미 된 뒤 규칙 후보만 맡긴다. 답의 모양을 실제로 관측한 표와 필드로 묶어 보내 없는 이름을 쓸 수 없게 한다.
+     * 연결 파일이 이미 된 뒤 규칙 후보만 맡긴다. 두 브랜치의 시험에서 지켜진 조건을 서버가 늘어놓고 모델은 번호만 고른다({@link RuleAsk}).
      * 규칙을 못 얻어도 연결 파일 초안은 쓸 수 있으므로 자동 준비를 실패로 돌리지 않는다.
      */
     private void rulesOnly(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, ObjectNode by, SetupSource.Source src, JsonNode adapter, String requirement) {
-        JsonNode tables;
+        List<JsonNode> seen = new java.util.ArrayList<>();
         synchronized (s) {
-            tables = observed(s.path("trials").path(1).path("output").asString(""));
+            s.path("trials").forEach(x -> seen.add(observed(x.path("output").asString(""))));
         }
-        JsonNode schema = RuleAsk.schema(tables, adapter);
-        if (schema == null) {
-            log(s, "연결 시험에서 읽은 행이 없어 규칙 후보를 맡기지 않았습니다. 규칙은 화면에서 직접 쓸 수 있습니다");
+        List<RuleAsk.Option> options = RuleAsk.options(seen, adapter);
+        if (options.isEmpty()) {
+            log(s, "연결 시험에서 읽은 행으로 만들 수 있는 규칙이 없어 후보를 내지 않았습니다. 규칙은 화면에서 직접 쓸 수 있습니다");
             return;
         }
-        log(s, "AI에게 규칙 후보를 맡기는 중");
+        log(s, "두 브랜치의 시험에서 지켜진 조건 " + options.size() + "개 가운데 규칙 후보를 AI가 고르는 중");
         synchronized (s) {
             s.put("aiCalls", 1);
         }
         try {
-            JsonNode answer = AiAssist.parse(client.complete(c, RuleAsk.SYSTEM, RuleAsk.prompt(src, tables, adapter, requirement), schema));
-            draftRules(s, p, by, answer, requirement);
+            JsonNode picked = AiAssist.parse(client.complete(c, RuleAsk.SYSTEM, RuleAsk.prompt(src, options, adapter, requirement), RuleAsk.schema(options.size())));
+            JsonNode answer = RuleAsk.answer(picked, options, requirement);
+            boolean asked = answer.path("rules").path(0).path("asked").asBoolean(false);
+            if (requirement != null && !asked) {
+                log(s, "적어 준 문장과 같은 뜻의 조건을 찾지 못했습니다. 그 규칙은 화면에서 직접 써 주세요");
+            }
+            draftRules(s, p, by, answer, asked ? requirement : null);
         } catch (ApiException e) {
             log(s, "규칙 후보를 얻지 못했습니다. 연결 파일 초안은 그대로 쓸 수 있고, 규칙은 화면에서 직접 쓸 수 있습니다: " + clip(e.getMessage(), 300));
         }
