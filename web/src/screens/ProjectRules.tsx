@@ -18,6 +18,7 @@ export function openRuleForm() {
 /** 초안을 누가 넣었는지. 터미널에서 직접 넣은 규칙을 AI가 쓴 것처럼 보이지 않게 한다. */
 export function draftSource(by: { tool: string; model?: string | null }): string {
   if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
+  if (by.tool === 'repo') return '저장소의 규칙 파일에서 가져옴'
   if (by.tool === 'screen') return '직접 작성(화면에서 넣음)'
   if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
   const tool = serviceName(by.tool)

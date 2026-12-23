@@ -79,6 +79,8 @@ export interface MergeGuardApi {
   /** 사람이 양식으로 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다 (API v1.9) */
   /** replace: 같은 id의 규칙을 이 내용의 새 초안으로 바꾼다(고치기). 승인했던 규칙도 초안으로 돌아간다 (API v1.10) */
   draftRule?(id: string, requirement: string, rule: Record<string, unknown>, replace?: boolean): Promise<RuleSet>
+  /** 저장소의 규칙 파일(mergeguard/rules.json)에서 아직 없는 규칙을 초안으로 넣는다. 승인은 따로 한다 (API v1.11) */
+  draftRepoRules?(id: string): Promise<{ rules: RuleSet; refused: { id: string | null; reason: string }[] }>
   /** 자동 준비의 진행 상태. 지원하지 않는 서버면 null */
   getSetup?(id: string): Promise<SetupState | null>
   /** 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 소스 일부가 그 AI로 나가고 두 브랜치가 이 PC에서 빌드된다 */
