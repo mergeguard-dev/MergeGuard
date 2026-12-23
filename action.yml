@@ -311,6 +311,9 @@ runs:
               then [$rs[] | ltrimstr("STEP_NOT_RUN:")] | join(", ") else empty end' "$RUN" 2>/dev/null || true)"
           [ -z "$NA_STEPS" ] || NA=true
         fi
+        # 브랜치에서 되던 요청이 합친 뒤에 거절된 것뿐이면 점검이 끝나지 않은 것과 다르게 알린다
+        HELD=false
+        if [ "$V" = ERROR ] && [ -s "$RUN" ] && jq -e '.outcome == "INCONCLUSIVE" and ((.reasons // []) | length > 0 and all(.[]; test("^(MERGED|FIXED):REFUSED_AFTER_MERGE")))' "$RUN" >/dev/null 2>&1; then HELD=true; fi
         SUMMARY="$RUNNER_TEMP/mergeguard-summary.md"
         export MG_VERSION="$(mergeguard version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*' | head -1)"
         bash "$GITHUB_ACTION_PATH/packaging/action/summary.sh" "$V" "$OUT" "$RUN" > "$SUMMARY" \
@@ -330,6 +333,7 @@ runs:
           echo "summary-file=$SUMMARY"
           echo "not-applicable=$NA"
           echo "skipped-steps=$NA_STEPS"
+          echo "refused-after-merge=$HELD"
         } >> "$GITHUB_OUTPUT"
         if [ "$V" = ERROR ]; then
           echo "::group::Server log (last 40 lines)"; tail -40 "$RUNNER_TEMP/mergeguard-server.log"; echo "::endgroup::"
@@ -368,6 +372,7 @@ runs:
         FAIL_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
         NA: ${{ steps.check.outputs.not-applicable }}
         NA_STEPS: ${{ steps.check.outputs.skipped-steps }}
+        HELD: ${{ steps.check.outputs.refused-after-merge }}
       run: |
         if [ "$V" = ERROR ] && [ "$NA" = true ]; then
           MSG="Not applicable to this pull request; check needed. These steps of the input were skipped in all four versions: $NA_STEPS. Either the feature is in neither branch (give a fitting input with 'input'), or whenFile/whenText of those steps in the adapter file has a typo and they never run. This is not a pass"
@@ -378,6 +383,9 @@ runs:
         if [ "$V" = ERROR ]; then
           if [ "$FAIL_INCONCLUSIVE" = "false" ]; then
             echo "::warning::The check could not finish. This is not a pass. See the summary and the server log in the Check step (fail-on-inconclusive is false)"; exit 0
+          fi
+          if [ "$HELD" = true ]; then
+            echo "::error::A request that worked on a branch is refused after the merge, so there is no verdict yet. See the summary: add a succeeds rule, or record the refusal as expected in the rule file on the base branch"; exit 1
           fi
           echo "::error::The check could not finish. See the summary and the server log in the Check step. To warn instead of failing, set fail-on-inconclusive: false"; exit 1
         fi
