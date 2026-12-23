@@ -651,6 +651,27 @@ final class Cli {
         return lines;
     }
 
+    /** 앞 요청이 거절돼 뒤따라 거절되거나 보내지 못한 요청. 결과는 그대로지만 이 상황에서 보지 못한 것을 적는다. */
+    static List<String> followOnRefusals(JsonNode rec) {
+        List<String> lines = new ArrayList<>();
+        for (JsonNode m : rec.path("followOnRefusals")) {
+            List<String> versions = new ArrayList<>();
+            m.path("versions").forEachEntry((v, s) -> versions.add(v + " " + ("NOT_SENT".equals(s.asString()) ? "보내지 않음" : s.asString())));
+            String step = m.path("step").asString();
+            lines.add("요청 \"" + step + "\"은(는) 앞의 \"" + m.path("cause").asString() + "\"이(가) 거절돼 대상이 없었습니다(" + String.join(", ", versions)
+                    + "). \"" + step + "\"이(가) 성공했을 때의 결과는 이 상황으로 알 수 없습니다.");
+        }
+        return lines;
+    }
+
+    /** 점검할 때 승인하지 않은 규칙 후보가 있었으면 그 말. 없으면 null. */
+    static String pendingRules(JsonNode run) {
+        List<String> rules = new ArrayList<>();
+        run.path("pendingRules").forEach(r -> rules.add(r.path("title").asString() + " (" + r.path("id").asString() + ")"));
+        return rules.isEmpty() ? null : "승인하지 않은 규칙 후보 " + rules.size() + "개는 이 결과에 들어 있지 않습니다: " + String.join(", ", rules)
+                + ". 읽어 보고 맞으면 승인한 뒤 다시 점검하세요.";
+    }
+
     private static final java.util.regex.Pattern VERSIONED = java.util.regex.Pattern.compile("^(BASE|A|B|MERGED|FIXED):(.*)$", java.util.regex.Pattern.DOTALL);
 
     /**
@@ -723,6 +744,11 @@ final class Cli {
         }
         failedAfterMerge.forEach(l -> out.println("주의: " + l));
         expectedRefusals(rec).forEach(l -> out.println("확인한 거절: " + l));
+        followOnRefusals(rec).forEach(l -> out.println("참고: " + l));
+        String pending = pendingRules(run);
+        if (pending != null) {
+            out.println("주의: " + pending);
+        }
         String testWarning = teamTestWarning(rec);
         if (testWarning != null) {
             out.println("주의: " + testWarning);

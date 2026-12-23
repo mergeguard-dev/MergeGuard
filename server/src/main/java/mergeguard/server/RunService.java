@@ -55,6 +55,8 @@ public class RunService {
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
             .withZone(ZoneOffset.UTC);
 
+    private static final String PENDING_RULES = "pending-rules.json";
+
     public record CreateRun(String projectId, String a, String b, String fixed, String parentRunId, String source,
             JsonNode input, String analysisId, String proposalId) {
     }
@@ -130,12 +132,14 @@ public class RunService {
             }
         }
         String rules = null;
+        JsonNode pending = null;
         if (project.custom()) {
             String blocked = custom.adapterBlock(project);
             if (blocked != null) {
                 throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", blocked);
             }
             rules = custom.approved(project);
+            pending = custom.pending(project);
             if (!CustomProjects.judging(rules)) {
                 throw new ApiException(HttpStatus.CONFLICT, "NO_APPROVED_RULES",
                         "승인된 규칙이 없어 판정할 수 없습니다. Claude Code에서 /mergeguard:rules로, 또는 직접 쓴 규칙을 'mergeguard draft-rule'로 초안을 넣고 승인하세요");
@@ -167,6 +171,7 @@ public class RunService {
                 Path rulesFile = store.dir(job.runId()).resolve("rules.json");
                 Files.copy(project.dir().resolve("adapter.json"), adapter);
                 Files.writeString(rulesFile, rules);
+                Files.writeString(store.dir(job.runId()).resolve(PENDING_RULES), JSON.writeValueAsString(pending));
                 args.addAll(List.of("--adapter", adapter.toString(), "--rules", rulesFile.toString()));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
@@ -210,6 +215,11 @@ public class RunService {
                 if (Files.isRegularFile(src.resolve(f))) {
                     Files.copy(src.resolve(f), dst.resolve(f));
                 }
+            }
+            // 같은 규칙으로 다시 돌리므로 그때 남아 있던 후보도 그대로 알린다
+            Path pending = store.dir(parent.runId()).resolve(PENDING_RULES);
+            if (Files.isRegularFile(pending)) {
+                Files.copy(pending, store.dir(job.runId()).resolve(PENDING_RULES));
             }
             enqueue(job, List.of("replay", parentRunner, "--runs", store.runnerRuns(job.runId()).toString()),
                     parentRunner, rec.get().path("environment").path("isolation").asString("docker"));
@@ -541,6 +551,12 @@ public class RunService {
         return m;
     }
 
+    /** 점검을 접수할 때 승인하지 않은 규칙 후보. 예제와 이 기록이 없던 때의 점검은 null이다. */
+    private JsonNode pendingRules(RunJob j) {
+        Path f = store.dir(j.runId()).resolve(PENDING_RULES);
+        return Files.isRegularFile(f) ? JSON.readTree(f.toFile()) : null;
+    }
+
     public Map<String, Object> detail(RunJob j) {
         JsonNode rec = store.record(j).orElse(null);
         Map<String, Object> m = summary(j);
@@ -561,6 +577,7 @@ public class RunService {
         m.put("progressStage", progress == null ? null : stages(j, progress));
         m.put("violations", rec == null ? null : rec.path("verdict").path("findings"));
         m.put("reasons", rec == null ? null : rec.path("verdict").path("reasons"));
+        m.put("pendingRules", pendingRules(j));
         m.put("comparedToParent", rec == null ? null : rec.get("comparedToParent"));
         m.put("record", rec);
         return m;

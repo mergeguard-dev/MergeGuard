@@ -104,6 +104,17 @@ public class CustomProjects {
         return approvedJson(read(p));
     }
 
+    /** 아직 승인도 거절도 하지 않은 규칙 후보(id, title). 판정에 쓰지 않으므로 결과를 볼 때 남아 있었다고 알린다. */
+    public synchronized ArrayNode pending(ProjectRegistry.Project p) {
+        ArrayNode out = JSON.createArrayNode();
+        read(p).forEach(r -> {
+            if ("pending".equals(r.path("decision").path("status").asString()) && judges(r.path("rule"))) {
+                out.addObject().put("id", r.path("rule").path("id").asString()).put("title", r.path("rule").path("title").asString());
+            }
+        });
+        return out;
+    }
+
     /** 승인된 규칙 가운데 판정에 쓰는 것이 있는지. 정상적인 거절로 확인한 기록만 있으면 검사할 것이 없다. */
     static boolean judging(String approvedRules) {
         for (JsonNode r : JSON.readTree(approvedRules)) {

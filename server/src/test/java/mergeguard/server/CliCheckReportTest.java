@@ -105,6 +105,17 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 남은_규칙_후보와_뒤따른_거절은_결과를_바꾸지_않고_적는다() {
+        tools.jackson.databind.node.ObjectNode run = (tools.jackson.databind.node.ObjectNode) run("PASS", "[]",
+                "{\"followOnRefusals\":[{\"step\":\"확정\",\"cause\":\"주문\",\"versions\":{\"B\":\"400\",\"MERGED\":\"NOT_SENT\"}}]}");
+        run.set("pendingRules", JSON.readTree("[{\"id\":\"STOCK\",\"title\":\"재고는 음수가 아니다\"}]"));
+        assertEquals(0, report(run), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertTrue(out().contains("참고: 요청 \"확정\"은(는) 앞의 \"주문\"이(가) 거절돼 대상이 없었습니다(B 400, MERGED 보내지 않음)"), out());
+        assertTrue(out().contains("주의: 승인하지 않은 규칙 후보 1개는 이 결과에 들어 있지 않습니다: 재고는 음수가 아니다 (STOCK)"), out());
+    }
+
+    @Test
     void 정상으로_확인한_거절은_확인_필요로_바꾸지_않지만_적는다() {
         String base = "{\"failedAfterMerge\":[{\"step\":\"주문\",\"before\":{\"A\":\"201\",\"B\":\"201\"},\"merged\":\"409\",\"rules\":[],%s}]}";
         assertEquals(0, report(run("PASS", "[]", base.formatted("\"expectedBy\":[{\"id\":\"REFUSAL_OK_1\",\"title\":\"재고는 하나뿐\"}]"))), out());
