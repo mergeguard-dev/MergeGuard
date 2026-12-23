@@ -70,11 +70,19 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         }
     }
 
-    /** 입력값을 채운 실제 요청 하나. feature가 꺼진 버전에서는 보내지 않는다. */
+    /**
+     * 입력값을 채운 실제 요청 하나. feature가 꺼진 버전에서는 보내지 않는다.
+     *
+     * @param names 이 요청이 가리키는 대상의 이름(주문 번호 같은 입력값). 앞에서 거절돼 만들어지지 않은 대상을 뒤 요청이 가리키는지 알아보는 데 쓴다
+     */
     public record Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept,
-            Map<String, String> headers, Map<String, String> save) {
+            Map<String, String> headers, Map<String, String> save, Set<String> names) {
+        public Call {
+            names = names == null ? Set.of() : names;
+        }
+
         public Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept) {
-            this(step, feature, method, path, body, accept, Map.of(), Map.of());
+            this(step, feature, method, path, body, accept, Map.of(), Map.of(), Set.of());
         }
     }
 
@@ -112,6 +120,8 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     private static final Set<String> STEP_FIELDS = Set.of("name", "feature", "method", "path", "body", "forEach", "accept",
             "headers", "save", "saveKey");
     private static final int MAX_CALLS = 1000;
+    /** 대상의 번호를 담는 필드 이름(id, orderId, order_ids). */
+    private static final Pattern ID_FIELD = Pattern.compile("(?:^|_)[iI][dD]s?$|I[dD]s?$");
 
     public static ParseResult<Adapter> parse(String json) {
         JsonNode r;
@@ -366,6 +376,8 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     public ParseResult<List<Call>> calls(JsonNode values) {
         List<String> err = new ArrayList<>();
         List<Call> out = new ArrayList<>();
+        Set<String> choices = new HashSet<>();
+        choices(inputSchema, choices);
         for (Step s : steps) {
             List<JsonNode> items = new ArrayList<>();
             if (s.forEach() == null) {
@@ -389,8 +401,15 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                         save.put(e.getKey() + "[" + key + "]", e.getValue());
                     }
                 }
+                Set<String> names = new java.util.TreeSet<>();
+                Matcher inPath = PLACEHOLDER.matcher(s.path());
+                while (inPath.find()) {
+                    names(inPath.group(1).startsWith(SAVED + ".") ? null : References.resolve("$" + inPath.group(1), values, item), true, names);
+                }
+                namesInBody(s.body(), values, item, false, names);
+                names.removeAll(choices);
                 out.add(new Call(s.name(), s.feature(), s.method(), fillPath(s, values, item, err),
-                        fill(s.body(), values, item, s.name(), err), s.accept(), headers, save));
+                        fill(s.body(), values, item, s.name(), err), s.accept(), headers, save, names));
             }
         }
         if (out.size() > MAX_CALLS) {
@@ -405,6 +424,48 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         JsonNode body = fill(resetBody, values, null, "resetBody", err);
         return err.isEmpty() ? new ParseResult<>(body == null ? tools.jackson.databind.node.NullNode.getInstance() : body,
                 List.of()) : new ParseResult<>(null, err);
+    }
+
+    /** 입력 형식이 고를 수 있게 정해 둔 글자(enum, const). 등급이나 상태처럼 여러 요청이 함께 쓰는 값이라 대상의 이름으로 보지 않는다. */
+    private static void choices(JsonNode schema, Set<String> out) {
+        if (schema == null) {
+            return;
+        }
+        schema.path("enum").forEach(v -> out.add(v.asString()));
+        if (schema.path("const").isValueNode()) {
+            out.add(schema.get("const").asString());
+        }
+        schema.forEach(x -> choices(x, out));
+    }
+
+    /** 본문에서 입력값으로 채운 자리의 이름들. 연결 파일에 그대로 적어 둔 글자는 넣지 않는다. */
+    private static void namesInBody(JsonNode t, JsonNode values, JsonNode item, boolean id, Set<String> out) {
+        if (t == null) {
+            return;
+        }
+        if (t.isString()) {
+            if (t.asString().startsWith("$") && !t.asString().startsWith("$" + SAVED + ".")) {
+                names(References.resolve(t.asString(), values, item), id, out);
+            }
+        } else if (t.isObject()) {
+            t.properties().forEach(e -> namesInBody(e.getValue(), values, item, ID_FIELD.matcher(e.getKey()).find(), out));
+        } else {
+            t.forEach(x -> namesInBody(x, values, item, id, out));
+        }
+    }
+
+    /** @param id 주소에 넣는 값이거나 id로 끝나는 필드의 값인지. 숫자는 그때만 이름으로 본다(수량이나 금액이 이름과 우연히 같을 수 있다) */
+    private static void names(JsonNode v, boolean id, Set<String> out) {
+        if (v == null) {
+            return;
+        }
+        if (v.isObject()) {
+            v.properties().forEach(e -> names(e.getValue(), ID_FIELD.matcher(e.getKey()).find(), out));
+        } else if (v.isArray()) {
+            v.forEach(x -> names(x, id, out));
+        } else if (v.isString() ? !v.asString().isBlank() : id && v.isIntegralNumber()) {
+            out.add(v.asString());
+        }
     }
 
     private static String fillPath(Step s, JsonNode values, JsonNode item, List<String> err) {

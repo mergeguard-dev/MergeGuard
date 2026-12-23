@@ -9,9 +9,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -58,28 +60,45 @@ public final class HttpProbe {
         }
     }
 
+    /** 거절돼서 값을 돌려주지 못한 요청. expected는 그 응답이 accept에 있는지(또는 그런 거절을 뒤따른 것인지)다. */
+    private record Refused(String step, int status, boolean expected) {
+    }
+
     /** 관측을 멈추게 한 응답. step은 단계 이름이고, 관측 주소였으면 null이다. */
     public record Unexpected(String step, int status) {
+    }
+
+    /**
+     * 앞 요청이 거절돼 만들어지지 않은 대상을 가리켜 거절된 요청(재고가 모자라 거절된 주문을 확정하는 것 같은).
+     *
+     * @param cause  먼저 거절된 단계 이름
+     * @param at     statuses에서 몇 번째 응답인지(0부터)
+     * @param unsent 앞 응답이 돌려줬어야 할 값이 없어 보내지 못한 수
+     */
+    public record FollowOn(String cause, List<Integer> at, int unsent) {
     }
 
     /**
      * responses: 단계 이름 → 상태 코드(반복 단계에서 서로 다르면 쉼표로 이음) 또는 SKIPPED.
      * statuses: mustSucceed 단계와 거절이 있었던 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
      * answer: 관측을 멈추게 한 응답의 본문 앞부분. 비밀 값은 가렸다. 본문이 비어 있었으면 빈 글이다.
-     * 뒤의 셋은 있을 때만 기록 파일에 적는다.
+     * followOns: 단계 이름 → 앞의 거절 때문에 뒤따라 거절된 응답. 하나도 보내지 못한 단계는 responses에 없다.
+     * 뒤의 넷은 있을 때만 기록 파일에 적는다.
      */
     public record Result(String status, String detail, List<String> features, Map<String, String> responses,
             Map<String, List<JsonNode>> tables, List<String> steps,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, List<Integer>> statuses,
             @JsonInclude(JsonInclude.Include.NON_NULL) Unexpected unexpected,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String answer) implements ProbeResult {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String answer,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, FollowOn> followOns) implements ProbeResult {
         public Result {
             statuses = statuses == null ? Map.of() : statuses;
+            followOns = followOns == null ? Map.of() : followOns;
         }
 
         Result(String status, String detail, List<String> features, Map<String, String> responses,
                 Map<String, List<JsonNode>> tables, List<String> steps) {
-            this(status, detail, features, responses, tables, steps, Map.of(), null, null);
+            this(status, detail, features, responses, tables, steps, Map.of(), null, null, Map.of());
         }
     }
 
@@ -96,7 +115,8 @@ public final class HttpProbe {
 
     public static Result run(String base, Input in) {
         Map<String, List<Integer>> statuses = new LinkedHashMap<>();
-        Result r = run(base, in, statuses);
+        Map<String, FollowOn> followOns = new LinkedHashMap<>();
+        Result r = run(base, in, statuses, followOns);
         String detail = r.detail();
         List<String> watched = in.mustSucceed() == null ? List.of() : in.mustSucceed();
         // 규칙이 보지 않는 단계는 거절이 있었을 때만 남긴다. 몇 번째가 거절됐는지는 responses만으로 알 수 없다.
@@ -113,12 +133,21 @@ public final class HttpProbe {
                 }
             }
         }
-        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected(), r.answer());
+        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected(), r.answer(), followOns);
     }
 
     /** 거절을 뜻하는 응답. 404와 5xx는 거절이 아니라 고장이나 없는 주소일 수 있어 넣지 않는다(accept와 같은 범위). */
     private static boolean refusal(int status) {
         return status / 100 == 4 && status != 404;
+    }
+
+    /** "그런 대상이 없다"는 뜻으로 쓰는 응답. 401과 403은 대상이 없어서가 아니라 권한 때문일 수 있어 넣지 않는다. */
+    private static boolean noSuchThing(int status) {
+        return List.of(400, 404, 409, 410, 422).contains(status);
+    }
+
+    private static String because(String cause) {
+        return " (앞의 \"" + cause + "\"이(가) 거절돼 대상이 없음)";
     }
 
     private static String hint(int status) {
@@ -127,7 +156,7 @@ public final class HttpProbe {
                 : "";
     }
 
-    private static Result run(String base, Input in, Map<String, List<Integer>> statuses) {
+    private static Result run(String base, Input in, Map<String, List<Integer>> statuses, Map<String, FollowOn> followOns) {
         List<String> mustSucceed = in.mustSucceed() == null ? List.of() : in.mustSucceed();
         List<String> carryOn = in.carryOn() == null ? List.of() : in.carryOn();
         // 세션 쿠키로 로그인하는 앱도 이어서 부를 수 있게 쿠키를 기억한다(이 실행 안에서만).
@@ -135,7 +164,9 @@ public final class HttpProbe {
                 .cookieHandler(new java.net.CookieManager()).build();
         Map<String, String> global = in.headers() == null ? Map.of() : in.headers();
         Map<String, String> saved = new LinkedHashMap<>();
-        Map<String, Unexpected> notSaved = new LinkedHashMap<>(); // 거절돼서 저장하지 못한 값 → 거절된 요청
+        Map<String, Refused> notSaved = new LinkedHashMap<>(); // 거절돼서 저장하지 못한 값 → 거절된 요청
+        Set<String> made = new HashSet<>();                 // 성공한 요청이 가리킨 대상. 이미 있는 것이다
+        Map<String, String> notMade = new LinkedHashMap<>(); // 거절된 요청에서 처음 나온 대상 → 그 단계 이름
         List<String> steps = new ArrayList<>();
         List<String> features = null;
         try {
@@ -193,25 +224,52 @@ public final class HttpProbe {
                             body == null || body.isNull() ? null : JSON.writeValueAsString(body),
                             headers(global, c.headers(), saved));
                 } catch (MissingSaved e) {
-                    Unexpected refused = notSaved.get(e.getMessage());
+                    Refused refused = notSaved.get(e.getMessage());
+                    if (refused != null && refused.expected()) {
+                        // 거절돼도 된다고 연결 파일에 적은 요청이다. 그 대상으로 이어 갈 수 없을 뿐 나머지는 볼 수 있다.
+                        steps.add(c.method() + " " + c.path() + " -> 보내지 않음" + because(refused.step()));
+                        followOns.merge(c.step(), new FollowOn(refused.step(), List.of(), 1),
+                                (old, now) -> new FollowOn(old.cause(), old.at(), old.unsent() + 1));
+                        c.names().stream().filter(n -> !made.contains(n)).forEach(n -> notMade.putIfAbsent(n, refused.step()));
+                        if (c.save() != null) {
+                            c.save().keySet().forEach(name -> notSaved.put(name, refused));
+                        }
+                        continue;
+                    }
                     if (refused != null) {
                         return failed("단계 \"" + c.step() + "\"에 쓸 saved." + e.getMessage() + " 값이 없음. 그 값을 돌려줄 단계 \"" + refused.step()
-                                + "\"이(가) 거절됐다(응답 " + refused.status() + ")", features, steps, refused, null);
+                                + "\"이(가) 거절됐다(응답 " + refused.status() + ")", features, steps, new Unexpected(refused.step(), refused.status()), null);
                     }
                     return failed("단계 \"" + c.step() + "\"에 쓸 saved." + e.getMessage() + " 값이 없음. 그 값을 저장하는 단계가 이 버전에서 "
                             + "건너뛰어졌거나 거절됐는지 본다", features, steps);
                 }
                 int s = r.statusCode();
-                steps.add(c.method() + " " + c.path() + " -> " + s);
                 boolean watched = mustSucceed.contains(c.step());
-                if (s / 100 != 2 && !c.accept().contains(s) && !(refusal(s) && (watched || carryOn.contains(c.step())))) {
+                // 앞에서 거절돼 만들어지지 않은 대상을 가리킨 요청은 거절되는 것이 당연하다. 멈추지 않고 이어 간다.
+                // 같은 단계의 다른 요청은 저마다 만드는 것이라 뒤따른 것으로 보지 않고, 성공해야 한다는 규칙이 보는 요청의 404는 전처럼 멈춘다.
+                String cause = !noSuchThing(s) || watched && s == 404 ? null : c.names().stream().map(notMade::get)
+                        .filter(before -> before != null && !before.equals(c.step())).findFirst().orElse(null);
+                steps.add(c.method() + " " + c.path() + " -> " + s + (cause == null ? "" : because(cause)));
+                if (s / 100 != 2 && cause == null && !c.accept().contains(s) && !(refusal(s) && (watched || carryOn.contains(c.step())))) {
                     return failed("단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
                             + hint(s), features, steps, new Unexpected(c.step(), s), answer(r, in, saved));
                 }
                 if (s / 100 != 2 && c.save() != null) {
-                    c.save().keySet().forEach(name -> notSaved.put(name, new Unexpected(c.step(), s)));
+                    c.save().keySet().forEach(name -> notSaved.put(name, new Refused(cause == null ? c.step() : cause, s,
+                            cause != null || c.accept().contains(s))));
                 }
-                statuses.computeIfAbsent(c.step(), k -> new ArrayList<>()).add(s);
+                List<Integer> got = statuses.computeIfAbsent(c.step(), k -> new ArrayList<>());
+                got.add(s);
+                if (s / 100 == 2) {
+                    made.addAll(c.names());
+                    notMade.keySet().removeAll(c.names());
+                } else {
+                    c.names().stream().filter(n -> !made.contains(n)).forEach(n -> notMade.putIfAbsent(n, cause == null ? c.step() : cause));
+                }
+                if (cause != null) {
+                    followOns.merge(c.step(), new FollowOn(cause, List.of(got.size() - 1), 0),
+                            (old, now) -> new FollowOn(old.cause(), java.util.stream.Stream.concat(old.at().stream(), now.at().stream()).toList(), old.unsent()));
+                }
                 if (s / 100 == 2 && c.save() != null && !c.save().isEmpty()) {
                     JsonNode json;
                     try {
@@ -282,7 +340,7 @@ public final class HttpProbe {
     }
 
     private static Result failed(String detail, List<String> features, List<String> steps, Unexpected unexpected, String answer) {
-        return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps, Map.of(), unexpected, answer);
+        return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps, Map.of(), unexpected, answer, Map.of());
     }
 
     // 아래 정규식은 앱이 돌려준 아무 글에나 돈다. 되돌아가지 않는 수량자(++, *+)를 써서 긴 글에서도 멈추거나 스택이 넘치지 않게 한다.
