@@ -60,6 +60,31 @@ class SchemaRandomGeneratorTest {
     }
 
     @Test
+    void 서로_달라야_하는_목록은_후보가_모자라서_짧아지지_않는다() {
+        JsonNode schema = Json.MAPPER.readTree("""
+                {"type":"object","required":["ids","refs","few"],"properties":{
+                  "ids":{"type":"array","minItems":5,"maxItems":8,"uniqueItems":true,"items":{"type":"string","pattern":"^U[0-9]{1,3}$"}},
+                  "refs":{"type":"array","minItems":21,"maxItems":25,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+                  "few":{"type":"array","minItems":3,"maxItems":3,"uniqueItems":true,"items":{"type":"string","pattern":"^[ab]$"}}},
+                 "$defs":{"id":{"type":"string","pattern":"^R[0-9]{2}$"}}}""");
+        for (long seed = 1; seed <= 40; seed++) {
+            for (JsonNode in : Json.MAPPER.readTree(SchemaRandomGenerator.generate(schema, 5, seed))) {
+                for (String name : new String[] {"ids", "refs"}) {
+                    JsonNode arr = in.path("values").path(name);
+                    Set<String> distinct = new HashSet<>();
+                    arr.forEach(x -> distinct.add(x.asString()));
+                    assertEquals(arr.size(), distinct.size(), "seed " + seed + " " + name);
+                    int min = schema.path("properties").path(name).path("minItems").asInt();
+                    int max = schema.path("properties").path(name).path("maxItems").asInt();
+                    assertTrue(arr.size() >= min && arr.size() <= max, "seed " + seed + " " + name + " " + arr.size());
+                }
+                // 패턴이 만들 수 있는 값이 둘뿐이면 셋을 채우지 못한다. 범위를 벗어나 채우지 않고 끝난다.
+                assertEquals(2, in.path("values").path("few").size());
+            }
+        }
+    }
+
+    @Test
     void 범위와_선택지와_참조를_읽는다() {
         JsonNode schema = Json.MAPPER.readTree("""
                 {"type":"object","required":["n","grade","flag","pair","m"],"properties":{

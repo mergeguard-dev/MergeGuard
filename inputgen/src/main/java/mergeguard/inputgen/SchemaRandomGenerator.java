@@ -18,6 +18,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>
  * 문자열은 입력 하나마다 패턴별 후보(1~{@value #MAX_POOL}개)를 먼저 뽑아 두고 그 안에서 고른다. 주문 번호와 취소할 번호처럼
  * 같은 패턴을 쓰는 항목이 같은 대상을 가리킬 수 있어야 요청이 의미를 갖기 때문이다(공지 생성기가 명단 안에서 구독자를 고르는 것과 같다).
+ * 서로 달라야 하는 목록(uniqueItems)이 후보보다 길면 그 길이만큼 후보를 더 뽑는다.
+ * 후보 크기의 범위(1~{@value #MAX_POOL})는 평가를 한 번도 돌리기 전에 정했다. 결과가 생긴 뒤에는 바꾸지 않는다(바꾸면 이름의 v1을 올린다).
  * <p>
  * 읽는 키워드: type, enum, const, properties, required, items, minItems, maxItems, uniqueItems, minimum, maximum,
  * exclusiveMinimum, exclusiveMaximum, multipleOf, pattern, minLength, maxLength, oneOf, anyOf, $ref(#/...).
@@ -144,6 +146,9 @@ public final class SchemaRandomGenerator {
         int max = schema.has("maxItems") ? Math.max(min, schema.get("maxItems").asInt(min)) : min + DEFAULT_EXTRA_ITEMS;
         int n = min + rng.nextInt(max - min + 1);
         boolean unique = schema.path("uniqueItems").asBoolean(false);
+        if (unique) {
+            growPool(schema.get("items"), n, depth);
+        }
         ArrayNode a = Json.MAPPER.createArrayNode();
         Set<JsonNode> seen = new LinkedHashSet<>();
         // 서로 달라야 하는 목록은 같은 값이 나오면 건너뛴다. 값의 종류가 모자라면 짧게 끝난다(채우려고 범위를 벗어나지 않는다).
@@ -179,6 +184,12 @@ public final class SchemaRandomGenerator {
     }
 
     private String string(JsonNode schema) {
+        List<String> pool = pool(schema);
+        return pool.get(rng.nextInt(pool.size()));
+    }
+
+    /** 이 문자열 항목이 쓰는 후보. 처음 쓰일 때 1~MAX_POOL번 뽑아 만든다(같은 값이 나오면 그만큼 적다). */
+    private List<String> pool(JsonNode schema) {
         String pattern = schema.path("pattern").asString(null);
         int minLen = Math.max(0, schema.path("minLength").asInt(pattern == null ? 1 : 0));
         int maxLen = schema.has("maxLength") ? Math.max(minLen, schema.get("maxLength").asInt(minLen))
@@ -189,12 +200,43 @@ public final class SchemaRandomGenerator {
             int size = 1 + rng.nextInt(MAX_POOL);
             Set<String> made = new LinkedHashSet<>();
             for (int i = 0; i < size; i++) {
-                made.add(pattern == null ? letters(minLen, maxLen) : PatternSampler.sample(pattern, rng));
+                made.add(one(pattern, minLen, maxLen));
             }
             pool = new ArrayList<>(made);
             pools.put(key, pool);
         }
-        return pool.get(rng.nextInt(pool.size()));
+        return pool;
+    }
+
+    private String one(String pattern, int minLen, int maxLen) {
+        return pattern == null ? letters(minLen, maxLen) : PatternSampler.sample(pattern, rng);
+    }
+
+    /**
+     * 서로 다른 값 n개가 필요한 목록(uniqueItems)의 항목이 문자열이면, 후보가 n개가 될 때까지 더 뽑아 둔다.
+     * 후보가 모자라 목록이 minItems보다 짧아지면 그 입력은 형식 오류로 세는데, 그것은 후보 크기 때문이지 무작위 때문이 아니다.
+     * 패턴이 만들 수 있는 값 자체가 n개보다 적으면 채우지 못하고 끝난다.
+     */
+    private void growPool(JsonNode items, int n, int depth) {
+        JsonNode s = items;
+        for (int hops = 0; s != null && s.isObject() && s.has("$ref") && hops <= MAX_DEPTH - depth; hops++) {
+            s = resolve(s.get("$ref").asString(""));
+        }
+        if (s == null || !s.isObject() || s.has("const") || s.has("enum") || s.has("oneOf") || s.has("anyOf")
+                || !"string".equals(type(s))) {
+            return;
+        }
+        List<String> pool = pool(s);
+        String pattern = s.path("pattern").asString(null);
+        int minLen = Math.max(0, s.path("minLength").asInt(pattern == null ? 1 : 0));
+        int maxLen = s.has("maxLength") ? Math.max(minLen, s.get("maxLength").asInt(minLen))
+                : Math.max(minLen, pattern == null ? 8 : Integer.MAX_VALUE);
+        for (int tries = 0; pool.size() < n && tries < n * 20 + 20; tries++) {
+            String v = one(pattern, minLen, maxLen);
+            if (!pool.contains(v)) {
+                pool.add(v);
+            }
+        }
     }
 
     private String letters(int minLen, int maxLen) {
