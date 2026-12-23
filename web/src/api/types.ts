@@ -123,7 +123,7 @@ export interface Execution {
   teamTests?: TeamTests
   observationFile?: string
   features?: string[]
-  /** OK, BUILD_FAILED, TIMEOUT, ENVIRONMENT_ERROR */
+  /** OK, BUILD_FAILED, TIMEOUT, ENVIRONMENT_ERROR, REFUSED_AFTER_MERGE */
   status: string
   detail?: string
   deliveryCount?: number
@@ -182,7 +182,7 @@ export interface RunRecord {
     buildCommand?: string
     limits?: Record<string, number>
   }
-  /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 판정에는 쓰지 않는 알림이다. rules는 그 요청을 보는 succeeds 규칙 */
+  /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. accept에도 없고 아무도 확인하지 않은 거절이면 reasons에 REFUSED_AFTER_MERGE도 있다. rules는 그 요청을 보는 succeeds 규칙 */
   failedAfterMerge?: FailedAfterMerge[]
   executions?: Partial<Record<VersionName, Execution>>
   checks: Partial<Record<VersionName, VersionCheck>>

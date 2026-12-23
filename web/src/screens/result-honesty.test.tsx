@@ -6,7 +6,7 @@ import { ApiError } from '../api/client'
 import type { RunDetail, VersionName } from '../api/types'
 import { reasonLabel, reasonSummary } from '../model/labels'
 import { cellState } from '../model/run'
-import { expectedRefusals, failedAfterMerge, listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
+import { expectedRefusals, failedAfterMerge, fixState, listVerdict, nextStep, storyOf, teamTestWarning } from '../model/story'
 import { mockAnalysis } from '../test/analysis'
 import { asFailed, asRunning, fakeApi } from '../test/fakeApi'
 import { detail, findRun } from '../test/fixtures'
@@ -282,6 +282,31 @@ describe('브랜치에서 되던 요청이 합친 결과에서만 거절됨', ()
     await userEvent.click(button)
     expect(await screen.findByText(/정상적인 거절로 확인했습니다/)).toBeInTheDocument()
     expect(calls).toEqual([`관리자 전용:${JSON.stringify({ ...confirm, title: '관리자 전용' })}`, 'REFUSAL_OK_1:adopted'])
+  })
+
+  it('설명되지 않은 거절로 미룬 판정은 환경 오류라고 하지 않고 바로 확인할 수 있다', async () => {
+    const run = { ...withNote('T-HELD'), outcome: 'INCONCLUSIVE' as const, reasons: ['MERGED:REFUSED_AFTER_MERGE(요청 "지표 조회" 응답 403)'] }
+    run.record!.failedAfterMerge![0].confirm = confirm
+    expect(storyOf(run)).toMatchObject({ tone: 'warn', word: '판단 보류 · 확인 필요', headline: '브랜치에서 되던 요청이 합친 결과에서 거절됐습니다' })
+    expect(nextStep(run, [])).toMatchObject({ title: '거절된 요청이 정상인지 확인하세요', action: { path: '/runs/T-HELD/detail?v=MERGED' } })
+    go('#/runs/T-HELD')
+    render(<App api={fakeApi({ 'T-HELD': run }, [], { draftRule: async () => ({ projectId: 'p', editable: true, ruleVersion: null, rules: [] }) })} />)
+    expect(await screen.findByText('"지표 조회" 요청이 거절되는 게 정상인가요?')).toBeInTheDocument()
+    expect(screen.getByText('요청 거절됨')).toBeInTheDocument()
+    expect(screen.getByText(/합치기 전 브랜치에서는 되던 요청을/)).toBeInTheDocument()
+    expect(screen.queryByText(/점검 환경의 문제입니다|판정에 쓰지 않아/)).not.toBeInTheDocument()
+    // 다른 버전이 돌지 않았으면 거절만의 문제가 아니다
+    expect(storyOf({ ...run, reasons: ['B:BUILD_FAILED', ...run.reasons] }).word).toBe('판단 보류')
+  })
+
+  it('고친 브랜치에서 거절됐으면 고쳐졌다고 하지 않는다', () => {
+    const run = withNote('T-FIXED-REFUSED')
+    run.record!.executions!.FIXED = { ...run.record!.executions!.MERGED! }
+    run.record!.checks.FIXED = { passed: true }
+    expect(fixState(run)).toBe('resolved')
+    const held = { ...run, outcome: 'INCONCLUSIVE' as const, reasons: ['FIXED:REFUSED_AFTER_MERGE(요청 "지표 조회" 응답 403)'] }
+    expect(fixState(held)).toBe('unknown')
+    expect(storyOf(held).headline).toBe('브랜치에서 되던 요청이 고친 브랜치에서 거절됐습니다')
   })
 
   it('확인해 둔 거절은 제목을 바꾸지 않지만 화면에 적는다', async () => {

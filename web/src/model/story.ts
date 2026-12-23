@@ -108,7 +108,7 @@ export function teamTestWarning(run: RunDetail): TeamTestWarning | null {
 }
 
 /**
- * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청 알림. 판정은 바꾸지 않는다.
+ * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청 알림. 이 알림이 판정을 바꾸지는 않는다.
  * 규칙이 이미 "합친 결과에서만" 위반으로 잡은 요청과, 사람이 똑같은 상황을 정상으로 확인해 둔 요청은 뺀다.
  */
 export function unexplainedRefusals(run: RunDetail): FailedAfterMerge[] {
@@ -127,6 +127,16 @@ export function expectedRefusals(run: RunDetail): string[] {
   )
 }
 
+/** 이 버전에서 설명되지 않은 거절 때문에 판정을 미뤘는지 */
+export function refusedIn(run: RunDetail, v: VersionName): boolean {
+  return run.reasons.some((r) => r.startsWith(`${v}:REFUSED_AFTER_MERGE`))
+}
+
+/** 판정을 미룬 이유가 합친 결과(나 고친 브랜치)에서만 거절된 요청뿐인지. 빌드나 환경의 문제와 다르게 말한다 */
+export function refusedOnly(run: RunDetail): boolean {
+  return run.outcome === 'INCONCLUSIVE' && run.reasons.length > 0 && run.reasons.every((r) => /^(MERGED|FIXED):REFUSED_AFTER_MERGE/.test(r))
+}
+
 export function failedAfterMerge(run: RunDetail): string[] {
   return unexplainedRefusals(run).map((m) => {
     const worked = (['A', 'B'] as const).filter((v) => /^2\d\d(,2\d\d)*$/.test(m.before[v] ?? ''))
@@ -135,7 +145,7 @@ export function failedAfterMerge(run: RunDetail): string[] {
       : /404|5\d\d/.test(m.merged)
         ? '합친 결과의 앱 로그를 확인하세요.'
         : '성공해야 하는 요청이면 규칙 종류 "요청이 성공해야 함"으로 규칙을 승인하고 다시 점검하세요.'
-    return `요청 "${m.step}": ${worked.join(', ')}에서는 성공했는데 합친 결과에서는 응답 ${m.merged}입니다. 합쳐서 생긴 문제일 수 있습니다. ${next} 이 알림은 판정에 쓰지 않아 위 판정은 그대로입니다.`
+    return `요청 "${m.step}": ${worked.join(', ')}에서는 성공했는데 합친 결과에서는 응답 ${m.merged}입니다. 합쳐서 생긴 문제일 수 있습니다. ${next}${refusedOnly(run) ? '' : ' 이 알림은 판정에 쓰지 않아 위 판정은 그대로입니다.'}`
   })
 }
 
@@ -155,7 +165,7 @@ export type FixState = 'none' | 'resolved' | 'remaining' | 'unknown'
 export function fixState(run: RunDetail): FixState {
   const exec = run.record?.executions?.FIXED
   if (!exec) return 'none'
-  if (exec.status !== 'OK') return 'unknown'
+  if (exec.status !== 'OK' || refusedIn(run, 'FIXED')) return 'unknown'
   const left = run.violations.some((f) => f.resolvedInFixed === false)
   const added = (run.record?.verdict?.fixedOnlyViolations ?? []).length > 0
   return !left && !added && run.record?.checks?.FIXED?.passed ? 'resolved' : 'remaining'
@@ -210,6 +220,15 @@ export function storyOf(run: RunDetail): Story {
     return { tone: 'bad', word: mergeOnly ? '지금 합치면 안 됩니다' : '규칙 위반', headline, detail: why.trim() }
   }
   if (run.outcome === 'INVALID_INPUT') return { tone: 'warn', word: '입력 오류', headline: '입력이 규격에 맞지 않아 실행하지 않았습니다', detail: run.reasons.map(reasonLabel).join(', ') }
+  if (refusedOnly(run)) {
+    const where = refusedIn(run, 'MERGED') ? '합친 결과' : '고친 브랜치'
+    return {
+      tone: 'warn',
+      word: '판단 보류 · 확인 필요',
+      headline: `브랜치에서 되던 요청이 ${where}에서 거절됐습니다`,
+      detail: `${reasonSummary(run.reasons).join(' / ')}. 합쳐서 생긴 문제인지 정상적인 거절인지 확인하기 전에는 통과라고 하지 않습니다.`,
+    }
+  }
   return {
     tone: 'warn',
     word: '판단 보류',
@@ -241,6 +260,10 @@ export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | n
         ? { title: 'Claude가 낸 수정안을 검토하세요', why: '채택하면 같은 입력으로 바로 다시 점검할 수 있습니다.', toAi: true }
         : { title: '채택한 수정안으로 다시 점검하세요', why: '같은 입력을 그대로 써서 문제가 사라졌는지 확인합니다.', toAi: true }
     return { title: '고친 브랜치로 다시 점검하세요', why: '같은 입력을 그대로 써서 문제가 사라졌는지 확인합니다.', action: { label: '수정본 재검증', path: `/new?from=${run.runId}&recheck=1` } }
+  }
+  if (refusedOnly(run)) {
+    const v = refusedIn(run, 'MERGED') ? 'MERGED' : 'FIXED'
+    return { title: '거절된 요청이 정상인지 확인하세요', why: '성공해야 하면 규칙으로 정하고, 정상이면 이유를 적어 확인한 뒤 다시 점검합니다.', action: { label: '요청과 응답 보기', path: `/runs/${run.runId}/detail?v=${v}` } }
   }
   const failed = columnsOf(run).find((v) => run.record?.executions?.[v] && run.record.executions[v]?.status !== 'OK')
   return {
