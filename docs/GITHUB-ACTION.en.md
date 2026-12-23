@@ -88,7 +88,7 @@ The list of releases is at <https://github.com/mergeguard-dev/MergeGuard/release
 The same content is attached to the run's Summary. When the check runs again on the same PR, the earlier comment is edited instead of adding a new one.
 
 - Title: one of passed, no rule violation but check needed, number of rule violations, Git conflict, or could not finish. "Check needed" means the project's tests fail only in the merged result, or a request that worked on a branch does not succeed in the merged result. The app's result screen uses the same criteria. `verdict` stays `PASS`, so the step does not fail
-- Requests that fail only in the merged result, with the response each version gave. If the refusal is expected, write the reason in the JSON shown in the check output and add it to `mergeguard/rules.json` **on the target branch**. As with other rules, an entry added by the PR itself is not used for that PR's check. It applies to exactly the same situation only, and the summary names any branch whose code has changed since then. Changes to JSON files in the `mergeguard/` folder only, such as adding the confirmation, do not count. If the commit from the time of confirmation cannot be found, the branch is listed as changed ([QUICKSTART.en.md](QUICKSTART.en.md), section 4)
+- Requests that fail only in the merged result, with the response each version gave. If the refusal is not in `accept`, no `succeeds` rule or recorded confirmation covers it and nothing else is violated, `verdict` is `ERROR` and the summary title says "No verdict yet". If the refusal is expected, write the reason in the JSON shown in the check output and add it to `mergeguard/rules.json` **on the target branch**. As with other rules, an entry added by the PR itself is not used for that PR's check. It applies to exactly the same situation only, and the summary names any branch whose code has changed since then. Changes to JSON files in the `mergeguard/` folder only, such as adding the confirmation, do not count. If the commit from the time of confirmation cannot be found, the branch is listed as changed ([QUICKSTART.en.md](QUICKSTART.en.md), section 4)
 - For the four versions (before diverging, A, B, merged): the commit, run status, and the project's own test result
 - For each violated rule: the subject, the expected value, the actual value, and whether it appeared only in the merged result
 - The check output, folded
@@ -166,5 +166,4 @@ Calling it from another repository and PRs from forks were verified in the publi
 
 - Each of the four versions is built and run, so expect about four times the target repository's build time.
 - The `actions/setup-java` and `actions/setup-node` that the Action uses are pinned by commit ID.
-- The MergeGuard repository became public on 2026-12-22. Calling the Action from another repository with `uses:` has not actually been tried yet.
 - One check uses one input. Passing with this input does not guarantee other inputs.
