@@ -33,6 +33,8 @@ final class SourceDraft {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern VAR = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_]*)}");
+    /** 클래스에 붙은 @Profile("이름"). "!dev"나 여러 이름은 하나로 정할 수 없어 읽지 않는다 */
+    private static final Pattern PROFILE = Pattern.compile("(?m)^@Profile\\(\\s*\"([A-Za-z0-9_-]{1,40})\"\\s*\\)");
     private static final Pattern NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,39}$");
     /** 자료를 만드는 요청이 아닌 것. 로그인이 필요한 앱은 연결 시험에서 401로 드러나 모델이나 사람에게 넘어간다 */
     private static final Set<String> NOT_DATA = Set.of("login", "logout", "auth", "token", "signup", "register", "reset", "refresh");
@@ -70,6 +72,7 @@ final class SourceDraft {
         String dir = projectDir != null || scan.rootBuild() ? projectDir : scan.projectDirs().size() == 1 ? scan.projectDirs().get(0) : null;
         List<AdapterScan.Found> found = scan.endpoints().stream().filter(e -> java.util.Objects.equals(e.projectDir(), dir)).toList();
         boolean refuses;
+        Map<String, String> profiles = new LinkedHashMap<>();
         try (GitReader git = new GitReader(repo)) {
             String ca = git.commit(a).orElseThrow();
             String cb = git.commit(b).orElseThrow();
@@ -80,8 +83,44 @@ final class SourceDraft {
                 }
             }
             refuses = !git.grep(ca, "CONFLICT|409", "src/main").isEmpty() || !git.grep(cb, "CONFLICT|409", "src/main").isEmpty();
+            for (AdapterScan.Found e : found) {
+                Matcher m = PROFILE.matcher(git.file(e.branches().contains(a) ? ca : cb, e.file()).orElse(""));
+                if (m.find()) {
+                    profiles.put(e.file(), m.group(1));
+                }
+            }
         }
-        return make(found, a, b, dir, refuses);
+        return withProfile(make(found, a, b, dir, refuses), found, profiles);
+    }
+
+    /**
+     * 초안이 쓰는 주소 가운데 어떤 Spring 프로필에서만 켜지는 것이 있으면 그 프로필로 앱을 켜게 한다. 적지 않으면 그 주소가 404다.
+     *
+     * @param profiles 소스 파일 → 그 파일의 @Profile 이름
+     */
+    static Result withProfile(Result r, List<AdapterScan.Found> found, Map<String, String> profiles) {
+        if (r.adapter() == null) {
+            return r;
+        }
+        Set<String> used = new LinkedHashSet<>();
+        r.adapter().path("observe").forEach(o -> used.add("GET " + o.path("path").asString()));
+        Set<String> need = new LinkedHashSet<>();
+        for (AdapterScan.Found e : found) {
+            // 보내는 요청의 주소는 자리표시를 바꿔 적었으므로, 관측이 아닌 것은 모두 본다
+            if (profiles.containsKey(e.file()) && (!e.method().equals("GET") && r.adapter().path("steps").toString().contains(e.path().replaceAll("\\{.*", ""))
+                    || used.contains(e.method() + " " + e.path()))) {
+                need.add(profiles.get(e.file()));
+            }
+        }
+        if (need.size() > 1) {
+            return new Result(null, "주소마다 켜지는 Spring 프로필이 달라 하나로 정하지 못함: " + String.join(", ", need));
+        }
+        if (need.isEmpty()) {
+            return r;
+        }
+        String profile = need.iterator().next();
+        ((ObjectNode) r.adapter()).put("profile", profile);
+        return new Result(r.adapter(), r.note() + " 쓰는 주소가 " + profile + " 프로필에서만 켜져 그 프로필로 띄웁니다.");
     }
 
     private static boolean has(GitReader git, String ref, AdapterScan.Found e) {

@@ -75,6 +75,18 @@ class SourceDraftTest {
     }
 
     @Test
+    void 쓰는_주소가_어떤_프로필에서만_켜지면_그_프로필로_띄운다() {
+        AdapterScan.Found probe = new AdapterScan.Found("GET", "/mergeguard/orders", "src/main/java/x/Probe.java", BOTH, List.of(), null, null);
+        AdapterScan.Found reset = new AdapterScan.Found("POST", "/mergeguard/reset", "src/main/java/x/Dev.java", BOTH, List.of(), null, null);
+        List<AdapterScan.Found> found = List.of(shared("POST", "/api/orders", f("id", "string")), probe, reset, only("a", "POST", "/api/orders/{id}/cancel"));
+        java.util.function.Supplier<SourceDraft.Result> made = () -> SourceDraft.make(found, "a", "b", null, false);
+        JsonNode d = ok(SourceDraft.withProfile(made.get(), found, java.util.Map.of("src/main/java/x/Probe.java", "mergeguard", "src/main/java/x/Dev.java", "dev")));
+        assertEquals("mergeguard", d.path("profile").asString(), "쓰지 않는 주소의 프로필은 보지 않는다");
+        assertFalse(SourceDraft.withProfile(made.get(), found, java.util.Map.of()).adapter().has("profile"));
+        assertNull(SourceDraft.withProfile(made.get(), found, java.util.Map.of("src/main/java/x/Probe.java", "mergeguard", "src/main/java/x/C.java", "web")).adapter());
+    }
+
+    @Test
     void 맞지_않는_저장소면_억지로_만들지_않고_이유를_말한다() {
         AdapterScan.Found create = shared("POST", "/api/orders", f("id", "string"));
         AdapterScan.Found list = shared("GET", "/api/orders");
