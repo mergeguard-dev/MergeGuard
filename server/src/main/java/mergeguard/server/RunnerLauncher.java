@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /** 네 버전 실행기(runner/)를 한 번 부른다. 서버는 실행기의 명령줄 규약만 안다. */
 public interface RunnerLauncher {
@@ -14,6 +15,15 @@ public interface RunnerLauncher {
      * @param stop    완료되면 실행기를 도중에 끝낸다
      */
     Result launch(List<String> args, Path logFile, Duration timeout, CompletableFuture<Void> stop) throws IOException;
+
+    /**
+     * @param started 실행기 프로세스가 뜨면 한 번 부른다. 서버가 갑자기 꺼졌을 때 남은 실행기를 찾는 데 쓴다.
+     *                프로세스를 띄우지 않는 구현은 부르지 않는다
+     */
+    default Result launch(List<String> args, Path logFile, Duration timeout, CompletableFuture<Void> stop, Consumer<ProcessHandle> started)
+            throws IOException {
+        return launch(args, logFile, timeout, stop);
+    }
 
     /**
      * @param timedOut 제한 시간을 넘겨 끝냈다

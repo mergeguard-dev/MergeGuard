@@ -70,6 +70,8 @@ final class Cli {
                             Guides.print(out, a.code(), server);
                         }
                         yield 3;
+                    } finally {
+                        cancelOnStop(null);
                     }
                 }
                 case "draft-rule" -> draftRule(args);
@@ -508,11 +510,16 @@ final class Cli {
         }
         String id = http("POST", server + "/api/runs", JSON.writeValueAsString(body)).path("runId").asString();
         out.println("점검 " + id + " 시작: " + pos.get(1) + " 와 " + pos.get(2) + " (입력 " + input.path("caseId").asString("?") + ")");
+        out.println("  멈추려면 Ctrl+C를 누르세요. 점검도 함께 취소합니다");
+        cancelOnStop(id);
         JsonNode run;
         String lastProgress = "";
         long deadline = System.nanoTime() + java.time.Duration.ofMinutes(30).toNanos();
         while (true) {
             run = http("GET", server + "/api/runs/" + id, null);
+            if (stopping) {
+                Thread.currentThread().join(); // 멈추는 말은 cancelRun이 한다. 그것이 끝나면 프로그램도 끝난다
+            }
             String status = run.path("status").asString();
             if (status.equals("done") || status.equals("failed")) {
                 break;
@@ -819,6 +826,58 @@ final class Cli {
         http("POST", base + (rule ? "/rules/" : "/proposals/") + args[2] + "/decision", JSON.writeValueAsString(body), token);
         out.println("기록했습니다");
         return 0;
+    }
+
+    private Thread onStop;
+    private volatile boolean stopping;
+
+    /** 이 프로그램이 Ctrl+C 등으로 멈추면 그 점검을 취소하게 해 둔다. null이면 그만둔다. */
+    private void cancelOnStop(String runId) {
+        if (runId != null) {
+            onStop = new Thread(() -> {
+                stopping = true;
+                cancelRun(runId);
+            });
+            Runtime.getRuntime().addShutdownHook(onStop);
+        } else if (onStop != null && !stopping) {
+            try {
+                Runtime.getRuntime().removeShutdownHook(onStop);
+            } catch (IllegalStateException e) {
+                // 막 멈추기 시작했다
+            }
+        }
+    }
+
+    /** 서버에 점검 취소를 부탁하고, 뒷정리가 끝날 때까지 잠시 기다린다. */
+    void cancelRun(String runId) {
+        String screen = server + "/#/runs/" + runId;
+        String byHand = "점검이 아직 돌고 있을 수 있습니다. 화면에서 \"점검 취소\"를 누르세요: " + screen;
+        out.println("\n점검을 멈추는 중입니다...");
+        try {
+            String token = ApprovalToken.read(projectsDir.resolveSibling("data"));
+            if (token == null) {
+                out.println(byHand);
+                return;
+            }
+            String url = server + "/api/runs/" + runId;
+            http("POST", url + "/cancel", "", token);
+            long until = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+            while (System.nanoTime() < until) {
+                JsonNode run = http("GET", url, null);
+                if (!run.path("status").asString().equals("running")) {
+                    out.println(run.path("error").path("message").asString("점검이 끝났습니다. 결과: " + screen));
+                    return;
+                }
+                Thread.sleep(300);
+            }
+            out.println("30초 안에 뒷정리가 끝나지 않았습니다. 서버가 마저 치웁니다: " + screen);
+        } catch (ApiException e) {
+            out.println(e.code().equals("RUN_NOT_CANCELLABLE") ? "점검이 이미 끝났습니다. 결과: " + screen : byHand);
+        } catch (IOException e) {
+            out.println(byHand);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private JsonNode http(String method, String url, String body) throws IOException, InterruptedException {
