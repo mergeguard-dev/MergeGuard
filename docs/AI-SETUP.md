@@ -171,4 +171,4 @@ Note: the MergeGuard repository itself uses a repository secret `AI_API_KEY` to 
 3. If you connected with the environment variable (`MERGEGUARD_AI_API_KEY`), remove it and restart MergeGuard.
 4. To remove the free model, delete `data/ollama` in the work folder.
 
-What leaves your machine, and when, is listed in [PRIVACY.md](PRIVACY.md) (Korean).
+What leaves your machine, and when, is listed in [PRIVACY.en.md](PRIVACY.en.md).
