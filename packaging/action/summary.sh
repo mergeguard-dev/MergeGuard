@@ -10,6 +10,8 @@
 #   MG_A, MG_B     점검한 두 브랜치
 #   MG_RULES_NOTE  어느 규칙 파일을 썼는지 한 줄
 #   MG_VERSION     MergeGuard 판
+#   MG_NA_STEPS    판정 보류의 이유가 "이 단계들이 네 버전 모두에서 건너뛰어짐"뿐일 때 그 단계 이름(쉼표로 이음). 이 PR에는 맞지 않는 입력이다
+#   MG_NA_GREEN    1이면 그때 Action 단계가 실패하지 않는다(fail-on-inconclusive가 true가 아님). 초록 표시가 통과가 아니라고 제목에 적는다
 set -euo pipefail
 VERDICT="${1:?판정}"
 OUTPUT="${2:?점검 출력 파일}"
@@ -46,7 +48,9 @@ case "$VERDICT" in
     else HEAD="✅ $(t '이 입력에서는 합쳐도 규칙을 지킵니다' 'The merged result keeps every rule for this input')"; fi ;;
   VIOLATION) HEAD="❌ $(t "지금 합치면 안 됩니다. 규칙 위반 ${COUNT}건" "Do not merge yet. ${COUNT} rule violation(s)")" ;;
   TEXT_CONFLICT) HEAD="⚠️ $(t 'Git 충돌입니다. 충돌을 먼저 풀어야 점검할 수 있습니다' 'Git conflict. Resolve it first, then the check can run')" ;;
-  *) if [ -n "$HELD" ]; then HEAD="⚠️ $(t '판정을 미뤘습니다. 브랜치에서 되던 요청이 합친 뒤에 거절됐습니다. 문제 없음이 아닙니다' 'No verdict yet. A request that worked on a branch is refused after the merge. This is not a pass')"
+  *) if [ -n "${MG_NA_STEPS:-}" ] && [ "${MG_NA_GREEN:-}" = 1 ]; then HEAD="⚠️ $(t '점검하지 못했습니다. 이 입력은 이 PR에 맞지 않습니다. 검사 표시가 초록이어도 통과가 아닙니다' 'Not checked. This input does not fit this pull request. The green check mark is not a pass')"
+    elif [ -n "${MG_NA_STEPS:-}" ]; then HEAD="⚠️ $(t '점검하지 못했습니다. 이 입력은 이 PR에 맞지 않습니다. 문제 없음이 아닙니다' 'Not checked. This input does not fit this pull request. This is not a pass')"
+    elif [ -n "$HELD" ]; then HEAD="⚠️ $(t '판정을 미뤘습니다. 브랜치에서 되던 요청이 합친 뒤에 거절됐습니다. 문제 없음이 아닙니다' 'No verdict yet. A request that worked on a branch is refused after the merge. This is not a pass')"
     else HEAD="⚠️ $(t '점검을 끝내지 못했습니다. 문제 없음이 아닙니다' 'The check did not finish. This is not a pass')"; fi ;;
 esac
 

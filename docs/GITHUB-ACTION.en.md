@@ -125,7 +125,7 @@ The repository meets the Marketplace listing conditions: public, a single `actio
 | Name | Value |
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
-| `not-applicable` | `true` when the only reason for an inconclusive result is that steps of the input were skipped in all four versions: the feature is in neither compared branch, so the input does not fit this PR. Then the Action warns "Not applicable to this pull request; check needed", names the skipped steps and says to check `whenFile` and `whenText` in the adapter file for typos. It does not fail unless `fail-on-inconclusive` is `true`. The `verdict` stays `ERROR` |
+| `not-applicable` | `true` when the only reason for an inconclusive result is that steps of the input were skipped in all four versions: the feature is in neither compared branch, so the input does not fit this PR. Then the Action warns "Not applicable to this pull request; check needed", names the skipped steps and says to check `whenFile` and `whenText` in the adapter file for typos. It does not fail unless `fail-on-inconclusive` is `true`. So the PR's check mark is green, but the summary comment's title says "Not checked … The green check mark is not a pass". In a repository where every PR must really be checked, set `fail-on-inconclusive: true`. The `verdict` stays `ERROR` |
 | `exit-code` | Exit code of `mergeguard check`. 0 passed, 1 violation, 2 Git conflict, 3 could not start |
 | `run-id` | Run ID of the check |
 | `summary-file` | Path of the summary (Markdown) file |

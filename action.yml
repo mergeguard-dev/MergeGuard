@@ -283,6 +283,7 @@ runs:
         MG_LANG: ${{ inputs.language }}
         MG_LABEL: ${{ inputs.label }}
         MG_RULES_NOTE: ${{ steps.rules.outputs.note }}
+        FAIL_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
         INPUT: ${{ inputs.input }}
         FIXED: ${{ inputs.fixed }}
       run: |
@@ -314,15 +315,17 @@ runs:
         # 브랜치에서 되던 요청이 합친 뒤에 거절된 것뿐이면 점검이 끝나지 않은 것과 다르게 알린다
         HELD=false
         if [ "$V" = ERROR ] && [ -s "$RUN" ] && jq -e '.outcome == "INCONCLUSIVE" and ((.reasons // []) | length > 0 and all(.[]; test("^(MERGED|FIXED):REFUSED_AFTER_MERGE")))' "$RUN" >/dev/null 2>&1; then HELD=true; fi
+        export MG_NA_STEPS="$NA_STEPS" MG_NA_GREEN=""
+        [ "$NA" != true ] || [ "$FAIL_INCONCLUSIVE" = true ] || MG_NA_GREEN=1
         SUMMARY="$RUNNER_TEMP/mergeguard-summary.md"
         export MG_VERSION="$(mergeguard version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*' | head -1)"
         bash "$GITHUB_ACTION_PATH/packaging/action/summary.sh" "$V" "$OUT" "$RUN" > "$SUMMARY" \
           || { echo "### MergeGuard: $MG_A + $MG_B → $V"; echo; echo '```text'; cat "$OUT"; echo '```'; } > "$SUMMARY"
         if [ "$NA" = true ]; then
           if [ "$MG_LANG" = ko ]; then
-            printf '\n> **이 PR에는 해당 없음, 확인 필요.** 입력의 단계(%s)가 네 버전 모두에서 건너뛰어졌습니다. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력으로는 판정할 수 없습니다. 규칙을 지킨다는 뜻은 아닙니다. 이 PR에 맞는 입력은 `input`으로 줍니다.\n' "$NA_STEPS" >> "$SUMMARY"
+            printf '\n> **이 PR에는 해당 없음, 확인 필요.** 입력의 단계(%s)가 네 버전 모두에서 건너뛰어졌습니다. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력으로는 판정할 수 없습니다. 규칙을 지킨다는 뜻은 아닙니다. 이 PR에 맞는 입력은 `input`으로 줍니다. 연결 파일에서 그 단계의 `whenFile`, `whenText`에 오타가 없는지도 봅니다.%s\n' "$NA_STEPS" "$([ -z "$MG_NA_GREEN" ] || echo ' 이때 검사를 실패로 표시하려면 `fail-on-inconclusive: true`를 줍니다.')" >> "$SUMMARY"
           else
-            printf '\n> **Not applicable to this pull request; check needed.** Steps of the input (%s) were skipped in all four versions: the feature is in neither compared branch, so this input cannot judge it. This does not mean the rules hold. Give an input that fits this pull request with `input`.\n' "$NA_STEPS" >> "$SUMMARY"
+            printf '\n> **Not applicable to this pull request; check needed.** Steps of the input (%s) were skipped in all four versions: the feature is in neither compared branch, so this input cannot judge it. This does not mean the rules hold. Give an input that fits this pull request with `input`, and check `whenFile` and `whenText` of those steps in the adapter file for typos.%s\n' "$NA_STEPS" "$([ -z "$MG_NA_GREEN" ] || echo ' To mark the check as failed in this case, set `fail-on-inconclusive: true`.')" >> "$SUMMARY"
           fi
         fi
         cat "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
