@@ -388,6 +388,9 @@ public class RunService {
                 store.update(job.done(Instant.now(), runnerId));
             }
         } catch (IOException | RuntimeException e) {
+            if (store.runnerDir(job).isEmpty()) {
+                store.clearLeftover(runId); // 실행기가 아무것도 띄우기 전이다
+            }
             store.update(job.failed(Instant.now(), null, "LAUNCH_FAILED", String.valueOf(e.getMessage())));
         } finally {
             stops.remove(runId);

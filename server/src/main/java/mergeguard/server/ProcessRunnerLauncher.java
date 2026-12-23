@@ -46,7 +46,12 @@ public final class ProcessRunnerLauncher implements RunnerLauncher {
         pb.environment().put("LC_ALL", "C.UTF-8");
         Process p = pb.start();
         try {
-            started.accept(p.toHandle());
+            try {
+                started.accept(p.toHandle());
+            } catch (RuntimeException e) {
+                kill(p.toHandle()); // 부른 쪽이 실패로 적을 것이므로 혼자 돌게 두지 않는다
+                throw e;
+            }
             boolean timedOut = false;
             try {
                 CompletableFuture.anyOf(p.onExit(), stop).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
