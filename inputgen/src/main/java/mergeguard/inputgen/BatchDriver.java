@@ -27,9 +27,16 @@ public final class BatchDriver {
      * @param prompt         AI 제안에 쓴 요청문(prompt_version에 해시를 남긴다)
      * @param aiGenerationMs 사람이 잰 Claude Code 생성 시간. 모르면 null(가져오기 시간만 남고 notes에 표시).
      * @param smokeInput     EXISTING 방식에서 실행기를 돌릴 때 넘기는 고정 입력. 판정에는 팀 테스트 결과만 쓴다.
+     * @param extraNote      모든 방식의 notes 끝에 붙일 말(연결 파일 해시, 동시에 돌린 수 등). 없으면 null.
      */
-    public record Config(String caseId, Domain domain, int k, long seed, Path proposal, Path prompt,
-            Long aiGenerationMs, String model, Path smokeInput, Path out, Path csv, List<Method> methods) {
+    public record Config(String caseId, InputKind domain, int k, long seed, Path proposal, Path prompt,
+            Long aiGenerationMs, String model, Path smokeInput, Path out, Path csv, List<Method> methods,
+            String extraNote) {
+
+        public Config(String caseId, InputKind domain, int k, long seed, Path proposal, Path prompt,
+                Long aiGenerationMs, String model, Path smokeInput, Path out, Path csv, List<Method> methods) {
+            this(caseId, domain, k, seed, proposal, prompt, aiGenerationMs, model, smokeInput, out, csv, methods, null);
+        }
     }
 
     public record Result(Path batchDir, List<SummaryRow> rows) {
@@ -46,9 +53,21 @@ public final class BatchDriver {
     public Result run() throws IOException {
         // 붙이기 전에 헤더부터 확인해, 몇십 분 실행한 뒤에 기록을 못 남기는 일을 막는다.
         RunsCsv.read(cfg.csv());
-        String batchId = "B" + ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-                + "-" + HexFormat.of().toHexDigits((short) ThreadLocalRandom.current().nextInt(1 << 16));
-        Path batchDir = cfg.out().resolve(batchId);
+        Files.createDirectories(cfg.out());
+        String batchId;
+        Path batchDir;
+        // 여러 건을 동시에 돌릴 때 같은 초에 같은 이름이 나오면 다시 뽑는다(폴더 만들기가 이름을 차지한다).
+        while (true) {
+            batchId = "B" + ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                    + "-" + HexFormat.of().toHexDigits((short) ThreadLocalRandom.current().nextInt(1 << 16));
+            batchDir = cfg.out().resolve(batchId);
+            try {
+                Files.createDirectory(batchDir);
+                break;
+            } catch (java.nio.file.FileAlreadyExistsException e) {
+                // 다시 뽑는다
+            }
+        }
         Path runsDir = batchDir.resolve("runs");
         Files.createDirectories(runsDir);
 
@@ -73,15 +92,14 @@ public final class BatchDriver {
                 }
                 case RANDOM -> {
                     long t0 = System.nanoTime();
-                    byte[] raw = RandomInputGenerator.generate(cfg.domain(), cfg.k(), cfg.seed())
-                            .getBytes(StandardCharsets.UTF_8);
+                    byte[] raw = cfg.domain().random(cfg.k(), cfg.seed()).getBytes(StandardCharsets.UTF_8);
                     ImportReport rep = ProposalImporter.read(raw, cfg.domain(), cfg.k());
                     List<Path> files = ProposalImporter.write(dir, raw, rep);
                     long gen = ms(t0);
                     runInputs(m, rep, files, runsDir, gen, outcomes, execution);
                     imports.put(m, rep);
                     generation.put(m, gen);
-                    extraNotes.put(m, "generator=" + RandomInputGenerator.VERSION + "; proposal_sha256="
+                    extraNotes.put(m, "generator=" + cfg.domain().randomVersion() + "; proposal_sha256="
                             + Json.sha256(raw).substring(0, 12));
                 }
                 case AI -> {
@@ -118,21 +136,24 @@ public final class BatchDriver {
         }
 
         RunRecord ref = firstRecord(outcomes);
+        String id = batchId;
+        Path dirOfBatch = batchDir;
         List<SummaryRow> rows = new ArrayList<>();
         for (Method m : cfg.methods()) {
             MethodOutcome o = outcomes.get(m);
             ImportReport rep = imports.get(m);
-            String notes = o.notes() + (extraNotes.containsKey(m) ? "; " + extraNotes.get(m) : "");
-            rows.add(new SummaryRow(batchId + "-" + m.name(), cfg.caseId(), m,
+            String notes = o.notes() + (extraNotes.containsKey(m) ? "; " + extraNotes.get(m) : "")
+                    + (cfg.extraNote() == null ? "" : "; " + cfg.extraNote());
+            rows.add(new SummaryRow(id + "-" + m.name(), cfg.caseId(), m,
                     ref == null ? null : ref.versions().get("BASE"), ref == null ? null : ref.versions().get("A"),
                     ref == null ? null : ref.versions().get("B"), ref == null ? null : ref.versions().get("MERGED"),
                     ref == null ? null : ref.ruleVersion(),
-                    m == Method.AI ? promptVersion() : m == Method.RANDOM ? RandomInputGenerator.VERSION : null,
+                    m == Method.AI ? promptVersion() : m == Method.RANDOM ? cfg.domain().randomVersion() : null,
                     m == Method.RANDOM ? String.valueOf(cfg.seed()) : null,
                     m == Method.EXISTING ? 0 : cfg.k(), rep == null ? 0 : rep.attempted(), o.executed(),
                     rep == null ? 0 : rep.invalidCount(), rep == null ? 0 : rep.duplicateCount(), o.runFailed(),
                     o.firstReproductionMs(), generation.get(m), execution.get(m), o.prediction(),
-                    batchDir.toString(), notes));
+                    dirOfBatch.toString(), notes));
         }
         writeSummary(batchDir, rows, outcomes, imports);
         RunsCsv.append(cfg.csv(), rows);
