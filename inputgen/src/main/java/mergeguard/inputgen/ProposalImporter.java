@@ -21,7 +21,7 @@ public final class ProposalImporter {
     private ProposalImporter() {
     }
 
-    public static ImportReport read(byte[] raw, Domain domain, int k) {
+    public static ImportReport read(byte[] raw, InputKind domain, int k) {
         if (k < 1) {
             throw new IllegalArgumentException("K는 1 이상");
         }
@@ -69,7 +69,7 @@ public final class ProposalImporter {
                 List.copyOf(rejected));
     }
 
-    private static ImportReport broken(Domain domain, int k, String why) {
+    private static ImportReport broken(InputKind domain, int k, String why) {
         return new ImportReport(domain, k, k, 0, 0, why, List.of(), List.of());
     }
 
