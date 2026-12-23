@@ -312,7 +312,7 @@ jobs:
           path: |
             build/dist/*.tar.gz
             build/dist/*.sha256
-          retention-days: 7
+          retention-days: 1   # publish 작업만 쓴다. 사용자가 받는 파일은 Release에 따로 있다. 하루가 지나 publish만 다시 돌리려면 전체를 다시 돌린다
 
   # v 태그를 올렸을 때만 돈다. 저장소에 쓰는 권한은 이 작업에만 준다.
   publish:
