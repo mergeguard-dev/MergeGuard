@@ -371,6 +371,8 @@ class ImportTest {
         assertTrue(in.getMessage().contains("로그인한 GitHub 계정"), in.getMessage());
         assertEquals("IMPORT", RepoImporter.explain("fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com", false).code());
         assertEquals("IMPORT", RepoImporter.explain("fatal: something else", false).code());
+        assertEquals("IMPORT_AUTH", RepoImporter.explain("fatal: unable to access 'https://github.com/a/b/': The requested URL returned error: 403", false).code());
+        assertEquals("IMPORT", RepoImporter.explain("fatal: unable to access 'https://github.com/a/app-403/': Could not resolve host: github.com", false).code());
     }
 
     @Test

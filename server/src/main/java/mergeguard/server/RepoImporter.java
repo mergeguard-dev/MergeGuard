@@ -383,7 +383,7 @@ public final class RepoImporter {
     static ApiException explain(String gitOutput, boolean loggedIn) {
         String o = gitOutput.toLowerCase(Locale.ROOT);
         if (o.contains("not found") || o.contains("could not read username") || o.contains("authentication failed") || o.contains("terminal prompts disabled")
-                || o.contains("403")) {
+                || o.contains("error: 403")) {
             return new ApiException(HttpStatus.BAD_GATEWAY, "IMPORT_AUTH", loggedIn
                     ? "저장소를 찾지 못했습니다. 주소가 틀렸거나, 로그인한 GitHub 계정이 볼 수 없는 저장소입니다. 조직의 비공개 저장소는 조직이 이 앱의 접근을 승인해야 보입니다"
                     : "저장소를 찾지 못했습니다. 주소가 틀렸거나 비공개 저장소입니다. 비공개 저장소는 GitHub에 로그인하면 받을 수 있습니다",
