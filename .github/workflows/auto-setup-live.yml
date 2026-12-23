@@ -131,4 +131,4 @@ jobs:
             ${{ runner.temp }}/live.log
             ${{ runner.temp }}/ollama.log
             ${{ runner.temp }}/server.log
-          retention-days: 14
+          retention-days: 3

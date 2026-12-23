@@ -151,7 +151,7 @@ jobs:
           name: screen-e2e-claude-screens
           path: ${{ runner.temp }}/screens
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
       - name: 서버 로그
         if: always() && env.HAS_KEY == 'true'
         run: |

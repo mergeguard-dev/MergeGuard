@@ -1,5 +1,5 @@
 # 처음 쓰는 사람처럼 실제 화면을 눌러 AI 없이 처음부터 점검 결과까지 간다(web/scripts/e2e-screen.mjs, Playwright).
-# noai-e2e는 화면이 부르는 API를 직접 부르고, 이 검사는 사람이 누를 버튼과 칸만 쓴다. 단계마다 찍은 화면을 결과물로 남긴다.
+# noai-e2e는 화면이 부르는 API를 직접 부르고, 이 검사는 사람이 누를 버튼과 칸만 쓴다. 실패하면 단계마다 찍은 화면을 결과물로 남긴다.
 # 예제 저장소(stockroom)를 GitHub 주소로 받게 하고 git의 insteadOf로 이 러너에서 만든 사본을 받는다. 리눅스, Docker 격리.
 name: screen-e2e
 
@@ -85,14 +85,14 @@ jobs:
           node scripts/e2e-screen.mjs "http://127.0.0.1:$PORT" https://github.com/mergeguard-lab/stockroom \
             ../lab/stockroom-src/mergeguard/adapter.json ../lab/stockroom-src/mergeguard/rules.json \
             main feature/cancel-order feature/deferred-stock "합치면 안 됩니다" "$RUNNER_TEMP/screens"
-      - name: 찍은 화면 남기기
-        if: always()
+      - name: 실패했을 때 찍은 화면 남기기
+        if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: screen-e2e-screens
           path: ${{ runner.temp }}/screens
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
       - name: 서버 로그
         if: always()
         run: |

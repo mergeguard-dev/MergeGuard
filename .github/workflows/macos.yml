@@ -47,7 +47,7 @@ jobs:
         with:
           name: bundle
           path: build/dist/
-          retention-days: 3
+          retention-days: 1   # 이 실행의 다음 작업만 쓴다. 저장 공간(한 달 0.5GB)을 아낀다
 
   macos:
     name: 맥에서 설치부터 점검까지
