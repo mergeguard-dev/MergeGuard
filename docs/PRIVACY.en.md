@@ -46,11 +46,18 @@ This applies when you connect an outside AI. With the free model that runs on th
 | "연결한 AI에게 맡기기" (Let the connected AI suggest situations to test) | The names of the two branches and their full changes (diffs), the input format and an example, and the approved rules. The changes can be up to 300,000 characters; if they are longer, nothing is sent and you are told |
 | "AI에게 준비 맡기기" (Let AI prepare) | The source files the two branches changed, controllers and the classes they use, configuration files, build files, file names, and the condition you typed in. The source is up to about 150,000 characters. If the trial run fails, the previous draft and the trial output are also sent so the AI can fix it. One press makes up to 4 calls |
 
-**Secret values are only partly hidden.** "AI에게 준비 맡기기" replaces values in configuration files with `***` when their names look like a password, token or key. Secrets written in source code or build files, and the changes sent when the AI suggests situations, are not hidden. It is safer not to use an outside AI on a repository that contains secrets. If the code belongs to your company or to someone else, first check that you may send it to an outside AI.
+**Values that look like secrets are hidden before sending, but not every secret can be found.** In the code, changes, configuration and trial output listed above, these values are replaced with placeholders such as `[MASKED-1]`:
+
+- Values written where the name looks like a password, token or key (`password`, `secret`, `token`, `api-key` and so on), in source code, configuration files, build files and comments
+- Values recognisable by their shape, such as private keys, keys from GitHub, AWS, Google, Slack, Stripe and others, and JWTs, and passwords inside addresses (`scheme://user:password@host`)
+
+If the AI writes a placeholder in a request body, a test input or the code of a suggested fix, it is turned back into the original value and saved on this computer. Values found only in configuration files are not put into the connection file or test inputs. Notes, reasons and rules keep the placeholder.
+
+A secret that neither its name nor its shape gives away can still go out. Examples are a password written without a name, as in `new Account("admin", "1234")`, a key in a format of your own, or data such as customer details. In the condition you type in, branch names and file names, only keys recognisable by their shape are hidden. It is safer not to use an outside AI on a repository that contains secrets. If the code belongs to your company or to someone else, first check that you may send it to an outside AI.
 
 ## Claude Code plugin
 
-The plugin connects only to the MergeGuard server on this computer (`http://127.0.0.1:8080/mcp`; change the address with `MERGEGUARD_URL`). Code and results that Claude Code reads through it become part of your conversation with Claude Code, and from there the policies of Claude Code (Anthropic) apply. MergeGuard does not ask for or use your Claude login.
+The plugin connects only to the MergeGuard server on this computer (`http://127.0.0.1:8080/mcp`; change the address with `MERGEGUARD_URL`). Values that look like secrets are hidden in the code and results its tools return, in the same way as above. If Claude Code reads files in the repository with its own tools, MergeGuard cannot hide anything in them. The code and results Claude Code reads become part of your conversation with Claude Code, and from there the policies of Claude Code (Anthropic) apply. MergeGuard does not ask for or use your Claude login.
 
 ## GitHub Action
 
