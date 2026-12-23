@@ -392,4 +392,49 @@ class AutoSetupTest {
         assertTrue(ASKED.get(1).contains("not one complete JSON object"), ASKED.get(1));
         assertEquals("skeleton", call("GET", "/api/projects/" + third, null, false, 200).path("adapterState").path("source").asString());
     }
+
+    @Test
+    void 이_PC의_모델이면_서버가_소스에서_초안을_만들고_모델에게는_규칙만_묻는다() throws Exception {
+        String id = imported();
+        settings.save("local", OUT + "/v1", "small-model", null);
+        String ask = "{\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"requirement\":\"결제 금액은 음수가 되면 안 된다\"}";
+        String seen = "  관측   orders 1행\n         {\"id\":\"O1\",\"price\":10000,\"payable\":4000}\n결과: 연결이 동작합니다.";
+        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
+        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
+        ANSWERS.add("{\"rules\": [" + RULE + "]}");
+        call("POST", "/api/projects/" + id + "/setup", ask, true, 200);
+        JsonNode s = waitEnd(id);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertTrue(s.path("trialPassed").asBoolean(), s.toString());
+        assertEquals(List.of("feature/coupon", "feature/point"), TRIED);
+        assertEquals(1, ASKED.size(), "연결 파일은 모델에게 묻지 않는다");
+        assertTrue(ASKED.get(0).contains("PAYABLE") || ASKED.get(0).contains("payable"), ASKED.get(0));
+        assertFalse(ASKED.get(0).contains("inputSchema"), "연결 파일을 쓰라는 안내를 보내지 않는다");
+        assertEquals("pending", s.path("rules").path(0).path("status").asString(), s.toString());
+        JsonNode state = call("GET", "/api/projects/" + id, null, false, 200).path("adapterState");
+        assertEquals("ai-draft", state.path("source").asString(), "사람이 승인하기 전에는 점검에 쓰이지 않는다");
+        assertEquals("source", state.path("draftedBy").path("tool").asString(), "AI가 썼다고 표시하지 않는다");
+
+        // 규칙 답이 망가져도 연결 파일 초안은 남는다
+        String other = imported();
+        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
+        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
+        ANSWERS.add("미안하지만 못 하겠습니다");
+        call("POST", "/api/projects/" + other + "/setup", ask, true, 200);
+        s = waitEnd(other);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertTrue(s.path("trialPassed").asBoolean() && s.path("rules").isEmpty(), s.toString());
+
+        // 만든 초안이 시험에서 떨어지면 그 초안과 출력을 모델에게 넘겨 고치게 한다
+        String third = imported();
+        ASKED.clear();
+        TRIALS.add(new AutoSetup.Trial.Result(false, "요청   create order POST /api/orders → 401\n결과: 실패"));
+        TRIALS.add(new AutoSetup.Trial.Result(false, "결과: 실패"));
+        ANSWERS.add(answer(ADAPTER, RULE));
+        call("POST", "/api/projects/" + third + "/setup", ask, true, 200);
+        s = waitEnd(third);
+        assertEquals("done", s.path("status").asString(), s.toString());
+        assertTrue(ASKED.get(0).contains("previous_adapter") && ASKED.get(0).contains("401"), ASKED.get(0));
+        assertEquals("local", call("GET", "/api/projects/" + third, null, false, 200).path("adapterState").path("draftedBy").path("tool").asString());
+    }
 }

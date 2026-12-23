@@ -558,8 +558,39 @@ public class AutoSetup {
             String feedback = null;
             boolean accepted = false;
             boolean passed = false;
+            if (c.provider().equals("local")) {
+                SourceDraft.Result draft = SourceDraft.read(p.repo(), a, b, src.projectDir());
+                if (draft.adapter() == null) {
+                    log(s, "소스에서 읽은 것만으로는 초안을 만들지 못해 AI에게 맡깁니다: " + clip(draft.note(), 300));
+                } else {
+                    log(s, "소스에서 찾은 주소와 필드로 연결 파일 초안을 만들었습니다(이 PC의 작은 모델은 연결 파일을 자주 틀려 먼저 이렇게 해 봅니다)");
+                    try {
+                        custom.proposeAdapter(p, draft.adapter(), JSON.createObjectNode().put("tool", SOURCE).putNull("model"), draft.note());
+                        accepted = true;
+                    } catch (ApiException e) {
+                        if (!"INVALID_ADAPTER".equals(e.code())) {
+                            throw e;
+                        }
+                        log(s, "만든 초안이 형식에 맞지 않아 AI에게 맡깁니다: " + clip(String.join(" / ", e.details()), 300));
+                    }
+                }
+                if (accepted) {
+                    String failed = tryBoth(s, p, a, b);
+                    if (failed.isEmpty()) {
+                        rulesOnly(s, p, c, by, src, draft.adapter(), requirement);
+                        synchronized (s) {
+                            s.put("trialPassed", true).put("status", "done").put("finishedAt", Instant.now().toString());
+                        }
+                        log(s, "끝났습니다. 연결 파일 초안과 규칙 후보를 읽고 승인해 주세요");
+                        return;
+                    }
+                    log(s, "소스에서 만든 초안이 연결 시험을 통과하지 못해, 그 출력과 함께 AI에게 고치기를 맡깁니다");
+                    last = draft.adapter();
+                    feedback = TRIAL_FAILED + failed;
+                }
+            }
             for (int call = 1; call <= MAX_CALLS && !passed; call++) {
-                log(s, call == 1 ? "AI에게 연결 파일 초안을 맡기는 중 (소스 파일 " + src.files() + "개 전송)" : "AI에게 고쳐 달라고 하는 중 (" + call + "번째)");
+                log(s, call == 1 && last == null ? "AI에게 연결 파일 초안을 맡기는 중 (소스 파일 " + src.files() + "개 전송)" : "AI에게 고쳐 달라고 하는 중 (" + call + "번째)");
                 synchronized (s) {
                     s.put("aiCalls", call);
                 }
@@ -598,24 +629,11 @@ public class AutoSetup {
                 }
                 accepted = true;
                 last = adapter;
-                StringBuilder failed = new StringBuilder();
-                synchronized (s) {
-                    s.putArray("trials");
-                }
-                for (String branch : List.of(a, b)) {
-                    log(s, "연결 시험: " + branch + " 을(를) 빌드해 띄우고 예시 입력을 보내는 중");
-                    Trial.Result r = trial.run(p, branch);
-                    synchronized (s) {
-                        s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
-                    }
-                    if (!r.ok()) {
-                        failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
-                    }
-                }
+                String failed = tryBoth(s, p, a, b);
                 passed = failed.isEmpty();
                 if (!passed) {
                     log(s, "연결 시험이 실패했습니다" + (call < MAX_CALLS ? ". 출력을 AI에게 돌려줍니다" : ""));
-                    feedback = "The format check accepted your adapter, but the connection trial failed. Fix the adapter (not the app).\n\n" + failed;
+                    feedback = TRIAL_FAILED + failed;
                 }
             }
             if (!accepted) {
@@ -634,6 +652,55 @@ public class AutoSetup {
         } catch (RuntimeException e) {
             // 예외 글에 바깥 서비스의 응답이 섞일 수 있어 종류만 남긴다.
             fail(s, "SETUP_FAILED", "자동 준비를 끝내지 못했습니다(" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** 초안을 쓴 것이 AI가 아니라 소스를 읽은 서버({@link SourceDraft})라는 표시. 화면이 "AI 초안"이라고 하지 않게 한다 */
+    static final String SOURCE = "source";
+    private static final String TRIAL_FAILED = "The format check accepted your adapter, but the connection trial failed. Fix the adapter (not the app).\n\n";
+
+    /** 두 브랜치를 차례로 빌드해 띄우고 예시 입력을 보낸다. @return AI에게 돌려줄 실패 내용. 둘 다 통과하면 빈 글 */
+    private String tryBoth(ObjectNode s, ProjectRegistry.Project p, String a, String b) {
+        StringBuilder failed = new StringBuilder();
+        synchronized (s) {
+            s.putArray("trials");
+        }
+        for (String branch : List.of(a, b)) {
+            log(s, "연결 시험: " + branch + " 을(를) 빌드해 띄우고 예시 입력을 보내는 중");
+            Trial.Result r = trial.run(p, branch);
+            synchronized (s) {
+                s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
+            }
+            if (!r.ok()) {
+                failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
+            }
+        }
+        return failed.toString();
+    }
+
+    /**
+     * 연결 파일이 이미 된 뒤 규칙 후보만 맡긴다. 답의 모양을 실제로 관측한 표와 필드로 묶어 보내 없는 이름을 쓸 수 없게 한다.
+     * 규칙을 못 얻어도 연결 파일 초안은 쓸 수 있으므로 자동 준비를 실패로 돌리지 않는다.
+     */
+    private void rulesOnly(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, ObjectNode by, SetupSource.Source src, JsonNode adapter, String requirement) {
+        JsonNode tables;
+        synchronized (s) {
+            tables = observed(s.path("trials").path(1).path("output").asString(""));
+        }
+        JsonNode schema = RuleAsk.schema(tables, adapter);
+        if (schema == null) {
+            log(s, "연결 시험에서 읽은 행이 없어 규칙 후보를 맡기지 않았습니다. 규칙은 화면에서 직접 쓸 수 있습니다");
+            return;
+        }
+        log(s, "AI에게 규칙 후보를 맡기는 중");
+        synchronized (s) {
+            s.put("aiCalls", 1);
+        }
+        try {
+            JsonNode answer = AiAssist.parse(client.complete(c, RuleAsk.SYSTEM, RuleAsk.prompt(src, tables, adapter, requirement), schema));
+            draftRules(s, p, by, answer, requirement);
+        } catch (ApiException e) {
+            log(s, "규칙 후보를 얻지 못했습니다. 연결 파일 초안은 그대로 쓸 수 있고, 규칙은 화면에서 직접 쓸 수 있습니다: " + clip(e.getMessage(), 300));
         }
     }
 

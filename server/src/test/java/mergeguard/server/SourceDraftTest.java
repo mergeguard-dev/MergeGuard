@@ -1,0 +1,103 @@
+package mergeguard.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import mergeguard.custom.Adapter;
+import mergeguard.verdict.ParseResult;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** AI 없이 소스에서 읽은 주소와 필드로 만드는 연결 파일 초안. */
+class SourceDraftTest {
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    static final List<String> BOTH = List.of("a", "b");
+
+    static AdapterScaffold.Field f(String name, String kind) {
+        return new AdapterScaffold.Field(name, kind);
+    }
+
+    static AdapterScan.Found shared(String method, String path, AdapterScaffold.Field... body) {
+        return new AdapterScan.Found(method, path, "src/main/java/x/C.java", BOTH, List.of(body), null, null);
+    }
+
+    static AdapterScan.Found only(String branch, String method, String path, AdapterScaffold.Field... body) {
+        return new AdapterScan.Found(method, path, "src/main/java/x/" + branch + ".java", List.of(branch), List.of(body),
+                new AdapterScan.Feature("src/main/java/x/" + branch + ".java", null), null);
+    }
+
+    static JsonNode ok(SourceDraft.Result r) {
+        assertNotNull(r.adapter(), r.note());
+        ParseResult<Adapter> a = Adapter.parse(r.adapter().toString());
+        assertTrue(a.ok(), a.errors() + "\n" + r.adapter().toPrettyString());
+        InputValidator.Checked c = CustomProjects.check(a.value(), r.adapter().path("exampleInput"));
+        assertTrue(c.errors().isEmpty(), "예시 입력이 입력 형식에 맞는다: " + c.errors());
+        return r.adapter();
+    }
+
+    @Test
+    void 가리키는_자료를_먼저_만들고_두_브랜치의_요청을_같은_자료에_보낸다() {
+        // 찾은 순서는 주문이 먼저다. 주문의 productId가 상품을 가리키므로 상품을 먼저 만들어야 한다
+        JsonNode d = ok(SourceDraft.make(List.of(
+                shared("POST", "/api/orders", f("id", "string"), f("productId", "string"), f("qty", "integer")), shared("GET", "/api/orders"),
+                shared("POST", "/api/products", f("id", "string"), f("stock", "integer")), shared("GET", "/api/products"),
+                only("a", "POST", "/api/orders/{id}/cancel"), only("b", "POST", "/api/orders/{id}/confirm")), "a", "b", null, true));
+        assertEquals("/api/products", d.path("steps").path(0).path("path").asString());
+        assertEquals("$productId", d.path("steps").path(1).path("body").path("productId").asString());
+        assertEquals("/api/orders/{item}/cancel", d.path("steps").path(2).path("path").asString());
+        assertEquals("CANCEL", d.path("steps").path(2).path("feature").asString());
+        assertEquals("[409]", d.path("steps").path(3).path("accept").toString());
+        JsonNode v = d.path("exampleInput").path("values");
+        assertEquals("{\"productId\":\"P1\",\"stock\":10,\"orders\":[{\"id\":\"O1\",\"qty\":2},{\"id\":\"O2\",\"qty\":3}],\"cancels\":[\"O1\"],\"confirms\":[\"O1\",\"O2\"]}", v.toString());
+        assertEquals("products", d.path("observe").path(0).path("name").asString());
+    }
+
+    @Test
+    void 앱이_붙이는_id는_응답에서_꺼내_쓰고_본문이_있는_요청에는_값을_함께_보낸다() {
+        JsonNode d = ok(SourceDraft.make(List.of(
+                shared("POST", "/api/orders", f("price", "integer")), shared("GET", "/api/orders"),
+                only("a", "POST", "/api/orders/{orderId}/coupon", f("amount", "integer")),
+                only("b", "POST", "/api/points", f("orderId", "integer"), f("amount", "integer"))), "a", "b", null, false));
+        JsonNode create = d.path("steps").path(0);
+        assertEquals("$item.ref", create.path("saveKey").asString());
+        assertFalse(create.path("body").has("ref"), "우리끼리 부르는 이름은 앱에 보내지 않는다");
+        assertEquals("/api/orders/{saved.orderId[item.order]}/coupon", d.path("steps").path(1).path("path").asString());
+        assertEquals("$saved.orderId[item.order]", d.path("steps").path(2).path("body").path("orderId").asString());
+        assertFalse(d.toString().contains("409"), "앱이 409를 쓰지 않으면 정상적인 거절이라고 하지 않는다");
+    }
+
+    @Test
+    void 맞지_않는_저장소면_억지로_만들지_않고_이유를_말한다() {
+        AdapterScan.Found create = shared("POST", "/api/orders", f("id", "string"));
+        AdapterScan.Found list = shared("GET", "/api/orders");
+        AdapterScan.Found cancel = only("a", "POST", "/api/orders/{id}/cancel");
+        for (List<AdapterScan.Found> x : List.of(
+                List.of(create, list), // 더한 요청이 없음
+                List.of(list, cancel), // 자료를 만들 길이 없음
+                List.of(create, cancel), // 읽을 목록이 없음
+                List.of(create, list, only("a", "POST", "/api/orders/{id}/items/{itemId}")),
+                List.of(shared("POST", "/api/orders", f("lines", "array")), list, cancel))) {
+            SourceDraft.Result r = SourceDraft.make(x, "a", "b", null, false);
+            assertNull(r.adapter());
+            assertFalse(r.note().isBlank());
+        }
+    }
+
+    @Test
+    void 규칙의_답은_읽은_표와_필드와_입력_이름으로만_묶는다() {
+        JsonNode tables = JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":10}]},{\"table\":\"empty\",\"rows\":[]}]");
+        JsonNode adapter = JSON.readTree("{\"exampleInput\":{\"values\":{\"productId\":\"P1\",\"stock\":10,\"orders\":[]}}}");
+        String s = RuleAsk.schema(tables, adapter).toString();
+        assertTrue(s.contains("\"enum\":[\"stock\"]") && s.contains("\"enum\":[\"$stock\"]") && s.contains("\"enum\":[\"products\"]"), s);
+        assertFalse(s.contains("empty") || s.contains("$productId") || s.contains("$orders"), s);
+        assertNull(RuleAsk.schema(JSON.readTree("[]"), adapter));
+    }
+}

@@ -16,6 +16,8 @@ on:
     paths:
       - server/src/main/java/mergeguard/server/AutoSetup.java
       - server/src/main/java/mergeguard/server/SetupSource.java
+      - server/src/main/java/mergeguard/server/SourceDraft.java
+      - server/src/main/java/mergeguard/server/RuleAsk.java
       - .github/scripts/auto_setup_live.py
       - .github/workflows/auto-setup-live.yml
 
