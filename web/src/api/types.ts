@@ -404,6 +404,8 @@ export interface ProjectDetail extends Project {
   features?: string[] | null
   /** 연결 파일이 누구 손에서 나왔고 승인됐는지 (API v1.5) */
   adapterState?: AdapterState
+  /** 저장소에 들어 있는 규칙 파일. fresh는 아직 이 프로젝트에 없는 규칙의 요구사항, problem은 파일을 읽지 못한 이유. 파일이 없으면 null (API v1.11) */
+  repoRules?: { file: string; total: number; fresh: string[]; problem: string | null } | null
   /** 받아 온 프로젝트에만: 이 PC에서 연결 파일과 저장소가 놓인 곳 (API v1.4) */
   adapterFile?: string
   repoDir?: string

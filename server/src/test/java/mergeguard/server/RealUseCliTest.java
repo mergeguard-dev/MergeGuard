@@ -94,8 +94,9 @@ class RealUseCliTest {
     void 저장소_밖의_연결_파일로_등록한_뒤에는_다시_적지_않아도_된다() throws Exception {
         Path repo = TestRepos.orders(tmp.resolve("clean"));
         Path outside = Files.writeString(tmp.resolve("adapter.json"), adapter("src/main/java/Coupon.java"));
-        assertEquals(1, cli(repo, "register"), out);
-        assertTrue(out.contains("/mergeguard:setup"), "연결 파일이 없으면 만드는 방법을 알려 준다: " + out);
+        assertEquals(1, cli(repo, "register", "--adapter", "nowhere.json"), out);
+        assertTrue(out.contains("연결 파일이 없습니다"), "적은 파일이 없으면 등록하지 않는다: " + out);
+        assertFalse(Files.exists(tmp.resolve("projects/clean")));
         assertEquals(0, cli(repo, "register", "--adapter", outside.toString()), out);
         assertEquals(0, cli(repo, "register"), out);
         assertFalse(Files.exists(repo.resolve("mergeguard")), "저장소에는 아무것도 만들지 않는다");
@@ -291,5 +292,85 @@ class RealUseCliTest {
         assertEquals("my-shop-api", Cli.defaultId(Path.of("/x/My Shop_Api")));
         assertEquals("shop2", Cli.defaultId(Path.of("/x/2024-shop2")));
         assertEquals("a".repeat(40), Cli.defaultId(Path.of("/x/" + "a".repeat(60))));
+    }
+
+    @Test
+    void 연결_파일이_없어도_등록하고_화면에서_채우라고_알린다() throws Exception {
+        Path repo = TestRepos.orders(tmp.resolve("bare"));
+        assertEquals(0, cli(repo, "register"), out);
+        assertTrue(out.contains("등록했습니다: bare") && out.contains("http://127.0.0.1:1/#/projects/bare"), out);
+        assertTrue(out.contains("/mergeguard:setup") && out.contains("필요 adapter"), out);
+        assertFalse(out.contains("mergeguard try"), "아직 할 수 없는 연결 시험은 권하지 않는다: " + out);
+        ProjectRegistry.Project p = new ProjectRegistry(List.of(), tmp.resolve("projects")).find("bare").orElseThrow();
+        assertEquals("none", new CustomProjects().adapterState(p).get("source"));
+        assertFalse(Files.exists(repo.resolve("mergeguard")), "저장소에는 아무것도 만들지 않는다");
+
+        // 승인 전의 AI 초안은 다시 등록해도 AI 초안이다
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        new CustomProjects().proposeAdapter(p, json.readTree(adapter("src/main/java/Coupon.java")), json.readTree("{\"tool\":\"t\"}"), null);
+        assertEquals("ai-draft", new CustomProjects().adapterState(p).get("source"));
+        assertEquals(0, cli(repo, "register"), out);
+        assertEquals("ai-draft", new CustomProjects().adapterState(p).get("source"));
+    }
+
+    @Test
+    void 등록할_때_저장소의_규칙_파일을_알리고_초안으로만_넣는다() throws Exception {
+        Path repo = repo("ruled", "src/main/java/Coupon.java");
+        Path rules = repo.resolve("mergeguard/rules.json");
+        String good = "{\"requirement\":\"주문 번호는 하나뿐이다\",\"rule\":{\"id\":\"ONE_ORDER\",\"title\":\"주문 번호 중복 없음\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"]}}";
+        Files.writeString(rules, "[" + good + "," + good.replace("ONE_ORDER", "BAD_TABLE").replace("\"orders\"", "\"nowhere\"") + "]");
+        assertEquals(0, cli(repo, "register"), out);
+        assertTrue(out.contains("mergeguard/rules.json (새 규칙 2개)"), out);
+
+        ProjectRegistry.Project p = new ProjectRegistry(List.of(), tmp.resolve("projects")).find("ruled").orElseThrow();
+        CustomProjects custom = new CustomProjects();
+        List<RepoRules.Refused> refused = custom.draftRepoRules(p);
+        assertEquals(List.of("BAD_TABLE"), refused.stream().map(RepoRules.Refused::id).toList());
+        assertEquals("[]", custom.approved(p), "승인 전에는 판정에 쓰지 않는다");
+        assertEquals("repo", custom.rules(p).path("rules").get(0).path("draftedBy").path("tool").asString());
+
+        // 사람이 내린 결정은 저장소의 파일이 바꾸지 못하고, 다시 권하지도 않는다
+        Files.writeString(rules, good.replace("주문 번호 중복 없음", "다른 제목"));
+        assertEquals(List.of(), custom.repoRules(p).fresh());
+        assertEquals("NO_REPO_RULES", org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> custom.draftRepoRules(p)).code());
+
+        Files.writeString(rules, "{ 깨진");
+        assertTrue(custom.repoRules(p).problem().contains("JSON"), String.valueOf(custom.repoRules(p)));
+        // 저장소 밖을 가리키는 링크는 읽지 않는다
+        Files.delete(rules);
+        Files.createSymbolicLink(rules, Files.writeString(tmp.resolve("outside.json"), "[" + good.replace("ONE_ORDER", "OUTSIDE") + "]"));
+        assertEquals(null, custom.repoRules(p).view());
+    }
+
+    @Test
+    void 하위_폴더나_모듈의_소스에서도_뼈대를_만든다() throws Exception {
+        String api = "@RestController class C { @GetMapping(\"/items\") Object a() { return 1; } @PostMapping(\"/items\") void b(@RequestBody Item i) {} }";
+        // 맨 위에서 빌드하는 여러 모듈. 패키지 이름이 build여도 읽는다
+        Path multi = TestRepos.orders(tmp.resolve("multi"));
+        Files.writeString(Files.createDirectories(multi.resolve("app/src/main/java/com/build")).resolve("C.java"), api);
+        assertEquals(0, cli(multi, "init"), out);
+        assertTrue(out.contains("찾은 API 주소 2개") && !Files.readString(multi.resolve("mergeguard/adapter.json")).contains("projectDir"), out);
+
+        // 하위 폴더 둘. 주소가 있는 폴더가 하나뿐이면 그것으로 정한다
+        Path guide = TestRepos.orders(tmp.resolve("guide"));
+        Files.delete(guide.resolve("gradlew"));
+        for (String d : List.of("initial", "complete")) {
+            Files.writeString(Files.createDirectories(guide.resolve(d)).resolve("gradlew"), "#!/bin/sh\n");
+        }
+        Files.writeString(Files.createDirectories(guide.resolve("complete/src/main/java/x")).resolve("C.java"), api);
+        assertEquals(0, cli(guide, "init"), out);
+        Path file = guide.resolve("mergeguard/adapter.json");
+        assertEquals("complete", mergeguard.custom.Adapter.parse(Files.readString(file)).value().projectDir());
+        assertEquals(0, cli(guide, "register"), out);
+        assertTrue(out.contains("complete 폴더에 Gradle Wrapper 있음"), out);
+
+        // 둘 다 있으면 섞지 않고 고르게 한다
+        Files.delete(file);
+        Files.writeString(Files.createDirectories(guide.resolve("initial/src/main/java/x")).resolve("C.java"), api);
+        assertEquals(1, cli(guide, "init"), out);
+        assertTrue(out.contains("complete, initial") && out.contains("--project-dir complete") && !Files.exists(file), out);
+        assertEquals(0, cli(guide, "init", "--project-dir", "initial/"), out);
+        assertEquals("initial", mergeguard.custom.Adapter.parse(Files.readString(file)).value().projectDir());
+        assertTrue(out.contains("찾은 API 주소 2개"), out);
     }
 }

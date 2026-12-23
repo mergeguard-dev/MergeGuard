@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
+import type { MergeGuardApi } from '../api/client'
 import type { Project } from '../api/types'
 import type { AdapterScanResult } from '../model/adapterForm'
 import { fakeApi } from '../test/fakeApi'
@@ -146,5 +147,86 @@ describe('AI 없이 양식으로 연결 파일 쓰기', () => {
     await userEvent.paste('{"schemaVersion": 1, "steps": [{"name": "b", "method": "PUT", "path": "/api/b"}], "observe": []}')
     expect(screen.getByLabelText('요청 1 주소')).toHaveValue('/api/b')
     expect(screen.getByLabelText('요청 1 방식')).toHaveValue('PUT')
+  })
+})
+
+describe('하위 폴더와 저장소의 규칙 파일', () => {
+  beforeEach(() => {
+    window.location.hash = '#/projects/stockroom'
+  })
+  const at = (dir: string, path: string) => ({ method: 'GET', path, file: `${dir}/src/main/java/x/C.java`, branches: ['main'], body: [], feature: null, projectDir: dir })
+  const mono: AdapterScanResult = { branches: ['main'], truncated: false, rootBuild: false, projectDirs: ['services/order', 'services/stock'], projectDir: null, endpoints: [at('services/order', '/orders'), at('services/stock', '/items')] }
+  const open = (scanned: AdapterScanResult, extra: Partial<MergeGuardApi> = {}, detail: object = {}) => {
+    const saved: unknown[] = []
+    const none = { ...mine, adapterState: { source: 'none' as const }, checks: [{ name: 'adapter', ok: false, message: '없음' }], ...detail }
+    render(
+      <App
+        api={fakeApi({}, [], {
+          listProjects: async () => [mine],
+          getProject: async () => none,
+          getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+          getAdapter: async () => ({ text: null, adapterState: { source: 'none' } }),
+          scanAdapter: async () => scanned,
+          saveAdapter: async (_id, a) => {
+            saved.push(a)
+            return human
+          },
+          ...extra,
+        })}
+      />,
+    )
+    return saved
+  }
+
+  it('프로젝트가 여럿이면 폴더를 고른 뒤에 그 폴더의 주소만 보여 준다', async () => {
+    const saved = open(mono)
+    const pick = await screen.findByLabelText('점검할 폴더', { selector: 'select' })
+    expect(screen.getByRole('list', { name: '저장하기 전에 채울 것' })).toHaveTextContent('점검할 폴더를 골라야 합니다.')
+    expect(screen.queryByRole('region', { name: '저장소에서 찾은 주소' })).not.toBeInTheDocument()
+    await userEvent.selectOptions(pick, 'services/stock')
+    const found = screen.getByRole('region', { name: '저장소에서 찾은 주소' })
+    expect(found).toHaveTextContent('/items')
+    expect(found).not.toHaveTextContent('/orders')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect(saved[0]).toMatchObject({ projectDir: 'services/stock' })
+  })
+
+  it('고를 폴더가 하나뿐이거나 불러온 주소에 적혀 있으면 골라 둔다', async () => {
+    open({ ...mono, projectDir: 'services/order' })
+    expect(await screen.findByLabelText('점검할 폴더', { selector: 'select' })).toHaveValue('services/order')
+    expect(screen.getByRole('region', { name: '저장소에서 찾은 주소' })).toHaveTextContent('/orders')
+  })
+
+  it('주소를 하나도 찾지 못하면 그렇게 말한다', async () => {
+    open({ branches: ['main'], truncated: false, rootBuild: true, projectDirs: [], projectDir: null, endpoints: [] })
+    expect(await screen.findByText(/저장소의 소스에서 JSON API 주소를 찾지 못했습니다/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('점검할 폴더', { selector: 'select' })).not.toBeInTheDocument()
+  })
+
+  const repoRules = { file: 'mergeguard/rules.json', total: 2, fresh: ['재고는 음수가 될 수 없다', '주문 번호는 하나뿐이다'], problem: null }
+
+  it('저장소에 규칙 파일이 있으면 초안으로 넣을지 묻고, 넣지 못한 규칙은 이유를 보여 준다', async () => {
+    const asked: string[] = []
+    open(
+      mono,
+      {
+        draftRepoRules: async (id) => {
+          asked.push(id)
+          return { rules: { projectId: mine.id, editable: true, ruleVersion: null, rules: [] }, refused: [{ id: 'ONE', reason: '없는 표 orders' }] }
+        },
+      },
+      { checks: [{ name: 'adapter', ok: true, message: '정상' }], adapterState: { source: 'human' }, repoRules },
+    )
+    const offer = await screen.findByRole('group', { name: '저장소의 규칙 파일' })
+    expect(offer).toHaveTextContent('재고는 음수가 될 수 없다')
+    await userEvent.click(within(offer).getByRole('button', { name: '초안으로 넣기' }))
+    expect(asked).toEqual(['stockroom'])
+    expect(await within(offer).findByRole('list', { name: '넣지 못한 규칙' })).toHaveTextContent('ONE: 없는 표 orders')
+  })
+
+  it('연결 파일을 마치기 전에는 규칙을 넣을 수 없다고 알린다', async () => {
+    open(mono, { draftRepoRules: async () => Promise.reject(new Error('부르면 안 된다')) }, { repoRules })
+    const offer = await screen.findByRole('group', { name: '저장소의 규칙 파일' })
+    expect(within(offer).getByRole('button', { name: '초안으로 넣기' })).toBeDisabled()
   })
 })

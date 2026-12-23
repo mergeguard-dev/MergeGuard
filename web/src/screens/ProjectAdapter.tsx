@@ -6,7 +6,7 @@ import { ActionButton, Badge, ErrorBox, Fold, Loading } from '../components/ui'
 import { currentPath } from '../guides/guides'
 import { useApi, useAsync } from '../hooks'
 import { href } from '../router'
-import { emptyDoc, problems, type AdapterScanResult, type Doc } from '../model/adapterForm'
+import { emptyDoc, needsProjectDir, obviousProjectDir, problems, projectDirOf, setProjectDir, type AdapterScanResult, type Doc } from '../model/adapterForm'
 import { AdapterForm } from './AdapterForm'
 
 /** 프로젝트 화면의 연결 파일 부분: 연결 시험, 직접 쓰기, 요약, AI에게 맡기기 */
@@ -145,6 +145,7 @@ export function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean
   const [err, setErr] = useState<Error | null>(null)
   const [saved, setSaved] = useState(false)
   const [scan, setScan] = useState<AdapterScanResult | null>(null)
+  const [placed, setPlaced] = useState(false)
   const load = (t: string) => {
     setText(t)
     if (t.trim() === '') {
@@ -183,7 +184,13 @@ export function AdapterEditor({ id, open, onSaved }: { id: string; open: boolean
     setSyntax(null)
     setSaved(false)
   }
-  const todo = syntax ? [] : problems(doc)
+  // 고를 것이 하나뿐인 하위 폴더는 넣어 둔다. 이미 채워 둔 파일은 바꾸지 않고 양식이 고르라고 알린다
+  if (scan && text !== null && !syntax && !placed) {
+    setPlaced(true)
+    const dir = obviousProjectDir(scan)
+    if (dir && text.trim() === '' && projectDirOf(doc) === null) setDoc(setProjectDir(doc, dir))
+  }
+  const todo = syntax ? [] : [...(needsProjectDir(doc, scan) ? ['점검할 폴더를 골라야 합니다.'] : []), ...problems(doc)]
   const save = async () => {
     setErr(null)
     setSaved(false)

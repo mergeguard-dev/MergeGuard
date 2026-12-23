@@ -80,6 +80,7 @@
             "values": { "type": "object" }
           }
         },
+        "projectDir": { "type": "string" },
         "readyPath": { "type": "string" },
         "headers": { "type": "object" }
       }

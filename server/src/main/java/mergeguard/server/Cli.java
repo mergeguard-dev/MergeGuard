@@ -139,9 +139,10 @@ final class Cli {
             if (!opt.containsKey("adapter") && !Files.isRegularFile(adapter) && Files.isRegularFile(kept)) {
                 adapter = kept; // 저장소에 파일을 두지 않고 --adapter로 등록했던 프로젝트는 등록해 둔 사본을 그대로 쓴다
             }
-            if (!Files.isRegularFile(adapter)) {
-                errors.add("연결 파일이 없습니다: " + adapter + " (저장소에서 Claude Code를 열고 /mergeguard:setup을 쓰면 만들어 줍니다. "
-                        + "Claude Code 없이는 'mergeguard init'으로 뼈대를 만들고 docs/QUICKSTART.md를 보며 채우세요. 저장소 밖에 두었다면 --adapter <경로>)");
+            if (!Files.isRegularFile(adapter) && !opt.containsKey("adapter")) {
+                adapter = null; // 연결 파일 없이 등록한다. 화면의 양식에서 채운다
+            } else if (!Files.isRegularFile(adapter)) {
+                errors.add("연결 파일이 없습니다: " + adapter);
             } else {
                 ParseResult<Adapter> a = Adapter.parse(Files.readString(adapter));
                 a.errors().forEach(e -> errors.add("adapter.json " + e));
@@ -177,9 +178,9 @@ final class Cli {
         if (opt.containsKey("example") || old.path("example").asBoolean(false)) {
             n.put("example", true);
         }
-        for (String keep : List.of("origin", "skeletonSha")) {
-            if (old.path(keep).isString()) {
-                n.put(keep, old.path(keep).asString());
+        for (String keep : List.of("origin", "skeletonSha", "projectDir", "adapterDraft", "adapterApproved")) {
+            if (old.has(keep)) {
+                n.set(keep, old.get(keep)); // AI 초안 표시를 지우면 승인 전의 초안이 사람이 쓴 파일로 보인다
             }
         }
         JSON.writeValue(file.toFile(), n);
@@ -189,9 +190,28 @@ final class Cli {
             out.println("등록은 됐습니다. 위의 '필요' 항목을 마치면 실행할 수 있습니다.");
         }
         if (domain.equals("custom")) {
+            nextSteps(new ProjectRegistry(List.of(), projectsDir).find(id).orElseThrow(), adapter == null);
+        }
+        if (domain.equals("custom") && adapter != null) {
             out.println("연결이 실제로 되는지는 'mergeguard try " + id + " <브랜치>'로 먼저 볼 수 있습니다(브랜치 하나만 띄워 봅니다).");
         }
         return 0;
+    }
+
+    /** 등록한 뒤 화면에서 이어 할 일: 연결 파일 채우기, 저장소에 있는 규칙 파일 넣기 */
+    private void nextSteps(ProjectRegistry.Project p, boolean noAdapter) {
+        String screen = server + "/#/projects/" + p.id();
+        if (noAdapter) {
+            out.println("연결 파일은 화면에서 채우세요: " + screen + " (서버가 꺼져 있으면 'mergeguard start'로 켭니다."
+                    + " 터미널에서 뼈대부터 만들려면 'mergeguard init', Claude Code가 있으면 /mergeguard:setup)");
+        }
+        RepoRules rules = new CustomProjects().repoRules(p);
+        if (!rules.fresh().isEmpty()) {
+            out.println("저장소에 규칙 파일이 있습니다: " + CiExport.RULES + " (새 규칙 " + rules.fresh().size() + "개). "
+                    + (noAdapter ? "연결 파일을 마친 뒤 " : "") + "화면에서 초안으로 넣고 승인할 수 있습니다: " + screen);
+        } else if (rules.problem() != null) {
+            out.println(rules.problem());
+        }
     }
 
     /** 등록한 프로젝트를 한 줄씩 보여 준다. 예제는 서버가 켜질 때 따로 준비하므로 여기에 없다. */
@@ -324,8 +344,13 @@ final class Cli {
     /** 사람이 직접 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다. */
     /** 저장소의 소스에서 API 주소를 찾아 연결 파일 뼈대를 만든다. 이미 있으면 덮어쓰지 않는다. */
     private int init(String[] args) throws IOException {
+        String dir = null;
+        if (args.length >= 3 && args[args.length - 2].equals("--project-dir")) {
+            dir = args[args.length - 1].replaceAll("/+$", "");
+            args = java.util.Arrays.copyOf(args, args.length - 2);
+        }
         if (args.length > 2 || (args.length == 2 && args[1].startsWith("--"))) {
-            out.println("사용법: mergeguard init [저장소 폴더]   (빼면 지금 폴더)");
+            out.println("사용법: mergeguard init [저장소 폴더] [--project-dir 하위 폴더]   (저장소 폴더를 빼면 지금 폴더)");
             return 64;
         }
         Path repo = (args.length == 2 ? cwd.resolve(args[1]) : cwd).normalize();
@@ -338,7 +363,12 @@ final class Cli {
             out.println("연결 파일이 이미 있습니다: " + target + " (덮어쓰지 않습니다. 바로 'mergeguard register'를 쓰세요)");
             return 1;
         }
-        AdapterScaffold.Scan scan = AdapterScaffold.scan(repo);
+        AdapterScaffold.Scan scan = AdapterScaffold.scan(repo, dir);
+        if (!scan.choices().isEmpty()) {
+            out.println("저장소에 따로 빌드하는 프로젝트가 여럿 있습니다: " + String.join(", ", scan.choices()));
+            out.println("점검할 폴더를 골라 다시 실행하세요: mergeguard init --project-dir " + scan.choices().get(0));
+            return 1;
+        }
         if (scan.endpoints().isEmpty()) {
             out.println("JSON을 돌려주는 API 주소(@RestController의 @GetMapping 등)를 찾지 못했습니다."
                     + (scan.htmlOnly() > 0 ? " 화면을 그리는 주소만 " + scan.htmlOnly() + "개 있습니다. MergeGuard는 JSON API만 점검합니다." : "")
@@ -347,6 +377,9 @@ final class Cli {
         }
         ObjectNode skeleton = AdapterScaffold.skeleton(scan);
         out.println("찾은 API 주소 " + scan.endpoints().size() + "개" + (scan.htmlOnly() > 0 ? " (화면용 주소 " + scan.htmlOnly() + "개는 뺌)" : ""));
+        if (scan.projectDir() != null) {
+            out.println("하위 폴더 " + scan.projectDir() + " 의 프로젝트로 정했습니다(projectDir)");
+        }
         scan.endpoints().forEach(e -> out.println("  " + String.format("%-6s", e.method()) + " " + e.path() + "   " + e.file()));
         if (skeleton.path("observe").isEmpty()) {
             out.println("경로 변수 없는 GET 주소가 없어 관측할 곳을 정하지 못했습니다. 파일을 만들지 않았습니다. docs/QUICKSTART.md를 보고 직접 써 주세요");

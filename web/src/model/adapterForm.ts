@@ -16,11 +16,19 @@ export interface ScannedEndpoint {
   branches: string[]
   body: { name: string; kind: string }[]
   feature: { whenFile: string; whenText: string | null } | null
+  /** 이 주소가 있는 하위 프로젝트 폴더. 저장소 맨 위의 프로젝트면 null. 예전 서버에는 없다 */
+  projectDir?: string | null
 }
 export interface AdapterScanResult {
   branches: string[]
   endpoints: ScannedEndpoint[]
   truncated: boolean
+  /** 저장소 맨 위에서 빌드할 수 있는지. 예전 서버에는 없다 */
+  rootBuild?: boolean
+  /** 따로 빌드할 수 있는 하위 폴더 */
+  projectDirs?: string[]
+  /** 불러올 때 주소에 적혀 있던 하위 폴더 */
+  projectDir?: string | null
 }
 
 export const KIND_LABEL: Record<InputKind, string> = { integer: '정수', number: '소수', string: '글자', boolean: '참/거짓', array: '목록', object: '묶음(JSON)' }
@@ -184,6 +192,32 @@ export function idName(path: string): string {
   return /^[A-Za-z]/.test(one) ? `${one.charAt(0).toLowerCase()}${one.slice(1)}Id` : 'id'
 }
 const inputNameFor = (field: string, path: string) => (field === 'id' ? idName(path) : field)
+
+export const projectDirOf = (doc: Doc) => (typeof doc.projectDir === 'string' && doc.projectDir !== '' ? doc.projectDir : null)
+
+/** 점검할 폴더를 정한다. null은 저장소 맨 위 */
+export function setProjectDir(doc: Doc, dir: string | null): Doc {
+  const { projectDir: _old, schemaVersion, ...rest } = doc
+  return { schemaVersion, ...(dir ? { projectDir: dir } : {}), ...rest }
+}
+
+/** 맨 위에서 빌드할 수 없어 하위 폴더를 골라야 하는데 아직 고르지 않았다 */
+export const needsProjectDir = (doc: Doc, scan: AdapterScanResult | null) => !!scan && scan.rootBuild === false && (scan.projectDirs?.length ?? 0) > 0 && projectDirOf(doc) === null
+
+/** 묻지 않아도 되는 폴더: 불러올 때 주소에 적은 것, 아니면 하나뿐인 것(주소를 찾은 폴더가 하나뿐일 때도) */
+export function obviousProjectDir(scan: AdapterScanResult): string | null {
+  if (scan.projectDir) return scan.projectDir
+  if (scan.rootBuild !== false) return null
+  const dirs = scan.projectDirs ?? []
+  const withApi = dirs.filter((d) => scan.endpoints.some((e) => e.projectDir === d))
+  return dirs.length === 1 ? dirs[0] : withApi.length === 1 ? withApi[0] : null
+}
+
+/** 고른 폴더의 프로젝트에 있는 주소만. 다른 폴더는 따로 빌드하는 다른 앱이다 */
+export function endpointsIn(scan: AdapterScanResult, dir: string | null): ScannedEndpoint[] {
+  if (dir === null || (scan.projectDirs ?? []).includes(dir)) return scan.endpoints.filter((e) => (e.projectDir ?? null) === dir)
+  return scan.endpoints.filter((e) => e.file.startsWith(`${dir}/`))
+}
 
 /** 이미 연결 파일에 들어 있는 주소인지(요청 또는 읽을 표) */
 export function used(doc: Doc, e: ScannedEndpoint): boolean {

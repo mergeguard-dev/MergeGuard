@@ -157,9 +157,9 @@ class AnalysisController {
         }
         List<String> branches = projects.branches(p);
         if (branches.isEmpty()) {
-            return new AdapterScan.Result(List.of(), List.of(), false);
+            return new AdapterScan.Result(List.of(), List.of(), false, false, List.of(), null);
         }
-        return AdapterScan.scan(p.repo(), branches);
+        return AdapterScan.scan(p.repo(), branches, custom.importedFolder(p));
     }
 
     /**
@@ -246,6 +246,18 @@ class AnalysisController {
                 tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("tool", "screen").putNull("model"),
                 body != null && body.path("replace").asBoolean(false));
         return custom.rules(p);
+    }
+
+    /**
+     * 저장소에 들어 있는 규칙 파일(mergeguard/rules.json)의 규칙 가운데 아직 없는 것을 초안으로 넣는다. 승인은 따로 한다.
+     * 넣지 못한 규칙은 refused에 이유와 함께 돌려준다.
+     */
+    @PostMapping(path = "/projects/{id}/rules/from-repo", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> draftRepoRules(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        origin.screenOnly(req);
+        ProjectRegistry.Project p = find(id);
+        List<RepoRules.Refused> refused = custom.draftRepoRules(p);
+        return Map.of("rules", custom.rules(p), "refused", refused);
     }
 
     /**

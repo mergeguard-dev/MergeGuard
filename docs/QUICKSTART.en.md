@@ -73,7 +73,7 @@ You are set when `/mcp` shows mergeguard as connected. If you started the server
 
 Start the server, put `https://github.com/owner/repository` into "GitHub 저장소 주소" (GitHub repository address) on the first screen and press "불러오기" (Import). The server clones it to `server/data/repos/<id>` on this computer (`~/.mergeguard/data/repos/<id>` in the installed copy), registers it, and lets you pick from every branch on the remote. The repository is never changed or pushed anywhere.
 
-- Only repositories on GitHub (github.com) are accepted. The address can be written as `github.com/owner/repository`, `git@github.com:owner/repository.git`, or copied from the browser address bar with `…/tree/main` or `…/pull/12` at the end; the owner and repository name are picked out of it. Clone repositories from elsewhere yourself and register them with `mergeguard register` below.
+- Only repositories on GitHub (github.com) are accepted. The address can be written as `github.com/owner/repository`, `git@github.com:owner/repository.git`, or copied from the browser address bar with `…/tree/main` or `…/pull/12` at the end; the owner and repository name are picked out of it. If it also names a subfolder, as in `…/tree/main/complete`, that folder is preselected as the one to check. Clone repositories from elsewhere yourself and register them with `mergeguard register` below.
 - A private repository is fetched if this computer's git has a saved login, or if you logged in to GitHub on the "연결" screen (see "Private repositories: GitHub login" below). The screens have no field for a token or password.
 - After the import, "점검 준비" (Prepare to check) on the project screen shows what is left, in order: connection file, rules, check. Paste the command shown there into Claude Code (`/mergeguard:setup <id>`) and Claude reads the source and the two branches, drafts the connection file, starts one branch to test it, and suggests rule candidates. Drafts and candidates are marked "AI 초안" (AI draft) and "AI가 제안한 후보" (suggested by AI) on the screen and are used for checks only after a person reads and approves them. On this path the AI work is done by your own Claude Code. The server calls an AI only when you connected one on "연결" and handed it the work yourself on the screen.
 - You do not need Claude Code. If you connected an AI on "연결", hand it the work on the screen. The plugin (section 2) is not needed on this path.
@@ -85,6 +85,8 @@ Start the server, put `https://github.com/owner/repository` into "GitHub 저장�
   - The connection test runs that repository's build and its own tests on this computer (see the `runTests` note below), once per branch and again after every fix.
   - A connection file that a person wrote or approved is never overwritten. A small model may fail to write a connection file in the right format; that ends as a failure and the skeleton stays as it was.
 - If the repository has `mergeguard/adapter.json`, that file is used. If not, the JSON API addresses are found in the source and a skeleton is created at `server/projects/<id>/adapter.json`. The skeleton has empty request bodies and example input, so it cannot check anything as is, and the project screen says so. To fill it in without AI, open "화면에서 직접 쓰기" (Write it on the screen) in step 1 of the project screen. It is a form. "저장소에서 찾은 주소" (Addresses found in the repository) lists the addresses found in the source of every branch, including ones that exist on only one branch, and says which branches have each. Pressing "요청으로 넣기" (Add as a request) fills the body fields from the request type, creates input values of the same names with examples, and, for an address that exists on only one side, adds the feature entry (`features`) as well. "빈 본문 채우기" (Fill empty bodies) fills the skeleton's empty bodies in one go. Adjust the example values and the order, then press "저장" (Save). The form builds the input format (`inputSchema`) and the example input (`exampleInput`). Items the form does not cover, such as a login header or a database to start alongside, go in "JSON으로 직접 고치기" (Edit as JSON) below it, using the table below. The form leaves those items alone. If the format is wrong it is not saved and each wrong place is listed. Once saved it counts as a file you wrote and is used for checks without a separate approval. After saving, "이 브랜치로 연결 시험" (Test the connection with this branch) in the same place really starts one branch and sends the example input (no AI is called; the repository's build runs on this computer). You can also edit that file in an editor, or open Claude Code in the cloned folder and use `/mergeguard:setup`. Edits show up on the project screen right away.
+- Addresses are found in multi-module repositories and in projects that sit in a subfolder too. If the top of the repository has no build files and only subfolders do, choose one in "점검할 폴더" (Folder to check) at the top of the form. The chosen folder becomes `projectDir` in the connection file, and only that folder's addresses are listed. If there is only one to choose, it is already chosen. A multi-module repository that builds from the top has nothing to choose.
+- If the repository has `mergeguard/rules.json`, the rules you do not have yet are shown under "지켜야 할 규칙" (Rules to keep). Pressing "초안으로 넣기" (Add as drafts) makes them drafts; they are used for the verdict only after you read and approve them. You can add them once the connection file is done. A rule whose id you already have is not changed.
 - When new branches or commits are pushed, press "GitHub에서 다시 받기" (Fetch from GitHub again) on the project screen. If you edited files in the cloned folder, it stops instead of overwriting them.
 - Fetching runs no code. Builds and runs happen when you start a connection test or a check (see the `runTests` note below).
 
@@ -99,6 +101,8 @@ If you start without Claude Code, first create a skeleton in the repository fold
 ```bash
 mergeguard init
 ```
+
+If several subfolders hold projects, choose one: `mergeguard init --project-dir services/order`.
 
 ### The connection file `adapter.json`
 
@@ -170,6 +174,8 @@ mergeguard register
 ```
 
 If the connection file is outside the repository, add `--adapter <path>` the first time. After editing the file, register again with the same command. `mergeguard doctor <ID>` tells you what is missing.
+
+You can register before there is a connection file. In that case open the address it prints and fill the file in under "화면에서 직접 쓰기" (Write it on the screen) on the project screen. If the repository has a rule file (`mergeguard/rules.json`), the command says so too.
 
 Before running four versions, build and start a single branch and send the example input to see whether the connection is right. It takes about 30 seconds.
 

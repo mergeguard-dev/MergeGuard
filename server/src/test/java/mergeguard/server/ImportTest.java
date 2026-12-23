@@ -371,6 +371,8 @@ class ImportTest {
         assertTrue(in.getMessage().contains("로그인한 GitHub 계정"), in.getMessage());
         assertEquals("IMPORT", RepoImporter.explain("fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com", false).code());
         assertEquals("IMPORT", RepoImporter.explain("fatal: something else", false).code());
+        assertEquals("IMPORT_AUTH", RepoImporter.explain("fatal: unable to access 'https://github.com/a/b/': The requested URL returned error: 403", false).code());
+        assertEquals("IMPORT", RepoImporter.explain("fatal: unable to access 'https://github.com/a/app-403/': Could not resolve host: github.com", false).code());
     }
 
     @Test
@@ -429,14 +431,12 @@ class ImportTest {
         assertEquals(1, none.size(), none.toString());
         assertTrue(none.get(0).contains("빌드 파일"), none.toString());
 
-        // 프로젝트가 하위 폴더에 있으면 그 폴더 이름과 연결 파일에 적을 것을 알려 준다.
+        // 프로젝트가 하위 폴더에 있어도 된다.
         Path nested = Files.createDirectories(TMP.resolve("guide-repo/complete"));
         Files.writeString(nested.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>\n");
         Files.writeString(Files.createDirectories(nested.resolveSibling("initial")).resolve("pom.xml"), "<project/>\n");
         assertEquals(List.of("complete", "initial"), RepoImporter.projectFolders(nested.getParent()));
-        List<String> sub = RepoImporter.unsupported(nested.getParent(), reg);
-        assertEquals(1, sub.size(), sub.toString());
-        assertTrue(sub.get(0).contains("complete, initial") && sub.get(0).contains("\"projectDir\": \"complete\""), sub.toString());
+        assertEquals(List.of(), RepoImporter.unsupported(nested.getParent(), reg), "하위 폴더는 양식에서 고르면 되므로 점검할 수 없는 저장소가 아니다");
 
         Path noWrapper = Files.createDirectories(TMP.resolve("no-wrapper"));
         Files.writeString(noWrapper.resolve("build.gradle"), "plugins { id 'org.springframework.boot' }\n");
@@ -477,5 +477,63 @@ class ImportTest {
                 "repo", UPSTREAM.toString(), "example", true)));
         assertTrue(registry.find("demo-ex").orElseThrow().example());
         assertTrue(registry.find("notice-lab").orElseThrow().example());
+    }
+
+    @Test
+    void 주소에_적힌_하위_폴더를_고르고_저장소의_규칙_파일은_초안으로_넣는다() throws Exception {
+        Path up = Files.createDirectories(TMP.resolve("guide-upstream"));
+        TestRepos.git(up, "init", "-q", "-b", "main");
+        for (String d : List.of("complete", "initial")) {
+            Files.writeString(Files.createDirectories(up.resolve(d)).resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>\n");
+            Path pkg = Files.createDirectories(up.resolve(d + "/src/main/java/api"));
+            Files.copy(UPSTREAM.resolve("src/main/java/api/OrderController.java"), pkg.resolve("OrderController.java"));
+        }
+        Files.writeString(Files.createDirectories(up.resolve("mergeguard")).resolve("rules.json"),
+                "[{\"requirement\":\"주문 금액은 음수가 될 수 없다\",\"rule\":{\"id\":\"PRICE\",\"title\":\"금액은 0 이상\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"price\",\"op\":\">=\",\"right\":0}}]");
+        TestRepos.git(up, "add", ".");
+        TestRepos.git(up, "commit", "-q", "-m", "guide");
+        TestRepos.git(up, "branch", "feature/a");
+        importer.remote = url -> up.toString();
+        String self = "http://127.0.0.1:" + env.getProperty("local.server.port");
+
+        // 폴더를 적지 않으면 두 앱의 주소를 섞지 않고 고르게 둔다
+        Map<String, Object> plain = importer.importRepo("https://github.com/acme/guide");
+        assertEquals("none", plain.get("adapter"), plain.toString());
+        assertEquals(List.of("complete", "initial"), plain.get("projectDirs"));
+        assertEquals(List.of(), plain.get("unsupported"));
+        JsonNode scan = JSON.readTree(get("/api/projects/guide/adapter/scan").body());
+        assertFalse(scan.path("rootBuild").asBoolean());
+        assertEquals("[\"complete\",\"initial\"]", scan.path("projectDirs").toString());
+        assertTrue(scan.path("projectDir").isNull());
+
+        // 브라우저 주소의 폴더. 브랜치 이름에 /가 있어도, 폴더 안쪽까지 연 주소여도 된다
+        Map<String, Object> chosen = importer.importRepo("https://github.com/acme/guide/tree/feature/a/complete/src/main?tab=readme");
+        assertEquals("skeleton", chosen.get("adapter"), chosen.toString());
+        ProjectRegistry.Project p = registry.find("guide").orElseThrow();
+        assertEquals("complete", custom.adapter(p).value().projectDir());
+        assertEquals("complete", JSON.readTree(get("/api/projects/guide/adapter/scan").body()).path("projectDir").asString());
+
+        // 규칙 파일: 연결 파일을 마치기 전에는 넣지 않고, 화면에서 누른 것만 받는다
+        JsonNode offer = JSON.readTree(get("/api/projects/guide").body()).path("repoRules");
+        assertEquals("[\"주문 금액은 음수가 될 수 없다\"]", offer.path("fresh").toString(), offer.toString());
+        assertTrue(post("/api/projects/guide/rules/from-repo", "{}", self).body().contains("ADAPTER_NOT_READY"));
+        assertEquals(200, post("/api/projects/guide/adapter", "{\"adapter\":" + ADAPTER + "}", self).statusCode());
+        assertEquals(403, post("/api/projects/guide/rules/from-repo", "{}", null).statusCode());
+        HttpResponse<String> added = post("/api/projects/guide/rules/from-repo", "{}", self);
+        assertEquals(200, added.statusCode(), added.body());
+        JsonNode rule = JSON.readTree(added.body()).path("rules").path("rules").get(0);
+        assertEquals("pending", rule.path("decision").path("status").asString(), "승인은 사람이 따로 한다");
+        assertEquals(0, JSON.readTree(added.body()).path("refused").size());
+        assertEquals(0, JSON.readTree(get("/api/projects/guide").body()).path("repoRules").path("fresh").size());
+    }
+
+    @Test
+    void 다시_불러와도_승인_전의_AI_초안은_초안으로_남는다() throws Exception {
+        importer.remote = url -> UPSTREAM.toString();
+        importer.importRepo("https://github.com/acme/again");
+        ProjectRegistry.Project p = registry.find("again").orElseThrow();
+        custom.proposeAdapter(p, JSON.readTree(ADAPTER), JSON.readTree("{\"tool\":\"t\"}"), null);
+        importer.importRepo("https://github.com/acme/again");
+        assertEquals("ai-draft", custom.adapterState(p).get("source"));
     }
 }

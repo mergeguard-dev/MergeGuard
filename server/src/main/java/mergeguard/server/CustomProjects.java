@@ -39,7 +39,7 @@ public class CustomProjects {
     public ParseResult<Adapter> adapter(ProjectRegistry.Project p) {
         Path f = p.dir() == null ? null : p.dir().resolve("adapter.json");
         if (f == null || !Files.isRegularFile(f)) {
-            return new ParseResult<>(null, List.of("연결 파일 adapter.json이 없습니다. server/bin/mergeguard register로 다시 등록하세요"));
+            return new ParseResult<>(null, List.of("연결 파일이 없습니다. 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 채우세요"));
         }
         try {
             return Adapter.parse(Files.readString(f));
@@ -393,6 +393,47 @@ public class CustomProjects {
         return n;
     }
 
+    /** 저장소에 들어 있는 규칙 파일과, 그 가운데 아직 이 프로젝트에 없는 규칙. */
+    public synchronized RepoRules repoRules(ProjectRegistry.Project p) {
+        java.util.Set<String> have = new java.util.HashSet<>();
+        read(p).forEach(r -> have.add(r.path("id").asString("")));
+        return RepoRules.read(p.repo(), have);
+    }
+
+    /**
+     * 저장소 규칙 파일의 새 규칙을 초안으로 넣는다. 이미 있는 id는 건드리지 않는다(사람이 승인하거나 거절한 결정을 저장소의 파일이 바꾸지 못한다).
+     *
+     * @return 형식이나 연결 파일과 맞지 않아 넣지 못한 것
+     */
+    public synchronized List<RepoRules.Refused> draftRepoRules(ProjectRegistry.Project p) {
+        RepoRules file = repoRules(p);
+        if (file.fresh().isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_REPO_RULES", file.problem() != null ? file.problem()
+                    : "저장소의 " + CiExport.RULES + "에 새로 넣을 규칙이 없습니다");
+        }
+        String block = adapterBlock(p);
+        ParseResult<Adapter> a = adapter(p);
+        if (block != null || !a.ok()) {
+            // 규칙이 가리키는 표와 단계는 연결 파일에 있다. 연결 파일이 없으면 맞는지 볼 수 없다
+            throw new ApiException(HttpStatus.CONFLICT, "ADAPTER_NOT_READY", block != null ? block : "연결 파일을 먼저 마쳐야 규칙을 넣을 수 있습니다", a.errors());
+        }
+        List<RepoRules.Refused> refused = new ArrayList<>();
+        ObjectNode by = JSON.createObjectNode().put("tool", "repo").putNull("model");
+        for (JsonNode r : file.fresh()) {
+            try {
+                draft(p, r.path("requirement").isString() ? r.path("requirement").asString() : null, r.path("rule"), by);
+            } catch (ApiException e) {
+                refused.add(new RepoRules.Refused(RepoRules.id(r), e.details().isEmpty() ? e.getMessage() : String.join(" / ", e.details())));
+            }
+        }
+        return refused;
+    }
+
+    /** GitHub 주소에 적혀 있던 하위 폴더(…/tree/main/complete). 없으면 null */
+    public String importedFolder(ProjectRegistry.Project p) {
+        return meta(p).path("projectDir").asString(null);
+    }
+
     /** 지나간 일을 남길 수 있는 만큼. 넘으면 오래된 것부터 버린다 */
     private static final int MAX_HISTORY = 20;
 
@@ -558,7 +599,7 @@ public class CustomProjects {
                 : maven ? where + (Files.isRegularFile(root.resolve("mvnw")) ? "Maven Wrapper 있음" : "Maven 프로젝트(pom.xml). 이 PC의 mvn으로 빌드합니다")
                 : sub != null ? "연결 파일의 projectDir(" + sub + ") 폴더에 gradlew도 pom.xml도 없습니다. 지금 꺼내 둔 브랜치에 그 폴더가 있는지, 폴더 이름이 맞는지 확인하세요"
                 : !nested.isEmpty() ? "저장소 최상위에 gradlew도 pom.xml도 없습니다. 하위 폴더 " + String.join(", ", nested)
-                        + " 에 빌드 파일이 있습니다. 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 점검할 폴더를 적으면 그 폴더에서 빌드합니다"
+                        + " 에 빌드 파일이 있습니다. 연결 파일 양식의 \"점검할 폴더\"에서 고르거나 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 적으면 그 폴더에서 빌드합니다"
                 : "저장소 최상위에 gradlew도 pom.xml도 없습니다. Gradle Wrapper(gradle wrapper로 만들 수 있음)나 Maven을 쓰는 Spring Boot 프로젝트를 실행합니다");
         if (p.custom()) {
             ParseResult<Adapter> a = adapter(p);
@@ -570,9 +611,9 @@ public class CustomProjects {
                 // 자동으로 만든 뼈대는 형식은 맞지만 요청 본문과 입력이 비어 있어 그대로는 점검이 뜻이 없다.
                 add(out, "adapter", false, "작성 필요: 내용 없는 뼈대입니다. 요청 본문과 입력 형식, 예시 입력을 채워야 점검할 수 있습니다: " + adapterFile
                         + " (AI 없이는 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 채웁니다. 항목의 뜻은 docs/QUICKSTART.md의 표에 있습니다. Claude Code를 쓴다면 저장소 폴더에서 /mergeguard:setup에 맡겨도 됩니다)");
-            } else if (p.origin() != null && adapterFile != null && !Files.isRegularFile(adapterFile)) {
-                add(out, "adapter", false, "연결 파일이 없습니다. 저장소에서 JSON API 주소를 찾지 못해 뼈대를 만들지 못했습니다. 직접 써서 여기에 두세요: "
-                        + adapterFile + " (형식은 docs/QUICKSTART.md)");
+            } else if (adapterFile != null && !Files.isRegularFile(adapterFile)) {
+                add(out, "adapter", false, "연결 파일이 없습니다. 프로젝트 화면의 \"화면에서 직접 쓰기\"에서 저장소에서 찾은 주소를 골라 채우세요"
+                        + " (Claude Code를 쓴다면 저장소 폴더에서 /mergeguard:setup에 맡겨도 됩니다. 직접 쓴 파일은 여기에 둡니다: " + adapterFile + ")");
             } else {
                 add(out, "adapter", a.ok(), a.ok() ? "연결 파일 정상, 요청 단계 " + a.value().steps().size() + "개"
                         + (a.value().fileFeatures() ? ", 저장소 코드 변경 없이 연결" : ", 앱의 연결 코드 사용")
@@ -737,6 +778,7 @@ public class CustomProjects {
                 + (f.whenText() == null ? "" : " 안의 \"" + f.whenText() + "\"")).toList());
         if (p.custom()) {
             m.put("adapterState", adapterState(p));
+            m.put("repoRules", repoRules(p).view());
         }
         m.put("checks", checks(p, branches));
         return m;

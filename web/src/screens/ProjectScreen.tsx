@@ -113,6 +113,7 @@ export function ProjectScreen({ id }: { id: string }) {
         {rules?.editable && (
           <>
             <p className="block-detail">초안은 AI가 쓰거나 직접 써 넣을 수 있고, 사람이 승인한 규칙만 판정에 씁니다. 승인한 뒤에도 승인을 취소하거나 고치거나 지울 수 있습니다.</p>
+            <RepoRulesOffer id={id} d={d} ready={adapterOk} onDone={onRules} />
             {rules.rules.length === 0 ? <Empty title="아직 규칙 초안이 없습니다" /> : rules.rules.map((r) => <RuleRow key={r.id} projectId={id} r={r} onChange={onRules} onEdit={d?.adapterState && (d.observe?.length ?? 0) > 0 ? startEdit : undefined} />)}
             {d?.adapterState && (d.observe?.length ?? 0) > 0 && (
               <div id="rule-form">
@@ -301,6 +302,60 @@ function Prepare({
         </li>
       </ol>
     </section>
+  )
+}
+
+/** 저장소에 규칙 파일이 있으면 초안으로 넣을지 묻는다. 규칙은 연결 파일의 표를 가리키므로 연결 파일을 마친 뒤에 넣는다 */
+function RepoRulesOffer({ id, d, ready, onDone }: { id: string; d: ProjectDetail | null; ready: boolean; onDone: (s: RuleSet) => void }) {
+  const api = useApi()
+  const [err, setErr] = useState<Error | null>(null)
+  const [refused, setRefused] = useState<{ id: string | null; reason: string }[]>([])
+  const r = d?.repoRules
+  if (!r || !api.draftRepoRules) return null
+  if (r.problem)
+    return (
+      <p className="af-warn" role="status">
+        {r.problem}. 고친 뒤 이 화면을 다시 여세요.
+      </p>
+    )
+  if (r.fresh.length === 0) return null
+  const add = async () => {
+    setErr(null)
+    try {
+      const x = await api.draftRepoRules!(id)
+      setRefused(x.refused)
+      onDone(x.rules)
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
+  return (
+    <div className="prep-body" role="group" aria-label="저장소의 규칙 파일">
+      <p>
+        <strong>저장소에 규칙 파일이 있습니다.</strong> <code>{r.file}</code>에 아직 여기에 없는 규칙이 {r.fresh.length}개 있습니다. 초안으로 넣을까요? 넣은 뒤 읽고 승인해야 판정에 쓰입니다.
+      </p>
+      <ul>
+        {r.fresh.map((x, i) => (
+          <li key={i}>{x}</li>
+        ))}
+      </ul>
+      <div className="proposal-actions">
+        <ActionButton run={add} busyLabel="넣는 중…" className="btn btn-primary btn-sm" disabled={!ready}>
+          초안으로 넣기
+        </ActionButton>
+        {!ready && <span className="dim">위 1단계의 연결 파일을 마치면 넣을 수 있습니다</span>}
+      </div>
+      {refused.length > 0 && (
+        <ul className="af-todo" aria-label="넣지 못한 규칙">
+          {refused.map((x, i) => (
+            <li key={i}>
+              {x.id ?? '이름 없는 규칙'}: {x.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {err && <ErrorBox error={err} title="넣지 못했습니다" />}
+    </div>
   )
 }
 

@@ -5,13 +5,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -133,8 +135,12 @@ final class AdapterScaffold {
         };
     }
 
-    /** @param htmlOnly JSON을 돌려주지 않는 화면용 컨트롤러에서 찾은 주소 수 */
-    record Scan(List<Endpoint> endpoints, int htmlOnly) {
+    /**
+     * @param htmlOnly   JSON을 돌려주지 않는 화면용 컨트롤러에서 찾은 주소 수
+     * @param projectDir 주소를 찾은 하위 프로젝트 폴더. 저장소 맨 위에서 빌드하면 null
+     * @param choices    하위 프로젝트가 여럿이라 고르지 못했을 때 그 폴더들. 이때 endpoints는 비어 있다
+     */
+    record Scan(List<Endpoint> endpoints, int htmlOnly, String projectDir, List<String> choices) {
     }
 
     private static final Pattern CLASS_PREFIX = Pattern.compile("@RequestMapping\\s*\\(\\s*(?:(?:value|path)\\s*=\\s*)?\"([^\"]*)\"");
@@ -146,26 +152,40 @@ final class AdapterScaffold {
     private AdapterScaffold() {
     }
 
-    static Scan scan(Path repo) throws IOException {
-        List<Endpoint> found = new ArrayList<>();
-        int html = 0;
-        Path root = repo.resolve("src/main");
-        if (!Files.isDirectory(root)) {
-            return new Scan(found, 0);
-        }
-        List<Path> files;
-        try (Stream<Path> walk = Files.walk(root, 30)) {
-            files = walk.filter(p -> p.toString().endsWith(".java") || p.toString().endsWith(".kt"))
-                    .filter(Files::isRegularFile).sorted().limit(MAX_FILES).toList();
-        }
-        for (Path f : files) {
-            if (Files.size(f) > 1_000_000) {
+    /**
+     * 작업 폴더의 어느 깊이에 있는 src/main이든 읽는다. 빌드 파일이 하위 폴더에만 있으면 그 폴더의 주소만 담는다:
+     * 서로 다른 앱의 주소가 한 연결 파일에 섞이면 점검이 되지 않는다.
+     *
+     * @param wanted 사람이 고른 하위 프로젝트 폴더. 없으면 null이고, 고를 것이 하나뿐이면 그것으로 정한다
+     */
+    static Scan scan(Path repo, String wanted) throws IOException {
+        List<String> all = ProjectFolders.files(repo);
+        ProjectFolders folders = ProjectFolders.of(all);
+        Map<String, List<Endpoint>> found = new TreeMap<>();
+        Map<String, Integer> html = new HashMap<>();
+        for (String f : all.stream().filter(ProjectFolders::mainSource).limit(MAX_FILES).toList()) {
+            Path file = repo.resolve(f);
+            if (Files.size(file) > 1_000_000) {
                 continue;
             }
-            String src = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
-            html += parse(repo.relativize(f).toString().replace('\\', '/'), src, found);
+            String owner = wanted != null && f.startsWith(wanted + "/") ? wanted : folders.owner(f);
+            String key = owner == null ? "" : owner;
+            List<Endpoint> here = found.computeIfAbsent(key, k -> new ArrayList<>());
+            html.merge(key, parse(f, new String(Files.readAllBytes(file), StandardCharsets.UTF_8), here), Integer::sum);
         }
-        return new Scan(found, html);
+        String dir = wanted == null ? "" : wanted;
+        if (wanted == null && (!folders.root() || found.getOrDefault("", List.of()).isEmpty())) {
+            List<String> withApi = folders.sub().stream().filter(d -> !found.getOrDefault(d, List.of()).isEmpty()).toList();
+            // 주소를 찾은 폴더가 하나뿐이면 그것으로 정한다. 어디에도 없고 맨 위에서 빌드할 수 있으면 맨 위로 둔다
+            List<String> choices = withApi.isEmpty() && !folders.root() ? folders.sub() : withApi;
+            if (choices.size() > 1) {
+                return new Scan(List.of(), html.values().stream().mapToInt(Integer::intValue).sum(), null, choices);
+            }
+            if (choices.size() == 1) {
+                dir = choices.get(0);
+            }
+        }
+        return new Scan(found.getOrDefault(dir, List.of()), html.getOrDefault(dir, 0), dir.isEmpty() ? null : dir, List.of());
     }
 
     /**
@@ -213,6 +233,9 @@ final class AdapterScaffold {
     static ObjectNode skeleton(Scan scan) {
         JsonMapper json = JsonMapper.builder().build();
         ObjectNode root = json.createObjectNode().put("schemaVersion", 1);
+        if (scan.projectDir() != null) {
+            root.put("projectDir", scan.projectDir());
+        }
         ArrayNode steps = root.putArray("steps");
         ArrayNode observe = root.putArray("observe");
         Set<String> names = new HashSet<>();
