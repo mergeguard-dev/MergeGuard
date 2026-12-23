@@ -1,4 +1,4 @@
-import { ApiError, type MergeGuardApi, type SystemInfo } from './client'
+import { ApiError, type DockerState, type MergeGuardApi, type SystemInfo } from './client'
 import type { AdapterState, CiExportBundle, TrialState, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName } from './types'
 import type { AdapterScanResult } from '../model/adapterForm'
 
@@ -48,6 +48,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     getProject: (id) => optional<ProjectDetail>(`/api/projects/${enc(id)}`),
     getRules: (id) => optional<RuleSet>(`/api/projects/${enc(id)}/rules`),
     getSystem: () => optional<SystemInfo>('/api/system'),
+    getDocker: () => optional<DockerState>('/api/system/docker'),
     setWeakIsolation: (confirm) => post<SystemInfo>('/api/system/weak-isolation', { confirm }),
     importRepo: (url) => post<ImportResult>('/api/projects/import', { url }),
     removeProject: (id) => request<{ id: string; removed: boolean }>(`/api/projects/${enc(id)}`, { method: 'DELETE' }),

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import App from '../App'
@@ -96,4 +96,30 @@ it('Git이 있는 서버에서는 Git 안내를 띄우지 않는다', async () =
   render(<App api={api} />)
   expect(await screen.findByText('프로젝트 추가')).toBeInTheDocument()
   expect(screen.queryByText('Git이 필요합니다.')).not.toBeInTheDocument()
+})
+
+it('켠 뒤에 Docker가 꺼지면 점검하는 화면에서 알리고, 다시 연결되면 알림을 거둔다', async () => {
+  window.location.hash = '#/'
+  let available = false
+  const api = fakeApi({}, [], {
+    listAnalyses: async () => [],
+    getSystem: async () => ({ cli: '/w/mergeguard', plugin: '/w/plugin', isolation: 'docker' }),
+    getDocker: async () => ({ needed: true, available }),
+  })
+  render(<App api={api} />)
+  expect(await screen.findByText('Docker에 연결할 수 없습니다.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '자세한 안내' }).getAttribute('href')).toBe('#/help/errors/ISOLATION_UNAVAILABLE')
+  available = true
+  document.dispatchEvent(new Event('visibilitychange'))
+  await waitFor(() => expect(screen.queryByText('Docker에 연결할 수 없습니다.')).not.toBeInTheDocument())
+})
+
+it('Docker를 쓰지 않는 약한 격리거나 상태를 모르면 Docker 알림을 띄우지 않는다', async () => {
+  window.location.hash = '#/'
+  for (const getDocker of [async () => ({ needed: false, available: null }), async () => null, async () => Promise.reject(new Error('끊김'))]) {
+    const view = render(<App api={fakeApi({}, [], { listAnalyses: async () => [], getDocker })} />)
+    expect(await screen.findByText('프로젝트 추가')).toBeInTheDocument()
+    expect(screen.queryByText('Docker에 연결할 수 없습니다.')).not.toBeInTheDocument()
+    view.unmount()
+  }
 })
