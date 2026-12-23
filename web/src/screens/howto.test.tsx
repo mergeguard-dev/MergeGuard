@@ -23,7 +23,7 @@ it('사용법마다 영상 파일이 있고, 남는 영상도 문서에서 빠�
     expect(/^[a-z-]+$/.test(x.id)).toBe(true)
     expect(existsSync(join(VIDEOS, `${x.id}.mp4`))).toBe(true)
     expect(x.steps.length).toBeGreaterThan(1)
-    expect(doc).toContain(`web/public/howto/${x.id}.mp4`)
+    expect(doc).toContain(`#/howto/${x.id})`)
     expect(doc).toContain(x.title.ko)
   }
 })
