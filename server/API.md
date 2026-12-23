@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.10)
+# MergeGuard 실행 서버 API (v1.11)
+
+v1.11 (2026-12-23): 하위 폴더의 프로젝트 고르기(`/adapter/scan`의 `rootBuild`, `projectDirs`), 저장소의 규칙 파일을 초안으로 넣기(`POST /api/projects/{id}/rules/from-repo`). "연결 파일 양식이 쓰는 것"과 "저장소의 규칙 파일 (v1.11)" 참고.
 
 v1.10 (2026-12-22): 끝난 점검 기록 지우기(`DELETE /api/runs/{runId}`)와 시작 전 분석 지우기(`DELETE /api/analyses/{id}`), 돌고 있는 점검 취소(`POST /api/runs/{runId}/cancel`). 맨 아래 "점검 기록 지우기 (v1.10)" 참고.
 
@@ -534,7 +536,15 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 ## 연결 파일 양식이 쓰는 것 (v1.10)
 
 - `GET /api/projects/{id}/adapter/scan` → `{"branches": [읽은 브랜치], "truncated": false, "endpoints": [{"method", "path", "file", "branches": [이 주소가 있는 브랜치], "body": [{"name", "kind"}], "feature": {"whenFile", "whenText"} | null}]}`. 저장소의 모든 로컬 브랜치(20개까지, 넘으면 `truncated`)에서 JSON API 주소를 찾는다. git으로 각 브랜치 끝의 소스를 글자로만 읽고 체크아웃, 빌드, 실행은 하지 않는다. `body`는 `@RequestBody` 타입의 필드(record, 클래스의 인스턴스 필드, 코틀린 data class)이고 `kind`는 `integer`, `number`, `boolean`, `string`, `array`, `object` 가운데 하나다. 읽지 못하면 빈 목록이다. `feature`는 일부 브랜치에만 있는 주소에 붙는 기능 구분 제안으로, 그 주소가 없는 브랜치에 그 파일이 없으면 `whenFile`만, 있으면 주소 표시의 글자를 `whenText`로 함께 준다. 연결 파일을 쓰지 않는 예제 프로젝트는 409 `ADAPTER_FIXED`.
+  - v1.11: 어느 깊이의 `src/main`이든 읽는다(여러 모듈, 하위 폴더). `rootBuild`는 저장소 맨 위에서 빌드할 수 있는지(gradlew나 pom.xml), `projectDirs`는 따로 빌드하는 하위 폴더(gradlew가 있는 폴더, 위쪽에 pom.xml이 없는 pom.xml 폴더. 최대 50개)다. `endpoints[].projectDir`은 그 주소가 속한 하위 폴더이고 맨 위의 것이면 `null`이다. 앱이 다르므로 같은 주소라도 폴더마다 따로 나온다. 맨 위의 `projectDir`은 불러올 때 주소에 적혀 있던 폴더(`…/tree/main/complete`), 없으면 `null`.
 - `GET /api/projects/{id}/trial`의 응답에 `observed`: `[{"table", "count", "fields": [필드 이름], "rows": [행]}]`. 연결 시험이 읽은 표다. `rows`는 실행기가 알려 준 앞의 몇 행(지금은 3행까지)이고 `count`가 전체 행 수다. `output`에서는 JVM이 켜질 때 쓰는 줄(`Picked up …`)을 뺀다.
+
+## 저장소의 규칙 파일 (v1.11)
+
+- `GET /api/projects/{id}`의 `repoRules`: 저장소 작업 폴더의 `mergeguard/rules.json`(GitHub Action이 읽는 파일). `{"file", "total": 적힌 규칙 수, "fresh": [아직 이 프로젝트에 없는 규칙의 요구사항], "problem": 읽지 못한 이유 | null}`. 파일이 없으면 `null`. 저장소 밖을 가리키는 링크는 따라가지 않는다.
+- `POST /api/projects/{id}/rules/from-repo` 본문 `{}`: `fresh`의 규칙을 초안(`pending`)으로 넣는다. `draftedBy`는 `{"tool": "repo", "model": null}`. 승인은 지금처럼 사람이 따로 한다. 같은 id의 규칙이 이미 있으면 어떤 상태든 건드리지 않는다. 응답 `{"rules": 규칙 목록, "refused": [{"id", "reason"}]}`. 화면에서 보낸 것만 받는다(403 `FORBIDDEN_ORIGIN`).
+  - 오류: 409 `ADAPTER_NOT_READY`(규칙은 연결 파일의 표를 가리키므로 연결 파일이 먼저다), 409 `NO_REPO_RULES`.
+
 ## 점검 기록 지우기 (v1.10)
 
 `DELETE /api/runs/{runId}` → `204`. 끝난 점검(`done`, `failed`)의 기록 폴더(입력 사본, 실행기 기록, 로그)를 통째로 지운다. 되돌릴 수 없다.
