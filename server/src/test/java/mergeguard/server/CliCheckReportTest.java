@@ -88,6 +88,23 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 설명되지_않은_거절_때문에_미룬_판정은_환경_문제라고_하지_않고_할_일을_적는다() {
+        String note = "{\"failedAfterMerge\":[{\"step\":\"확정\",\"before\":{\"B\":\"200\"},\"merged\":\"409\",\"rules\":[],"
+                + "\"confirm\":{\"id\":\"REFUSAL_OK_1\",\"type\":\"refusalExpected\"}}]}";
+        assertEquals(3, report(run("INCONCLUSIVE", "[\"MERGED:REFUSED_AFTER_MERGE(요청 \\\"확정\\\" 응답 409)\"]", note)), out());
+        assertTrue(out().contains("결과: 판정 보류(INCONCLUSIVE). 브랜치에서 되던 요청이 합친 뒤에 거절됐습니다."), out());
+        assertTrue(out().contains("이유: MERGED: REFUSED_AFTER_MERGE(요청 \"확정\" 응답 409)"), out());
+        assertTrue(out().contains("왜 생겼나: 합치기 전 브랜치에서는 되던 요청을"), out());
+        assertTrue(out().contains("{\"requirement\":\"\",\"rule\":{\"id\":\"REFUSAL_OK_1\""), out());
+        assertFalse(out().contains("점검 환경의 문제입니다") || out().contains("판정에 쓰지 않아"), out());
+
+        // 다른 버전의 빌드 실패까지 있으면 거절만의 문제가 아니다
+        bytes.reset();
+        assertEquals(3, report(run("INCONCLUSIVE", "[\"B:BUILD_FAILED\",\"MERGED:REFUSED_AFTER_MERGE\"]", note)), out());
+        assertTrue(out().contains("네 버전을 비교하지 못했습니다"), out());
+    }
+
+    @Test
     void 정상으로_확인한_거절은_확인_필요로_바꾸지_않지만_적는다() {
         String base = "{\"failedAfterMerge\":[{\"step\":\"주문\",\"before\":{\"A\":\"201\",\"B\":\"201\"},\"merged\":\"409\",\"rules\":[],%s}]}";
         assertEquals(0, report(run("PASS", "[]", base.formatted("\"expectedBy\":[{\"id\":\"REFUSAL_OK_1\",\"title\":\"재고는 하나뿐\"}]"))), out());

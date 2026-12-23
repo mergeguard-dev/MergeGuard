@@ -25,7 +25,16 @@ public final class CustomJudge {
     }
 
     public static Judgement judge(ParseResult<CustomCase> input, List<Rule> approved, Map<Version, CustomObservation> observations) {
-        // 거절을 정상으로 확인한 기록은 판정에 쓰지 않는다. 그것만 있으면 검사할 규칙이 없는 것이다.
+        return judge(input, approved, observations, Map.of());
+    }
+
+    /**
+     * @param refusals 버전 → 합치기 전 브랜치에서는 되던 요청이 거절된 것 가운데 아무도 설명하지 않은 것(accept에 없고, succeeds 규칙이 보지 않고,
+     *                 사람이 정상이라고 확인하지 않았다). 남은 요청과 관측으로 규칙은 검사하되, 이것이 있으면 통과라고 하지 않는다.
+     */
+    public static Judgement judge(ParseResult<CustomCase> input, List<Rule> approved, Map<Version, CustomObservation> observations,
+            Map<Version, List<String>> refusals) {
+        // 거절을 정상으로 확인한 기록으로는 위반을 찾지 않는다. 그것만 있으면 검사할 규칙이 없는 것이다.
         List<Rule> rules = approved.stream().filter(Rule::judges).toList();
         if (!input.ok()) {
             return new Judgement(new Verdict(Outcome.INVALID_INPUT, List.of(), input.errors(), List.of()), Map.of());
@@ -69,7 +78,17 @@ public final class CustomJudge {
             merged.responses().entrySet().stream().filter(e -> CustomObservation.SKIPPED.equals(e.getValue()))
                     .map(Map.Entry::getKey).sorted().forEach(s -> reasons.add("STEP_NOT_RUN:" + s));
         }
-        return new Judgement(reasons.isEmpty() ? VerdictClassifier.classify(found) : inconclusive(reasons), found);
+        Verdict verdict = reasons.isEmpty() ? VerdictClassifier.classify(found) : null;
+        // 이미 찾은 위반은 거절이 있었다고 숨기지 않는다. 통과나 "고친 브랜치에서 사라짐"만 거절 때문에 말할 수 없다.
+        boolean clean = verdict == null || verdict.outcome() == Outcome.PASS;
+        boolean fixed = clean || verdict.fixedOnlyViolations().isEmpty()
+                && verdict.findings().stream().allMatch(f -> Boolean.TRUE.equals(f.resolvedInFixed()));
+        for (Version v : versions) {
+            if (v == Version.FIXED ? fixed : clean) {
+                refusals.getOrDefault(v, List.of()).forEach(r -> reasons.add(v + ":" + ObservationStatus.REFUSED_AFTER_MERGE + "(" + r + ")"));
+            }
+        }
+        return new Judgement(reasons.isEmpty() ? verdict : inconclusive(reasons), found);
     }
 
     private static Verdict inconclusive(List<String> reasons) {

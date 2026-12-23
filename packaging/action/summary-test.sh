@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP:?}"' EXIT
-printf '점검 R20261221-142120-c18a 시작\n결과: 규칙 위반 3건\n코드 ```울타리``` 가 든 줄\n자세히: http://127.0.0.1:8080/#/runs/R20261221-142120-c18a\n' > "$TMP/out.txt"
+printf '점검 R20261221-142120-c18a 시작\n결과: 규칙 위반 3건\n코드 ```울타리``` 가 든 줄\n서버가 켜져 있으면 화면에서도 볼 수 있습니다: http://127.0.0.1:8080/#/help/errors/ENVIRONMENT_ERROR\n결과는 화면에서 확인하세요: http://127.0.0.1:8080/#/runs/R1\n자세히: http://127.0.0.1:8080/#/runs/R20261221-142120-c18a\n' > "$TMP/out.txt"
 FAILED=0
 has() { # has <이름> <글> <있어야 할 글자>
   if ! grep -qF -- "$3" <<< "$2"; then echo "실패: $1 — 없음: $3"; FAILED=1; fi
@@ -22,6 +22,8 @@ has "위반" "$S" '| MERGED (합친 결과) | `7291f6e` | OK | 8개 통과 |'
 has "위반" "$S" '| `BOOKING_RESPONSE` | BOOK | REJECTED | ACCEPTED | **합친 결과에서만** |'
 has "위반" "$S" 'MergeGuard 0.10.0'
 lacks "위반" "$S" '127.0.0.1'
+lacks "위반" "$S" '화면에서도 볼 수 있습니다'
+has "위반" "$S" '결과는 화면에서 확인하세요'
 # 점검 출력에 든 코드 울타리가 요약의 울타리를 닫지 않아야 한다. 울타리는 여는 것과 닫는 것 둘뿐이다.
 [ "$(grep -c '```' <<< "$S")" = 2 ] || { echo "실패: 위반 — 코드 울타리 수가 2가 아님"; FAILED=1; }
 [ "$(head -1 <<< "$S")" = '<!-- mergeguard-check:booking -->' ] || { echo "실패: 위반 — 첫 줄이 표시가 아님"; FAILED=1; }
@@ -56,6 +58,19 @@ has "거절 알림 영어" "$S" '⚠️ No rule violation, but check needed. A r
 S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/note.json")"
 has "판정 보류의 거절 알림" "$S" '⚠️ 점검을 끝내지 못했습니다'
 has "판정 보류의 거절 알림" "$S" '**201,409**'
+has "확인할 수 있는 거절" "$S" '아래 점검 출력에 있는 JSON'
+# 점검 출력에 확인할 JSON이 없으면(끝까지 돌지 못했거나 404, 5xx) 있다고 하지 않는다
+note '{}'
+S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/note.json")"
+has "확인할 수 없는 거절" "$S" '성공해야 하는 요청이면 규칙(succeeds)'
+lacks "확인할 수 없는 거절" "$S" '아래 점검 출력에 있는'
+# 설명되지 않은 거절 때문에 미룬 판정은 점검이 끝나지 않은 것과 다르게 말한다
+note '{"confirm":{"id":"REFUSAL_OK_1"}}' ' | .outcome = "INCONCLUSIVE" | .reasons = ["MERGED:REFUSED_AFTER_MERGE(요청 \"주문\" 응답 409)"]'
+S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/note.json")"
+has "미룬 판정" "$S" '⚠️ 판정을 미뤘습니다. 브랜치에서 되던 요청이 합친 뒤에 거절됐습니다'
+lacks "미룬 판정" "$S" '판정을 바꾸지 않습니다'
+S="$(MG_LANG=en ./summary.sh ERROR "$TMP/out.txt" "$TMP/note.json")"
+has "미룬 판정 영어" "$S" '⚠️ No verdict yet. A request that worked on a branch is refused after the merge'
 
 note '{"expectedBy":[{"id":"REFUSAL_OK_1","title":"재고는 하나뿐"}]}'
 S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/note.json")"

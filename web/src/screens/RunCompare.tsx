@@ -546,7 +546,7 @@ function Matrix({ run, input }: { run: RunDetail; input: CaseInput | null }) {
                 return (
                   <td key={v}>
                     {n === 0 && passed === true && run.outcome === 'INCONCLUSIVE' ? (
-                      <Badge tone="muted" title="이 버전만 보면 위반이 없지만, 다른 버전을 비교하지 못해 전체 판정은 보류입니다">
+                      <Badge tone="muted" title="이 버전만 보면 위반이 없지만, 전체 판정은 위의 이유로 보류입니다">
                         이 버전은 위반 없음 · 전체 판정 보류
                       </Badge>
                     ) : n === 0 && run.outcome === 'INCONCLUSIVE' && passed == null ? (

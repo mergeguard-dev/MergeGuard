@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 규칙 하나. 정해진 종류만 있고 코드나 식을 실행하지 않는다.
  * 다섯은 관측 표를 보고, succeeds는 연결 파일의 요청(steps) 하나가 받은 응답을 본다.
- * refusalExpected는 판정에 쓰지 않는다. 합친 결과에서만 거절된 요청을 사람이 보고 정상이라고 확인한 기록이다.
+ * refusalExpected로는 위반을 찾지 않는다(accept에 없는 거절이 통과를 막지 않게 할 뿐이다). 합친 결과에서만 거절된 요청을 사람이 보고 정상이라고 확인한 기록이다.
  * 모든 버전에 같은 규칙을 적용한다. whenFeature는 기능 하나만 받는다(둘을 받으면 병합본에서만 검사되어
  * MERGE_ONLY가 저절로 나오기 때문).
  *
@@ -295,7 +295,7 @@ public record Rule(String id, String title, Type type, String table, List<String
                             .map(v -> ("MERGED".equals(v) ? "합친 결과" : v) + " " + seen.responses().get(v)).toList())
                     + ". 입력, 연결 파일, 브랜치 이름, 응답 가운데 하나라도 달라지면 다시 알린다. 브랜치에 새 커밋이 들어와도 응답이 같으면"
                     + " 확인한 거절로 보고, 그 사이 코드가 바뀌었으면 그렇게 적는다(확인할 때 커밋 " + seen.commits().get("A").substring(0, 7) + ", "
-                    + seen.commits().get("B").substring(0, 7) + "). 판정에는 쓰지 않는다";
+                    + seen.commits().get("B").substring(0, 7) + "). 규칙 위반을 찾는 데는 쓰지 않는다";
         };
         return whenFeature == null ? body : whenFeature + " 기능이 켜진 버전에서: " + body;
     }

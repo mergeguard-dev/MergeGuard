@@ -124,8 +124,9 @@ abstract class Domain {
     /** 관측 프로그램이 OK를 돌려주고 기능 목록이 규격과 맞을 때 부른다. 같은 버전을 다시 넣으면 덮어쓴다. */
     abstract Observed accept(Version v, ProbeResult result);
 
-    /** 관측 프로그램이 돌기는 했지만 끝까지 가지 못했을 때, fail 앞에 부른다. 판정에는 쓰지 않고 알림에만 쓴다. */
-    void incomplete(Version v, ProbeResult result) {
+    /** 관측 프로그램이 돌기는 했지만 끝까지 가지 못했을 때, fail 앞에 부른다. @return 끝까지 가지 못한 까닭 */
+    ObservationStatus incomplete(Version v, ProbeResult result) {
+        return ObservationStatus.ENVIRONMENT_ERROR;
     }
 
     abstract void fail(Version v, ObservationStatus status);

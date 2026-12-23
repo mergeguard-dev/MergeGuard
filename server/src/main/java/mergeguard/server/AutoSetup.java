@@ -500,6 +500,8 @@ public class AutoSetup {
     private static final java.util.regex.Pattern LOG_WORTH = java.util.regex.Pattern.compile("\\b(?:ERROR|WARN)\\b|Exception|^Caused by|^\\tat ");
 
     static String trialFeedback(String output) {
+        // 앱이 돌려준 본문은 이 PC의 화면과 터미널에만 보인다. 앱의 데이터가 섞일 수 있어 AI에게는 보내지 않는다(실행기의 Smoke.ANSWER).
+        output = output.replaceAll("(?m)^  앱의 답  .*\\R?", "");
         int log = output.indexOf("--- 앱 로그 끝부분 ---");
         if (log < 0) {
             return output;

@@ -308,6 +308,21 @@ class CustomJudgeTest {
     }
 
     @Test
+    void 설명되지_않은_거절은_통과를_막지만_찾은_위반을_가리지_않는다() {
+        List<Rule> rules = List.of(rule("{'id':'POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0}"));
+        CustomObservation good = new CustomObservation(ObservationStatus.OK, List.of(), Map.of(), Map.of("t", List.of(json("{'id':'O1','pay':0}"))));
+        CustomObservation bad = new CustomObservation(ObservationStatus.OK, List.of(), Map.of(), Map.of("t", List.of(json("{'id':'O1','pay':-1}"))));
+        Map<Version, List<String>> refused = Map.of(Version.MERGED, List.of("요청 \"확정\" 응답 409"));
+        Verdict held = CustomJudge.judge(CustomCase.parse(INPUT), rules, four(good, good, good, good), refused).verdict();
+        assertEquals(Outcome.INCONCLUSIVE, held.outcome());
+        assertEquals(List.of("MERGED:REFUSED_AFTER_MERGE(요청 \"확정\" 응답 409)"), held.reasons());
+        Verdict found = CustomJudge.judge(CustomCase.parse(INPUT), rules, four(good, good, good, bad), refused).verdict();
+        assertEquals(Outcome.VIOLATION, found.outcome());
+        assertEquals(List.of(), found.reasons());
+        assertEquals(Outcome.PASS, CustomJudge.judge(CustomCase.parse(INPUT), rules, four(good, good, good, good)).verdict().outcome());
+    }
+
+    @Test
     void succeeds는_표가_아니라_연결_파일의_요청_이름을_받는다() {
         assertErr("{'id':'READ','title':'t','type':'succeeds'}", "step: 필수 필드 누락");
         assertErr("{'id':'READ','title':'t','type':'succeeds','step':'조회','table':'t'}", "table: 이 종류의 규칙에 없는 필드");

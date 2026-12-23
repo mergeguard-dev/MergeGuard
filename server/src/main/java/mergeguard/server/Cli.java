@@ -542,6 +542,7 @@ final class Cli {
      * expectedRefusals가 따로 적는다.
      */
     static List<String> failedAfterMerge(JsonNode run, JsonNode rec) {
+        boolean held = refusedOnly(run);
         List<String> found = new ArrayList<>();
         run.path("violations").forEach(f -> {
             if ("MERGE_ONLY".equals(f.path("classification").asString())) {
@@ -568,9 +569,15 @@ final class Cli {
                     + (!rules.isEmpty() ? "규칙 " + String.join(", ", rules) + "이(가) 보는 요청입니다."
                             : merged.matches(".*(404|5\\d\\d).*") ? "합친 결과의 앱 로그를 확인하세요."
                             : "성공해야 하는 요청이면 '요청이 성공해야 함'(succeeds) 규칙을 승인하고 다시 점검하세요.")
-                    + " 이 알림은 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다." + howToConfirm(m.path("confirm")));
+                    + (held ? "" : " 이 알림은 판정에 쓰지 않아 위 결과와 종료 코드는 그대로입니다.") + howToConfirm(m.path("confirm")));
         }
         return lines;
+    }
+
+    /** 판정을 미룬 이유가 합친 결과(나 고친 브랜치)에서만 거절된 요청뿐인지. 점검 환경의 문제와 다르게 말한다. */
+    static boolean refusedOnly(JsonNode run) {
+        JsonNode reasons = run.path("reasons");
+        return !reasons.isEmpty() && reasons.valueStream().allMatch(r -> r.asString().matches("(?s)(MERGED|FIXED):REFUSED_AFTER_MERGE.*"));
     }
 
     /** 정상적인 거절일 때 할 일. 이유는 비워 둔다. 채우지 않고 넣으면 서버가 받지 않는다. */
@@ -664,7 +671,8 @@ final class Cli {
             }
             case "TEXT_CONFLICT" -> out.println("결과: Git 충돌. 먼저 충돌을 풀어야 점검할 수 있습니다.");
             default -> {
-                out.println("결과: 판정 보류(" + outcome + "). 네 버전을 비교하지 못했습니다. 문제 없음이 아닙니다.");
+                out.println("결과: 판정 보류(" + outcome + "). " + (refusedOnly(run)
+                        ? "브랜치에서 되던 요청이 합친 뒤에 거절됐습니다. 합쳐서 생긴 문제일 수 있습니다." : "네 버전을 비교하지 못했습니다.") + " 문제 없음이 아닙니다.");
                 List<String> codes = new ArrayList<>();
                 reasonLines(run.path("reasons"), codes).forEach(l -> out.println("  이유: " + l));
                 if (rec.path("environmentError").isString()) {

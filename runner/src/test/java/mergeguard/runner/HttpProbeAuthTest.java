@@ -2,11 +2,13 @@ package mergeguard.runner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -125,6 +127,72 @@ class HttpProbeAuthTest {
         HttpProbe.Result r = HttpProbe.run(base, input("", ",\"save\":{\"cartId\":\"data.cartId\"}", "/api/orders"));
         assertEquals("PROBE_FAILED", r.status());
         assertTrue(r.detail().contains("응답 401"), r.detail());
+    }
+
+    private HttpProbe.Result refused(String contentBody, String headers) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/login", x -> reply(x, 200, "{\"data\":{\"accessToken\":\"s3cr3t-A\",\"cartId\":\"cart-9\"}}"));
+        server.createContext("/api", x -> reply(x, 400, contentBody));
+        server.start();
+        return HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), input(headers, SAVE, "/api/orders"));
+    }
+
+    @Test
+    void 거절된_요청의_본문을_보여_주되_비밀_값은_가린다() throws IOException {
+        HttpProbe.Result r = refused("{\"message\":\"상품 P1이 없습니다. token=abc123\",\"nested\":{\"password\":\"pw1234\",\"sent\":\"s3cr3t-A / key-77\"},\"code\":12}",
+                "\"headers\":{\"X-Api-Key\":\"key-77\"},");
+        assertEquals("{\"message\":\"상품 P1이 없습니다. token=***\",\"nested\":{\"password\":\"***\",\"sent\":\"*** / ***\"},\"code\":12}", r.answer());
+        assertFalse(r.detail().contains("P1"), "본문은 실행 기록의 설명과 CI 요약에 섞지 않는다: " + r.detail());
+        assertEquals(new HttpProbe.Unexpected("order", 400), r.unexpected());
+    }
+
+    @Test
+    void 본문이_JSON이_아니거나_길거나_비어도_한_줄로_줄인다() throws IOException {
+        assertEquals("상품 없음 Authorization: ***", refused("<html><style>x{}</style>상품\n\u001b 없음 Authorization: Bearer abc.def</html>", "").answer().replaceAll(" +", " "));
+        stop();
+        String longBody = "{\"password\":\"pw\\\"1234\",\"x\":\"" + "가".repeat(30_000) + "\"}";
+        String cut = refused(longBody, "").answer();
+        assertEquals(301, cut.length());
+        assertFalse(cut.contains("1234"), cut);
+        stop();
+        assertEquals("", refused("", "").answer());
+    }
+
+    /** 앱이 어떤 글을 돌려줘도 점검이 죽거나 오래 멈추면 안 된다. */
+    private String answerInTime(String body) throws IOException {
+        String answer = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> refused(body, "").answer(), () -> body.substring(0, 40));
+        stop();
+        return answer;
+    }
+
+    @Test
+    void 본문이_아주_길어도_죽거나_멈추지_않고_비밀_값을_가린다() throws IOException {
+        String secret = "Zq9".repeat(1_400);
+        assertEquals("{\"accessToken\":***", answerInTime("{\"accessToken\":\"" + secret + "\""));
+        assertEquals("password: *** 다음", answerInTime("password: \"" + "\\\"Zq9".repeat(3_000) + "\" 다음"));
+        assertEquals("{\"m\":\"token=*** 끝\"}", answerInTime(JsonMapper.builder().build().createObjectNode()
+                .put("m", "token=\"" + secret + "\" 끝").toString()));
+        String longName = "a".repeat(5_000) + "-token-" + "b".repeat(5_000);
+        assertFalse(answerInTime("x " + longName + "=Zq9").contains("Zq9"));
+        assertEquals("{\"" + "a".repeat(100) + "_token\":\"***\"}", answerInTime("{\"" + "a".repeat(100) + "_token\":\"Zq9\"}"));
+        for (String word : List.of("a", "token.", "token", "eyJ-", "Bearer", "token ", "token=", "\"", "\\", "<", "<script>", " ", "[")) {
+            String text = word.repeat(20_000 / word.length());
+            assertTrue(answerInTime(text).length() <= 301, word);
+            assertTrue(answerInTime(JsonMapper.builder().build().createObjectNode().put("m", text).put(text + "가", 1).toString()).length() <= 301, word);
+        }
+    }
+
+    @Test
+    void 거절된_요청의_값이_없어_멈추면_어느_요청이_원인인지_남긴다() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/login", x -> reply(x, x.getRequestMethod().equals("GET") ? 200 : 403, "{}"));
+        server.start();
+        HttpProbe.Input in = input("", ",\"save\":{\"cartId\":\"data.cartId\"}", "/api/orders");
+        HttpProbe.Result r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), new HttpProbe.Input(in.readySeconds(),
+                null, null, null, in.calls(), in.observe(), List.of(), in.readyPath(), in.headers(), List.of(), List.of("login")));
+        assertEquals("PROBE_FAILED", r.status());
+        assertEquals(new HttpProbe.Unexpected("login", 403), r.unexpected());
+        assertTrue(r.detail().contains("\"login\"이(가) 거절됐다(응답 403)"), r.detail());
     }
 
     @Test

@@ -52,7 +52,7 @@
 |---|---|
 | INVALID_INPUT | 스키마 오류, 참조 불일치, 잘못된 시간 범위 |
 | TEXT_CONFLICT | 임시 병합 중 Git이 파일 충돌 보고 |
-| INCONCLUSIVE | 빌드·환경·시간 초과·관측 누락 등으로 네 버전 비교 불가. 원인을 세부 코드로 저장 |
+| INCONCLUSIVE | 빌드·환경·시간 초과·관측 누락 등으로 네 버전 비교 불가. 직접 등록한 프로젝트에서는 브랜치에서 되던 요청이 합친 결과에서만 거절됐고(404를 뺀 4xx) 이를 설명하는 `accept`, 규칙, 사람의 확인이 없으며 찾은 위반도 없을 때(`REFUSED_AFTER_MERGE`). 원인을 세부 코드로 저장 |
 | PRE_EXISTING | 같은 규칙이 동일 대상에 대해 BASE부터 실패 |
 | BRANCH_FAILURE | BASE는 통과했지만 A나 B에서 같은 위반 확인 |
 | MERGE_ONLY | BASE, A, B에서 해당 위반이 없고 MERGED에서 새로 발생 |

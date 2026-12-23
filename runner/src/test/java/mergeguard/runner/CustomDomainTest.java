@@ -57,12 +57,16 @@ class CustomDomainTest {
     }
 
     private ProbeResult probe(Domain d, String features, int couponStatus, String rows) throws IOException {
+        return probe(d, null, features, couponStatus, 200, rows);
+    }
+
+    private ProbeResult probe(Domain d, Version v, String features, int couponStatus, int rowsStatus, String rows) throws IOException {
         Map<String, Object[]> routes = new HashMap<>(Map.of(
                 "GET /mg/features", new Object[] {200, "{\"features\":" + features + "}"},
                 "POST /mg/reset", new Object[] {204, ""},
                 "POST /orders", new Object[] {201, ""},
                 "POST /orders/O1/coupon", new Object[] {couponStatus, ""},
-                "GET /mg/orders", new Object[] {200, rows}));
+                "GET /mg/orders", new Object[] {rowsStatus, rows}));
         stop();
         received.clear();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -78,7 +82,7 @@ class CustomDomainTest {
             ex.close();
         });
         server.start();
-        ProbeCall call = d.probeCall(2);
+        ProbeCall call = d.probeCall(2, v);
         assertEquals(List.of("--spring.profiles.active=mergeguard"), call.appArgs());
         assertEquals(HttpProbe.class.getName(), call.mainClass());
         return call.inProcess().apply("http://127.0.0.1:" + server.getAddress().getPort());
@@ -164,15 +168,19 @@ class CustomDomainTest {
         assertTrue(d.parse(), d.judge().verdict().reasons().toString());
         for (Version v : Version.REQUIRED) {
             int s = status[v.ordinal()];
-            ProbeResult r = probe(d, s == 0 ? "[]" : "[\"COUPON\"]", s, "[{\"id\":\"O1\",\"pay\":1}]");
-            if ("OK".equals(r.status())) {
-                d.accept(v, r);
-            } else {
-                d.incomplete(v, r);
-                d.fail(v, mergeguard.verdict.ObservationStatus.ENVIRONMENT_ERROR);
-            }
+            observe(d, v, s, 200, 1);
         }
         return d;
+    }
+
+    /** 실행기(FourVersionRunner)가 하는 것처럼 한 버전을 관측해 넘긴다. */
+    private void observe(Domain d, Version v, int coupon, int orders, int pay) throws IOException {
+        ProbeResult r = probe(d, v, coupon == 0 ? "[]" : "[\"COUPON\"]", coupon, orders, "[{\"id\":\"O1\",\"pay\":" + pay + "}]");
+        if ("OK".equals(r.status())) {
+            d.accept(v, r);
+        } else {
+            d.fail(v, d.incomplete(v, r));
+        }
     }
 
     private static final String STRICT = ADAPTER.replace(",\"accept\":[409]", "");
@@ -200,14 +208,82 @@ class CustomDomainTest {
     }
 
     @Test
-    void 규칙이_없으면_판정은_그대로_두고_병합본에서만_거절된_요청을_알린다() throws IOException {
-        Domain stopped = fourVersions(STRICT, RULES, 0, 0, 200, 403);
-        assertEquals(Outcome.INCONCLUSIVE, stopped.judge().verdict().outcome());
+    void 규칙이_없으면_병합본에서만_거절된_요청을_알리고_accept에_없으면_통과라고_하지_않는다() throws IOException {
         String expected = "{failedAfterMerge=[{step=coupon, before={BASE=SKIPPED, A=SKIPPED, B=200}, merged=403, rules=[]}]}";
-        assertEquals(expected, stopped.notes().toString());
+        Domain refused = fourVersions(STRICT, RULES, 0, 0, 200, 403);
+        assertEquals(Outcome.INCONCLUSIVE, refused.judge().verdict().outcome());
+        assertEquals(List.of("MERGED:REFUSED_AFTER_MERGE(요청 \"coupon\" 응답 403)"), refused.judge().verdict().reasons());
+        assertEquals(expected.replace("rules=[]}]}", "rules=[], confirm="), refused.notes().toString().replaceFirst("confirm=.*", "confirm="));
+        assertTrue(received.contains("GET /mg/orders"), "거절된 뒤에도 관측까지 이어 간다");
         Domain accepted = fourVersions(ADAPTER.replace("409", "403"), RULES, 0, 0, 200, 403);
         assertEquals(Outcome.PASS, accepted.judge().verdict().outcome());
         assertEquals(expected.replace("rules=[]}]}", "rules=[], confirm="), accepted.notes().toString().replaceFirst("confirm=.*", "confirm="));
+    }
+
+    @Test
+    void 병합본의_거절_뒤에도_관측을_이어_가_진짜_위반을_가리지_않는다() throws IOException {
+        Domain d = fourVersions(STRICT, RULES, 0, 0, 200, 403);
+        observe(d, Version.MERGED, 403, 200, -5);
+        var v = d.judge().verdict();
+        assertEquals(Outcome.VIOLATION, v.outcome());
+        assertEquals("PAY/O1", v.findings().get(0).key().toString());
+        assertEquals(mergeguard.verdict.Classification.MERGE_ONLY, v.findings().get(0).classification());
+        assertTrue(note(d).containsKey("confirm"), "거절 알림도 함께 남는다");
+    }
+
+    @Test
+    void 합치기_전부터_거절됐거나_한_브랜치가_혼자_막은_요청은_전처럼_관측_실패다() throws IOException {
+        // 브랜치와 BASE에서는 멈추는 것이 그대로다
+        for (int[] s : new int[][] {{403, 403, 403, 403}, {0, 0, 403, 403}, {200, 403, 200, 403}}) {
+            Domain d = fourVersions(STRICT, RULES, s);
+            assertEquals(Outcome.INCONCLUSIVE, d.judge().verdict().outcome());
+            assertFalse(d.judge().verdict().reasons().toString().contains("REFUSED_AFTER_MERGE"), d.judge().verdict().reasons().toString());
+            assertTrue(d.judge().verdict().reasons().contains("MERGED:ENVIRONMENT_ERROR"));
+        }
+        // 404와 5xx는 병합본에서만 나도 고장이나 없는 주소일 수 있다
+        for (int s : new int[] {404, 500}) {
+            assertEquals(List.of("MERGED:ENVIRONMENT_ERROR"), fourVersions(STRICT, RULES, 0, 0, 200, s).judge().verdict().reasons());
+        }
+    }
+
+    @Test
+    void 관측_주소가_병합본에서만_거절돼도_환경_오류가_아니라_합친_뒤의_거절이다() throws IOException {
+        Domain d = fourVersions(STRICT, RULES, 0, 0, 200, 200);
+        observe(d, Version.MERGED, 200, 403, 1);
+        assertEquals(List.of("MERGED:REFUSED_AFTER_MERGE"), d.judge().verdict().reasons());
+        observe(d, Version.MERGED, 200, 500, 1);
+        assertEquals(List.of("MERGED:ENVIRONMENT_ERROR"), d.judge().verdict().reasons());
+    }
+
+    @Test
+    void 고친_브랜치에서도_거절되면_고쳐졌다고_하지_않는다() throws IOException {
+        Domain d = fourVersions(STRICT, RULES, 0, 0, 200, 200);
+        observe(d, Version.MERGED, 200, 200, -5);
+        observe(d, Version.FIXED, 403, 200, 1);
+        assertEquals(List.of("FIXED:REFUSED_AFTER_MERGE(요청 \"coupon\" 응답 403)"), d.judge().verdict().reasons());
+        // 위반이 그대로 남았으면 그것을 말한다
+        observe(d, Version.FIXED, 403, 200, -5);
+        assertEquals(Outcome.VIOLATION, d.judge().verdict().outcome());
+        assertEquals(false, d.judge().verdict().findings().get(0).resolvedInFixed());
+        // 거절 없이 고쳤으면 전과 같다
+        observe(d, Version.FIXED, 200, 200, 1);
+        assertEquals(true, d.judge().verdict().findings().get(0).resolvedInFixed());
+    }
+
+    @Test
+    void 정상으로_확인한_거절은_accept에_없어도_통과를_막지_않고_고친_브랜치에도_같은_응답이면_쓰인다() throws IOException {
+        String rules = confirmed(fourVersions(STRICT, RULES, 0, 0, 200, 403));
+        Domain d = fourVersions(STRICT, rules, 0, 0, 200, 403);
+        assertEquals(Outcome.PASS, d.judge().verdict().outcome());
+        assertTrue(note(d).containsKey("expectedBy"));
+        observe(d, Version.FIXED, 403, 200, 1);
+        assertEquals(Outcome.PASS, d.judge().verdict().outcome());
+        observe(d, Version.FIXED, 409, 200, 1);
+        assertEquals(List.of("FIXED:REFUSED_AFTER_MERGE(요청 \"coupon\" 응답 409)"), d.judge().verdict().reasons());
+        assertEquals(Outcome.INCONCLUSIVE, fourVersions(STRICT, rules, 0, 0, 200, 409).judge().verdict().outcome());
+        // 확인 기록만 있으면 검사할 규칙이 없는 것이다
+        String only = "[" + rules.substring(rules.indexOf(",{\"id\":\"REFUSAL") + 1);
+        assertEquals(List.of("NO_APPROVED_RULES"), fourVersions(STRICT, only, 0, 0, 200, 403).judge().verdict().reasons());
     }
 
     // ---- 사람이 정상적인 거절로 확인한 기록(refusalExpected)
@@ -261,7 +337,11 @@ class CustomDomainTest {
     @Test
     void 끝나지_않은_실행과_404와_500과_성공해야_하는_요청은_정상으로_확인할_수_없다() throws IOException {
         String rules = confirmed(fourVersions(ADAPTER, RULES, 0, 0, 200, 409));
-        for (int s : new int[] {403, 404, 500}) {
+        // 다른 코드의 거절은 다시 확인해야 한다
+        Domain other = fourVersions(ADAPTER, rules, 0, 0, 200, 403);
+        assertEquals(Outcome.INCONCLUSIVE, other.judge().verdict().outcome());
+        assertTrue(note(other).containsKey("confirm") && !note(other).containsKey("expectedBy"), note(other).toString());
+        for (int s : new int[] {404, 500}) {
             Domain d = fourVersions(ADAPTER, rules, 0, 0, 200, s);
             assertEquals(Outcome.INCONCLUSIVE, d.judge().verdict().outcome());
             assertFalse(note(d).containsKey("confirm") || note(d).containsKey("expectedBy"), note(d).toString());
@@ -303,7 +383,7 @@ class CustomDomainTest {
         tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
         Domain plain = domain();
         String before = json.writeValueAsString(probe(plain, "[\"COUPON\"]", 200, "[]"));
-        assertFalse(before.contains("statuses") || before.contains("unexpected"), before);
+        assertFalse(before.contains("statuses") || before.contains("unexpected") || before.contains("answer"), before);
         Domain must = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), STRICT, MUST);
         assertTrue(must.parse());
         String after = json.writeValueAsString(probe(must, "[\"COUPON\"]", 403, "[]"));

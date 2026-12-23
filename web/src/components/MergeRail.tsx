@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { RunDetail, VersionName } from '../api/types'
 import { shortSha, type Tone } from '../model/labels'
 import { cellState } from '../model/run'
-import { versionOk, versionViolations } from '../model/story'
+import { refusedIn, versionOk, versionViolations } from '../model/story'
 import { href } from '../router'
 import { Badge, IdChips, StatusIcon } from './ui'
 
@@ -61,14 +61,17 @@ function Station({ run, v, emphasis, compact }: { run: RunDetail; v: VersionName
   const n = versionViolations(run, v)
   const t = 'exec' in c ? c.exec.teamTests : undefined
   const branch = v === 'A' ? run.refs.a : v === 'B' ? run.refs.b : v === 'FIXED' ? run.refs.fixed : null
+  const refused = refusedIn(run, v)
   const waiting = c.kind === 'running' || c.kind === 'queued'
-  const tone: Tone = c.kind !== 'executed' ? c.tone : ok === null ? 'muted' : ok && n === 0 ? 'ok' : 'bad'
+  const tone: Tone = c.kind !== 'executed' ? c.tone : ok === null ? 'muted' : ok && n === 0 ? (refused ? 'warn' : 'ok') : 'bad'
   const rule =
     c.kind !== 'executed' ? (
       // 그림의 마디는 좁아서 "관측 완료 · 판정 대기"가 잘린다. 앞부분만 쓰고 전체는 아래 표가 보여 준다
       <Badge tone={c.tone} title={c.label}>{c.label.split(' · ')[0]}</Badge>
     ) : ok === null ? (
       <Badge tone="muted">기록 없음</Badge>
+    ) : ok && n === 0 && refused ? (
+      <Badge tone="warn">요청 거절됨</Badge>
     ) : ok && n === 0 ? (
       <Badge tone="ok">규칙 지킴</Badge>
     ) : (

@@ -261,6 +261,11 @@ final class CustomDomain extends Domain {
         return List.copyOf(cmd);
     }
 
+    /** 요청의 이름을 보내는 순서대로. */
+    List<String> stepNames() {
+        return adapter.steps().stream().map(Adapter.Step::name).toList();
+    }
+
     @Override
     Path projectRoot(Path src) {
         return adapter.projectRoot(src);
@@ -293,7 +298,9 @@ final class CustomDomain extends Domain {
         List<String> features = adapter.fileFeatures() ? detected.getOrDefault(v, List.of()) : null;
         HttpProbe.Input in = new HttpProbe.Input(readySeconds, adapter.featuresPath(), adapter.resetPath(), resetBody,
                 calls, adapter.observe(), features, adapter.readyProbePath(), adapter.headers(),
-                rules.stream().filter(r -> r.type() == Rule.Type.succeeds).map(Rule::step).distinct().toList());
+                rules.stream().filter(r -> r.type() == Rule.Type.succeeds).map(Rule::step).distinct().toList(),
+                v == Version.MERGED || v == Version.FIXED
+                        ? adapter.steps().stream().map(Adapter.Step::name).filter(this::workedBefore).toList() : List.of());
         return new ProbeCall(HttpProbe.class.getName(), in, HttpProbe.Result.class, url -> HttpProbe.run(url, in),
                 adapter.profile() == null ? List.of() : List.of("--spring.profiles.active=" + adapter.profile()),
                 adapter.env(), adapter.services());
@@ -318,41 +325,60 @@ final class CustomDomain extends Domain {
     }
 
     @Override
-    void incomplete(Version v, ProbeResult result) {
+    ObservationStatus incomplete(Version v, ProbeResult result) {
         HttpProbe.Result p = (HttpProbe.Result) result;
         Map<String, String> known = new LinkedHashMap<>();
         p.statuses().forEach((step, list) -> known.put(step, String.join(",", list.stream().map(String::valueOf).distinct().toList())));
-        if (p.unexpected() != null) {
-            known.merge(p.unexpected().step(), String.valueOf(p.unexpected().status()), (old, now) -> old + "," + now);
+        HttpProbe.Unexpected stopped = p.unexpected();
+        if (stopped != null && stopped.step() != null) {
+            known.merge(stopped.step(), String.valueOf(stopped.status()),
+                    (old, now) -> List.of(old.split(",")).contains(now) ? old : old + "," + now);
         }
         answers.put(v, known);
+        boolean merged = v == Version.MERGED || v == Version.FIXED;
+        // 관측 주소의 거절은 A나 B를 끝까지 관측했을 때만 합친 뒤에 생겼다고 말할 수 있다
+        return merged && stopped != null && Rule.refusal(String.valueOf(stopped.status()))
+                && (stopped.step() == null ? !failed(Version.A) || !failed(Version.B) : workedBefore(stopped.step()))
+                        ? ObservationStatus.REFUSED_AFTER_MERGE : ObservationStatus.ENVIRONMENT_ERROR;
+    }
+
+    /** 이 요청이 합치기 전 브랜치에서는 성공했는지. BASE에서 되던 것을 한 브랜치가 혼자 막은 요청은 아니라고 본다. */
+    private boolean workedBefore(String step) {
+        String base = answer(Version.BASE, step);
+        String a = answer(Version.A, step);
+        String b = answer(Version.B, step);
+        return (succeeded(a) || succeeded(b)) && !(succeeded(base) && (refused(a) || refused(b)));
+    }
+
+    private String answer(Version v, String step) {
+        return answers.getOrDefault(v, Map.of()).get(step);
     }
 
     /**
      * 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. 규칙이 없거나 accept에 적어 둔 거절이라 판정에 나오지 않아도 알린다.
-     * 판정은 바꾸지 않는다(재고가 먼저 동나는 것처럼 정상일 수도 있다). BASE에서 되던 요청을 한 브랜치가 혼자 막은 것은 뺀다.
+     * 이 알림이 판정을 바꾸지는 않는다(재고가 먼저 동나는 것처럼 정상일 수도 있다). BASE에서 되던 요청을 한 브랜치가 혼자 막은 것은 뺀다.
      * 사람이 똑같은 상황을 정상이라고 확인해 두었으면 expectedBy에 그 기록을, 그 뒤 코드가 바뀐 브랜치가 있으면 changed에 그 이름을 적는다. 알림 자체는 지우지 않는다.
      * 아직 확인하지 않았고 확인할 수 있는 거절이면 confirm에 승인할 내용을 그대로 준다.
      */
     @Override
     Map<String, Object> notes() {
+        List<Map<String, Object>> out = failedAfterMerge();
+        return out.isEmpty() ? Map.of() : Map.of("failedAfterMerge", out);
+    }
+
+    private List<Map<String, Object>> failedAfterMerge() {
         List<Map<String, Object>> out = new ArrayList<>();
         Map<String, String> merged = answers.getOrDefault(Version.MERGED, Map.of());
         for (Adapter.Step s : adapter.steps()) {
-            if (!refused(merged.get(s.name()))) {
+            if (!refused(merged.get(s.name())) || !workedBefore(s.name())) {
                 continue;
             }
             Map<String, String> before = new LinkedHashMap<>();
             for (Version v : List.of(Version.BASE, Version.A, Version.B)) {
-                String r = answers.getOrDefault(v, Map.of()).get(s.name());
+                String r = answer(v, s.name());
                 if (r != null) {
                     before.put(v.name(), r);
                 }
-            }
-            boolean worked = succeeded(before.get("A")) || succeeded(before.get("B"));
-            boolean oneBranch = succeeded(before.get("BASE")) && (refused(before.get("A")) || refused(before.get("B")));
-            if (!worked || oneBranch) {
-                continue;
             }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("step", s.name());
@@ -369,7 +395,33 @@ final class CustomDomain extends Domain {
             }
             out.add(m);
         }
-        return out.isEmpty() ? Map.of() : Map.of("failedAfterMerge", out);
+        return out;
+    }
+
+    /**
+     * 합치기 전 브랜치에서는 되던 요청이 거절된 것 가운데 아무도 설명하지 않은 것. accept에 적은 응답, succeeds 규칙이 보는 요청,
+     * 사람이 정상이라고 확인한 요청은 뺀다. 고친 브랜치의 거절은 합친 결과와 응답이 같을 때만 그 확인을 따른다.
+     */
+    private Map<Version, List<String>> unexplained() {
+        List<Object> confirmed = failedAfterMerge().stream().filter(m -> m.containsKey("expectedBy")).map(m -> m.get("step")).toList();
+        Map<Version, List<String>> out = new EnumMap<>(Version.class);
+        for (Version v : List.of(Version.MERGED, Version.FIXED)) {
+            if (failed(v)) {
+                continue;
+            }
+            List<String> list = new ArrayList<>();
+            for (Adapter.Step s : adapter.steps()) {
+                List<Integer> got = observations.get(v).statuses().getOrDefault(s.name(), List.of());
+                List<Integer> codes = got.stream().filter(c -> c / 100 != 2 && !s.accept().contains(c)).distinct().toList();
+                boolean known = rules.stream().anyMatch(r -> r.type() == Rule.Type.succeeds && r.step().equals(s.name()))
+                        || confirmed.contains(s.name()) && got.equals(observations.get(Version.MERGED).statuses().get(s.name()));
+                if (!codes.isEmpty() && !known) {
+                    list.add("요청 \"" + s.name() + "\" 응답 " + String.join(",", codes.stream().map(String::valueOf).toList()));
+                }
+            }
+            out.put(v, list);
+        }
+        return out;
     }
 
     /** 이 요청에서 본 상황 전체. 네 버전을 끝까지 관측하지 못했거나 404, 5xx가 섞였으면 null(정상이라고 확인할 수 없다). */
@@ -438,7 +490,7 @@ final class CustomDomain extends Domain {
 
     @Override
     Judged judge() {
-        CustomJudge.Judgement j = CustomJudge.judge(parsed, rules, observations);
+        CustomJudge.Judgement j = CustomJudge.judge(parsed, rules, observations, parsed.ok() ? unexplained() : Map.of());
         Map<String, Object> checks = new LinkedHashMap<>();
         j.violations().forEach((v, list) -> {
             CustomObservation o = observations.get(v);

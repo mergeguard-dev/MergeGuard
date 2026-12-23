@@ -6,7 +6,7 @@ export const OUTCOME: Record<string, { label: string; tone: Tone; hint: string }
   PASS: { label: '통과', tone: 'ok', hint: '네 버전 모두 관측을 얻었고 모든 기대 조건을 충족했습니다' },
   VIOLATION: { label: '규칙 위반', tone: 'bad', hint: '하나 이상의 규칙이 깨졌습니다' },
   TEXT_CONFLICT: { label: '텍스트 충돌', tone: 'warn', hint: 'Git이 파일 충돌을 보고해 실행하지 않았습니다' },
-  INCONCLUSIVE: { label: '판정 보류', tone: 'warn', hint: '빌드·환경 문제로 네 버전을 비교할 수 없습니다. "문제 없음"이 아닙니다' },
+  INCONCLUSIVE: { label: '판정 보류', tone: 'warn', hint: '빌드·환경 문제로 네 버전을 비교할 수 없거나, 합친 뒤에만 거절된 요청이 있습니다. "문제 없음"이 아닙니다' },
   INVALID_INPUT: { label: '입력 오류', tone: 'warn', hint: '입력이 규격에 맞지 않습니다' },
 }
 
@@ -22,6 +22,7 @@ export const EXEC_STATUS: Record<string, { label: string; tone: Tone }> = {
   BUILD_FAILED: { label: '빌드 실패', tone: 'warn' },
   TIMEOUT: { label: '시간 초과', tone: 'warn' },
   ENVIRONMENT_ERROR: { label: '환경 오류', tone: 'warn' },
+  REFUSED_AFTER_MERGE: { label: '합친 뒤 요청 거절', tone: 'warn' },
 }
 
 export const CLASSIFICATION: Record<string, { label: string; short: string; tone: Tone; hint: string }> = {
@@ -63,6 +64,7 @@ export const VERSION_ROLE: Record<string, string> = {
 export const REASON: Record<string, string> = {
   BUILD_FAILED: '빌드 실패',
   ENVIRONMENT_ERROR: '환경 오류',
+  REFUSED_AFTER_MERGE: '브랜치에서 되던 요청이 거절됨',
   FEATURE_MISMATCH: '켜진 기능이 규격과 다름',
   TIMEOUT: '시간 초과',
   ISOLATION_UNAVAILABLE: 'Docker에 연결하지 못함',

@@ -28,10 +28,13 @@ t() { # t <ko> <en>
 #   2. 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했다. 규칙이 이미 합친 결과에서만 생긴 위반으로 잡았거나, 사람이 정상적인 거절로 확인한 것은 뺀다
 JQ_REFUSED='(.violations // [] | map(select(.classification == "MERGE_ONLY") | .rule)) as $caught
   | [(.record.failedAfterMerge // [])[] | select((.expectedBy // []) == []) | select(any((.rules // [])[]; IN($caught[])) | not)]'
-TESTS_BROKE=""; REFUSED=0
+TESTS_BROKE=""; REFUSED=0; CONFIRM=""; HELD=""
 if [ -n "$HAVE_RUN" ]; then
   if jq -e '(.record.executions // {}) as $e | $e.MERGED.teamTests.status == "FAILED" and all("BASE","A","B"; $e[.].teamTests.status == "PASSED")' "$RUN" >/dev/null; then TESTS_BROKE=1; fi
   REFUSED="$(jq "$JQ_REFUSED | length" "$RUN")"
+  # 점검 출력에 확인할 JSON이 나오는 것은 실행 기록에 confirm이 있을 때뿐이다(끝까지 관측했고 404나 5xx가 아닌 거절)
+  if jq -e "$JQ_REFUSED | any(.[]; .confirm != null)" "$RUN" >/dev/null; then CONFIRM=1; fi
+  if jq -e '.outcome == "INCONCLUSIVE" and ((.reasons // []) | length > 0 and all(.[]; test("^(MERGED|FIXED):REFUSED_AFTER_MERGE")))' "$RUN" >/dev/null; then HELD=1; fi
 fi
 
 COUNT=0
@@ -43,7 +46,8 @@ case "$VERDICT" in
     else HEAD="✅ $(t '이 입력에서는 합쳐도 규칙을 지킵니다' 'The merged result keeps every rule for this input')"; fi ;;
   VIOLATION) HEAD="❌ $(t "지금 합치면 안 됩니다. 규칙 위반 ${COUNT}건" "Do not merge yet. ${COUNT} rule violation(s)")" ;;
   TEXT_CONFLICT) HEAD="⚠️ $(t 'Git 충돌입니다. 충돌을 먼저 풀어야 점검할 수 있습니다' 'Git conflict. Resolve it first, then the check can run')" ;;
-  *) HEAD="⚠️ $(t '점검을 끝내지 못했습니다. 문제 없음이 아닙니다' 'The check did not finish. This is not a pass')" ;;
+  *) if [ -n "$HELD" ]; then HEAD="⚠️ $(t '판정을 미뤘습니다. 브랜치에서 되던 요청이 합친 뒤에 거절됐습니다. 문제 없음이 아닙니다' 'No verdict yet. A request that worked on a branch is refused after the merge. This is not a pass')"
+    else HEAD="⚠️ $(t '점검을 끝내지 못했습니다. 문제 없음이 아닙니다' 'The check did not finish. This is not a pass')"; fi ;;
 esac
 
 echo "<!-- mergeguard-check:${MG_ID:-project} -->"
@@ -113,7 +117,10 @@ if [ -n "$HAVE_RUN" ]; then
       | "| \(.step | cell) | \(.before.BASE // "-") | \(.before.A // "-") | \(.before.B // "-") | **\(.merged | cell)** |"
     ' "$RUN"
     echo
-    echo "$(t '합쳐서 생긴 문제일 수 있습니다. 성공해야 하는 요청이면 규칙(succeeds)으로 정하고, 정상적인 거절이면 아래 점검 출력에 있는 대로 확인해 둡니다. 이 알림은 판정을 바꾸지 않습니다.' 'The merge may have caused this. If the request must succeed, add a succeeds rule. If the refusal is expected, record that as described in the check output below. This notice does not change the verdict.')"
+    NOTE="$(t '합쳐서 생긴 문제일 수 있습니다. 성공해야 하는 요청이면 규칙(succeeds)으로 정합니다.' 'The merge may have caused this. If the request must succeed, add a succeeds rule.')"
+    [ -z "$CONFIRM" ] || NOTE="$NOTE $(t '정상적인 거절이면 아래 점검 출력에 있는 JSON에 이유를 적어 대상 브랜치의 규칙 파일에 넣습니다.' 'If the refusal is expected, take the JSON in the check output below, write the reason in it and add it to the rule file on the base branch.')"
+    [ -n "$HELD" ] || NOTE="$NOTE $(t '이 알림은 판정을 바꾸지 않습니다.' 'This notice does not change the verdict.')"
+    echo "$NOTE"
     echo
   fi
   jq -r --arg lang "$LANG_" '
@@ -136,8 +143,8 @@ echo "<details><summary>$(t '점검 출력' 'Check output')</summary>"
 echo
 echo '```text'
 # 댓글은 65536자를 넘길 수 없다. 끝의 200줄만 붙이고, 닫는 표시와 겹치는 글자는 바꾼다.
-# 화면 주소(자세히: http://127.0.0.1...)는 CI의 서버가 꺼지면 열 수 없으므로 뺀다.
-tail -200 "$OUTPUT" | sed -e '/^자세히: http:\/\/127\.0\.0\.1/d' -e 's/```/` ` `/g'
+# 화면 주소(http://127.0.0.1...)는 CI의 서버가 꺼지면 열 수 없으므로 뺀다. 주소만 알려 주는 줄은 통째로, 나머지는 주소만 지운다.
+tail -200 "$OUTPUT" | sed -E -e '/^(자세히|서버가 켜져 있으면 화면에서도 볼 수 있습니다): http:\/\/127\.0\.0\.1/d' -e 's/:? *http:\/\/127\.0\.0\.1[^[:space:])]*//g' -e 's/```/` ` `/g'
 echo '```'
 echo
 echo "</details>"
