@@ -354,7 +354,7 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
                   시험 상황 자동으로 만들기
                 </ActionButton>
                 {aiStatus?.connected && (
-                  <ActionButton run={askConnected} busyLabel="요청 중…" className="btn" disabled={!branchesReady} title="입력 형식, 승인한 규칙, 두 브랜치의 변경 내용을 연결한 AI 서비스로 보냅니다">
+                  <ActionButton run={askConnected} busyLabel="요청 중…" className="btn" disabled={!branchesReady} title="입력 형식, 승인한 규칙, 두 브랜치의 변경 내용을 연결한 AI 서비스로 보냅니다. 비밀번호나 키로 보이는 값은 가리지만 모두 찾아내지는 못합니다">
                     연결한 AI에게 맡기기 ({aiStatus.title})
                   </ActionButton>
                 )}
