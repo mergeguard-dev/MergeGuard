@@ -14,6 +14,7 @@ on:
       - "lab/build-stockroom-lab.sh"
       - ".gitattributes"
       - "tools/e2e-noai.sh"
+      - "tools/e2e-stop.ps1"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -389,6 +390,13 @@ jobs:
           tools/e2e-noai.sh "$MERGEGUARD_URL" https://github.com/mergeguard-lab/stockroom \
             lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
             main feature/cancel-order feature/deferred-stock VIOLATION
+
+      # 돌던 점검을 취소하고, 점검 도중에 mergeguard stop으로 서버를 끈다. 앱, 실행기, 임시 폴더가 남지 않고 까닭이 바르게 적혀야 한다.
+      # 다른 Java 프로그램의 번호가 적혀 있으면 끄지 않는 것도 본다. 위의 두 서버와 섞이지 않게 작업 폴더를 따로 쓴다.
+      - name: 점검 취소와 mergeguard stop
+        shell: pwsh
+        run: |
+          ./tools/e2e-stop.ps1 -Repo "$env:RUNNER_TEMP\stockroom" -Work "$env:RUNNER_TEMP\mg-stop" -Port 18074 -JavaHome (Get-Content -Raw "$env:MERGEGUARD_PREFIX\java-home").Trim()
 
       # 켜져 있는 서버를 끄고 같은 포트에 바로 다시 켜도 되는지 본다. 대상은 "서버 켜기"가 18079에 켜 둔 서버다.
       # 점검에 쓴 18080 서버는 건드리지 않는다.
