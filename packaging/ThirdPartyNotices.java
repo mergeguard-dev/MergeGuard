@@ -24,7 +24,9 @@ import java.util.zip.ZipInputStream;
  *   java packaging/ThirdPartyNotices.java <서버 jar> <실행기 lib 폴더>
  * 라이선스 이름은 추측하지 않고 각 jar 안에 든 표시에서만 읽는다(MANIFEST의 Bundle-License, pom.xml의 licenses,
  * LICENSE 파일의 첫머리). 어느 것도 없으면 "jar 안에 표시 없음"이라고 적고 종료 코드 2로 끝낸다(묶음을 만들지 않게).
- * jar에 든 LICENSE와 NOTICE 파일의 원문은 같은 글을 한 번씩만 뒤에 붙인다.
+ * jar에 든 LICENSE와 NOTICE 파일의 원문은 같은 글을 한 번씩만 뒤에 붙인다. jar 안에 또 묶인 라이브러리의 것
+ * (예: jackson-core의 FastDoubleParser-LICENSE)도 넣는다.
+ * EPL처럼 소스를 받는 곳을 알려야 하는 라이선스는 그 주소도 적는다. 주소를 모르면 마찬가지로 종료 코드 2로 끝낸다.
  */
 public class ThirdPartyNotices {
     record Found(String license, String from, Map<String, String> texts) {
@@ -51,6 +53,7 @@ public class ThirdPartyNotices {
         Map<String, String> textByHash = new LinkedHashMap<>();
         Map<String, List<String>> usersByHash = new LinkedHashMap<>();
         List<String> missing = new ArrayList<>();
+        List<String> sources = new ArrayList<>();
         out.println("== Java 라이브러리 (lib/mergeguard-server.jar 안의 BOOT-INF/lib, runner/lib)");
         out.println();
         for (Map.Entry<String, byte[]> jar : jars.entrySet()) {
@@ -65,12 +68,28 @@ public class ThirdPartyNotices {
                 }
             }
             out.println(jar.getKey() + " | " + (f.license() == null ? "jar 안에 표시 없음" : f.license() + " (" + f.from() + ")"));
+            if (f.license() != null && NEEDS_SOURCE.matcher(f.license()).find()) {
+                String url = source(jar.getKey());
+                if (url == null) {
+                    missing.add(jar.getKey() + " (소스를 받는 곳을 SOURCES 표에 적어야 함: " + f.license() + ")");
+                } else {
+                    sources.add(jar.getKey() + " | " + url);
+                }
+            }
             for (Map.Entry<String, String> t : f.texts().entrySet()) {
                 String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                         .digest(t.getValue().replaceAll("\\s+", " ").trim().getBytes(StandardCharsets.UTF_8)));
                 textByHash.putIfAbsent(hash, t.getValue());
                 usersByHash.computeIfAbsent(hash, k -> new ArrayList<>()).add(jar.getKey() + ":" + t.getKey());
             }
+        }
+        if (!sources.isEmpty()) {
+            out.println();
+            out.println("== 소스 코드를 받는 곳");
+            out.println("아래 라이브러리는 Eclipse Public License 2.0에 따라 고치지 않은 채로 배포한다. 소스 코드도 같은 라이선스로 아래 주소에서 받을 수 있다.");
+            out.println("(The libraries below are distributed unmodified under the Eclipse Public License 2.0. Their source code is available under the same license at these addresses.)");
+            out.println();
+            sources.forEach(out::println);
         }
         out.println();
         out.println("== 위 jar들에 든 LICENSE, NOTICE 파일의 원문 (같은 글은 한 번만)");
@@ -97,6 +116,21 @@ public class ThirdPartyNotices {
     // 2026-12-22: 이 표에 있던 라이브러리(Kotlin, OkHttp, Okio, OpenTelemetry, victools)는 모두 Anthropic SDK가 끌어오던 것이라
     // SDK를 빼면서 함께 지웠다. 표시 없는 jar가 다시 들어오면 위 설명대로 확인해 여기에 적는다.
     static final Map<String, Checked> CHECKED = Map.of();
+
+    /** 실행 파일을 나눠 줄 때 소스를 받는 곳을 함께 알리라고 하는 라이선스 */
+    static final Pattern NEEDS_SOURCE = Pattern.compile("(?i)epl|eclipse|gpl|gnu\\.org|mozilla|mpl|cddl");
+    /** 위 라이선스를 쓰는 라이브러리(판을 뺀 이름)의 소스 주소. %s에는 묶음에 든 판이 들어간다. 태그가 있는 것을 확인하고 적는다. */
+    static final Map<String, String> SOURCES = Map.of(
+            "logback-classic", "https://github.com/qos-ch/logback/tree/v_%s",
+            "logback-core", "https://github.com/qos-ch/logback/tree/v_%s",
+            "jakarta.annotation-api", "https://github.com/jakartaee/common-annotations-api/tree/%s");
+    static final Pattern JAR_NAME = Pattern.compile("(.+?)-(\\d.*)\\.jar");
+
+    static String source(String jarName) {
+        Matcher m = JAR_NAME.matcher(jarName);
+        String at = m.matches() ? SOURCES.get(m.group(1)) : null;
+        return at == null ? null : at.formatted(m.group(2));
+    }
 
     static final Pattern POM_LICENSES = Pattern.compile("<licenses>(.*?)</licenses>", Pattern.DOTALL);
     static final Pattern POM_NAME = Pattern.compile("<name>\\s*(.*?)\\s*</name>", Pattern.DOTALL);
@@ -132,12 +166,14 @@ public class ThirdPartyNotices {
                         }
                     }
                 } else if (!e.isDirectory() && (top || upper.startsWith("META-INF/LICENSES/"))
-                        && (base.startsWith("LICENSE") || base.startsWith("LICENCE") || base.startsWith("NOTICE")
+                        && (base.contains("LICENSE") || base.contains("LICENCE") || base.contains("NOTICE")
                                 || base.startsWith("COPYING") || upper.startsWith("META-INF/LICENSES/"))
                         && !base.endsWith(".CLASS")) {
                     String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                     texts.put(name, text);
-                    if (byText == null && !base.startsWith("NOTICE")) {
+                    // "무엇-LICENSE"는 jar 안에 또 묶인 라이브러리의 것이라 이 jar의 라이선스 이름으로 쓰지 않는다.
+                    if (byText == null && (base.startsWith("LICENSE") || base.startsWith("LICENCE") || base.startsWith("COPYING")
+                            || upper.startsWith("META-INF/LICENSES/"))) {
                         byText = kind(text);
                         byTextFile = name;
                     }
