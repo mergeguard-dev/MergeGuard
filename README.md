@@ -169,7 +169,7 @@ The Connect screen lists, from the top:
 
 Connecting with an Anthropic, OpenAI or Gemini key, or with any OpenAI-compatible endpoint, is folded under **고급: API 키로 직접 연결** ("Advanced: connect with an API key"). From 0.11.1, saving a key immediately sends one short message to check that the service answers, and shows the reason instead of "연결됨" ("Connected") if it does not (in 0.11.0, press "연결 시험" yourself). MergeGuard never asks for or uses your Claude login. Claude Code is used from inside your own Claude Code, through the plugin commands.
 
-Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service, and even then only when you press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.md](docs/PRIVACY.md) (Korean).
+Connecting an outside AI is opt-in. Nothing paid is called unless you connect a service, and even then only when you press the button. Keys and tokens stay in files on your machine and are never written to responses, records or logs. What leaves your machine, and when, is listed in [docs/PRIVACY.en.md](docs/PRIVACY.en.md).
 
 To load a private repository by URL, sign in to GitHub on the Connect screen. GitHub OAuth apps have no read-only scope, so MergeGuard asks for `repo`, but the token is stored only on this machine and used only to clone and refresh the repository. Public repositories, or a machine whose git is already signed in, do not need it.
 

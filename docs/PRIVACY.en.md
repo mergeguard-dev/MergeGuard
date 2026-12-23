@@ -1,0 +1,65 @@
+# Privacy and data
+
+[한국어](PRIVACY.md)
+
+> Draft (updated 2026-12-24), not yet reviewed. This mark is removed once Subin Kim has read and confirmed the text.
+
+MergeGuard is a program that runs on your computer. Its makers run no server, and MergeGuard does not send them your code, your check results or your usage. It collects no usage statistics.
+
+## What stays on this computer
+
+- Copies of the repositories you register, check records, connection files and rules are kept in the work folder (`~/.mergeguard` by default).
+- The key of the AI you connect and the GitHub sign-in token are kept only in files on this computer. They are not written to responses, records or logs.
+- If you sign in to GitHub, your account name is kept in the same file as the token.
+- The screen language, the light or dark setting, and whether you have seen the guide are saved in the browser.
+- To delete everything, delete the work folder and the install folder. The permission you gave on GitHub is withdrawn separately (see "GitHub sign-in" below).
+
+## What leaves this computer
+
+Only what you turn on or press goes out.
+
+| When | Where | What |
+|---|---|---|
+| You load a repository by its GitHub address | GitHub | The request to fetch that repository, with your token if you are signed in |
+| You sign in to GitHub on the Connect screen | GitHub | The OAuth sign-in and a request for your account name. The permission is described under "GitHub sign-in" below |
+| You connect an outside AI and press an AI feature | The service you chose (OpenRouter, Anthropic, OpenAI, Gemini, or an address you entered) | Code from the repository. What and how much is listed under "What goes to an outside AI" below. That service's privacy policy applies |
+| You download the free model | Ollama and the hosts that serve the model files | The download requests. The model runs on this computer and your code does not leave it |
+| You install MergeGuard | GitHub Releases and the Eclipse Temurin distribution host | The download requests |
+| You run the first check (with Docker isolation) | Docker Hub | The request for the image that runs the app (`eclipse-temurin:21-jre` by default). Nothing is downloaded if the image is already on this computer. MergeGuard does not download the images listed under `services` in the connection file (a database, for example); you fetch those yourself with `docker pull` |
+| The app being checked is built | Wherever that repository's build settings point (the Gradle distribution host, repositories such as Maven Central) | Requests by that repository's Gradle Wrapper or Maven for Gradle itself and for dependencies. That repository's build files, not MergeGuard, decide what is downloaded and from where. The build runs on this computer |
+
+## GitHub sign-in
+
+You need it only to load private repositories.
+
+- GitHub OAuth apps have no read-only permission for private repositories, so MergeGuard asks for `repo`. **That permission allows reading and writing the repositories the signed-in account can access.** MergeGuard uses the token only to clone and refresh repositories and to read your account name. It writes nothing to your repositories.
+- The token is not sent to MergeGuard's makers.
+- **Signing out deletes only the token on this computer.** The permission you gave on GitHub remains. To withdraw it, revoke MergeGuard on GitHub under Settings > Applications > Authorized OAuth Apps.
+
+## What goes to an outside AI
+
+This applies when you connect an outside AI. With the free model that runs on this computer, nothing goes out.
+
+| What you press | What is sent |
+|---|---|
+| Saving a connection, "연결 시험" (Test connection) | One short test message. No code is sent |
+| "연결한 AI에게 맡기기" (Let the connected AI suggest situations to test) | The names of the two branches and their full changes (diffs), the input format and an example, and the approved rules. The changes can be up to 300,000 characters; if they are longer, nothing is sent and you are told |
+| "AI에게 준비 맡기기" (Let AI prepare) | The source files the two branches changed, controllers and the classes they use, configuration files, build files, file names, and the condition you typed in. The source is up to about 150,000 characters. If the trial run fails, the previous draft and the trial output are also sent so the AI can fix it. One press makes up to 4 calls |
+
+**Secret values are only partly hidden.** "AI에게 준비 맡기기" replaces values in configuration files with `***` when their names look like a password, token or key. Secrets written in source code or build files, and the changes sent when the AI suggests situations, are not hidden. It is safer not to use an outside AI on a repository that contains secrets. If the code belongs to your company or to someone else, first check that you may send it to an outside AI.
+
+## Claude Code plugin
+
+The plugin connects only to the MergeGuard server on this computer (`http://127.0.0.1:8080/mcp`; change the address with `MERGEGUARD_URL`). Code and results that Claude Code reads through it become part of your conversation with Claude Code, and from there the policies of Claude Code (Anthropic) apply. MergeGuard does not ask for or use your Claude login.
+
+## GitHub Action
+
+The Action runs only inside the GitHub Actions runner of that workflow. The result stays in that run's summary and, if turned on, in a comment on that PR.
+
+## Demo site
+
+The [demo site](https://mergeguard-dev.github.io/MergeGuard/) is a static site on GitHub Pages. MergeGuard has put no visitor statistics or tracking code in it. GitHub, which serves the site, may keep access logs (such as IP addresses) under its own privacy policy.
+
+## Contact
+
+[GitHub Issues](https://github.com/mergeguard-dev/MergeGuard/issues)
