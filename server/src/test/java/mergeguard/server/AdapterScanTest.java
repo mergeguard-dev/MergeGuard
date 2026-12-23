@@ -48,7 +48,8 @@ class AdapterScanTest {
         TestRepos.git(dir, "commit", "-q", "-m", "confirm");
         TestRepos.git(dir, "switch", "-q", "main");
 
-        AdapterScan.Result r = AdapterScan.scan(dir, List.of("feature/cancel", "feature/confirm", "main"));
+        AdapterScan.Result r = AdapterScan.scan(dir, List.of("feature/cancel", "feature/confirm", "main"), null);
+        assertEquals(List.of(), r.projectDirs());
 
         assertEquals(List.of("GET /api/products", "POST /api/products", "POST /api/products/{id}/cancel", "PUT /api/products/{id}/confirm"),
                 r.endpoints().stream().map(e -> e.method() + " " + e.path()).sorted().toList());
@@ -109,5 +110,95 @@ class AdapterScanTest {
 
     private static AdapterScan.Found find(AdapterScan.Result r, String key) {
         return r.endpoints().stream().filter(e -> (e.method() + " " + e.path()).equals(key)).findFirst().orElseThrow();
+    }
+
+    private static String rest(String type, String path, String body) {
+        return "package x;\n@RestController\nclass " + type + " {\n    @GetMapping(\"" + path + "\")\n    Object all() { return null; }\n    @PostMapping(\"" + path
+                + "\")\n    void add(@RequestBody " + body + " r) {}\n}\n";
+    }
+
+    private static void write(Path root, String file, String text) throws Exception {
+        Path f = root.resolve(file);
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, text);
+    }
+
+    @Test
+    void 맨_위에서_빌드하는_여러_모듈_저장소의_모듈_안도_읽는다(@TempDir Path dir) throws Exception {
+        TestRepos.git(dir, "init", "-q", "-b", "main");
+        write(dir, "pom.xml", "<project/>");
+        write(dir, "app/pom.xml", "<project/>");
+        write(dir, "app/src/main/java/x/OrderController.java", rest("OrderController", "/orders", "OrderRequest"));
+        write(dir, "core/pom.xml", "<project/>");
+        write(dir, "core/src/main/java/x/OrderRequest.java", "record OrderRequest(String id, int qty) {}");
+        // 시험용 컨트롤러는 찾지 않는다
+        write(dir, "app/src/test/java/x/FakeController.java", rest("FakeController", "/fake", "OrderRequest"));
+        TestRepos.git(dir, "add", ".");
+        TestRepos.git(dir, "commit", "-q", "-m", "base");
+
+        AdapterScan.Result r = AdapterScan.scan(dir, List.of("main"), null);
+
+        assertTrue(r.rootBuild());
+        assertEquals(List.of(), r.projectDirs(), "모듈의 pom.xml은 따로 빌드하는 프로젝트가 아니다");
+        assertEquals(List.of("GET /orders", "POST /orders"), r.endpoints().stream().map(e -> e.method() + " " + e.path()).toList());
+        assertNull(find(r, "POST /orders").projectDir());
+        assertEquals(List.of("id:string", "qty:integer"), find(r, "POST /orders").body().stream().map(f -> f.name() + ":" + f.kind()).toList());
+    }
+
+    @Test
+    void 하위_폴더의_프로젝트마다_주소를_나누고_같은_이름의_본문은_가까운_것을_읽는다(@TempDir Path dir) throws Exception {
+        TestRepos.git(dir, "init", "-q", "-b", "main");
+        write(dir, "README.md", "monorepo");
+        for (String s : List.of("order", "stock")) {
+            write(dir, "services/" + s + "/gradlew", "#!/bin/sh");
+            write(dir, "services/" + s + "/src/main/java/x/ItemController.java", rest("ItemController", "/items", "Item"));
+            write(dir, "services/" + s + "/src/main/java/x/Item.java", "record Item(String " + s + "Id) {}");
+        }
+        TestRepos.git(dir, "add", ".");
+        TestRepos.git(dir, "commit", "-q", "-m", "base");
+        // 한 브랜치에서 한 서비스에만 더한 주소의 기능 구분도 저장소 맨 위에서 시작하는 경로다
+        TestRepos.git(dir, "switch", "-q", "-c", "feature/hold");
+        write(dir, "services/stock/src/main/java/x/HoldController.java", rest("HoldController", "/holds", "Item"));
+        TestRepos.git(dir, "add", ".");
+        TestRepos.git(dir, "commit", "-q", "-m", "hold");
+
+        AdapterScan.Result r = AdapterScan.scan(dir, List.of("feature/hold", "main"), "services/stock");
+
+        assertEquals(false, r.rootBuild());
+        assertEquals(List.of("services/order", "services/stock"), r.projectDirs());
+        assertEquals("services/stock", r.projectDir());
+        assertEquals(List.of("services/order:orderId", "services/stock:stockId"), r.endpoints().stream()
+                .filter(e -> e.method().equals("POST") && e.path().equals("/items")).map(e -> e.projectDir() + ":" + e.body().get(0).name()).sorted().toList());
+        assertEquals("services/stock/src/main/java/x/HoldController.java", find(r, "POST /holds").feature().whenFile());
+        assertNull(AdapterScan.scan(dir, List.of("main"), "services").projectDir(), "빌드할 수 없는 폴더는 권하지 않는다");
+    }
+
+    @Test
+    void 따로_빌드하는_폴더를_경로만_보고_정한다() {
+        ProjectFolders f = ProjectFolders.of(List.of("gradlew", "app/build.gradle", "tools/demo/gradlew", "tools/demo/web/pom.xml",
+                "legacy/pom.xml", "legacy/core/pom.xml", "app/src/main/resources/template/pom.xml"));
+        assertTrue(f.root());
+        assertEquals(List.of("legacy", "tools/demo", "tools/demo/web"), f.sub());
+        assertEquals("legacy", f.owner("legacy/core/src/main/java/A.java"));
+        assertNull(f.owner("app/src/main/java/A.java"));
+        assertNull(f.owner("legacy2/A.java"), "이름이 비슷한 폴더와 헷갈리지 않는다");
+    }
+
+    @Test
+    void AI에게_맡길_때_하위_폴더는_하나로_정해질_때만_채운다() {
+        ProjectFolders two = ProjectFolders.of(List.of("services/order/gradlew", "services/stock/pom.xml"));
+        assertEquals("services/stock", SetupSource.projectDir(two, List.of("services/stock/src/main/java/A.java", "services/stock/src/main/java/B.java")));
+        assertNull(SetupSource.projectDir(two, List.of("services/stock/src/main/java/A.java", "services/order/src/main/java/B.java")));
+        assertNull(SetupSource.projectDir(two, List.of()));
+        assertEquals("complete", SetupSource.projectDir(ProjectFolders.of(List.of("complete/pom.xml")), List.of()));
+        assertNull(SetupSource.projectDir(ProjectFolders.of(List.of("pom.xml", "tools/gradlew")), List.of("tools/src/main/java/A.java")));
+
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.List<String> fixed = new java.util.ArrayList<>();
+        assertEquals("{\"schemaVersion\":1,\"projectDir\":\"complete\"}", AutoSetup.inFolder(json.readTree("{\"schemaVersion\":1}"), "complete", fixed).toString());
+        assertEquals(1, fixed.size());
+        assertEquals("{\"projectDir\":\"initial\"}", AutoSetup.inFolder(json.readTree("{\"projectDir\":\"initial\"}"), "complete", fixed).toString());
+        assertEquals("{}", AutoSetup.inFolder(json.readTree("{\"projectDir\":\".\"}"), null, fixed).toString());
+        assertEquals(1, fixed.size(), "AI가 적은 값을 그대로 두면 고친 것으로 적지 않는다");
     }
 }

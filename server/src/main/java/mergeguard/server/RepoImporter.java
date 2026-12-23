@@ -41,6 +41,7 @@ public final class RepoImporter {
             "^(?:ssh://)?git@github\\.com[:/]" + OWNER + "/" + NAME + "/?$", Pattern.CASE_INSENSITIVE);
     /** 소유자/저장소 만 적은 것 */
     static final Pattern SHORT = Pattern.compile("^" + OWNER + "/" + NAME + "/?$");
+    private static final Pattern TREE = Pattern.compile("^[^?#]*?github\\.com/[^/?#]+/[^/?#]+/tree/([^?#]+)", Pattern.CASE_INSENSITIVE);
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private static final int CLONE_SECONDS = 600;
 
@@ -73,6 +74,7 @@ public final class RepoImporter {
         }
         String owner = parsed[0];
         String name = parsed[1];
+        String tree = parsed[2];
         String origin = "https://github.com/" + owner + "/" + name;
         synchronized (lock) {
             try {
@@ -91,7 +93,7 @@ public final class RepoImporter {
                 out.put("id", id);
                 out.put("created", fresh);
                 out.put("repoDir", repo.toString());
-                out.putAll(register(id, owner + "/" + name, origin, repo));
+                out.putAll(register(id, owner + "/" + name, origin, repo, folderIn(repo, tree)));
                 out.put("unsupported", unsupported(repo, out));
                 return out;
             } catch (IOException e) {
@@ -102,7 +104,8 @@ public final class RepoImporter {
 
     /**
      * 사람이 붙여 넣은 글에서 소유자와 저장소 이름을 뽑는다. GitHub 저장소로 읽을 수 없으면 null.
-     * 뽑은 두 이름만 쓰므로, 주소에 섞인 다른 글자(로그인 정보, 옵션처럼 보이는 글)는 git에 넘어가지 않는다.
+     * 뽑은 두 이름만 git에 넘기므로, 주소에 섞인 다른 글자(로그인 정보, 옵션처럼 보이는 글)는 git에 넘어가지 않는다.
+     * 셋째는 브라우저 주소의 /tree/ 뒤에 적힌 "브랜치/폴더"(없으면 null). 받은 뒤 저장소에 있는 폴더와 견주는 데만 쓴다.
      */
     static String[] parse(String rawUrl) {
         String url = rawUrl == null ? "" : rawUrl.strip();
@@ -110,10 +113,28 @@ public final class RepoImporter {
             Matcher m = p.matcher(url);
             if (m.matches()) {
                 String name = m.group(2);
-                return name.equals(".") || name.equals("..") ? null : new String[] {m.group(1), name};
+                Matcher tree = TREE.matcher(url);
+                return name.equals(".") || name.equals("..") ? null
+                        : new String[] {m.group(1), name, tree.find() ? tree.group(1) : null};
             }
         }
         return null;
+    }
+
+    /**
+     * 주소의 /tree/ 뒤(브랜치/폴더)에서 하위 프로젝트 폴더를 고른다. 브랜치 이름에도 /가 들어가므로 실제 브랜치 이름과 견준다.
+     * 폴더 안쪽까지 연 주소면 그 폴더가 든 프로젝트다. 빌드할 수 있는 폴더가 아니면 null이고, 그때는 화면에서 고른다.
+     */
+    private String folderIn(Path repo, String tree) {
+        if (tree == null) {
+            return null;
+        }
+        ProjectFolders folders = ProjectFolders.of(repo);
+        // 주소의 %20 같은 글자는 풀지 않는다. 연결 파일의 projectDir에는 영문, 숫자, . _ - 만 쓸 수 있어 풀어야 맞는 폴더는 어차피 쓰지 못한다
+        return git(repo, 30, "for-each-ref", "--format=%(refname:short)", "refs/heads/").lines()
+                .filter(b -> tree.startsWith(b + "/"))
+                .max(java.util.Comparator.comparingInt(String::length))
+                .map(b -> folders.owner(tree.substring(b.length()).replaceAll("^/+|/+$", "") + "/")).orElse(null);
     }
 
     /** 이미 받아 둔 저장소를 GitHub의 지금 상태로 맞춘다. */
@@ -146,15 +167,17 @@ public final class RepoImporter {
         }
     }
 
-    private Map<String, Object> register(String id, String title, String origin, Path repo) throws IOException {
+    private Map<String, Object> register(String id, String title, String origin, Path repo, String folder) throws IOException {
         Path dir = Files.createDirectories(projectsDir.resolve(id));
         Path kept = dir.resolve("adapter.json");
         Path inRepo = repo.resolve("mergeguard/adapter.json");
         Map<String, Object> out = new LinkedHashMap<>();
         String skeletonSha = null;
         Path file = dir.resolve("project.json");
-        if (Files.isRegularFile(file)) {
-            JsonNode old = JSON.readTree(file.toFile());
+        ObjectNode n = JSON.createObjectNode();
+        if (Files.isRegularFile(file) && JSON.readTree(file.toFile()) instanceof ObjectNode old) {
+            // 다시 받아도 AI 초안 표시와 승인 기록 같은 나머지 항목은 그대로 둔다. 지우면 승인 전의 AI 초안이 사람이 쓴 파일로 보인다.
+            n = old;
             skeletonSha = old.path("skeletonSha").isString() ? old.path("skeletonSha").asString() : null;
         }
         if (Files.isRegularFile(inRepo)) {
@@ -163,14 +186,16 @@ public final class RepoImporter {
             ParseResult<Adapter> a = Adapter.parse(Files.readString(kept));
             out.put("adapter", a.ok() ? "repo" : "repo-invalid");
             skeletonSha = null;
+            n.remove(List.of("adapterDraft", "adapterApproved"));
         } else if (Files.isRegularFile(kept)) {
             out.put("adapter", sha(kept).equals(skeletonSha) ? "skeleton" : "kept");
         } else {
-            AdapterScaffold.Scan scan = AdapterScaffold.scan(repo);
+            AdapterScaffold.Scan scan = AdapterScaffold.scan(repo, folder);
             ObjectNode skeleton = AdapterScaffold.skeleton(scan);
             if (scan.endpoints().isEmpty() || skeleton.path("observe").isEmpty()) {
                 out.put("adapter", "none");
                 out.put("htmlOnly", scan.htmlOnly());
+                out.put("projectDirs", scan.choices());
             } else {
                 Files.writeString(kept, JSON.writeValueAsString(skeleton) + "\n");
                 skeletonSha = sha(kept);
@@ -179,16 +204,20 @@ public final class RepoImporter {
             }
         }
         out.put("adapterFile", kept.toString());
-        ObjectNode n = JSON.createObjectNode().put("id", id).put("domain", "custom").put("title", title)
+        n.put("id", id).put("domain", "custom").put("title", title)
                 .put("repo", repo.toString()).put("origin", origin);
         if (skeletonSha != null) {
             n.put("skeletonSha", skeletonSha);
+        } else {
+            n.remove("skeletonSha");
+        }
+        if (folder != null) {
+            n.put("projectDir", folder); // 양식이 처음 골라 둘 폴더. 점검은 연결 파일의 projectDir만 본다
         }
         JSON.writeValue(file.toFile(), n);
         return out;
     }
 
-    private static final List<String> ROOT_BUILD_FILES = List.of("build.gradle", "build.gradle.kts", "pom.xml");
     private static final Pattern BUILD_FILE = Pattern.compile("(?:build|settings)\\.gradle(?:\\.kts)?|pom\\.xml|libs\\.versions\\.toml|.*\\.gradle(?:\\.kts)?");
     private static final Pattern SPRING_BOOT = Pattern.compile("spring[-.]?boot|springframework\\.boot", Pattern.CASE_INSENSITIVE);
 
@@ -202,12 +231,11 @@ public final class RepoImporter {
         boolean maven = Files.isRegularFile(repo.resolve("pom.xml"));
         boolean gradle = Files.isRegularFile(repo.resolve("build.gradle")) || Files.isRegularFile(repo.resolve("build.gradle.kts"))
                 || Files.isRegularFile(repo.resolve("settings.gradle")) || Files.isRegularFile(repo.resolve("settings.gradle.kts"));
+        // 하위 폴더에만 있으면 화면의 양식에서 폴더를 고른다. 점검할 수 없는 이유가 아니다
         List<String> nested = gradlew || maven || gradle ? List.of() : projectFolders(repo);
-        if (!gradlew && !maven) {
+        if (!gradlew && !maven && nested.isEmpty()) {
             why.add(gradle ? "Gradle 프로젝트인데 저장소 최상위에 Gradle Wrapper(gradlew)가 없습니다. 저장소에서 gradle wrapper를 실행해 생긴 파일을 올리면 됩니다"
-                    : !nested.isEmpty() ? "저장소 최상위에는 빌드 파일이 없고 하위 폴더 " + String.join(", ", nested) + " 에 있습니다. "
-                            + "프로젝트를 연 뒤 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 점검할 폴더를 적으면 그 폴더에서 빌드합니다"
-                    : "저장소 최상위에 Gradle이나 Maven 빌드 파일(gradlew, pom.xml)이 없습니다. 다른 언어의 프로젝트는 아직 점검하지 못합니다");
+                    : "저장소에 Gradle이나 Maven 빌드 파일(gradlew, pom.xml)이 없습니다. 다른 언어의 프로젝트는 아직 점검하지 못합니다");
         }
         if ((gradlew || maven || gradle || !nested.isEmpty()) && !mentionsSpringBoot(repo)) {
             why.add("빌드 파일에서 Spring Boot를 찾지 못했습니다. 지금은 Spring Boot로 만든 서버만 띄워 점검합니다");
@@ -219,33 +247,24 @@ public final class RepoImporter {
         return why;
     }
 
-    /**
-     * 저장소 맨 위에 빌드 파일이 없을 때, 빌드할 수 있는 하위 폴더(gradlew나 pom.xml이 있는 곳)를 두 단계 안에서 찾는다. 많아도 다섯 개.
-     * 연결 파일의 projectDir에 적을 후보다. 읽기만 한다.
-     */
+    /** 저장소 맨 위에 빌드 파일이 없을 때 연결 파일의 projectDir에 적을 후보. 글에 넣을 것이라 많아도 다섯 개. */
     static List<String> projectFolders(Path repo) {
-        try (java.util.stream.Stream<Path> files = Files.find(repo, 3, (f, a) -> a.isRegularFile()
-                && !repo.relativize(f).startsWith(".git")
-                && (f.getFileName().toString().equals("gradlew") || f.getFileName().toString().equals("pom.xml")))) {
-            return files.map(f -> repo.relativize(f.getParent()).toString().replace('\\', '/'))
-                    .filter(d -> !d.isEmpty()).distinct().sorted().limit(5).toList();
-        } catch (IOException | java.io.UncheckedIOException e) {
-            return List.of();
-        }
+        return ProjectFolders.of(repo).sub().stream().limit(5).toList();
     }
 
-    /** 최상위에서 세 단계 안의 빌드 파일 가운데 Spring Boot를 적은 것이 있는지. 여러 모듈로 나뉜 프로젝트는 하위 모듈에 적혀 있다. */
+    /** 빌드 파일 가운데 Spring Boot를 적은 것이 있는지. 여러 모듈이나 하위 폴더로 나뉜 프로젝트는 안쪽에 적혀 있다. */
     private static boolean mentionsSpringBoot(Path repo) throws IOException {
-        try (java.util.stream.Stream<Path> files = Files.find(repo, 3, (f, a) -> a.isRegularFile() && a.size() < 1_000_000
-                && !repo.relativize(f).startsWith(".git") && BUILD_FILE.matcher(f.getFileName().toString()).matches())) {
-            for (Path f : (Iterable<Path>) files::iterator) {
-                try {
-                    if (SPRING_BOOT.matcher(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).find()) {
-                        return true;
-                    }
-                } catch (IOException ignored) {
-                    // 읽지 못한 파일은 건너뛴다.
+        for (String f : ProjectFolders.files(repo)) {
+            Path file = repo.resolve(f);
+            if (!BUILD_FILE.matcher(file.getFileName().toString()).matches() || Files.size(file) > 1_000_000) {
+                continue;
+            }
+            try {
+                if (SPRING_BOOT.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).find()) {
+                    return true;
                 }
+            } catch (IOException ignored) {
+                // 읽지 못한 파일은 건너뛴다.
             }
         }
         return false;

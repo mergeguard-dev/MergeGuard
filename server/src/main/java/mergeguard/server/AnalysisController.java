@@ -157,9 +157,9 @@ class AnalysisController {
         }
         List<String> branches = projects.branches(p);
         if (branches.isEmpty()) {
-            return new AdapterScan.Result(List.of(), List.of(), false);
+            return new AdapterScan.Result(List.of(), List.of(), false, false, List.of(), null);
         }
-        return AdapterScan.scan(p.repo(), branches);
+        return AdapterScan.scan(p.repo(), branches, custom.importedFolder(p));
     }
 
     /**

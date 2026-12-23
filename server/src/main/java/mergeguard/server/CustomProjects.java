@@ -393,6 +393,11 @@ public class CustomProjects {
         return n;
     }
 
+    /** GitHub 주소에 적혀 있던 하위 폴더(…/tree/main/complete). 없으면 null */
+    public String importedFolder(ProjectRegistry.Project p) {
+        return meta(p).path("projectDir").asString(null);
+    }
+
     /** 지나간 일을 남길 수 있는 만큼. 넘으면 오래된 것부터 버린다 */
     private static final int MAX_HISTORY = 20;
 
@@ -558,7 +563,7 @@ public class CustomProjects {
                 : maven ? where + (Files.isRegularFile(root.resolve("mvnw")) ? "Maven Wrapper 있음" : "Maven 프로젝트(pom.xml). 이 PC의 mvn으로 빌드합니다")
                 : sub != null ? "연결 파일의 projectDir(" + sub + ") 폴더에 gradlew도 pom.xml도 없습니다. 지금 꺼내 둔 브랜치에 그 폴더가 있는지, 폴더 이름이 맞는지 확인하세요"
                 : !nested.isEmpty() ? "저장소 최상위에 gradlew도 pom.xml도 없습니다. 하위 폴더 " + String.join(", ", nested)
-                        + " 에 빌드 파일이 있습니다. 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 점검할 폴더를 적으면 그 폴더에서 빌드합니다"
+                        + " 에 빌드 파일이 있습니다. 연결 파일 양식의 \"점검할 폴더\"에서 고르거나 연결 파일에 \"projectDir\": \"" + nested.get(0) + "\" 처럼 적으면 그 폴더에서 빌드합니다"
                 : "저장소 최상위에 gradlew도 pom.xml도 없습니다. Gradle Wrapper(gradle wrapper로 만들 수 있음)나 Maven을 쓰는 Spring Boot 프로젝트를 실행합니다");
         if (p.custom()) {
             ParseResult<Adapter> a = adapter(p);

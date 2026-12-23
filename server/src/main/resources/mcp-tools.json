@@ -784,7 +784,7 @@
     },
     "adapter": {
      "type": "object",
-     "description": "연결 파일 전체. schemaVersion, steps, observe, inputSchema, exampleInput은 반드시, features 등은 필요할 때"
+     "description": "연결 파일 전체. schemaVersion, steps, observe, inputSchema, exampleInput은 반드시, features 등은 필요할 때. 저장소 맨 위에 빌드 파일이 없고 프로젝트가 하위 폴더에 있으면 projectDir(예 services/order)도"
     },
     "note": {
      "type": "string",

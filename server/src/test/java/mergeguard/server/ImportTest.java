@@ -431,14 +431,12 @@ class ImportTest {
         assertEquals(1, none.size(), none.toString());
         assertTrue(none.get(0).contains("빌드 파일"), none.toString());
 
-        // 프로젝트가 하위 폴더에 있으면 그 폴더 이름과 연결 파일에 적을 것을 알려 준다.
+        // 프로젝트가 하위 폴더에 있어도 된다.
         Path nested = Files.createDirectories(TMP.resolve("guide-repo/complete"));
         Files.writeString(nested.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>\n");
         Files.writeString(Files.createDirectories(nested.resolveSibling("initial")).resolve("pom.xml"), "<project/>\n");
         assertEquals(List.of("complete", "initial"), RepoImporter.projectFolders(nested.getParent()));
-        List<String> sub = RepoImporter.unsupported(nested.getParent(), reg);
-        assertEquals(1, sub.size(), sub.toString());
-        assertTrue(sub.get(0).contains("complete, initial") && sub.get(0).contains("\"projectDir\": \"complete\""), sub.toString());
+        assertEquals(List.of(), RepoImporter.unsupported(nested.getParent(), reg), "하위 폴더는 양식에서 고르면 되므로 점검할 수 없는 저장소가 아니다");
 
         Path noWrapper = Files.createDirectories(TMP.resolve("no-wrapper"));
         Files.writeString(noWrapper.resolve("build.gradle"), "plugins { id 'org.springframework.boot' }\n");

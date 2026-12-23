@@ -3,7 +3,7 @@
 #   mergeguard status                                 켜져 있는지, 어느 주소인지
 #   mergeguard stop                                   켜 둔 서버를 끈다 (다른 창에서 켠 것도)
 #   mergeguard list                                   등록한 프로젝트 목록
-#   mergeguard init [저장소 폴더]                      소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
+#   mergeguard init [저장소 폴더] [--project-dir 폴더]   소스에서 API 주소를 찾아 연결 파일 뼈대 만들기
 #   mergeguard register [id] [저장소 폴더] [--adapter adapter.json] [--title 이름]   빼면 지금 폴더를 그 이름으로 등록
 #   mergeguard doctor [id]                            등록 상태 점검 (모두 정상 0, 남은 준비가 있으면 2)
 #   mergeguard try <id> [브랜치 ...]                   연결 시험: 브랜치 하나만 띄워 요청과 관측이 되는지 확인

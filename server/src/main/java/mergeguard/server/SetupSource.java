@@ -32,8 +32,9 @@ final class SetupSource {
      * @param skipped   보내지 않은 소스 파일 수(변경, 컨트롤러와 이어지지 않았거나 한도를 넘음)
      * @param addedByA  A 브랜치가 새로 만든 파일
      * @param addedByB  B 브랜치가 새로 만든 파일
+     * @param projectDir 연결 파일의 projectDir에 적어야 하는 하위 폴더. 맨 위에서 빌드할 수 있거나, 두 브랜치의 변경만으로 하나로 정할 수 없으면 null
      */
-    record Source(String text, int files, int skipped, List<String> addedByA, List<String> addedByB) {
+    record Source(String text, int files, int skipped, List<String> addedByA, List<String> addedByB, String projectDir) {
     }
 
     private SetupSource() {
@@ -53,6 +54,10 @@ final class SetupSource {
         Set<String> inB = new LinkedHashSet<>(git.list(cb, ".").stream().filter(SetupSource::main).limit(MAX_LISTED).toList());
         Set<String> all = new LinkedHashSet<>(inA);
         all.addAll(inB);
+        Set<String> tracked = new LinkedHashSet<>(git.list(ca, "."));
+        tracked.addAll(git.list(cb, "."));
+        ProjectFolders folders = ProjectFolders.of(tracked);
+        String dir = projectDir(folders, java.util.stream.Stream.concat(changedA.stream(), changedB.stream()).filter(f -> main(f) && source(f)).toList());
         Map<String, String> content = new LinkedHashMap<>();
         List<String> order = new ArrayList<>();
         // 1. 두 브랜치가 바꾼 소스. 둘 다 바꾼 파일은 양쪽을 모두 보여 준다.
@@ -105,7 +110,9 @@ final class SetupSource {
         StringBuilder out = new StringBuilder();
         out.append("<branches>\nA = ").append(a).append("\nB = ").append(b).append("\nFiles that exist only on A (new in A): ").append(addedA)
                 .append("\nFiles that exist only on B (new in B): ").append(addedB)
-                .append("\nFiles A changed: ").append(changedA).append("\nFiles B changed: ").append(changedB).append("\n</branches>\n");
+                .append("\nFiles A changed: ").append(changedA).append("\nFiles B changed: ").append(changedB)
+                .append("\nBuild files at the top of the repository: ").append(folders.root() ? "yes" : "no")
+                .append("\nSubfolders with their own build: ").append(folders.sub()).append("\n</branches>\n");
         int files = 0;
         int dropped = 0;
         for (String k : order) {
@@ -124,7 +131,11 @@ final class SetupSource {
             out.append("\n<file path=\"").append(path(k)).append("\" from=\"").append(branch).append("\">\n").append(body).append("\n</file>\n");
             files++;
         }
-        for (String f : BUILD_FILES) {
+        List<String> builds = new ArrayList<>(BUILD_FILES);
+        if (dir != null) {
+            BUILD_FILES.forEach(f -> builds.add(dir + "/" + f));
+        }
+        for (String f : builds) {
             String body = git.file(ca, f).orElse(null);
             if (body != null && out.length() + Math.min(body.length(), MAX_FILE) <= MAX_TOTAL) {
                 out.append("\n<file path=\"").append(f).append("\" from=\"both\">\n").append(body.length() > MAX_FILE ? body.substring(0, MAX_FILE) : body)
@@ -132,7 +143,20 @@ final class SetupSource {
                 files++;
             }
         }
-        return new Source(out.toString(), files, unsent + dropped, addedA, addedB);
+        return new Source(out.toString(), files, unsent + dropped, addedA, addedB, dir);
+    }
+
+    /** 맨 위에서 빌드할 수 없는 저장소에서 점검할 하위 폴더. 하나뿐이거나, 두 브랜치가 바꾼 소스가 모두 한 폴더 안에 있을 때만 정한다. */
+    static String projectDir(ProjectFolders folders, List<String> changedSources) {
+        if (folders.root()) {
+            return null;
+        }
+        if (folders.sub().size() == 1) {
+            return folders.sub().get(0);
+        }
+        Set<String> owners = new java.util.HashSet<>();
+        changedSources.forEach(f -> owners.add(folders.owner(f)));
+        return owners.size() == 1 ? owners.iterator().next() : null;
     }
 
     private static void take(GitReader git, String commit, String path, Map<String, String> content, List<String> order) {

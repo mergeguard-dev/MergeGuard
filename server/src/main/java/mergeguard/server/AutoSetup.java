@@ -95,6 +95,10 @@ public class AutoSetup {
             "additionalProperties": false and "required".
             - "exampleInput": {"caseId": "example", "domain": "custom", "values": {...}}. The values must validate \
             against inputSchema and make every step send at least one request. Do not write expected results anywhere.
+            - "projectDir": the folder to build, relative to the top of the repository ("complete", "services/order"). \
+            Write it only when the top of the repository has no build files and the project sits in a subfolder; both \
+            branches must change the same project. Leave it out for a normal multi-module repository that builds from the \
+            top. "whenFile" is always relative to the top of the repository, also when "projectDir" is set.
             - Optional: "readyPath" (GET that returns 2xx once the app is up; default is the first observe path), \
             "profile" (Spring profile), "runTests": false (skip the team's tests during the build), "env" (environment \
             variables for the app), "services" (containers to start next to the app, e.g. \
@@ -575,7 +579,7 @@ public class AutoSetup {
                     continue;
                 }
                 List<String> fixed = new java.util.ArrayList<>();
-                JsonNode adapter = repair(answer.path("adapter"), fixed);
+                JsonNode adapter = inFolder(repair(answer.path("adapter"), fixed), src.projectDir(), fixed);
                 String note = answer.path("note").isString() ? answer.path("note").asString() : null;
                 if (!fixed.isEmpty()) {
                     // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과, 초안의 serverRepairs(승인 화면에 따로 나온다)에 적는다
@@ -662,6 +666,22 @@ public class AutoSetup {
                 s.withArray("rules").add(out);
             }
         }
+    }
+
+    /** AI가 빌드할 하위 폴더를 빠뜨렸고 저장소를 보면 하나로 정해지면 채운다. AI가 적은 값은 바꾸지 않는다. */
+    static JsonNode inFolder(JsonNode adapter, String dir, List<String> fixed) {
+        if (!(adapter instanceof ObjectNode o)) {
+            return adapter;
+        }
+        String now = o.path("projectDir").asString("").strip().replaceAll("^\\./|/+$", "");
+        if (o.has("projectDir") && (now.isEmpty() || now.equals("."))) {
+            o.remove("projectDir"); // 맨 위라는 뜻으로 쓴 빈 값
+        }
+        if (dir != null && !o.has("projectDir")) {
+            o.put("projectDir", dir);
+            fixed.add("projectDir " + dir + " 넣음(저장소 맨 위에 빌드 파일이 없고 두 브랜치가 바꾼 소스가 이 폴더에 있음)");
+        }
+        return o;
     }
 
     static String prompt(SetupSource.Source src, String requirement, JsonNode last, String feedback) {

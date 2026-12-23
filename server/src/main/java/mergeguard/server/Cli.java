@@ -324,8 +324,13 @@ final class Cli {
     /** 사람이 직접 쓴 규칙을 초안으로 넣는다. 승인은 따로 한다. */
     /** 저장소의 소스에서 API 주소를 찾아 연결 파일 뼈대를 만든다. 이미 있으면 덮어쓰지 않는다. */
     private int init(String[] args) throws IOException {
+        String dir = null;
+        if (args.length >= 3 && args[args.length - 2].equals("--project-dir")) {
+            dir = args[args.length - 1].replaceAll("/+$", "");
+            args = java.util.Arrays.copyOf(args, args.length - 2);
+        }
         if (args.length > 2 || (args.length == 2 && args[1].startsWith("--"))) {
-            out.println("사용법: mergeguard init [저장소 폴더]   (빼면 지금 폴더)");
+            out.println("사용법: mergeguard init [저장소 폴더] [--project-dir 하위 폴더]   (저장소 폴더를 빼면 지금 폴더)");
             return 64;
         }
         Path repo = (args.length == 2 ? cwd.resolve(args[1]) : cwd).normalize();
@@ -338,7 +343,12 @@ final class Cli {
             out.println("연결 파일이 이미 있습니다: " + target + " (덮어쓰지 않습니다. 바로 'mergeguard register'를 쓰세요)");
             return 1;
         }
-        AdapterScaffold.Scan scan = AdapterScaffold.scan(repo);
+        AdapterScaffold.Scan scan = AdapterScaffold.scan(repo, dir);
+        if (!scan.choices().isEmpty()) {
+            out.println("저장소에 따로 빌드하는 프로젝트가 여럿 있습니다: " + String.join(", ", scan.choices()));
+            out.println("점검할 폴더를 골라 다시 실행하세요: mergeguard init --project-dir " + scan.choices().get(0));
+            return 1;
+        }
         if (scan.endpoints().isEmpty()) {
             out.println("JSON을 돌려주는 API 주소(@RestController의 @GetMapping 등)를 찾지 못했습니다."
                     + (scan.htmlOnly() > 0 ? " 화면을 그리는 주소만 " + scan.htmlOnly() + "개 있습니다. MergeGuard는 JSON API만 점검합니다." : "")
@@ -347,6 +357,9 @@ final class Cli {
         }
         ObjectNode skeleton = AdapterScaffold.skeleton(scan);
         out.println("찾은 API 주소 " + scan.endpoints().size() + "개" + (scan.htmlOnly() > 0 ? " (화면용 주소 " + scan.htmlOnly() + "개는 뺌)" : ""));
+        if (scan.projectDir() != null) {
+            out.println("하위 폴더 " + scan.projectDir() + " 의 프로젝트로 정했습니다(projectDir)");
+        }
         scan.endpoints().forEach(e -> out.println("  " + String.format("%-6s", e.method()) + " " + e.path() + "   " + e.file()));
         if (skeleton.path("observe").isEmpty()) {
             out.println("경로 변수 없는 GET 주소가 없어 관측할 곳을 정하지 못했습니다. 파일을 만들지 않았습니다. docs/QUICKSTART.md를 보고 직접 써 주세요");
