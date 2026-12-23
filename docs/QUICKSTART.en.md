@@ -234,6 +234,7 @@ A rule that was approved by mistake or has wrong content is fixed in the rule li
 - If a later request needs a value (`save`) that the refused request should have returned, the run stops there. The result is then inconclusive, not a violation, and the reason also names the request that was refused first.
 - Even without a rule, the result screen and the terminal tell you when a request that succeeded on a branch does not succeed in the merged result.
 - If that refusal (a 4xx other than 404) is not in `accept` either, the remaining requests and observations still run. If another rule is violated, the result is a violation. If not, the result is inconclusive (`REFUSED_AFTER_MERGE`), not a pass. A rule that expects the effect of the refused request can itself be reported as violated (`MERGE_ONLY`) here. This happens even when the refusal is correct, and confirming the refusal does not remove that violation, so check whether the rule should also hold when the request is refused. Approve a `succeeds` rule if the request must succeed, or confirm the refusal as below if it is expected, then check again. A refusal listed in `accept` is only pointed out and does not change the verdict or the exit code.
+- When a refusal listed in `accept` means something was never created, and a later request names that same thing (confirming an order that was refused for lack of stock), the app usually answers 400 or 404. The check then carries on to the end in every version, and the result says that it did not see what happens when that request succeeds. A 401, 403 or 5xx may have another cause, so the check still stops there.
 
 **When the refusal is expected.** A refusal after the merge can be correct, for example a 409 when confirming an order that was already cancelled. Open "요청이 거절되는 게 정상인가요?" (Is it normal for this request to be refused?) on the result screen and confirm it with a reason. Without the screen (in CI, for example), take the JSON in the check output, write the reason in the empty `requirement` and `title`, add it with `draft-rule` and approve it. It stays in the rule list as `refusalExpected`, and the approval can be undone or the entry deleted like any rule.
 
@@ -277,8 +278,10 @@ For other tools that use MCP, such as Cursor, VS Code (Copilot), Gemini CLI and 
 ### On the screen (works without AI)
 
 1. On "병합 전 점검" (Check before merge), pick two branches.
-2. Press "시험 상황 자동으로 만들기" (Build test situations automatically). The server reads the two branches' changes and the input format and first builds situations where both touch the same subject and where values meet at a boundary. No AI is used, and the screen says so.
+2. Press "시험 상황 자동으로 만들기" (Build test situations automatically). The server reads the two branches' changes and the input format and first builds situations where both touch the same subject and where values meet at a boundary. Each situation is named after what was lined up, for example `stock = orders[0].qty + 1 (7)`. No AI is used, and the screen says so.
 3. Read the situations and run them. Press "이 상황으로 점검" (Check this situation) on each, or hand them all over at once with "아직 점검하지 않은 상황 N개 모두 점검" (Check all N situations not yet checked). They then run one after another, and a table on the same screen collects the result of each (violation, no problem, in progress).
+
+A check uses approved rules only. If rule candidates were still waiting for approval when it started, the result screen says how many and which ones. Read and approve them, then check again: other problems may show up.
 
 This path cannot read what the code means, so it gives no explanation of the cause and no fix. If you connected an AI (see "Connecting an AI" below), "연결한 AI에게 맡기기" (Hand it to the connected AI) appears on the same screen.
 
