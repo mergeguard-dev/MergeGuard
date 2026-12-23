@@ -102,5 +102,17 @@ echo '{' > "$TMP/broken.json"
 S="$(./summary.sh ERROR "$TMP/out.txt" "$TMP/broken.json")"
 lacks "깨진 기록" "$S" '| 버전 |'
 
+# 입력의 단계가 네 버전 모두에서 건너뛰어진 판정 보류(이 PR에는 맞지 않는 입력). 단계가 초록으로 끝나면 제목이 그 초록을 통과로 읽지 말라고 한다
+S="$(MG_NA_STEPS=취소 MG_NA_GREEN=1 ./summary.sh ERROR "$TMP/out.txt" testdata/run-violation.json)"
+has "해당 없음, 초록" "$S" '### MergeGuard: ⚠️ 점검하지 못했습니다. 이 입력은 이 PR에 맞지 않습니다. 검사 표시가 초록이어도 통과가 아닙니다'
+lacks "해당 없음, 초록" "$S" '점검을 끝내지 못했습니다'
+S="$(MG_LANG=en MG_NA_STEPS=cancel MG_NA_GREEN=1 ./summary.sh ERROR "$TMP/out.txt" testdata/run-violation.json)"
+has "해당 없음, 초록, 영어" "$S" 'Not checked. This input does not fit this pull request. The green check mark is not a pass'
+S="$(MG_NA_STEPS=취소 ./summary.sh ERROR "$TMP/out.txt" testdata/run-violation.json)"
+has "해당 없음, 실패" "$S" '⚠️ 점검하지 못했습니다. 이 입력은 이 PR에 맞지 않습니다. 문제 없음이 아닙니다'
+lacks "해당 없음, 실패" "$S" '초록'
+S="$(MG_NA_GREEN=1 ./summary.sh ERROR "$TMP/out.txt" testdata/run-violation.json)"
+has "단계 이름 없이" "$S" '⚠️ 점검을 끝내지 못했습니다'
+
 [ "$FAILED" = 0 ] && echo "summary-test: 모두 통과"
 exit "$FAILED"

@@ -125,7 +125,7 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
 | 이름 | 값 |
 |---|---|
 | `verdict` | `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `ERROR` |
-| `not-applicable` | 판정 보류의 이유가 "입력의 단계가 네 버전 모두에서 건너뛰어짐"뿐이면 `true`. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력이 이 PR에 맞지 않는다는 뜻이다. 이때는 건너뛴 단계 이름과 함께 "이 PR에는 해당 없음, 확인 필요" 경고를 남기고, 연결 파일의 `whenFile`, `whenText`에 오타가 없는지 보라고 알린다. `fail-on-inconclusive: true`가 아니면 실패하지 않는다. 판정(`verdict`)은 `ERROR` 그대로다 |
+| `not-applicable` | 판정 보류의 이유가 "입력의 단계가 네 버전 모두에서 건너뛰어짐"뿐이면 `true`. 그 기능이 비교한 두 브랜치 어디에도 없어 이 입력이 이 PR에 맞지 않는다는 뜻이다. 이때는 건너뛴 단계 이름과 함께 "이 PR에는 해당 없음, 확인 필요" 경고를 남기고, 연결 파일의 `whenFile`, `whenText`에 오타가 없는지 보라고 알린다. `fail-on-inconclusive: true`가 아니면 실패하지 않는다. 그래서 PR의 검사 표시는 초록이지만, 요약 댓글의 제목은 "점검하지 못했습니다. 검사 표시가 초록이어도 통과가 아닙니다"라고 말한다. 모든 PR이 실제로 점검되어야 하는 저장소라면 `fail-on-inconclusive: true`를 준다. 판정(`verdict`)은 `ERROR` 그대로다 |
 | `exit-code` | `mergeguard check`의 종료 코드. 0 통과, 1 위반, 2 Git 충돌, 3 시작 못 함 |
 | `run-id` | 점검의 실행 ID |
 | `summary-file` | 요약(Markdown) 파일의 경로 |
