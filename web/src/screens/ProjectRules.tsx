@@ -19,6 +19,7 @@ export function openRuleForm() {
 export function draftSource(by: { tool: string; model?: string | null }): string {
   if (by.tool === 'terminal') return '직접 작성(터미널에서 넣음)'
   if (by.tool === 'repo') return '저장소의 규칙 파일에서 가져옴'
+  if (by.tool === 'source') return 'MergeGuard(소스에서 읽어 만듦)'
   if (by.tool === 'screen') return '직접 작성(화면에서 넣음)'
   if (by.tool === 'claude-code') return by.model ? `Claude Code (${by.model})` : 'Claude Code'
   const tool = serviceName(by.tool)

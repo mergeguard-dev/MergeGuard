@@ -85,6 +85,18 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     expect(within(prep).queryByLabelText('서버가 AI 초안에서 자동으로 고친 것')).not.toBeInTheDocument()
   })
 
+  it('소스에서 만든 초안은 AI가 썼다고 하지 않고, 승인은 똑같이 받는다', async () => {
+    const base = { ...mine, steps: ['create order: POST /api/orders'], observe: ['orders: GET /api/orders'], features: [], exampleInput: { caseId: 'example' }, adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
+    const draft = { ...base, adapterState: { source: 'ai-draft' as const, draftedBy: { tool: 'source', model: null }, at: null, note: '소스에서 찾은 주소와 필드로 만든 초안입니다.' }, checks: [] }
+    go('#/projects/order-service')
+    render(<App api={fakeApi({}, [], { listProjects: async () => [mine], getProject: async () => draft, getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }) })} />)
+    const prep = (await screen.findByRole('heading', { name: '점검 준비' })).closest('section') as HTMLElement
+    expect(await within(prep).findByText('소스에서 만든 초안, 승인 필요')).toBeInTheDocument()
+    expect(within(prep).getByText('만든 내용: 소스에서 찾은 주소와 필드로 만든 초안입니다.')).toBeInTheDocument()
+    expect(within(prep).queryByText(/AI의 메모/)).not.toBeInTheDocument()
+    expect(within(prep).getByRole('button', { name: '연결 파일 승인' })).toBeInTheDocument()
+  })
+
   it('AI가 쓴 연결 파일은 초안으로 표시되고 승인해야 점검 버튼이 열린다', async () => {
     const calls: string[] = []
     const base = { ...mine, steps: ['create: POST /api/orders'], observe: ['orders: GET /api/orders'], features: [], exampleInput: { caseId: 'example' }, adapterFile: '/srv/projects/order-service/adapter.json', repoDir: '/srv/data/repos/order-service' }
@@ -297,7 +309,7 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     // 버튼 바로 위에서: AI를 몇 번까지 부르는지와 요금, 읽기 전의 초안으로 앱을 띄운다는 것
     const know = within(prep).getByRole('list', { name: '누르기 전에 알아 둘 것' })
     expect(within(know).getByText(/연결한 AI를 최대 4번 부릅니다.*유료 서비스면 그만큼 요금이 나갈 수 있습니다/)).toBeInTheDocument()
-    expect(within(know).getByText(/사람이 읽기 전의 AI 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다/)).toBeInTheDocument()
+    expect(within(know).getByText(/사람이 읽기 전의 초안으로 이 저장소의 앱을 이 PC에서 실제로 빌드해 띄웁니다/)).toBeInTheDocument()
     expect(within(prep).getByText('/mergeguard:setup order-service')).toBeInTheDocument()
     expect(within(prep).getByLabelText('자동 준비 브랜치 A')).toHaveValue('feature/coupon')
     expect(within(prep).getByLabelText('자동 준비 브랜치 B')).toHaveValue('feature/point')

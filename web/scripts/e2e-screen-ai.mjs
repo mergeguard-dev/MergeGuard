@@ -136,10 +136,10 @@ if (outcome === 'failed') {
 
 await step('4. AI가 쓴 연결 파일 초안은 승인 전에는 점검에 쓰이지 않고, 읽고 승인한다', async () => {
   const prep = project()
-  await prep.getByText('AI 초안, 승인 필요').waitFor({ timeout: 10_000 })
+  await prep.getByText(/초안, 승인 필요$/).waitFor({ timeout: 10_000 })
   if (await page.getByRole('link', { name: '두 브랜치 골라 점검' }).count()) throw new Error('승인 전인데 점검을 시작할 수 있습니다')
   await prep.getByRole('button', { name: '연결 파일 승인' }).click()
-  await prep.getByText('AI 초안을 승인함').waitFor({ timeout: 30_000 })
+  await prep.getByText(/초안을 승인함$/).waitFor({ timeout: 30_000 })
   await shot('연결-파일-승인')
 })
 
