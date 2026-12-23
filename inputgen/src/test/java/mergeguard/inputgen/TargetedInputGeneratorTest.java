@@ -108,6 +108,22 @@ class TargetedInputGeneratorTest {
     }
 
     @Test
+    void 상황_이름은_서로_다르고_무엇을_맞췄는지_말한다() {
+        var hints = new TargetedInputGenerator.Hints(Set.of("cancels", "stock"), Set.of("confirms", "orders"), List.of(10L, 11L));
+        List<String> titles = TargetedInputGenerator.generate(Json.MAPPER.readTree(CUSTOM_SCHEMA),
+                (ObjectNode) Json.MAPPER.readTree(CUSTOM_BASE), hints, 20, 1, v -> true).stream().map(TargetedInputGenerator.Candidate::title).toList();
+        assertEquals(20, titles.size());
+        assertEquals(20, Set.copyOf(titles).size(), titles.toString());
+        assertEquals("cancels, confirms 모두 O1", titles.get(0));
+        assertTrue(titles.stream().anyMatch(t -> t.matches("(stock = orders\\[\\d]\\.qty|orders\\[\\d]\\.qty = stock)( [+-] 1)? \\(\\d+\\)")), titles.toString());
+        for (Domain d : Domain.values()) {
+            List<String> t = TargetedInputGenerator.candidates(d, SCHEMA, TargetedInputGenerator.Hints.NONE, 20, 7).stream()
+                    .map(TargetedInputGenerator.Candidate::title).toList();
+            assertEquals(t.size(), Set.copyOf(t).size(), t.toString());
+        }
+    }
+
+    @Test
     void 유효하지_않은_후보는_버리고_다음_후보를_쓴다() {
         List<TargetedInputGenerator.Candidate> list = TargetedInputGenerator.generate(Json.MAPPER.readTree(CUSTOM_SCHEMA),
                 (ObjectNode) Json.MAPPER.readTree(CUSTOM_BASE), TargetedInputGenerator.Hints.NONE, 4, 1,

@@ -151,7 +151,7 @@ public class AnalysisService {
                 for (var c : mergeguard.inputgen.TargetedInputGenerator.generate(ad.inputSchema(), base, hints, count, s,
                         v -> CustomProjects.check(ad, envelope(v, "check")).errors().isEmpty())) {
                     list.add(new mergeguard.inputgen.TargetedInputGenerator.Candidate(
-                            envelope(c.values(), String.format("targeted-%02d", list.size() + 1)), c.strategy(), c.reason()));
+                            envelope(c.values(), String.format("targeted-%02d", list.size() + 1)), c.strategy(), c.title(), c.reason()));
                 }
             } else {
                 mergeguard.inputgen.Domain domain = mergeguard.inputgen.Domain.of(project.domain());
@@ -160,7 +160,7 @@ public class AnalysisService {
             }
             for (var c : list) {
                 ObjectNode src = JSON.createObjectNode();
-                src.put("title", TITLES.getOrDefault(c.strategy(), c.strategy()));
+                src.put("title", c.title());
                 src.put("reason", c.reason());
                 ObjectNode n = proposal(an, "input", src, engine);
                 n.set("input", c.values());
@@ -178,9 +178,6 @@ public class AnalysisService {
             finish(an);
         }));
     }
-
-    private static final Map<String, String> TITLES = Map.of("overlap", "같은 대상을 함께 건드리는 상황", "touch", "값이 서로 맞닿는 상황",
-            "constant", "변경에 적힌 숫자 근처", "bound", "가장 작거나 큰 값");
 
     private static ObjectNode envelope(JsonNode values, String caseId) {
         ObjectNode o = JSON.createObjectNode().put("caseId", caseId).put("domain", "custom");
