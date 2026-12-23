@@ -84,7 +84,8 @@ export function HelpScreen() {
         {t(
           '부터 보세요. 이 화면은 MergeGuard를 쓸 때 알아야 할 것, 자주 묻는 것, 오류마다 할 일을 차례로 적은 것입니다.',
           '. This screen explains what you need to know to use MergeGuard, answers common questions, and lists what to do for each error.',
-        )}
+        )}{' '}
+        <a href={href('/howto')}>{t('영상으로 보는 사용법', 'How-to videos')}</a>
       </p>
       <section className="block" aria-labelledby="help-concepts">
         <div className="block-head">
@@ -353,6 +354,7 @@ export function StartGuideScreen() {
           {t('안내 닫고 첫 화면으로', 'Close the guide')}
         </a>
         <a href={href('/examples')}>{t('예제로 먼저 써 보기', 'Try an example first')}</a>
+        <a href={href('/howto')}>{t('영상으로 보는 사용법', 'How-to videos')}</a>
         <a href={href('/help')}>{t('도움말: 개념 설명과 오류 안내', 'Help: concepts and error guides')}</a>
       </p>
     </div>

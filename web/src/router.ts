@@ -13,6 +13,7 @@ export type Route =
   | { name: 'settings'; params: URLSearchParams }
   | { name: 'start' }
   | { name: 'help' }
+  | { name: 'howto'; id?: string }
   | { name: 'errorGuide'; code: string; params: URLSearchParams }
   | { name: 'notFound' }
 
@@ -28,6 +29,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings', params }
   if (parts[0] === 'start' && parts.length === 1) return { name: 'start' }
   if (parts[0] === 'help' && parts.length === 1) return { name: 'help' }
+  if (parts[0] === 'howto' && parts.length <= 2) return { name: 'howto', id: parts[1] }
   if (parts[0] === 'help' && parts[1] === 'errors' && parts.length === 3) return { name: 'errorGuide', code: parts[2], params }
   if (parts[0] === 'analyses' && parts.length === 2) return { name: 'analysis', id: parts[1], params }
   if (parts[0] === 'projects' && parts.length === 2) return { name: 'project', id: parts[1] }

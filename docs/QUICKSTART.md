@@ -2,6 +2,8 @@
 
 [English](QUICKSTART.en.md) | 한국어
 
+화면에서 누르는 순서를 짧은 영상으로 보려면 [HOWTO.md](HOWTO.md)를 본다.
+
 두 기능 브랜치를 합치기 전에, 함께 있을 때만 생기는 오류를 Claude Code와 찾는 순서다. 처음 연결에 시간이 들고, 그다음부터는 `/mergeguard:check` 한 줄이면 된다.
 
 ## 준비물
