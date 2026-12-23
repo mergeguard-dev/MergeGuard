@@ -10,7 +10,7 @@ AI 제안 가져오기, 고정 시드 무작위 입력, 세 방식(EXISTING·RAN
 
 ```bash
 cd inputgen
-./gradlew test installDist          # 테스트 59건
+./gradlew test installDist          # 테스트 60건
 BIN=build/install/mergeguard-inputs/bin/mergeguard-inputs
 ```
 
@@ -41,7 +41,8 @@ $BIN batch --case stock-01 --repo ../../MergeGuard-lab/stockroom --a feature/can
 ```
 
 - **입력 모양** — `{"caseId":"...","domain":"custom","values":{...}}`. AI 제안은 이 객체의 배열 하나다.
-- **무작위 입력(`random-schema-v1`)** — 연결 파일의 `inputSchema`만 본다. 정수는 `minimum`~`maximum`에서, 목록 길이는 `minItems`~`maxItems`에서 고르게 뽑는다. 두 브랜치의 변경도, 규칙도, 실행 결과도 보지 않는다. 문자열은 입력 하나마다 패턴별 후보를 1~20개 먼저 뽑아 두고 그 안에서 고른다. 주문 번호와 취소할 번호처럼 같은 패턴을 쓰는 항목이 같은 대상을 가리킬 수 있어야 요청이 뜻을 갖기 때문이다(공지 생성기가 명단 안에서 구독자를 고르는 것과 같은 자리다). 읽는 키워드는 `type`, `enum`, `const`, `properties`, `required`, `items`, `minItems`, `maxItems`, `uniqueItems`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `pattern`, `minLength`, `maxLength`, `oneOf`, `anyOf`, 문서 안의 `$ref`다. 그 밖의 조건은 반영하지 않으므로 그런 조건에 걸린 입력은 가져오기 검사에서 형식 오류로 세고 다시 뽑지 않는다. `pattern`은 글자, `\d` `\w`, `[ ]`, `( | )`, 반복까지 읽는다. 앞뒤 보기나 `[^ ]`처럼 읽지 못하는 패턴이면 실행 전에 오류로 알린다.
+- **무작위 입력(`random-schema-v1`)** — 연결 파일의 `inputSchema`만 본다. 정수는 `minimum`~`maximum`에서, 목록 길이는 `minItems`~`maxItems`에서 고르게 뽑는다. 두 브랜치의 변경도, 규칙도, 실행 결과도 보지 않는다. 문자열은 입력 하나마다 패턴별 후보를 1~20개 먼저 뽑아 두고 그 안에서 고른다. 주문 번호와 취소할 번호처럼 같은 패턴을 쓰는 항목이 같은 대상을 가리킬 수 있어야 요청이 뜻을 갖기 때문이다(공지 생성기가 명단 안에서 구독자를 고르는 것과 같은 자리다). 서로 달라야 하는 목록(`uniqueItems`)이 후보보다 길면 그 길이만큼 후보를 더 뽑는다. 읽는 키워드는 `type`, `enum`, `const`, `properties`, `required`, `items`, `minItems`, `maxItems`, `uniqueItems`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `pattern`, `minLength`, `maxLength`, `oneOf`, `anyOf`, 문서 안의 `$ref`다. 그 밖의 조건은 반영하지 않으므로 그런 조건에 걸린 입력은 가져오기 검사에서 형식 오류로 세고 다시 뽑지 않는다. `pattern`은 글자, `\d` `\w`, `[ ]`, `( | )`, 반복까지 읽는다. 앞뒤 보기나 `[^ ]`처럼 읽지 못하는 패턴이면 실행 전에 오류로 알린다.
+- **후보가 기준선에 주는 영향** — 후보를 두면 기준선이 따로따로 뽑을 때보다 훨씬 강해진다. 공개 stockroom 입력 형식으로 1,000개(시드 1~200, K=5)를 만들어 세어 보니 취소·확정 번호의 66.2%가 같은 입력 안의 주문을 가리켰고, 입력의 75.8%에서 어떤 주문이 취소도 되고 확정도 됐다(이 예제에서 충돌이 드러나는 조건이다). 후보 없이 뽑으면 번호가 맞을 확률은 천에 하나쯤이다. 그래서 "AI가 무작위보다 더 찾는다"는 결과에는 불리한 쪽, 곧 보수적인 쪽의 기준선이다. 후보 크기의 범위 1~20은 평가를 한 번도 돌리기 전인 2026-12-23에 정했다. `random-schema-v1`로 낸 결과가 생긴 뒤에는 바꾸지 않는다. 바꿔야 하면 이름을 `v2`로 올리고 결과를 따로 적는다.
 - **중복** — caseId를 뺀 `values`가 같으면 중복이다. 객체의 키 순서는 무시하고, 목록의 순서는 요청 순서라서 다르면 다른 입력으로 본다.
 - **규칙 파일** — 실행기는 규칙만 담은 배열을 받는다(화면의 "CI용 파일 받기"가 쓰는 모양). 저장소에 두는 모양(`{"requirement":...,"rule":{...}}`)을 주면 `rule`만 꺼낸 배열을 묶음 폴더의 `_suite/`에 써서 넘긴다. `decision.status`가 적혀 있으면 `adopted`인 것만 넣는다. 규칙의 내용은 고치지 않는다. 규칙을 읽을 수 없거나 연결 파일과 맞지 않으면 실행 전에 멈춘다.
 - **EXISTING** — 고정 입력으로 연결 파일의 `exampleInput`을 넘긴다(`--smoke`로 바꿀 수 있다). 판정에는 저장소의 테스트 결과만 쓰는 것은 같다.
