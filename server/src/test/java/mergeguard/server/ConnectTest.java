@@ -361,6 +361,26 @@ class ConnectTest {
         assertFalse(a.toString().contains(KEY));
     }
 
+    @Test
+    void 시험_입력을_만들_때_보내는_변경에서_비밀_값을_가린다() throws Exception {
+        String project = register();
+        Path repo = TMP.resolve(project);
+        TestRepos.git(repo, "switch", "-q", "feature/point");
+        java.nio.file.Files.writeString(repo.resolve("src/main/java/Key.java"), "class Key {\n    String apiKey = \"hunter2-do-not-send\";\n    int limit = 7300;\n}\n");
+        java.nio.file.Files.writeString(repo.resolve("app.yml"), "db:\n  password: abc123-do-not-send\n");
+        TestRepos.git(repo, "add", ".");
+        TestRepos.git(repo, "commit", "-q", "-m", "key");
+        TestRepos.git(repo, "switch", "-q", "main");
+        send("PUT", "/api/ai", "{\"provider\":\"compatible\",\"baseUrl\":\"" + OUT + "/v1\",\"model\":\"test-model\",\"apiKey\":\"" + KEY + "\"}");
+        REPLY.put("/chat/completions", new Object[] { 200, JSON.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("role", "assistant", "content",
+                "{\"summary\":\"s\",\"inputs\":[{\"title\":\"t\",\"reason\":\"r\",\"values\":{\"orders\":[{\"id\":\"O1\",\"price\":5000,\"coupon\":3000,\"points\":3000}]}}]}"))))) });
+        Res r = send("POST", "/api/analyses", "{\"projectId\":\"" + project + "\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"engine\":\"connected\",\"k\":1}");
+        assertEquals("done", waitDone(r.json.path("id").asString()).path("status").asString(), r.body);
+        String sent = SEEN.get(SEEN.size() - 1).body();
+        assertFalse(sent.contains("do-not-send"), sent);
+        assertTrue(sent.contains("[MASKED-1]") && sent.contains("[MASKED-2]") && sent.contains("int limit = 7300;"), sent);
+    }
+
     // ------------------------------------------------------------ 이 PC의 무료 모델
 
     @Test

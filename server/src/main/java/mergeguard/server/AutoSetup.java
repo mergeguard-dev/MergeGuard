@@ -543,11 +543,12 @@ public class AutoSetup {
     }
 
     private void work(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, String a, String b, String requirement) {
+        Masker masker = new Masker();
         try {
             log(s, "저장소의 소스와 두 브랜치의 변경을 읽는 중");
             SetupSource.Source src;
             try (GitReader git = new GitReader(p.repo())) {
-                src = SetupSource.read(git, a, b);
+                src = SetupSource.read(git, a, b, masker);
             }
             ObjectNode by = JSON.createObjectNode().put("tool", c.provider()).put("model", c.model());
             JsonNode last = null;
@@ -572,7 +573,7 @@ public class AutoSetup {
                     }
                 }
                 if (accepted) {
-                    String failed = tryBoth(s, p, a, b);
+                    String failed = tryBoth(s, p, a, b, masker);
                     if (failed.isEmpty()) {
                         rulesFromTrials(s, p, draft.adapter(), requirement);
                         synchronized (s) {
@@ -596,7 +597,7 @@ public class AutoSetup {
                     s.put("aiCalls", call);
                 }
                 try {
-                    answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback), ANSWER_SCHEMA));
+                    answer = AiAssist.parse(client.complete(c, SYSTEM, prompt(src, requirement, last, feedback, masker), ANSWER_SCHEMA));
                 } catch (ApiException e) {
                     if (!(e instanceof AiClient.Repeated) && !AiAssist.isUnreadable(e)) {
                         throw e;
@@ -617,6 +618,16 @@ public class AutoSetup {
                     // 사람이 승인하기 전에 무엇이 AI가 쓴 그대로가 아닌지 보이게 한다. 진행 기록과, 초안의 serverRepairs(승인 화면에 따로 나온다)에 적는다
                     log(s, clip("AI 초안에서 자동으로 고친 것: " + String.join(" / ", fixed), 600));
                 }
+                if (masker.leftover(adapter)) {
+                    // 설정 파일에만 있던 값을 넣으면, 내보낸 연결 파일에 실려 저장소에 새로 적힐 수 있다
+                    log(s, "초안이 설정 파일의 비밀 값이나 없는 표시를 써서 돌려보냄");
+                    feedback = "Your adapter uses a [MASKED-n] placeholder that cannot be put back: it stands for a value that appears only in configuration files or logs, or it does not exist. "
+                            + "The app reads its own configuration. Leave that value out, or use an account that the source code creates.";
+                    last = adapter;
+                    continue;
+                }
+                // 소스에 적힌 시험용 계정으로 로그인하는 단계가 전처럼 돌게, 값 자리의 표시만 되돌린다. 메모와 규칙의 글에는 표시가 남는다
+                adapter = masker.adapter(adapter);
                 try {
                     custom.proposeAdapter(p, adapter, by, note == null ? null : note.length() > 2000 ? note.substring(0, 2000) : note, fixed);
                 } catch (ApiException e) {
@@ -630,7 +641,7 @@ public class AutoSetup {
                 }
                 accepted = true;
                 last = adapter;
-                String failed = tryBoth(s, p, a, b);
+                String failed = tryBoth(s, p, a, b, masker);
                 passed = failed.isEmpty();
                 if (!passed) {
                     log(s, "연결 시험이 실패했습니다" + (call < MAX_CALLS ? ". 출력을 AI에게 돌려줍니다" : ""));
@@ -661,7 +672,7 @@ public class AutoSetup {
     private static final String TRIAL_FAILED = "The format check accepted your adapter, but the connection trial failed. Fix the adapter (not the app).\n\n";
 
     /** 두 브랜치를 차례로 빌드해 띄우고 예시 입력을 보낸다. @return AI에게 돌려줄 실패 내용. 둘 다 통과하면 빈 글 */
-    private String tryBoth(ObjectNode s, ProjectRegistry.Project p, String a, String b) {
+    private String tryBoth(ObjectNode s, ProjectRegistry.Project p, String a, String b, Masker masker) {
         StringBuilder failed = new StringBuilder();
         synchronized (s) {
             s.putArray("trials");
@@ -673,7 +684,7 @@ public class AutoSetup {
                 s.withArray("trials").addObject().put("branch", branch).put("ok", r.ok()).put("output", clip(r.output(), 4000));
             }
             if (!r.ok()) {
-                failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(trialFeedback(r.output()), FEEDBACK_CHARS / 2)).append("\n\n");
+                failed.append("Trial on branch ").append(branch).append(" failed. Output:\n").append(ends(masker.echo(masker.plain(trialFeedback(r.output()))), FEEDBACK_CHARS / 2)).append("\n\n");
             }
         }
         return failed.toString();
@@ -700,6 +711,16 @@ public class AutoSetup {
         return JSON.createObjectNode().put("tool", SOURCE).putNull("model");
     }
 
+    /** 규칙이 가린 표시와 값을 비교하는지. 표시는 실제 값이 아니어서 그대로 승인하면 늘 틀린 판정이 된다 */
+    static boolean unknownValue(JsonNode rule) {
+        if (!(rule instanceof ObjectNode o)) {
+            return false;
+        }
+        ObjectNode copy = o.deepCopy();
+        copy.remove("title");
+        return Masker.hasPlaceholder(copy.toString());
+    }
+
     private void draftRules(ObjectNode s, ProjectRegistry.Project p, ObjectNode by, JsonNode answer, String requirement, int max) {
         int n = 0;
         for (JsonNode r : answer.path("rules")) {
@@ -718,6 +739,13 @@ public class AutoSetup {
             }
             ObjectNode out = JSON.createObjectNode();
             out.put("id", r.path("rule").path("id").asString(null));
+            if (unknownValue(r.path("rule"))) {
+                out.put("status", "refused").put("reason", "가린 비밀 값과 비교하는 규칙은 쓸 수 없습니다");
+                synchronized (s) {
+                    s.withArray("rules").add(out);
+                }
+                continue;
+            }
             try {
                 out.put("readable", custom.draft(p, text, r.path("rule"), who).path("readable").asString(null));
                 out.put("status", "pending");
@@ -747,7 +775,7 @@ public class AutoSetup {
         return o;
     }
 
-    static String prompt(SetupSource.Source src, String requirement, JsonNode last, String feedback) {
+    static String prompt(SetupSource.Source src, String requirement, JsonNode last, String feedback, Masker masker) {
         StringBuilder b = new StringBuilder("Write the adapter and rule candidates for this repository.\n\n");
         if (requirement != null) {
             b.append("<requirement>\nThe person says this must hold after merging. Make it the first rule and keep their wording as its requirement:\n")
@@ -757,11 +785,12 @@ public class AutoSetup {
         if (feedback != null) {
             // 첫 답이 끊겨 읽은 초안이 없으면(last == null) 문제만 알린다
             if (last != null) {
-                b.append("\n<previous_adapter>\n").append(last.toPrettyString()).append("\n</previous_adapter>\n");
+                b.append("\n<previous_adapter>\n").append(masker.same(last).toPrettyString()).append("\n</previous_adapter>\n");
             }
-            b.append("\n<problem>\n").append(ends(feedback, FEEDBACK_CHARS + 500)).append("\n</problem>\nReply with the complete corrected JSON object.");
+            b.append("\n<problem>\n").append(ends(masker.echo(feedback), FEEDBACK_CHARS + 500)).append("\n</problem>\nReply with the complete corrected JSON object.");
         }
-        return b.toString();
+        String text = masker.known(b.toString());
+        return Masker.hasPlaceholder(text) ? text + "\n\n" + Masker.HINT : text;
     }
 
     private static void log(ObjectNode s, String text) {

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.springframework.http.HttpStatus;
@@ -209,7 +210,8 @@ public class AnalysisService {
         }));
     }
 
-    public ObjectNode submit(String id, JsonNode ai) {
+    /** @param reveal AI가 인용에 적은 가린 표시를 원래 글로. 확인할 때만 쓰고 저장하는 인용에는 표시를 남긴다 */
+    public ObjectNode submit(String id, JsonNode ai, UnaryOperator<JsonNode> reveal) {
         return view(store.update(id, a -> {
             if (!"in_progress".equals(a.path("status").asString())) {
                 throw new ApiException(HttpStatus.CONFLICT, "NOT_IN_PROGRESS", "시작한 분석에만 요약을 낼 수 있습니다(현재 "
@@ -230,7 +232,7 @@ public class AnalysisService {
                         ArrayNode arr = o.putArray(k);
                         for (JsonNode s : c.path(k)) {
                             ObjectNode e = arr.addObject().put("state", text(str(s, "state"), k + "[].state", 200));
-                            e.set("evidence", evidence(git, a, null, s.path("evidence")));
+                            e.set("evidence", evidence(git, a, null, s.path("evidence"), reveal));
                         }
                     }
                 }
@@ -239,7 +241,7 @@ public class AnalysisService {
                     o.put("state", text(str(i, "state"), "interactions[].state", 200));
                     o.put("title", text(str(i, "title"), "interactions[].title", 200));
                     o.put("reason", text(str(i, "reason"), "interactions[].reason", 2000));
-                    o.set("evidence", evidence(git, a, null, i.path("evidence")));
+                    o.set("evidence", evidence(git, a, null, i.path("evidence"), reveal));
                 }
             }
             if (changes.size() != 2 || changes.get(0).get("side").equals(changes.get(1).get("side"))) {
@@ -276,6 +278,9 @@ public class AnalysisService {
     private List<String> inputReasons(ObjectNode a, ProjectRegistry.Project p, ObjectNode n, JsonNode input) {
         InputValidator.Checked c = runs.check(p, input);
         List<String> reasons = new ArrayList<>(c.errors());
+        if (Masker.hasPlaceholder(String.valueOf(input))) {
+            reasons.add("가린 비밀 값의 표시([MASKED-번호])가 남아 있어 실행할 수 없습니다. 소스 코드나 예시 입력에 없는 값입니다");
+        }
         if (reasons.isEmpty()) {
             String key = runs.contentKey(p, input);
             for (JsonNode other : a.path("proposals")) {
@@ -375,7 +380,7 @@ public class AnalysisService {
         return s.length() > max ? s.substring(0, max - 1) + "…" : s;
     }
 
-    public ObjectNode explain(String id, JsonNode body, String model) {
+    public ObjectNode explain(String id, JsonNode body, String model, UnaryOperator<JsonNode> reveal) {
         ObjectNode[] out = new ObjectNode[1];
         store.update(id, a -> {
             RunJob job = linkedRun(a, str(body, "runId"));
@@ -393,7 +398,7 @@ public class AnalysisService {
                 reasons.add("실행 " + job.runId() + "에 없는 위반입니다: " + x.path("rule").asString("") + "/" + x.path("subjectId").asString(""));
             }
             try (GitReader git = open(a)) {
-                x.set("evidence", evidence(git, a, job, body.path("evidence")));
+                x.set("evidence", evidence(git, a, job, body.path("evidence"), reveal));
             }
             if (x.get("evidence").isEmpty()) {
                 reasons.add("근거가 하나 이상 필요합니다");
@@ -629,7 +634,7 @@ public class AnalysisService {
     // ---------------------------------------------------------------- 근거 확인
 
     /** AI가 적은 근거를 고정된 커밋과 실행 기록에서 직접 찾아본다. */
-    private ArrayNode evidence(GitReader git, ObjectNode a, RunJob job, JsonNode list) {
+    private ArrayNode evidence(GitReader git, ObjectNode a, RunJob job, JsonNode list, UnaryOperator<JsonNode> reveal) {
         ArrayNode out = JSON.createArrayNode();
         if (list.size() > 20) {
             throw ApiException.badRequest("INVALID_REQUEST", "근거는 20개까지");
@@ -650,7 +655,7 @@ public class AnalysisService {
                 if (SIDES.contains(String.valueOf(version)) && path != null && quote != null && !quote.isBlank()) {
                     Optional<String> text = git.file(tree(git, a, version), path);
                     if (text.isPresent()) {
-                        int line = locate(text.get(), quote, e.path("line").asInt(0));
+                        int line = locate(text.get(), str(reveal.apply(e), "quote"), e.path("line").asInt(0));
                         ok = line > 0;
                         found = ok ? line + "행" : "인용한 코드가 파일에 없음";
                     }
@@ -665,7 +670,7 @@ public class AnalysisService {
                 if (obs.isEmpty()) {
                     o.put("verified", false).put("found", "관측 기록 없음");
                 } else {
-                    long n = count(obs.get(), e.path("match"));
+                    long n = count(obs.get(), reveal.apply(e.path("match")));
                     o.put("verified", e.path("count").isIntegralNumber() && !e.path("match").isEmpty() && e.path("count").asLong() == n)
                             .put("found", n + "건");
                 }

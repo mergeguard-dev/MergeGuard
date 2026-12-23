@@ -361,6 +361,52 @@ class AiFlowTest {
     }
 
     @Test
+    void 도구가_돌려주는_코드에서_비밀_값을_가리고_수정안에는_원래_값을_남긴다() throws Exception {
+        approveRule();
+        String point = "class Point {\n    static final String API_TOKEN = \"hunter2-do-not-send\";\n    void use(Order o, int n) {\n        if (n > o.price) return;\n        o.payable -= n;\n    }\n}\n";
+        TestRepos.git(repo, "switch", "-q", "feature/point");
+        Files.writeString(repo.resolve("src/main/java/Point.java"), point);
+        TestRepos.git(repo, "commit", "-q", "-a", "-m", "token");
+        TestRepos.git(repo, "switch", "-q", "main");
+
+        String id = post("/api/analyses", "{\"projectId\":\"%s\",\"a\":\"feature/coupon\",\"b\":\"feature/point\"}".formatted(project)).json.path("id").asString();
+        Tool t = tool("start_analysis", "{\"analysisId\":\"" + id + "\",\"model\":\"m\"}");
+        assertFalse(t.text.contains("hunter2"), t.text);
+        java.util.regex.Matcher shown = java.util.regex.Pattern.compile("API_TOKEN = \"(\\[MASKED-\\d+])\"").matcher(t.text);
+        assertTrue(shown.find(), t.text);
+        Tool file = tool("read_file", "{\"analysisId\":\"" + id + "\",\"version\":\"B\",\"path\":\"src/main/java/Point.java\"}");
+        assertTrue(file.text.contains("2\t    static final String API_TOKEN = \"" + shown.group(1) + "\";"), file.text);
+
+        // 가린 줄을 그대로 인용해도 근거로 확인된다
+        JsonNode s = tool("submit_analysis", analysis(id, "o.payable -= n;", "API_TOKEN = \\\"" + shown.group(1) + "\\\"")).json();
+        assertTrue(s.path("ai").path("interactions").get(0).path("evidence").get(1).path("verified").asBoolean(), s.toString());
+        assertFalse(s.toString().contains("hunter2"));
+        String run = ran(id);
+        // 파일 전체를 다시 쓰는 수정안에 표시가 들어 있어도 저장소에는 원래 값이 남는다
+        String content = point.replace("n > o.price", "n > o.payable").replace("hunter2-do-not-send", shown.group(1));
+        String ask = JSON.writeValueAsString(Map.of("analysisId", id, "runId", run, "title", "t", "reason", "r", "summary", "s",
+                "files", List.of(Map.of("path", "src/main/java/Point.java", "content", content))));
+        Tool fix = tool("propose_fix", ask);
+        assertFalse(fix.error || fix.text.contains("hunter2"), fix.text);
+        String diff = get("/api/analyses/" + id).json.path("proposals").get(1).path("fix").path("diff").asString();
+        assertTrue(diff.contains("+        if (n > o.payable)") && diff.contains(" \"hunter2-do-not-send\"") && !diff.contains("MASKED"), diff);
+        // 저장한 인용과 글에는 표시가 남고, 다른 프로젝트에서는 이 표시를 되돌리지 않는다
+        JsonNode saved = get("/api/analyses/" + id).json;
+        assertTrue(saved.path("ai").path("interactions").get(0).path("evidence").get(1).path("quote").asString().contains(shown.group(1)), saved.toString());
+        Tool titled = tool("propose_inputs", inputs(id, over("c9")).replaceFirst("\"title\":\"", "\"title\":\"" + shown.group(1) + " "));
+        assertFalse(titled.error || titled.text.contains("hunter2"), titled.text);
+        assertFalse(get("/api/analyses/" + id).json.path("proposals").get(2).toString().contains("hunter2"));
+        setUp();
+        approveRule();
+        String other = analyzed();
+        String otherAsk = JSON.writeValueAsString(Map.of("analysisId", other, "runId", ran(other), "title", "t", "reason", "r", "summary", "s",
+                "files", List.of(Map.of("path", "src/main/java/Point.java", "content", content))));
+        Tool crossed = tool("propose_fix", otherAsk);
+        assertTrue(crossed.error && crossed.text.startsWith("INVALID_REQUEST: [MASKED-") && !crossed.text.contains("hunter2"), crossed.text);
+        assertTrue(tool("propose_fix", ask.replaceAll("\\[MASKED-\\d+]", "[MASKED-9999]")).text.startsWith("INVALID_REQUEST: [MASKED-"));
+    }
+
+    @Test
     void 시작_전인_분석은_화면에서_지울_수_있고_시작한_분석은_지우지_않는다() throws Exception {
         String body = "{\"projectId\":\"%s\",\"a\":\"feature/coupon\",\"b\":\"feature/point\"}".formatted(project);
         String waiting = post("/api/analyses", body).json.path("id").asString();
