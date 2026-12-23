@@ -56,7 +56,7 @@ class SourceDraftTest {
         assertEquals("CANCEL", d.path("steps").path(2).path("feature").asString());
         assertEquals("[409]", d.path("steps").path(3).path("accept").toString());
         JsonNode v = d.path("exampleInput").path("values");
-        assertEquals("{\"productId\":\"P1\",\"stock\":10,\"orders\":[{\"id\":\"O1\",\"qty\":2},{\"id\":\"O2\",\"qty\":3}],\"cancels\":[\"O1\"],\"confirms\":[\"O1\",\"O2\"]}", v.toString());
+        assertEquals("{\"productId\":\"P1\",\"stock\":10,\"orders\":[{\"id\":\"O1\",\"qty\":3},{\"id\":\"O2\",\"qty\":2}],\"cancels\":[\"O1\"],\"confirms\":[\"O1\",\"O2\"]}", v.toString());
         assertEquals("products", d.path("observe").path(0).path("name").asString());
     }
 
@@ -104,21 +104,17 @@ class SourceDraftTest {
     }
 
     @Test
-    void 규칙은_두_브랜치의_시험에서_지켜진_것만_늘어놓고_모델은_번호로_고른다() {
+    void 규칙은_두_브랜치의_시험에서_모두_지켜진_것만_후보로_낸다() {
         List<JsonNode> seen = List.of(
                 JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":7}]},{\"table\":\"orders\",\"rows\":[{\"id\":\"O1\",\"productId\":\"P1\",\"qty\":2},{\"id\":\"O2\",\"productId\":\"P1\",\"qty\":30}]}]"),
                 JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":5}]},{\"table\":\"empty\",\"rows\":[]}]"));
         JsonNode adapter = JSON.readTree("{\"exampleInput\":{\"values\":{\"productId\":\"P1\",\"stock\":10,\"orders\":[]}}}");
-        List<RuleAsk.Option> options = RuleAsk.options(seen, adapter);
-        assertEquals(List.of("PRODUCTS_STOCK_NOT_NEGATIVE", "PRODUCTS_STOCK_MAX_STOCK", "PRODUCTS_ID_UNIQUE", "ORDERS_QTY_NOT_NEGATIVE", "ORDERS_ID_UNIQUE"),
-                options.stream().map(o -> o.rule().path("id").asString()).toList(), "주문 수량 30은 재고 10을 넘고 상품은 겹치므로 그 규칙은 없다");
+        List<RuleOptions.Option> options = RuleOptions.of(seen, adapter);
+        assertEquals(List.of("PRODUCTS_STOCK_NOT_ABOVE_INITIAL", "PRODUCTS_STOCK_NOT_NEGATIVE", "ORDERS_QTY_NOT_NEGATIVE", "PRODUCTS_ID_UNIQUE", "ORDERS_ID_UNIQUE"),
+                options.stream().map(o -> o.rule().path("id").asString()).toList(), "주문의 productId는 겹치므로 그 규칙은 없다");
         options.forEach(o -> assertTrue(mergeguard.custom.Rule.parse(o.rule()).ok(), o.toString()));
-
-        JsonNode a = RuleAsk.answer(JSON.readTree("{\"picks\":[{\"number\":2,\"why\":\"취소\"},{\"number\":2},{\"number\":99}]}"), options, "재고는 늘 수 없다");
-        assertEquals(1, a.path("rules").size(), "겹친 번호와 없는 번호는 버린다");
-        assertEquals("재고는 늘 수 없다", a.path("rules").path(0).path("requirement").asString());
-        a = RuleAsk.answer(JSON.readTree("{\"picks\":[{\"number\":0},{\"number\":1}]}"), options, "재고는 늘 수 없다");
-        assertFalse(a.path("rules").path(0).path("asked").asBoolean(), "맞는 것이 없다고 했으면 사람의 문장을 다른 규칙에 붙이지 않는다");
-        assertTrue(RuleAsk.options(List.of(JSON.readTree("[]")), adapter).isEmpty());
+        JsonNode more = JSON.readTree("[{\"table\":\"products\",\"rows\":[{\"id\":\"P1\",\"stock\":12}]}]");
+        assertFalse(RuleOptions.of(List.of(seen.get(0), more), adapter).toString().contains("NOT_ABOVE_INITIAL"), "한 브랜치에서 이미 깨진 조건은 내지 않는다");
+        assertTrue(RuleOptions.of(List.of(JSON.readTree("[]")), adapter).isEmpty());
     }
 }

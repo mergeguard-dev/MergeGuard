@@ -394,38 +394,31 @@ class AutoSetupTest {
     }
 
     @Test
-    void 이_PC의_모델이면_서버가_소스에서_초안을_만들고_모델에게는_규칙만_묻는다() throws Exception {
+    void 이_PC의_모델이면_서버가_소스에서_초안과_규칙_후보를_만들고_안_되면_모델에게_맡긴다() throws Exception {
         String id = imported();
         settings.save("local", OUT + "/v1", "small-model", null);
         String ask = "{\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"requirement\":\"결제 금액은 음수가 되면 안 된다\"}";
         String seen = "  관측   orders 1행\n         {\"id\":\"O1\",\"price\":10000,\"payable\":4000}\n결과: 연결이 동작합니다.";
         TRIALS.add(new AutoSetup.Trial.Result(true, seen));
         TRIALS.add(new AutoSetup.Trial.Result(true, seen));
-        ANSWERS.add("{\"picks\": [{\"number\": 2, \"why\": \"쿠폰과 포인트가 함께 줄인다\"}]}");
         call("POST", "/api/projects/" + id + "/setup", ask, true, 200);
         JsonNode s = waitEnd(id);
         assertEquals("done", s.path("status").asString(), s.toString());
         assertTrue(s.path("trialPassed").asBoolean(), s.toString());
         assertEquals(List.of("feature/coupon", "feature/point"), TRIED);
-        assertEquals(1, ASKED.size(), "연결 파일은 모델에게 묻지 않는다");
-        assertTrue(ASKED.get(0).contains("PAYABLE") || ASKED.get(0).contains("payable"), ASKED.get(0));
-        assertFalse(ASKED.get(0).contains("inputSchema"), "연결 파일을 쓰라는 안내를 보내지 않는다");
-        assertEquals("pending", s.path("rules").path(0).path("status").asString(), s.toString());
-        JsonNode rule = call("GET", "/api/projects/" + id + "/rules", null, false, 200).path("rules").get(0);
-        assertEquals("결제 금액은 음수가 되면 안 된다", rule.path("requirement").asString());
+        assertTrue(ASKED.isEmpty(), "모델을 부르지 않는다");
+        assertFalse(s.has("filesSent"), "보내지 않은 소스를 보냈다고 하지 않는다");
+        JsonNode rules = call("GET", "/api/projects/" + id + "/rules", null, false, 200).path("rules");
+        assertEquals(3, rules.size(), rules.toString());
+        for (JsonNode r : rules) {
+            assertEquals("pending", r.path("decision").path("status").asString(), "승인은 사람이 한다");
+            assertEquals("source", r.path("draftedBy").path("tool").asString());
+            assertFalse(r.path("requirement").asString().equals("결제 금액은 음수가 되면 안 된다"), "뜻이 같은지 모르는 규칙에 사람의 문장을 붙이지 않는다");
+        }
+        assertTrue(s.path("log").toString().contains("결제 금액은 음수가 되면 안 된다"), "적어 준 문장으로 고르라고 알린다");
         JsonNode state = call("GET", "/api/projects/" + id, null, false, 200).path("adapterState");
         assertEquals("ai-draft", state.path("source").asString(), "사람이 승인하기 전에는 점검에 쓰이지 않는다");
         assertEquals("source", state.path("draftedBy").path("tool").asString(), "AI가 썼다고 표시하지 않는다");
-
-        // 규칙 답이 망가져도 연결 파일 초안은 남는다
-        String other = imported();
-        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
-        TRIALS.add(new AutoSetup.Trial.Result(true, seen));
-        ANSWERS.add("미안하지만 못 하겠습니다");
-        call("POST", "/api/projects/" + other + "/setup", ask, true, 200);
-        s = waitEnd(other);
-        assertEquals("done", s.path("status").asString(), s.toString());
-        assertTrue(s.path("trialPassed").asBoolean() && s.path("rules").isEmpty(), s.toString());
 
         // 만든 초안이 시험에서 떨어지면 그 초안과 출력을 모델에게 넘겨 고치게 한다
         String third = imported();

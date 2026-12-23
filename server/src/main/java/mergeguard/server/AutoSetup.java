@@ -549,9 +549,6 @@ public class AutoSetup {
             try (GitReader git = new GitReader(p.repo())) {
                 src = SetupSource.read(git, a, b);
             }
-            synchronized (s) {
-                s.put("filesSent", src.files()).put("charsSent", src.text().length()).put("filesNotSent", src.skipped());
-            }
             ObjectNode by = JSON.createObjectNode().put("tool", c.provider()).put("model", c.model());
             JsonNode last = null;
             JsonNode answer = null;
@@ -565,7 +562,7 @@ public class AutoSetup {
                 } else {
                     log(s, "소스에서 찾은 주소와 필드로 연결 파일 초안을 만들었습니다(이 PC의 작은 모델은 연결 파일을 자주 틀려 먼저 이렇게 해 봅니다)");
                     try {
-                        custom.proposeAdapter(p, draft.adapter(), JSON.createObjectNode().put("tool", SOURCE).putNull("model"), draft.note());
+                        custom.proposeAdapter(p, draft.adapter(), bySource(), draft.note());
                         accepted = true;
                     } catch (ApiException e) {
                         if (!"INVALID_ADAPTER".equals(e.code())) {
@@ -577,7 +574,7 @@ public class AutoSetup {
                 if (accepted) {
                     String failed = tryBoth(s, p, a, b);
                     if (failed.isEmpty()) {
-                        rulesOnly(s, p, c, by, src, draft.adapter(), requirement);
+                        rulesFromTrials(s, p, draft.adapter(), requirement);
                         synchronized (s) {
                             s.put("trialPassed", true).put("status", "done").put("finishedAt", Instant.now().toString());
                         }
@@ -588,6 +585,10 @@ public class AutoSetup {
                     last = draft.adapter();
                     feedback = TRIAL_FAILED + failed;
                 }
+            }
+            // 여기까지 오면 소스를 AI에 보낸다. 그 전에 끝났으면 보낸 것이 없다
+            synchronized (s) {
+                s.put("filesSent", src.files()).put("charsSent", src.text().length()).put("filesNotSent", src.skipped());
             }
             for (int call = 1; call <= MAX_CALLS && !passed; call++) {
                 log(s, call == 1 && last == null ? "AI에게 연결 파일 초안을 맡기는 중 (소스 파일 " + src.files() + "개 전송)" : "AI에게 고쳐 달라고 하는 중 (" + call + "번째)");
@@ -640,7 +641,7 @@ public class AutoSetup {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_FAILED", "AI가 형식에 맞는 연결 파일을 쓰지 못했습니다(" + MAX_CALLS
                         + "번 시도). 다시 해 보거나, " + AiAssist.BIGGER + ". AI 없이 아래 '화면에서 직접 쓰기'로 이어 갈 수도 있습니다");
             }
-            draftRules(s, p, by, answer, requirement);
+            draftRules(s, p, by, answer, requirement, MAX_RULES);
             synchronized (s) {
                 s.put("trialPassed", passed);
                 s.put("status", "done").put("finishedAt", Instant.now().toString());
@@ -678,41 +679,31 @@ public class AutoSetup {
         return failed.toString();
     }
 
-    /**
-     * 연결 파일이 이미 된 뒤 규칙 후보만 맡긴다. 두 브랜치의 시험에서 지켜진 조건을 서버가 늘어놓고 모델은 번호만 고른다({@link RuleAsk}).
-     * 규칙을 못 얻어도 연결 파일 초안은 쓸 수 있으므로 자동 준비를 실패로 돌리지 않는다.
-     */
-    private void rulesOnly(ObjectNode s, ProjectRegistry.Project p, AiSettings.Config c, ObjectNode by, SetupSource.Source src, JsonNode adapter, String requirement) {
+    /** 두 브랜치의 시험에서 지켜진 조건을 규칙 후보로 넣는다. 모델을 부르지 않는다({@link RuleOptions}). 승인은 사람이 한다 */
+    private void rulesFromTrials(ObjectNode s, ProjectRegistry.Project p, JsonNode adapter, String requirement) {
         List<JsonNode> seen = new java.util.ArrayList<>();
         synchronized (s) {
             s.path("trials").forEach(x -> seen.add(observed(x.path("output").asString(""))));
         }
-        List<RuleAsk.Option> options = RuleAsk.options(seen, adapter);
-        if (options.isEmpty()) {
-            log(s, "연결 시험에서 읽은 행으로 만들 수 있는 규칙이 없어 후보를 내지 않았습니다. 규칙은 화면에서 직접 쓸 수 있습니다");
-            return;
+        ObjectNode answer = JSON.createObjectNode();
+        for (RuleOptions.Option o : RuleOptions.of(seen, adapter)) {
+            answer.withArray("rules").addObject().put("requirement", o.text()).put("basis", "두 브랜치의 연결 시험에서 모두 지켜졌습니다").set("rule", o.rule());
         }
-        log(s, "두 브랜치의 시험에서 지켜진 조건 " + options.size() + "개 가운데 규칙 후보를 AI가 고르는 중");
-        synchronized (s) {
-            s.put("aiCalls", 1);
-        }
-        try {
-            JsonNode picked = AiAssist.parse(client.complete(c, RuleAsk.SYSTEM, RuleAsk.prompt(src, options, adapter, requirement), RuleAsk.schema(options.size())));
-            JsonNode answer = RuleAsk.answer(picked, options, requirement);
-            boolean asked = answer.path("rules").path(0).path("asked").asBoolean(false);
-            if (requirement != null && !asked) {
-                log(s, "적어 준 문장과 같은 뜻의 조건을 찾지 못했습니다. 그 규칙은 화면에서 직접 써 주세요");
-            }
-            draftRules(s, p, by, answer, asked ? requirement : null);
-        } catch (ApiException e) {
-            log(s, "규칙 후보를 얻지 못했습니다. 연결 파일 초안은 그대로 쓸 수 있고, 규칙은 화면에서 직접 쓸 수 있습니다: " + clip(e.getMessage(), 300));
-        }
+        draftRules(s, p, bySource(), answer, null, RuleOptions.MAX);
+        // 적어 준 문장과 같은 뜻인지는 기계로 알 수 없다. 다른 뜻의 규칙에 그 문장을 붙이지 않고 사람에게 맡긴다
+        log(s, answer.path("rules").isEmpty() ? "연결 시험에서 읽은 행으로 만들 수 있는 규칙이 없습니다. 규칙은 화면에서 직접 써 주세요"
+                : "두 브랜치의 시험에서 지켜진 조건 " + answer.path("rules").size() + "개를 규칙 후보로 넣었습니다"
+                        + (requirement == null ? "" : ". 적어 준 문장과 같은 뜻의 후보를 골라 승인하고, 없으면 화면에서 직접 써 주세요: " + clip(requirement, 200)));
     }
 
-    private void draftRules(ObjectNode s, ProjectRegistry.Project p, ObjectNode by, JsonNode answer, String requirement) {
+    private static ObjectNode bySource() {
+        return JSON.createObjectNode().put("tool", SOURCE).putNull("model");
+    }
+
+    private void draftRules(ObjectNode s, ProjectRegistry.Project p, ObjectNode by, JsonNode answer, String requirement, int max) {
         int n = 0;
         for (JsonNode r : answer.path("rules")) {
-            if (n++ >= MAX_RULES || !r.path("rule").isObject()) {
+            if (n++ >= max || !r.path("rule").isObject()) {
                 continue;
             }
             // 사용자가 적은 요구사항은 첫 규칙에만 그 문장 그대로 붙인다. 나머지는 AI가 코드를 읽고 낸 후보라고 표시한다.

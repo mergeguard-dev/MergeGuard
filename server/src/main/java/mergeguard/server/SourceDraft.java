@@ -450,8 +450,9 @@ final class SourceDraft {
     private static JsonNode example(AdapterScaffold.Field f, boolean item, int n) {
         String name = f.name().toLowerCase(Locale.ROOT);
         return switch (f.kind()) {
-            // 여럿이 나눠 쓰는 자료(재고 10)는 넉넉하게, 하나하나의 요청(수량 2, 3)은 작게 둔다
-            case "integer", "number" -> JSON.getNodeFactory().numberNode(name.contains("price") ? 10_000 : name.contains("amount") ? 6_000 : item ? n + 1 : 10);
+            // 여럿이 나눠 쓰는 자료(재고 10)는 넉넉하게, 하나하나의 요청(수량 3, 2)은 작게 둔다. 두 브랜치가 함께 쓰는 첫 자료를 크게 두어
+            // 거기서 생긴 어긋남이 둘째 자료의 변화에 묻히지 않게 한다
+            case "integer", "number" -> JSON.getNodeFactory().numberNode(name.contains("price") ? 10_000 : name.contains("amount") ? 6_000 : item ? 4 - n : 10);
             case "boolean" -> JSON.getNodeFactory().booleanNode(true);
             default -> JSON.getNodeFactory().stringNode(name.contains("email") ? "user" + n + "@example.com"
                     : name.endsWith("at") || name.contains("time") ? "2030-01-01T1" + n + ":00:00" : name.contains("date") ? "2030-01-0" + n : f.name() + n);

@@ -330,7 +330,15 @@ export function RuleRow({ projectId, r, onChange, onEdit }: { projectId: string;
       {r.draftedBy && <p className="dim">초안: {draftSource(r.draftedBy)}</p>}
       {r.draftedBy?.inferred && (
         <p className="ai-note">
-          <span className="ai-tag">AI가 제안한 후보</span> 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안했습니다. 이 프로젝트가 정말 지켜야 하는 것인지 확인하고 승인하세요.
+          {r.draftedBy.tool === 'source' ? (
+            <>
+              <span className="ai-tag">자동 후보</span> 사람이 말한 요구사항이 아니라 연결 시험의 결과에서 지켜진 조건입니다. 이 프로젝트가 정말 지켜야 하는 것만 승인하고 나머지는 거절하세요.
+            </>
+          ) : (
+            <>
+              <span className="ai-tag">AI가 제안한 후보</span> 사람이 말한 요구사항이 아니라 AI가 코드를 읽고 제안했습니다. 이 프로젝트가 정말 지켜야 하는 것인지 확인하고 승인하세요.
+            </>
+          )}
           {r.draftedBy.basis && <span className="ai-basis">근거: {r.draftedBy.basis}</span>}
         </p>
       )}
