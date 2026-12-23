@@ -285,12 +285,15 @@ public final class HttpProbe {
         return new Result("PROBE_FAILED", detail, features, Map.of(), Map.of(), steps, Map.of(), unexpected, answer);
     }
 
-    /** 이 이름의 값은 보여 주지 않는다. */
-    private static final String SECRET = "[\\w.-]*(?:passw|passcode|passphrase|pwd|secret|token|authorization|api[-_]?key|credential|session|cookie|jwt|signature|private[-_]?key)[\\w.-]*";
-    private static final Pattern SECRET_NAME = Pattern.compile("(?i)" + SECRET);
-    /** 글 속의 이름=값, 이름: 값, "이름":"값". 잘린 JSON에서도 가린다. */
-    private static final Pattern SECRET_PAIR = Pattern.compile("(?i)(\"?" + SECRET + "\"?\\s*[:=]\\s*)(?:(?:Bearer|Basic)\\s+)?(\"(?:\\\\.|[^\"\\\\])*\"?|[^\\s,;&}<]+)");
-    private static final Pattern CREDENTIAL = Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[\\w.~+/=-]+|\\beyJ[\\w-]+\\.[\\w-]+(?:\\.[\\w-]*)?");
+    // 아래 정규식은 앱이 돌려준 아무 글에나 돈다. 되돌아가지 않는 수량자(++, *+)를 써서 긴 글에서도 멈추거나 스택이 넘치지 않게 한다.
+    /** 이 말이 들어간 이름의 값은 보여 주지 않는다. */
+    private static final Pattern SECRET_WORD = Pattern.compile("(?i)passw|passcode|passphrase|pwd|secret|token|authorization|api[-_]?key|credential|session|cookie|jwt|signature|private[-_]?key");
+    private static final Pattern NAME = Pattern.compile("[\\w.-]++");
+    /** 글 속의 이름=값, 이름: 값, "이름":"값"에서 값 앞까지. */
+    private static final Pattern NAME_BEFORE_VALUE = Pattern.compile("(?<![\\w.-])([\\w.-]++)\"?+\\s*+[:=]\\s*+");
+    /** 닫는 따옴표가 없어도(잘린 JSON) 끝까지 값으로 본다. */
+    private static final Pattern VALUE = Pattern.compile("(?is)(?:(?:Bearer|Basic)\\s++)?(?:\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"?+|[^\\s,;&}<]++)");
+    private static final Pattern CREDENTIAL = Pattern.compile("(?i)\\b(?:Bearer|Basic)\\s++[\\w.~+/=-]++|\\beyJ[\\w-]++\\.[\\w-]++(?:\\.[\\w-]*+)?+");
     private static final String HIDDEN = "***";
     private static final int ANSWER_READ = 20_000;
     private static final int ANSWER_SHOWN = 300;
@@ -305,14 +308,17 @@ public final class HttpProbe {
             JsonNode json = JSON.readTree(text);
             text = json == null || json.isMissingNode() ? "" : json.isString() ? hidePairs(json.asString()) : JSON.writeValueAsString(hide(json));
         } catch (RuntimeException notJson) {
-            text = hidePairs(text.replaceAll("(?is)<(script|style)\\b.*?</\\1>", " ").replaceAll("<[^>]*>", " "));
+            text = text.replaceAll("(?is)<(script|style)\\b.*?</\\1>", " ");
+            // 닫히지 않은 "<"가 아주 많으면 글 끝까지 거듭 훑으므로 마지막 ">"까지만 본다.
+            int tags = text.lastIndexOf('>') + 1;
+            text = hidePairs(text.substring(0, tags).replaceAll("<[^>]*>", " ") + text.substring(tags));
         }
         List<String> known = new ArrayList<>(saved.values());
         List<Map<String, String>> sent = new ArrayList<>();
         sent.add(in.headers() == null ? Map.of() : in.headers());
         in.calls().forEach(c -> sent.add(c.headers() == null ? Map.of() : c.headers()));
         sent.forEach(h -> h.forEach((name, value) -> {
-            if (SECRET_NAME.matcher(name).matches()) {
+            if (secretName(name)) {
                 known.add(value);
                 known.add(value.substring(value.lastIndexOf(' ') + 1));
             }
@@ -325,14 +331,30 @@ public final class HttpProbe {
         return text.length() <= ANSWER_SHOWN ? text : text.substring(0, ANSWER_SHOWN) + "…";
     }
 
+    private static boolean secretName(String name) {
+        return NAME.matcher(name).matches() && SECRET_WORD.matcher(name).find();
+    }
+
     private static String hidePairs(String text) {
-        return CREDENTIAL.matcher(SECRET_PAIR.matcher(text).replaceAll("$1" + HIDDEN)).replaceAll(HIDDEN);
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Matcher name = NAME_BEFORE_VALUE.matcher(text);
+        java.util.regex.Matcher value = VALUE.matcher(text);
+        int shown = 0;
+        int from = 0;
+        while (from <= text.length() && name.find(from)) {
+            from = name.end();
+            if (SECRET_WORD.matcher(name.group(1)).find() && value.region(from, text.length()).lookingAt()) {
+                out.append(text, shown, from).append(HIDDEN);
+                shown = from = value.end();
+            }
+        }
+        return CREDENTIAL.matcher(out.append(text, shown, text.length())).replaceAll(HIDDEN);
     }
 
     private static JsonNode hide(JsonNode n) {
         if (n.isObject()) {
             tools.jackson.databind.node.ObjectNode o = JSON.createObjectNode();
-            n.properties().forEach(e -> o.set(e.getKey(), SECRET_NAME.matcher(e.getKey()).matches()
+            n.properties().forEach(e -> o.set(e.getKey(), secretName(e.getKey())
                     ? JSON.getNodeFactory().stringNode(HIDDEN) : hide(e.getValue())));
             return o;
         }

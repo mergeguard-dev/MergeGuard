@@ -2,11 +2,13 @@ package mergeguard.runner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -154,6 +156,30 @@ class HttpProbeAuthTest {
         assertFalse(cut.contains("1234"), cut);
         stop();
         assertEquals("", refused("", "").answer());
+    }
+
+    /** 앱이 어떤 글을 돌려줘도 점검이 죽거나 오래 멈추면 안 된다. */
+    private String answerInTime(String body) throws IOException {
+        String answer = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> refused(body, "").answer(), () -> body.substring(0, 40));
+        stop();
+        return answer;
+    }
+
+    @Test
+    void 본문이_아주_길어도_죽거나_멈추지_않고_비밀_값을_가린다() throws IOException {
+        String secret = "Zq9".repeat(1_400);
+        assertEquals("{\"accessToken\":***", answerInTime("{\"accessToken\":\"" + secret + "\""));
+        assertEquals("password: *** 다음", answerInTime("password: \"" + "\\\"Zq9".repeat(3_000) + "\" 다음"));
+        assertEquals("{\"m\":\"token=*** 끝\"}", answerInTime(JsonMapper.builder().build().createObjectNode()
+                .put("m", "token=\"" + secret + "\" 끝").toString()));
+        String longName = "a".repeat(5_000) + "-token-" + "b".repeat(5_000);
+        assertFalse(answerInTime("x " + longName + "=Zq9").contains("Zq9"));
+        assertEquals("{\"" + "a".repeat(100) + "_token\":\"***\"}", answerInTime("{\"" + "a".repeat(100) + "_token\":\"Zq9\"}"));
+        for (String word : List.of("a", "token.", "token", "eyJ-", "Bearer", "token ", "token=", "\"", "\\", "<", "<script>", " ", "[")) {
+            String text = word.repeat(20_000 / word.length());
+            assertTrue(answerInTime(text).length() <= 301, word);
+            assertTrue(answerInTime(JsonMapper.builder().build().createObjectNode().put("m", text).put(text + "가", 1).toString()).length() <= 301, word);
+        }
     }
 
     @Test
