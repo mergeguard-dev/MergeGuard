@@ -148,4 +148,25 @@ class AdapterTest {
         assertFalse(Adapter.parse(json.replace("\"whenText\":\"/{id}/cancel\"", "\"whenText\":\"\"")).ok());
         assertFalse(Adapter.parse(json.replace("\"whenText\":\"/{id}/cancel\"", "\"whenText\":5")).ok());
     }
+
+    @Test
+    void 고를_값이_객체이거나_필드_이름이_enum이어도_요청을_펼친다() {
+        // 글자인 enum과 const 값은 대상의 이름에서 빼고, 객체나 배열인 값과 이름이 enum, const인 필드는 건너뛴다.
+        for (String properties : List.of(
+                "\"enum\":{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}",
+                "\"const\":{\"type\":\"object\"}",
+                "\"tag\":{\"enum\":[{\"k\":1},{\"k\":2}]}",
+                "\"tag\":{\"enum\":[[1],null,\"VIP\"]}",
+                "\"tag\":{\"const\":\"VIP\"}")) {
+            ParseResult<Adapter> a = Adapter.parse(adapter(FILE_FEATURES)
+                    .replace("\"body\":{\"id\":\"$id\"}", "\"body\":{\"id\":\"$id\",\"tag\":\"$tag\"}")
+                    .replace("\"inputSchema\":{\"type\":\"object\"}", "\"inputSchema\":{\"type\":\"object\",\"properties\":{" + properties + "}}"));
+            assertTrue(a.ok(), properties + " " + a.errors());
+            ParseResult<List<Adapter.Call>> calls = a.value().calls(
+                    tools.jackson.databind.json.JsonMapper.shared().readTree("{\"id\":\"O-1\",\"tag\":\"VIP\"}"));
+            assertTrue(calls.ok(), properties + " " + calls.errors());
+            assertEquals(properties.contains("VIP") ? java.util.Set.of("O-1") : java.util.Set.of("O-1", "VIP"),
+                    calls.value().get(0).names(), properties);
+        }
+    }
 }

@@ -426,12 +426,21 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 List.of()) : new ParseResult<>(null, err);
     }
 
-    /** 입력 형식이 고를 수 있게 정해 둔 글자(enum, const). 등급이나 상태처럼 여러 요청이 함께 쓰는 값이라 대상의 이름으로 보지 않는다. */
+    /**
+     * 입력 형식이 고를 수 있게 정해 둔 글자(enum, const). 등급이나 상태처럼 여러 요청이 함께 쓰는 값이라 대상의 이름으로 보지 않는다.
+     * 고를 값이 객체나 배열일 수도 있고, 입력 필드의 이름이 enum이나 const일 수도 있다. 글자나 숫자인 값만 모은다.
+     */
     private static void choices(JsonNode schema, Set<String> out) {
         if (schema == null) {
             return;
         }
-        schema.path("enum").forEach(v -> out.add(v.asString()));
+        if (schema.path("enum").isArray()) {
+            schema.get("enum").forEach(v -> {
+                if (v.isValueNode()) {
+                    out.add(v.asString());
+                }
+            });
+        }
         if (schema.path("const").isValueNode()) {
             out.add(schema.get("const").asString());
         }
