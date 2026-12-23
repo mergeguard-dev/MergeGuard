@@ -858,3 +858,23 @@ table.data th, table.data td { padding: 4px 10px; border: 1px solid var(--line);
 table.data th { background: var(--sunken); font-family: var(--mono); font-weight: 600; }
 table.data td { font-family: var(--mono); }
 .head-action { display: grid; justify-items: end; gap: 2px; }
+
+/* 영상으로 보는 사용법 (#/howto) */
+.howto { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: var(--s4) var(--s5); align-items: start; }
+.howto-list h2 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin: var(--s3) 0 var(--s1); }
+.howto-list section:first-child h2 { margin-top: 0; }
+.howto-list ul { list-style: none; margin: 0; padding: 0; }
+.howto-list a { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); min-height: 40px; padding: 6px 10px; border-radius: 6px; color: inherit; text-decoration: none; line-height: 1.35; }
+.howto-list a:hover { background: var(--sunken); }
+.howto-list a[aria-current] { background: var(--sunken); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
+.howto-len { flex: none; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 400; }
+.howto-view { position: sticky; top: var(--s3); }
+.howto-view video { display: block; width: 100%; aspect-ratio: 1280 / 864; background: #171a21; border: 1px solid var(--line); border-radius: 6px; }
+.howto-view h2 { margin: var(--s3) 0 var(--s1); }
+.howto-view ol { margin: 0; padding-left: 1.4em; max-width: 52em; }
+.howto-view li { padding: 2px 0; }
+.howto-near { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0 0; }
+@media (max-width: 860px) {
+  .howto { grid-template-columns: minmax(0, 1fr); }
+  .howto-view { position: static; order: -1; }
+}

@@ -14,6 +14,7 @@ import { ActionButton, Empty, ErrorBox, Icon } from './components/ui'
 import { ErrorBoundary } from './components/Guide'
 import { currentPath, guidePath, markStartSeen, rememberError, startSeen } from './guides/guides'
 import { ErrorGuideScreen, HelpScreen, StartGuideScreen } from './screens/GuideScreens'
+import { HowtoScreen } from './screens/HowtoScreen'
 import { PairScreen } from './screens/booking'
 import { LANGS, LangProvider, useLang, useT } from './i18n'
 
@@ -103,7 +104,7 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
               )}
               {api.mode === 'http' && (
                 <a
-                  className={route.name === 'start' || route.name === 'help' || route.name === 'errorGuide' ? 'active' : ''}
+                  className={route.name === 'start' || route.name === 'help' || route.name === 'howto' || route.name === 'errorGuide' ? 'active' : ''}
                   aria-current={route.name === 'start' ? 'page' : undefined}
                   href={href('/start')}
                 >
@@ -135,7 +136,7 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
           </div>
         </header>
         <main className="main">
-          {lang === 'en' && route.name !== 'start' && route.name !== 'help' && (
+          {lang === 'en' && route.name !== 'start' && route.name !== 'help' && route.name !== 'howto' && (
             <p className="lang-note" role="note">
               English covers the menu, the getting-started guide and Help so far. Other screens and error guides are still in Korean.
             </p>
@@ -217,6 +218,7 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
             {route.name === 'settings' && <SettingsScreen params={route.params} />}
             {route.name === 'start' && <StartGuideScreen />}
             {route.name === 'help' && <HelpScreen />}
+            {route.name === 'howto' && <HowtoScreen id={route.id} />}
             {route.name === 'errorGuide' && <ErrorGuideScreen key={route.code} code={route.code} params={route.params} />}
             {route.name === 'notFound' && (
               <Empty title={t('없는 화면입니다', 'This screen does not exist')}>
