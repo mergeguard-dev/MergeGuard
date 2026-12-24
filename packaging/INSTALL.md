@@ -25,7 +25,7 @@ curl -fsSL https://github.com/mergeguard-dev/MergeGuard/releases/latest/download
 
 다르게 설치하는 방법:
 
-- **판을 골라 설치.** `install.sh`를 받아 두고 `bash install.sh --version 0.11.0`처럼 판을 적는다.
+- **판을 골라 설치.** `install.sh`를 받아 두고 `bash install.sh --version 0.13.1`처럼 판을 적는다. 0.13.0 이하 판은 설치 파일을 내렸으므로(2026-12-24) 고를 수 없다. 그 묶음에는 함께 들어 있는 오픈소스의 라이선스 고지가 일부 빠져 있었다. 릴리스 글과 태그, 소스는 그대로 있다.
 - **받아 둔 묶음으로 설치(네트워크 없이).** Releases에서 `mergeguard-<판>.tar.gz`와 `.sha256`, `install.sh`를 받은 뒤:
 
   ```bash
@@ -109,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<판>.tar.
 - 지우려면 `%LOCALAPPDATA%\MergeGuard` 폴더를 지운다.
 - README의 세 줄은 설치 스크립트를 임시 폴더(`%TEMP%`)에 받아 돌리고, 마지막 줄로 그 창의 PATH에 명령 폴더를 더한다. `powershell -File`로 돌린 설치 스크립트는 따로 뜬 PowerShell이라 사용자 PATH는 바꿔도 부른 창의 PATH는 바꾸지 못하므로, 셋째 줄이 없으면 그 창에서는 `mergeguard`가 "인식되지 않습니다"로 나온다(새 창은 된다). 예전 README처럼 `-OutFile install.ps1`로 받으면 지금 창의 폴더에 파일이 남고, 관리자 창은 `C:\Windows\System32`에서 열린다. 관리자 권한은 필요 없다.
 - 릴리스에 올린 `install.ps1`은 그 릴리스의 판에 고정돼 있다(0.11.1부터). 최신 판을 찾으러 GitHub에 묻지 않고, 나중에 새 판이 나와도 그 파일은 자기 판을 설치한다. 새 판을 설치하려면 README의 두 줄을 다시 돌려 새 `install.ps1`을 받는다.
-- 0.11.0 이전의 `install.ps1`은 판을 적지 않으면 "최신 판을 찾지 못했습니다"로 멈춘다. 최신 판 주소에서 판을 읽은 뒤 이어지는 검사가 읽은 값을 지워 버리는 잘못이 있었다. 그 파일로는 `-Version 0.11.0`처럼 판을 적어 돌린다.
+- 0.11.0 이전의 `install.ps1`은 판을 적지 않으면 "최신 판을 찾지 못했습니다"로 멈춘다. 최신 판 주소에서 판을 읽은 뒤 이어지는 검사가 읽은 값을 지워 버리는 잘못이 있었다. 그 파일은 0.13.0 이하의 다른 설치 파일과 함께 내렸다(2026-12-24). 받아 둔 것이 있으면 쓰지 말고 README의 두 줄로 새 `install.ps1`을 받는다.
 - 판이 적히지 않은 `install.ps1`(저장소의 것)은 세 가지 방법(넘겨주는 주소, GitHub API, 넘겨 간 주소)으로 차례로 찾고, 모두 실패하면 각각의 이유를 보여 준다.
 
 **Docker.** 각 버전을 컨테이너에 격리해 실행하려면 Docker Desktop(WSL2 방식, 리눅스 컨테이너)이 켜져 있어야 한다. Docker가 없거나 윈도우 컨테이너 방식으로만 켜져 있으면 `mergeguard start`가 약한 격리로 점검해도 되는지 처음 한 번 묻는다(위 "Docker가 없을 때").

@@ -95,7 +95,7 @@ try {
                 } catch { $why += "redirect: $($_.Exception.Message)" }
             }
             if (-not $Version) {
-                throw ("최신 판을 찾지 못했습니다. -Version 으로 판을 적거나(예: -Version 0.11.1) -From 으로 받은 묶음을 주세요.`n" + ($why -join "`n"))
+                throw ("최신 판을 찾지 못했습니다. -Version 으로 판을 적거나(예: -Version 0.13.1) -From 으로 받은 묶음을 주세요.`n" + ($why -join "`n"))
             }
             Write-Host "최신 판: $Version"
             if ($only) { Write-Output "latest=$Version"; exit 0 }

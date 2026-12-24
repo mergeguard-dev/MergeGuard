@@ -49,7 +49,7 @@ inputs:
     description: Name added to the summary title, to tell several checks on one pull request apart
     default: ""
   version:
-    description: MergeGuard version to use, for example 0.11.0. Defaults to the release bundle of the same version as this action, built from source if that cannot be downloaded. source always builds from source
+    description: MergeGuard version to use, for example 0.13.1. Defaults to the release bundle of the same version as this action, built from source if that cannot be downloaded. source always builds from source
     default: ""
   token:
     description: Token used to download the release bundle and to comment on the pull request
