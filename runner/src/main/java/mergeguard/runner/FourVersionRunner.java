@@ -287,7 +287,7 @@ final class FourVersionRunner {
             return new Prebuilt(src, null, null, null, 0);
         }
         long t0 = System.nanoTime();
-        Exec.Result build = Exec.run(command, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+        Exec.Result build = MavenWrapper.build(command, root, domain.buildLimit(), evidence.resolve("build.log"));
         return new Prebuilt(src, null, command, build, (System.nanoTime() - t0) / 1_000_000);
     }
 
@@ -314,7 +314,7 @@ final class FourVersionRunner {
         }
         long t0 = System.nanoTime();
         Exec.Result build = built != null ? built.build()
-                : Exec.run(buildCommand, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+                : MavenWrapper.build(buildCommand, root, domain.buildLimit(), evidence.resolve("build.log"));
         rec.put("buildMs", built != null ? built.buildMs() : (System.nanoTime() - t0) / 1_000_000);
         rec.put("teamTests", teamTests(root));
         Path jar = domain.artifact(root);
