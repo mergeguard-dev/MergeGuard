@@ -406,7 +406,7 @@ export function AutoSetup({ id, branches, onDone, again }: { id: string; branche
         {a && b && a === b && <span className="field-error">서로 다른 브랜치를 골라 주세요</span>}
       </div>
       <p className="field-help">
-        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 설정의 비밀 값은 가립니다)를 연결한 AI({engine})에 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
+        누르면 이 저장소의 소스 일부(두 브랜치가 바꾼 파일, 컨트롤러와 거기서 쓰는 클래스, 설정 파일. 비밀번호나 키로 보이는 값은 가리지만 모두 찾아내지는 못합니다)를 연결한 AI({engine})에 보내고, 두 브랜치를 이 PC에서 실제로 빌드해 띄워 봅니다. 몇 분 걸립니다. AI가 쓴 초안과 규칙 후보는 직접 읽고 승인해야 점검에 쓰입니다.
       </p>
       {error && <ErrorBox error={error} title="시작하지 못했습니다" />}
     </div>

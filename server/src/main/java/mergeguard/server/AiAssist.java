@@ -12,6 +12,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 사용자가 연결한 AI에게 시험 입력을 만들어 달라고 한다. Claude Code 없이 화면의 버튼 하나로 돈다.
  * AI가 만든 입력은 다른 제안과 똑같이 기계 검사를 거치고, 실행과 판정은 실행기가 한다.
  * 이 PC 밖으로 나가는 것: 입력 형식, 예시 입력, 승인한 규칙, 두 브랜치의 변경(diff). 사용자가 연결한 서비스로만 간다.
+ * 비밀번호, 토큰, 키로 보이는 값은 {@link Masker}가 가린 뒤에 보낸다.
  */
 public class AiAssist {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -69,13 +70,14 @@ public class AiAssist {
     }
 
     private void work(String id, AiSettings.Config c, ObjectNode engine, int count) {
+        Masker masker = new Masker();
         try {
-            String text = client.complete(c, SYSTEM, prompt(analyses.context(id), count), true);
+            String text = client.complete(c, SYSTEM, prompt(analyses.context(id), count, masker), true);
             JsonNode out = parse(text);
             List<AnalysisService.Generated> inputs = new ArrayList<>();
             for (JsonNode in : out.path("inputs")) {
                 if (inputs.size() < 20 && in.path("values").isObject()) {
-                    inputs.add(new AnalysisService.Generated(str(in, "title"), str(in, "reason"), in.get("values")));
+                    inputs.add(new AnalysisService.Generated(str(in, "title"), str(in, "reason"), masker.input(in.get("values"))));
                 }
             }
             if (inputs.isEmpty()) {
@@ -90,17 +92,23 @@ public class AiAssist {
         }
     }
 
-    static String prompt(JsonNode ctx, int count) {
+    static String prompt(JsonNode ctx, int count, Masker masker) {
         String a = ctx.path("diffA").asString("");
         String b = ctx.path("diffB").asString("");
         if (a.length() + b.length() > MAX_DIFF_CHARS) {
             throw ApiException.badRequest("DIFF_TOO_LARGE", "두 브랜치의 변경이 너무 커서 AI에 보내지 않았습니다(" + (a.length() + b.length())
                     + "자, 한도 " + MAX_DIFF_CHARS + "자). \"시험 상황 자동으로 만들기\"를 쓰거나 변경을 나눠 점검해 주세요");
         }
-        return "Propose " + count + " test inputs.\n\n<input_schema>\n" + ctx.path("inputSchema").toPrettyString() + "\n</input_schema>\n\n<example_input>\n"
-                + ctx.path("exampleInput").toPrettyString() + "\n</example_input>\n\n<approved_rules>\n" + ctx.path("rules").toPrettyString()
+        // 변경을 먼저 가려야 거기서 찾은 값이 예시 입력과 규칙에 또 나와도 가려진다
+        a = masker.diff(a);
+        b = masker.diff(b);
+        String example = masker.example(ctx.path("exampleInput")).toPrettyString();
+        String text = "Propose " + count + " test inputs.\n\n<input_schema>\n" + masker.same(ctx.path("inputSchema")).toPrettyString() + "\n</input_schema>\n\n<example_input>\n"
+                + example + "\n</example_input>\n\n<approved_rules>\n" + masker.same(ctx.path("rules")).toPrettyString()
                 + "\n</approved_rules>\n\n<diff branch=\"A\" name=\"" + ctx.path("branchA").asString("") + "\">\n" + a + "\n</diff>\n\n<diff branch=\"B\" name=\""
                 + ctx.path("branchB").asString("") + "\">\n" + b + "\n</diff>";
+        text = masker.known(text);
+        return Masker.hasPlaceholder(text) ? text + "\n\n" + Masker.HINT : text;
     }
 
     /** 답에서 JSON 객체 하나를 찾는다. 앞뒤에 설명이나 코드 울타리가 붙어도 읽는다. */

@@ -18,8 +18,6 @@ final class SetupSource {
     /** 파일 하나의 한도. 넘으면 앞부분만 보낸다. */
     static final int MAX_FILE = 24_000;
     private static final int MAX_LISTED = 4000;
-    private static final Pattern SECRET = Pattern.compile(
-            "(?im)^(\\s*[\\w.\\-\\[\\]\"']*(?:password|passwd|secret|token|api[-_.]?key|credential|private[-_.]?key)[\\w.\\-\\[\\]\"']*\\s*[:=]\\s*)(\\S.*)$");
     private static final String CONTROLLER = "@RestController|@Controller|Mapping\\(";
     private static final Pattern WORD = Pattern.compile("[A-Z][A-Za-z0-9_]{2,}");
     /** 이름으로 따라가 담는 파일 수의 한도. */
@@ -27,7 +25,7 @@ final class SetupSource {
     private static final List<String> BUILD_FILES = List.of("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml");
 
     /**
-     * @param text      AI에 보낼 글
+     * @param text      AI에 보낼 글. 비밀 값으로 보이는 것은 가려져 있다
      * @param files     담은 파일 수
      * @param skipped   보내지 않은 소스 파일 수(변경, 컨트롤러와 이어지지 않았거나 한도를 넘음)
      * @param addedByA  A 브랜치가 새로 만든 파일
@@ -40,7 +38,7 @@ final class SetupSource {
     private SetupSource() {
     }
 
-    static Source read(GitReader git, String a, String b) {
+    static Source read(GitReader git, String a, String b, Masker masker) {
         String ca = git.commit(a).orElseThrow(() -> ApiException.badRequest("UNKNOWN_BRANCH", "브랜치를 찾지 못했습니다: " + a));
         String cb = git.commit(b).orElseThrow(() -> ApiException.badRequest("UNKNOWN_BRANCH", "브랜치를 찾지 못했습니다: " + b));
         String base = git.base(ca, cb).orElseThrow(() -> ApiException.badRequest("NO_UNIQUE_MERGE_BASE", "두 브랜치의 공통 조상이 하나가 아닙니다"));
@@ -116,10 +114,8 @@ final class SetupSource {
         int files = 0;
         int dropped = 0;
         for (String k : order) {
-            String body = content.get(k);
-            if (config(path(k))) {
-                body = SECRET.matcher(body).replaceAll("$1***");
-            }
+            // 자르기 전에 가린다. 자른 뒤에는 키의 앞부분만 남아 알아보지 못할 수 있다
+            String body = masker.file(path(k), content.get(k));
             if (body.length() > MAX_FILE) {
                 body = body.substring(0, MAX_FILE) + "\n... (truncated)";
             }
@@ -136,14 +132,14 @@ final class SetupSource {
             BUILD_FILES.forEach(f -> builds.add(dir + "/" + f));
         }
         for (String f : builds) {
-            String body = git.file(ca, f).orElse(null);
+            String body = git.file(ca, f).map(t -> masker.file(f, t)).orElse(null);
             if (body != null && out.length() + Math.min(body.length(), MAX_FILE) <= MAX_TOTAL) {
                 out.append("\n<file path=\"").append(f).append("\" from=\"both\">\n").append(body.length() > MAX_FILE ? body.substring(0, MAX_FILE) : body)
                         .append("\n</file>\n");
                 files++;
             }
         }
-        return new Source(out.toString(), files, unsent + dropped, addedA, addedB, dir);
+        return new Source(masker.known(out.toString()), files, unsent + dropped, addedA, addedB, dir);
     }
 
     /** 맨 위에서 빌드할 수 없는 저장소에서 점검할 하위 폴더. 하나뿐이거나, 두 브랜치가 바꾼 소스가 모두 한 폴더 안에 있을 때만 정한다. */

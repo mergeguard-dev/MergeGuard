@@ -350,6 +350,53 @@ class AutoSetupTest {
     }
 
     @Test
+    void 가린_값은_요청_본문에서만_되돌리고_다시_보낼_때도_가린다() throws Exception {
+        // 소스에 시험용 계정이 적힌 저장소. 값은 일부러 짧고 흔한 낱말이다
+        Path seed = UPSTREAM.resolve("src/main/java/api/SeedController.java");
+        TestRepos.git(UPSTREAM, "switch", "-q", "-c", "feature/seed", "feature/coupon");
+        Files.writeString(seed, "package api;\n@RestController\nclass SeedController {\n    String password = \"changeme\";\n}\n");
+        TestRepos.git(UPSTREAM, "add", ".");
+        TestRepos.git(UPSTREAM, "commit", "-q", "-m", "seed");
+        TestRepos.git(UPSTREAM, "switch", "-q", "main");
+        try {
+            String id = imported();
+            connect();
+            String withPin = ADAPTER.replace("\"id\": \"$item.id\", \"price\"", "\"id\": \"$item.id\", \"pin\": \"[MASKED-1]\", \"price\"");
+            String prose = RULE.replace("\"basis\": \"", "\"basis\": \"[MASKED-1] ").replace("\"requirement\": \"", "\"requirement\": \"[MASKED-1] ").replace("\"title\": \"", "\"title\": \"[MASKED-1] ");
+            String secretRule = RULE.replace("PAYABLE_NOT_NEGATIVE", "SAME_AS_SECRET").replace("\"right\": 0", "\"right\": \"[MASKED-1]\"");
+            // 첫 답은 설정 파일에만 있는 값([MASKED-2])을 쓴다. 되돌리지 않고 돌려보낸다
+            ANSWERS.add(answer(withPin.replace("[MASKED-1]", "[MASKED-2]"), RULE));
+            ANSWERS.add(answer(withPin, prose, secretRule).replaceFirst("\"note\": ?\"", "\"note\":\"uses [MASKED-1] "));
+            TRIALS.add(new AutoSetup.Trial.Result(false, "결과: 실패\npassword=log-secret-77\npin changeme 거절 hunter2-do-not-send"));
+            call("POST", "/api/projects/" + id + "/setup", "{\"a\":\"feature/seed\",\"b\":\"feature/point\"}", true, 200);
+            JsonNode s = waitEnd(id);
+            assertEquals("done", s.path("status").asString(), s.toString());
+            assertEquals(3, ASKED.size());
+            assertTrue(ASKED.get(0).contains("[MASKED-1]") && ASKED.get(0).contains("Values that look like passwords"), ASKED.get(0));
+            assertTrue(ASKED.get(1).contains("cannot be put back"), ASKED.get(1));
+            assertTrue(ASKED.get(2).contains("connection trial failed") && ASKED.get(2).contains("previous_adapter") && ASKED.get(2).contains("pin [MASKED-1]"), ASKED.get(2));
+            for (String sent : ASKED) {
+                assertFalse(sent.contains("changeme") || sent.contains("hunter2-do-not-send") || sent.contains("log-secret-77") || sent.contains("abc123-do-not-send"), sent);
+            }
+            String adapter = call("GET", "/api/projects/" + id + "/adapter", null, false, 200).path("text").asString();
+            assertTrue(adapter.contains("changeme") && !adapter.contains("MASKED") && !adapter.contains("hunter2"), adapter);
+            // 메모, 요구사항, 제목, 근거에는 표시가 남는다. 저장한 파일 어디에도 설정의 비밀 값이 없다
+            int kept = 0;
+            try (var w = Files.walk(TMP.resolve("projects").resolve(id))) {
+                for (Path f : w.filter(Files::isRegularFile).filter(f -> f.getFileName().toString().matches("(project|rules|adapter)\\.json")).toList()) {
+                    String x = Files.readString(f);
+                    assertFalse(x.contains("hunter2") || !f.endsWith("adapter.json") && x.contains("changeme"), f + "\n" + x);
+                    kept += x.contains("[MASKED-1]") ? 1 : 0;
+                }
+            }
+            assertEquals(2, kept, "project.json의 메모와 rules.json의 글");
+            assertEquals("refused", s.path("rules").get(1).path("status").asString(), s.toString());
+        } finally {
+            TestRepos.git(UPSTREAM, "branch", "-q", "-D", "feature/seed");
+        }
+    }
+
+    @Test
     void 사용자가_적은_요구사항은_그대로_첫_규칙이_되고_AI가_끝내_못_쓰면_실패로_남는다() throws Exception {
         String id = imported();
         connect();
