@@ -37,6 +37,8 @@ class GuidesTest {
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "UTC", "S256",
             // 직접 켜는 모델 실행기에 넘기는 환경 변수 이름
             "OLLAMA_HOST",
+            // mvnw가 Maven을 받아 두는 폴더를 바꾸는 환경 변수 이름
+            "MAVEN_USER_HOME",
             // 켜려던 포트를 읽는 Spring의 환경 변수 이름
             "SERVER_PORT",
             // 서버가 내는 규칙 후보의 id 끝부분(RuleOptions)
