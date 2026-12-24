@@ -29,6 +29,9 @@ final class BuildHints {
                     "의존성을 받지 못했습니다. 인터넷 연결을 확인하고 한 번 더 시험하세요. 회사 프록시나 사내 저장소를 쓰면 ~/.gradle/gradle.properties 또는 ~/.m2/settings.xml에 그 설정을 적어 둡니다"),
             hint("mvn: (command )?not found|cannot run program \"mvn\"|'mvn' is not recognized|mvn: no such file",
                     "Maven Wrapper(mvnw)가 없어 이 PC의 mvn으로 빌드하려 했지만 mvn이 없습니다. Maven을 설치하거나 저장소에 Maven Wrapper를 더하세요(mvn wrapper:wrapper)"),
+            hint("could not locate the maven launcher jar|maven distribution '[^']*' (contains too many|does not contain any)"
+                    + "|at org\\.apache\\.maven\\.wrapper\\.Installer\\.(unzip|deleteDir)|cannot exec \\S*wrapper/dists/",
+                    "mvnw가 이 PC에 받아 둔 Maven이 깨져 있습니다. 홈 폴더의 .m2/wrapper/dists에서 이 저장소가 쓰는 Maven 판의 폴더(이름이 apache-maven-으로 시작)를 지우고 다시 시험하세요. 지우면 다음 빌드 때 새로 받습니다"),
             hint("outofmemoryerror|java heap space|gc overhead limit exceeded",
                     "빌드하다 메모리가 모자랐습니다. 다른 프로그램을 닫고 다시 시험하거나, 저장소의 gradle.properties나 .mvn/jvm.config에 적힌 메모리 설정을 줄이세요"));
 

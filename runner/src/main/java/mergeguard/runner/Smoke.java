@@ -59,7 +59,11 @@ final class Smoke {
             }
             Path evidence = Files.createDirectories(work.resolve("evidence"));
             long t0 = System.nanoTime();
-            Exec.Result built = Exec.run(build, root, Map.of("TZ", "UTC"), domain.buildLimit(), evidence.resolve("build.log"));
+            Exec.Result built = MavenWrapper.build(build, root, domain.buildLimit(), evidence.resolve("build.log"));
+            Path repaired = evidence.resolve(MavenWrapper.REPAIR_LOG);
+            if (Files.isRegularFile(repaired)) {
+                Files.readAllLines(repaired).forEach(line -> out.println("  Maven  " + line));
+            }
             Path jar = domain.artifact(root);
             out.printf("  빌드   %s  %.1f초  %s%n", String.join(" ", build), (System.nanoTime() - t0) / 1e9,
                     built.timedOut() ? "시간 초과" : jar == null ? "실패" : "정상");
