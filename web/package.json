@@ -7,7 +7,7 @@
     "fixtures": "node scripts/sync-fixtures.mjs ../runs",
     "dev": "vite",
     "dev:fixtures": "vite --open \"/?mode=fixtures\"",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node ../packaging/third-party-web.mjs . dist/THIRD_PARTY_NOTICES.txt",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "oxlint"
