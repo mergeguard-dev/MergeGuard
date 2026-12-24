@@ -238,7 +238,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # 갈라지기 전 커밋이 필요하다
-      - uses: mergeguard-dev/MergeGuard@v0.13.0
+      - uses: mergeguard-dev/MergeGuard@v0.13.1
         with:
           language: ko     # 요약 댓글의 언어: en(기본) 또는 ko
 ```
@@ -249,7 +249,7 @@ jobs:
 - 규칙은 합칠 대상 브랜치에 있는 파일을 씁니다. PR이 규칙을 느슨하게 바꿔 스스로 통과할 수 없습니다.
 - 검토를 거쳐 합쳐진 규칙 파일은 승인된 것으로 봅니다. CI에서 누가 눌러 줄 필요가 없습니다.
 - `on: pull_request`로 돌립니다. PR의 코드를 빌드하고 실행하므로 `pull_request_target`에서는 돌지 않습니다.
-- `@v0.13.0`처럼 릴리스 태그로 고정해 부릅니다. 옮겨 가는 태그 `@v0`는 0.x의 가장 최근 릴리스를 따라가며, 0.11.1부터 있습니다. `@main`으로도 되지만 Action의 단계는 `main`의 것이고 설치하는 묶음은 `main`의 끝이 아니라 마지막 릴리스입니다. 소스에서 빌드하려면 `version: source`를 줍니다.
+- `@v0.13.1`처럼 릴리스 태그로 고정해 부릅니다. 옮겨 가는 태그 `@v0`는 0.x의 가장 최근 릴리스를 따라가며, 0.11.1부터 있습니다. `@main`으로도 되지만 Action의 단계는 `main`의 것이고 설치하는 묶음은 `main`의 끝이 아니라 마지막 릴리스입니다. 소스에서 빌드하려면 `version: source`를 줍니다.
 
 입력과 출력, 확인한 범위는 [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md)에 있습니다.
 
