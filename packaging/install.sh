@@ -42,7 +42,7 @@ if [ -z "$FROM" ]; then
     if [ -z "$VERSION" ] && command -v gh >/dev/null; then
       VERSION="$(gh release view -R "$REPO" --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)"
     fi
-    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다(https://github.com/$REPO/releases/latest). 인터넷 연결을 확인하거나, --version 으로 판을 적거나(예: --version 0.11.0) --from 으로 받은 묶음을 주세요" >&2; exit 1; }
+    [ -n "$VERSION" ] || { echo "최신 판을 찾지 못했습니다(https://github.com/$REPO/releases/latest). 인터넷 연결을 확인하거나, --version 으로 판을 적거나(예: --version 0.13.1) --from 으로 받은 묶음을 주세요" >&2; exit 1; }
     valid_version "$VERSION" || { echo "최신 판의 이름이 이상합니다: $VERSION" >&2; exit 1; }
   fi
   FILE="mergeguard-$VERSION.tar.gz"

@@ -116,7 +116,7 @@ The repository meets the Marketplace listing conditions: public, a single `actio
 | `comment` | `true` | In a PR, leave the summary as a comment |
 | `language` | `en` | Language of the summary's title and table headings: `en` or `ko`. Rule names and the check output do not change. Step names and error annotations are in English |
 | `label` | none | A name added to the summary title, to tell several checks on one PR apart (give each its own `project-id` too) |
-| `version` | Same version as this Action | MergeGuard version to use (for example `0.10.0`). `source` builds from source |
+| `version` | Same version as this Action | MergeGuard version to use (for example `0.13.1`). `source` builds from source |
 | `token` | `github.token` | Token used to download the release bundle and to comment |
 | `port` | `8080` | Port of the MergeGuard server |
 
@@ -137,7 +137,8 @@ The Action downloads the release bundle for the version written in the `VERSION`
 
 - The same holds for `@main`. `VERSION` on main is currently 0.13.1 and that release exists, so **the v0.13.1 bundle** is downloaded. So even with `@main`, the MergeGuard that does the checking (server, runner, verdict) is the last release and does not include changes merged to main after it. Only the Action's own steps (`action.yml`, `packaging/action/`) come from main.
 - To run the latest source on main, set `version: source`. The Action repository's source is built, which takes a few more minutes.
-- With a version such as `version: 0.10.0`, only that version is used and the step fails if it cannot be downloaded.
+- With a version such as `version: 0.13.1`, only that version is used and the step fails if it cannot be downloaded. The release bundles of 0.13.0 and earlier were taken down (2026-12-24), so naming one of them fails.
+- If you pin a tag of `@v0.13.0` or earlier (without `version`), there is no bundle, so the Action builds from that tag's source, which takes a few more minutes. Moving to `@v0.13.1` or `@v0` is recommended.
 - If you give no version and the bundle cannot be downloaded, it is built from source. That happens while `VERSION` has been raised but the release does not exist yet, or when another repository uses the Action while the MergeGuard repository is private (that repository's token cannot read the release).
 
 The output `installed-from` tells you which way it was installed.

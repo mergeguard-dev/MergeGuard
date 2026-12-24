@@ -27,7 +27,7 @@ The script unpacks the bundle into `~/.local/share/mergeguard/<version>` and lin
 
 Other ways to install:
 
-- **Pick a version.** Download `install.sh` and name the version: `bash install.sh --version 0.11.0`.
+- **Pick a version.** Download `install.sh` and name the version: `bash install.sh --version 0.13.1`. Versions 0.13.0 and earlier cannot be picked: their install files were taken down (2026-12-24) because those bundles were missing some of the licence notices of the open-source software they include. Their release notes, tags and source are still there.
 - **Install from a downloaded bundle (no network).** Download `mergeguard-<version>.tar.gz`, its `.sha256` and `install.sh` from Releases, then:
 
   ```bash
@@ -113,7 +113,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -From mergeguard-<version>.
 - To uninstall, delete the `%LOCALAPPDATA%\MergeGuard` folder.
 - The three lines above download the install script into the temp folder (`%TEMP%`), run it, and add the command folder to that window's PATH. A script run with `powershell -File` is a separate PowerShell: it can change your user PATH but not the PATH of the window that called it, so without the third line that window says `mergeguard` is not recognized (new windows are fine). If you download with `-OutFile install.ps1` as the older README said, the file stays in the current folder, and an administrator window opens in `C:\Windows\System32`. Administrator rights are not needed.
 - The `install.ps1` attached to a release is pinned to that release (from 0.11.1). It does not ask GitHub for the latest version, and it keeps installing its own version even after a newer one is out. To install a newer version, run the lines above again to download a new `install.ps1`.
-- The `install.ps1` of 0.11.0 and earlier stops with "최신 판을 찾지 못했습니다" (Could not find the latest version) when no version is given. After it read the version from the latest-release address, a following check erased the value. With that file, give the version, for example `-Version 0.11.0`.
+- The `install.ps1` of 0.11.0 and earlier stops with "최신 판을 찾지 못했습니다" (Could not find the latest version) when no version is given. After it read the version from the latest-release address, a following check erased the value. That file was taken down with the other install files of 0.13.0 and earlier (2026-12-24). If you still have a copy, do not use it; run the README lines to download a new `install.ps1`.
 - An `install.ps1` without a pinned version (the one in the repository) looks for it in three ways in turn (the redirect address, the GitHub API, the address after the redirect) and shows the reason for each if all fail.
 
 **Docker.** To run each version isolated in a container, Docker Desktop (WSL2 mode, Linux containers) must be running. If Docker is missing or only runs Windows containers, `mergeguard start` asks once whether to check with weak isolation (see "Without Docker").
