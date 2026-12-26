@@ -80,6 +80,199 @@ class CustomJudgeTest {
         assertEquals(List.of("OV/a+b"), keys(rule, "[{'id':'b','room':'R1','s':9,'e':20},{'id':'a','room':'R1','s':0,'e':10}]"));
     }
 
+    // ---------- 행 조건(where) ----------
+
+    @Test
+    void where가_있으면_조건이_모두_맞는_행만_본다() {
+        String rows = "[{'id':'O1','status':'PAID','pay':-1,'qty':1},{'id':'O2','status':'CANCELLED','pay':-5,'qty':1},{'id':'O3','status':'PAID','pay':3,'qty':0}]";
+        String each = "{'id':'POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0,%s}";
+        assertEquals(List.of("POS/O1", "POS/O2"), keys(each.replace(",%s", ""), rows));
+        assertEquals(List.of("POS/O1"), keys(each.formatted("'where':[{'field':'status','op':'==','value':'PAID'}]"), rows));
+        // 조건이 여럿이면 모두 맞아야 한다
+        assertEquals(List.of(), keys(each.formatted("'where':[{'field':'status','op':'==','value':'PAID'},{'field':'qty','op':'<','value':1}]"), rows));
+        assertEquals(List.of("POS/O2"), keys(each.formatted("'where':[{'field':'status','op':'!=','value':'PAID'}]"), rows));
+    }
+
+    @Test
+    void where는_표를_보는_다른_종류에도_똑같이_먹는다() {
+        String w = ",'where':[{'field':'active','op':'==','value':true}]}";
+        String rows = "[{'id':'a','k':'K1','v':60,'s':0,'e':10,'active':true},{'id':'b','k':'K1','v':60,'s':5,'e':15,'active':false},{'id':'c','k':'K1','v':30,'s':10,'e':20,'active':true}]";
+        assertEquals(List.of("U/K1"), keys("{'id':'U','title':'t','type':'unique','table':'t','by':['k']}", "[{'k':'K1','active':true},{'k':'K1','active':false}]"));
+        assertEquals(List.of(), keys("{'id':'U','title':'t','type':'unique','table':'t','by':['k']" + w, "[{'k':'K1','active':true},{'k':'K1','active':false}]"));
+        String group = "{'id':'G','title':'t','type':'group','table':'t','by':['k'],'aggregate':'sum','field':'v','op':'<=','right':100";
+        assertEquals(List.of("G/K1"), keys(group + "}", rows));
+        assertEquals(List.of(), keys(group + w, rows));
+        String overlap = "{'id':'OV','title':'t','type':'noOverlap','table':'t','by':['k'],'subject':['id'],'start':'s','end':'e'";
+        assertEquals(List.of("OV/a+b", "OV/b+c"), keys(overlap + "}", rows));
+        assertEquals(List.of(), keys(overlap + w, rows));
+        String per = "{'id':'P','title':'t','type':'perInput','table':'t','values':'$orders','itemField':'id','field':'id','op':'==','right':1";
+        assertEquals(List.of(), keys(per + "}", "[{'id':'O1','active':false}]"));
+        assertEquals(List.of("P/O1"), keys(per + w, "[{'id':'O1','active':false}]"));
+    }
+
+    @Test
+    void where의_값은_입력값이나_빈_값일_수_있다() {
+        String rows = "[{'id':'O1','n':1,'cancelledAt':null},{'id':'O2','n':2,'cancelledAt':'2026-01-01'}]";
+        String rule = "{'id':'R','title':'t','type':'each','table':'t','subject':['id'],'field':'n','op':'<','right':0,'where':[%s]}";
+        assertEquals(List.of("R/O1"), keys(rule.formatted("{'field':'n','op':'<=','value':'$limit'}"), rows));
+        assertEquals(List.of("R/O1"), keys(rule.formatted("{'field':'cancelledAt','op':'==','value':null}"), rows));
+        assertEquals(List.of("R/O2"), keys(rule.formatted("{'field':'cancelledAt','op':'!=','value':null}"), rows));
+        // 비어 있는 값은 다른 값과 같지 않다
+        assertEquals(List.of("R/O2"), keys(rule.formatted("{'field':'cancelledAt','op':'==','value':'2026-01-01'}"), rows));
+        assertEquals(List.of("R/O1"), keys(rule.formatted("{'field':'cancelledAt','op':'!=','value':'2026-01-01'}"), rows));
+    }
+
+    @Test
+    void where의_필드가_없으면_행을_빼지_않고_판정을_보류한다() {
+        String rule = "{'id':'R','title':'t','type':'each','table':'t','subject':['id'],'field':'n','op':'>=','right':0,'where':[{'field':'state','op':'==','value':'PAID'}]}";
+        Verdict v = judge(rule, all("t", "[{'id':'O1','n':-1,'status':'PAID'}]"));
+        assertEquals(Outcome.INCONCLUSIVE, v.outcome());
+        assertEquals("BASE:OBSERVATION_INVALID(규칙 R, 표 t: where의 state 필드가 없음. 있는 필드: id, n, status)", v.reasons().get(0));
+        // 글자와 숫자를 크기로 견줄 수는 없다
+        String order = rule.replace("'state','op':'=='", "'status','op':'>'");
+        assertTrue(judge(order, all("t", "[{'id':'O1','n':1,'status':'PAID'}]")).reasons().get(0).contains("비교할 수 없음"));
+    }
+
+    @Test
+    void where가_있어도_합친_결과에서만_생긴_위반을_가린다() {
+        String rule = "{'id':'PAID_POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0,'where':[{'field':'status','op':'==','value':'PAID'}]}";
+        Map<Version, CustomObservation> obs = all("t", "[{'id':'O1','status':'CANCELLED','pay':-30},{'id':'O2','status':'PAID','pay':10}]");
+        assertEquals(Outcome.PASS, judge(rule, obs).outcome());
+        obs.put(Version.MERGED, ok(List.of("COUPON"), "t", "[{'id':'O1','status':'CANCELLED','pay':-30},{'id':'O2','status':'PAID','pay':-20}]"));
+        Verdict v = judge(rule, obs);
+        assertEquals(Outcome.VIOLATION, v.outcome());
+        assertEquals(Classification.MERGE_ONLY, v.findings().get(0).classification());
+        assertEquals("PAID_POS/O2", v.findings().get(0).key().toString());
+    }
+
+    // ---------- 두 표 비교(compare) ----------
+
+    static final String STOCK = "{'id':'STOCK','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'sum','field':'qty',"
+            + "'op':'<=','other':{'table':'products','by':['id'],'aggregate':'sum','field':'stock'}}";
+
+    @Test
+    void compare는_한_표의_대상별_합계를_다른_표의_같은_대상과_견준다() {
+        String products = "[{'id':'P1','stock':5},{'id':'P2','stock':1}]";
+        assertEquals(List.of(), keys2(STOCK, "[{'productId':'P1','qty':2},{'productId':'P1','qty':3},{'productId':'P2','qty':1}]", products));
+        assertEquals(List.of("STOCK/P1"), keys2(STOCK, "[{'productId':'P1','qty':2},{'productId':'P1','qty':4},{'productId':'P2','qty':1}]", products));
+        Verdict v = judge(STOCK, two("[{'productId':'P1','qty':6}]", products));
+        assertEquals("items.qty 합계 <= products.stock 합계 (5)", v.findings().get(0).evidence().get(Version.MERGED).expected());
+        assertEquals("items.qty 합계 = 6", v.findings().get(0).evidence().get(Version.MERGED).actual());
+    }
+
+    @Test
+    void compare는_한쪽에만_있는_대상을_0으로_본다() {
+        // 주문이 없는 상품: 0 <= 재고. 상품 표에 없는 대상의 주문: 수량 <= 0이 아니므로 위반
+        assertEquals(List.of(), keys2(STOCK, "[]", "[{'id':'P1','stock':5}]"));
+        assertEquals(List.of("STOCK/P9"), keys2(STOCK, "[{'productId':'P9','qty':1}]", "[{'id':'P1','stock':5}]"));
+    }
+
+    @Test
+    void compare는_더할_값과_행_조건을_받는다() {
+        String rule = "{'id':'KEEP','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'sum','field':'qty',"
+                + "'where':[{'field':'status','op':'!=','value':'CANCELLED'}],'plus':{'table':'products','by':['id'],'aggregate':'sum','field':'stock'},"
+                + "'op':'==','other':{'table':'products','by':['id'],'aggregate':'sum','field':'received'}}";
+        String products = "[{'id':'P1','stock':4,'received':10},{'id':'P2','stock':7,'received':7}]";
+        assertEquals(List.of(), keys2(rule, "[{'productId':'P1','qty':6,'status':'PAID'},{'productId':'P1','qty':3,'status':'CANCELLED'}]", products));
+        assertEquals(List.of("KEEP/P1"), keys2(rule, "[{'productId':'P1','qty':6,'status':'PAID'},{'productId':'P1','qty':3,'status':'PAID'}]", products));
+        // other에도 조건을 붙일 수 있고 행 수끼리도 견준다
+        String count = "{'id':'SEATS','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'count','op':'==',"
+                + "'other':{'table':'products','by':['id'],'aggregate':'count','where':[{'field':'stock','op':'>','value':5}]}}";
+        assertEquals(List.of("SEATS/P1"), keys2(count, "[{'productId':'P2','qty':1,'status':'PAID'}]", "[{'id':'P1','stock':6},{'id':'P2','stock':7}]"));
+    }
+
+    @Test
+    void compare에_by가_없으면_표_전체를_견준다() {
+        String rule = "{'id':'TOTAL','title':'t','type':'compare','table':'items','aggregate':'sum','field':'qty','op':'==',"
+                + "'other':{'table':'products','aggregate':'sum','field':'stock'}}";
+        assertEquals(List.of(), keys2(rule, "[{'qty':2},{'qty':3}]", "[{'stock':5}]"));
+        assertEquals(List.of("TOTAL/전체"), keys2(rule, "[{'qty':2}]", "[{'stock':5}]"));
+        assertEquals(List.of("TOTAL/전체"), keys2(rule, "[]", "[{'stock':5}]"));
+        assertEquals(List.of(), keys2(rule, "[]", "[]"));
+    }
+
+    @Test
+    void compare는_두_표를_더한_값을_입력값이나_숫자와도_견준다() {
+        // 취소하지 않은 주문 수량 + 남은 재고 == 입고 수량(입력의 limit = 1)
+        String rule = "{'id':'KEEP','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'sum','field':'qty',"
+                + "'where':[{'field':'status','op':'!=','value':'CANCELLED'}],'plus':{'table':'products','by':['id'],'aggregate':'sum','field':'stock'},"
+                + "'op':'==','right':'$limit'}";
+        assertEquals(List.of(), keys2(rule, "[{'productId':'P1','qty':1,'status':'PAID'},{'productId':'P1','qty':1,'status':'CANCELLED'}]", "[{'id':'P1','stock':0}]"));
+        assertEquals(List.of("KEEP/P1"), keys2(rule, "[{'productId':'P1','qty':1,'status':'PAID'}]", "[{'id':'P1','stock':1}]"));
+        Verdict v = judge(rule, two("[{'productId':'P1','qty':1,'status':'PAID'}]", "[{'id':'P1','stock':1}]"));
+        assertEquals("items.qty 합계 + products.stock 합계 == 1", v.findings().get(0).evidence().get(Version.MERGED).expected());
+        assertEquals("items.qty 합계 + products.stock 합계 = 2", v.findings().get(0).evidence().get(Version.MERGED).actual());
+        assertEquals("(productId)이(가) 같은 대상마다 items의 qty 합계에 products의 stock 합계을(를) 더한 값은(는) 입력 $limit과(와) 같아야 한다. 한쪽 표에 없는 대상은 0으로 본다",
+                rule(rule.replace(",'where':[{'field':'status','op':'!=','value':'CANCELLED'}]", "")).readable());
+        // 표 전체의 행 수를 숫자와
+        String whole = "{'id':'N','title':'t','type':'compare','table':'items','aggregate':'count','op':'<=','right':1}";
+        assertEquals(List.of("N/전체"), keys2(whole, "[{'qty':1},{'qty':1}]", "[]"));
+        assertEquals(List.of(), keys2(whole, "[]", "[]"));
+    }
+
+    @Test
+    void compare가_보는_표나_필드가_없으면_판정을_보류한다() {
+        Verdict v = judge(STOCK, all("items", "[{'productId':'P1','qty':1}]"));
+        assertEquals("BASE:OBSERVATION_INVALID(규칙 STOCK: 관측한 표에 products 없음. 있는 표: items)", v.reasons().get(0));
+        v = judge(STOCK, two("[{'productId':'P1','qty':1}]", "[{'id':'P1','left':1}]"));
+        assertEquals("BASE:OBSERVATION_INVALID(규칙 STOCK, 표 products: stock 필드가 없음. 있는 필드: id, left)", v.reasons().get(0));
+        v = judge(STOCK, two("[{'productId':'P1','qty':'많이'}]", "[{'id':'P1','stock':1}]"));
+        assertTrue(v.reasons().get(0).startsWith("BASE:OBSERVATION_INVALID(규칙 STOCK, 표 items: qty 값이 숫자가 아님"), v.reasons().toString());
+    }
+
+    @Test
+    void compare로_합친_결과에서만_어긋난_두_표를_찾는다() {
+        Map<Version, CustomObservation> obs = two("[{'productId':'P1','qty':5}]", "[{'id':'P1','stock':5}]");
+        assertEquals(Outcome.PASS, judge(STOCK, obs).outcome());
+        obs.put(Version.MERGED, new CustomObservation(ObservationStatus.OK, List.of("COUPON"), Map.of(),
+                Map.of("items", rows("[{'productId':'P1','qty':5},{'productId':'P1','qty':1}]"), "products", rows("[{'id':'P1','stock':5}]"))));
+        Verdict v = judge(STOCK, obs);
+        assertEquals(Outcome.VIOLATION, v.outcome());
+        assertEquals(Classification.MERGE_ONLY, v.findings().get(0).classification());
+    }
+
+    @Test
+    void 잘못된_where와_compare는_이유와_함께_거절한다() {
+        String each = "{'id':'A','title':'t','type':'each','table':'t','subject':['id'],'field':'x','op':'>=','right':0,'where':%s}";
+        assertErr(each.formatted("[]"), "where");
+        assertErr(each.formatted("{'field':'s','op':'==','value':1}"), "where");
+        assertErr(each.formatted("[{'field':'s','op':'~','value':1}]"), "where");
+        assertErr(each.formatted("[{'field':'s','op':'==','value':[1]}]"), "where");
+        assertErr(each.formatted("[{'field':'s','op':'==','value':1,'expr':'x'}]"), "where");
+        assertErr(each.formatted("[{'field':'s','op':'<','value':null}]"), "null");
+        assertErr(each.formatted("[{'field':'s','op':'==','value':'$not a ref'}]"), "where");
+        assertErr("{'id':'A','title':'t','type':'succeeds','step':'주문','where':[{'field':'s','op':'==','value':1}]}", "where");
+        assertErr(STOCK.replace(",'other':{'table':'products','by':['id'],'aggregate':'sum','field':'stock'}", ""), "other");
+        assertErr(STOCK.replace("'by':['id'],", "'by':['id','x'],"), "other.by");
+        assertErr(STOCK.replace("'by':['id'],", ""), "other.by");
+        assertErr(STOCK.replace(",'field':'stock'", ""), "other.field");
+        assertErr(STOCK.replace("'field':'stock'", "'field':'stock','right':3"), "other.right");
+        assertErr(STOCK.replace("'op':'<='", "'op':'<=','right':3"), "하나만");
+        assertErr(STOCK.replace(",'other':{'table':'products','by':['id'],'aggregate':'sum','field':'stock'}", ",'right':{'field':'x'}"), "right");
+        assertErr(STOCK.replace("'op':'<='", "'op':'<=','plus':{'table':'products'}"), "plus.aggregate");
+        assertErr("{'id':'A','title':'t','type':'unique','table':'t','by':['x'],'other':{'table':'u','by':['x'],'aggregate':'count'}}", "other");
+    }
+
+    @Test
+    void compare는_연결_파일에_있는_표만_볼_수_있다() {
+        Adapter a = Adapter.parse(ADAPTER).value();
+        Rule r = rule(STOCK.replace("'items'", "'orders'"));
+        assertTrue(r.against(a).get(0).startsWith("other.table: products"), r.against(a).toString());
+    }
+
+    @Test
+    void where와_compare도_사람이_읽을_수_있는_문장으로_바꾼다() {
+        assertEquals("orders에서 status == PAID, cancelledAt이(가) 비어 있는 행만 본다. orders의 각 행에서 payable은(는) 0 이상이어야 한다",
+                rule("{'id':'A','title':'t','type':'each','table':'orders','subject':['id'],'field':'payable','op':'>=','right':0,"
+                        + "'where':[{'field':'status','op':'==','value':'PAID'},{'field':'cancelledAt','op':'==','value':null}]}").readable());
+        assertEquals("(productId)이(가) 같은 대상마다 items의 qty 합계은(는) products의 stock 합계 이하여야 한다. 한쪽 표에 없는 대상은 0으로 본다",
+                rule(STOCK).readable());
+        assertEquals("items의 행 수에 products(stock > 0 행만)의 stock 합계을(를) 더한 값은(는) products의 행 수과(와) 같아야 한다. 한쪽 표에 없는 대상은 0으로 본다",
+                rule("{'id':'A','title':'t','type':'compare','table':'items','aggregate':'count','op':'==',"
+                        + "'plus':{'table':'products','aggregate':'sum','field':'stock','where':[{'field':'stock','op':'>','value':0}]},"
+                        + "'other':{'table':'products','aggregate':'count'}}").readable());
+    }
+
     @Test
     void 규칙이_보는_필드가_없으면_통과가_아니라_판정_보류다() {
         String rule = "{'id':'POS','title':'t','type':'each','table':'t','subject':['id'],'field':'pay','op':'>=','right':0}";
@@ -376,6 +569,21 @@ class CustomJudgeTest {
 
     static Verdict judge(String rule, Map<Version, CustomObservation> obs) {
         return CustomJudge.judge(input(), List.of(rule(rule)), new HashMap<>(obs)).verdict();
+    }
+
+    static Map<Version, CustomObservation> two(String items, String products) {
+        Map<Version, CustomObservation> m = new EnumMap<>(Version.class);
+        for (Version v : Version.REQUIRED) {
+            m.put(v, new CustomObservation(ObservationStatus.OK, List.of("COUPON"), Map.of(),
+                    Map.of("items", rows(items), "products", rows(products))));
+        }
+        return m;
+    }
+
+    static List<String> keys2(String rule, String items, String products) {
+        Verdict v = judge(rule, two(items, products));
+        assertTrue(v.reasons().isEmpty(), v.reasons().toString());
+        return v.findings().stream().map(f -> f.key().toString()).toList();
     }
 
     static List<String> keys(String rule, String rows) {

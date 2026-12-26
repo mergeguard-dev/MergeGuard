@@ -24,25 +24,137 @@ final class RuleChecker {
         if (r.type() == Rule.Type.succeeds) {
             return succeeds(r, o);
         }
-        Map<String, List<JsonNode>> tables = o.tables();
-        List<JsonNode> rows = tables.get(r.table());
-        if (rows == null) {
-            throw new InvalidObservation("규칙 " + r.id() + ": 관측한 표에 " + r.table() + " 없음"
-                    + (tables.isEmpty() ? "" : ". 있는 표: " + String.join(", ", new java.util.TreeSet<>(tables.keySet()))));
-        }
+        List<JsonNode> all = table(r, r.table(), o);
         try {
+            List<JsonNode> rows = filter(all, r.where(), values);
             return switch (r.type()) {
                 case unique -> unique(r, rows);
                 case each -> each(r, rows, values);
                 case group -> group(r, rows, values);
                 case perInput -> perInput(r, rows, values);
                 case noOverlap -> noOverlap(r, rows);
+                case compare -> compare(r, rows, values, o);
                 case succeeds, refusalExpected -> throw new IllegalStateException("표를 보지 않는 규칙");
             };
         } catch (InvalidObservation e) {
+            if (e.getMessage().startsWith("규칙 ")) {
+                throw e;
+            }
             // 어느 규칙이 어느 표에서 막혔는지 알려야 규칙의 오타(없는 필드 이름)를 앱 탓으로 읽지 않는다
             throw new InvalidObservation("규칙 " + r.id() + ", 표 " + r.table() + ": " + e.getMessage());
         }
+    }
+
+    private static List<JsonNode> table(Rule r, String name, CustomObservation o) {
+        Map<String, List<JsonNode>> tables = o.tables();
+        List<JsonNode> rows = tables.get(name);
+        if (rows == null) {
+            throw new InvalidObservation("규칙 " + r.id() + ": 관측한 표에 " + name + " 없음"
+                    + (tables.isEmpty() ? "" : ". 있는 표: " + String.join(", ", new java.util.TreeSet<>(tables.keySet()))));
+        }
+        return rows;
+    }
+
+    /** where의 조건이 모두 맞는 행만 남긴다. 조건이 없으면 받은 목록 그대로다. */
+    private static List<JsonNode> filter(List<JsonNode> rows, List<Rule.Condition> where, JsonNode values) {
+        if (where.isEmpty()) {
+            return rows;
+        }
+        return rows.stream().filter(row -> where.stream().allMatch(c -> matches(row, c, values))).toList();
+    }
+
+    /**
+     * 행이 조건에 맞는지. 조건의 필드가 행에 아예 없으면 규칙의 오타일 수 있으므로 걸러 내지 않고 알린다.
+     * 값이 null인 필드는 "비어 있다"(value가 null인 조건)로만 맞고, 다른 값과 견주면 맞지 않는 행이다.
+     */
+    private static boolean matches(JsonNode row, Rule.Condition c, JsonNode values) {
+        JsonNode left = row.get(c.field());
+        if (left == null) {
+            throw new InvalidObservation("where의 " + c.field() + " 필드가 없음"
+                    + (row.isObject() ? ". 있는 필드: " + String.join(", ", row.propertyNames()) : ""));
+        }
+        if (c.value().isNull()) {
+            return left.isNull() == c.op().equals("==");
+        }
+        if (left.isNull()) {
+            return c.op().equals("!=");
+        }
+        if (!left.isValueNode()) {
+            throw new InvalidObservation("where의 " + c.field() + " 필드가 값이 아님");
+        }
+        JsonNode right = c.value();
+        if (right.isString() && right.asString().startsWith("$")) {
+            right = References.resolve(right.asString(), values, null);
+            if (right == null || !right.isValueNode() || right.isNull()) {
+                throw new InvalidObservation("입력에 " + c.value().asString() + " 값이 없음");
+            }
+        }
+        if (left.isNumber() && right.isNumber()) {
+            return holds(left.decimalValue().compareTo(right.decimalValue()), c.op());
+        }
+        if (!c.op().equals("==") && !c.op().equals("!=") || left.isNumber() != right.isNumber()) {
+            throw new InvalidObservation("where의 " + c.field() + " 값을 비교할 수 없음: " + left + " " + c.op() + " " + right);
+        }
+        return left.asString().equals(right.asString()) == c.op().equals("==");
+    }
+
+    /**
+     * 두 표를 같은 대상끼리 견준다. 왼쪽(규칙의 표, 있으면 plus를 더한 값)과 오른쪽(other)을 by로 묶어 구하고,
+     * 어느 한쪽에라도 나온 대상을 모두 본다. 한쪽에 행이 없는 대상의 값은 0이다(주문이 없는 상품의 주문 수량 합계는 0).
+     * other 대신 right가 있으면 두 표의 값을 더한 것(plus)을 숫자나 입력값과 견준다.
+     */
+    private static List<Violation> compare(Rule r, List<JsonNode> rows, JsonNode values, CustomObservation o) {
+        Map<String, BigDecimal> left = totals(rows, r.by(), r.aggregate(), r.field());
+        Map<String, BigDecimal> plus = r.plus() == null ? Map.of() : side(r, r.plus(), values, o);
+        // 숫자나 입력값과 견줄 때는 모든 대상의 오른쪽 값이 그 값이다
+        BigDecimal fixed = r.other() == null ? number(input(r, values), "right") : null;
+        Map<String, BigDecimal> right = fixed == null ? side(r, r.other(), values, o) : Map.of();
+        java.util.Set<String> keys = new java.util.TreeSet<>(left.keySet());
+        keys.addAll(plus.keySet());
+        keys.addAll(right.keySet());
+        if (r.by().isEmpty()) {
+            keys.add(WHOLE);
+        }
+        List<Violation> out = new ArrayList<>();
+        for (String k : keys) {
+            BigDecimal l = left.getOrDefault(k, BigDecimal.ZERO).add(plus.getOrDefault(k, BigDecimal.ZERO));
+            BigDecimal rt = fixed != null ? fixed : right.getOrDefault(k, BigDecimal.ZERO);
+            if (!holds(l.compareTo(rt), r.op())) {
+                String what = what(r.table(), r.aggregate(), r.field())
+                        + (r.plus() == null ? "" : " + " + what(r.plus().table(), r.plus().aggregate(), r.plus().field()));
+                out.add(new Violation(r.id(), k, what + " " + r.op() + " " + (fixed != null ? rt.toPlainString()
+                        : what(r.other().table(), r.other().aggregate(), r.other().field()) + " (" + rt.toPlainString() + ")"),
+                        what + " = " + l.toPlainString()));
+            }
+        }
+        return out;
+    }
+
+    /** by가 없는 compare는 표 전체를 한 대상으로 본다. */
+    static final String WHOLE = "전체";
+
+    private static Map<String, BigDecimal> side(Rule r, Rule.Side s, JsonNode values, CustomObservation o) {
+        try {
+            return totals(filter(table(r, s.table(), o), s.where(), values), s.by(), s.aggregate(), s.field());
+        } catch (InvalidObservation e) {
+            if (e.getMessage().startsWith("규칙 ")) {
+                throw e;
+            }
+            throw new InvalidObservation("규칙 " + r.id() + ", 표 " + s.table() + ": " + e.getMessage());
+        }
+    }
+
+    private static Map<String, BigDecimal> totals(List<JsonNode> rows, List<String> by, String aggregate, String field) {
+        Map<String, BigDecimal> out = new TreeMap<>();
+        for (JsonNode row : rows) {
+            String k = by.isEmpty() ? WHOLE : key(by, row);
+            out.merge(k, "sum".equals(aggregate) ? number(field(row, field), field) : BigDecimal.ONE, BigDecimal::add);
+        }
+        return out;
+    }
+
+    private static String what(String table, String aggregate, String field) {
+        return table + "." + ("sum".equals(aggregate) ? field + " 합계" : "행 수");
     }
 
     /**
