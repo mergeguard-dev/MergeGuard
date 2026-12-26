@@ -260,6 +260,19 @@ describe('결과가 보지 않은 것을 말한다', () => {
     for (const none of [[], null, undefined]) expect(nextStep({ ...run, pendingRules: none }, [])?.title).toBe('다른 상황도 시험해 보세요')
   })
 
+  it('모든 버전이 똑같이 거절한 요청은 판정을 바꾸지 않고 화면에 적는다', async () => {
+    const note = [
+      { step: '주문', responses: '409,201', refused: 1, sent: 2, versions: ['BASE', 'A', 'B', 'MERGED'] as VersionName[], answer: '재고 부족' },
+      { step: '확정', responses: '403', refused: 1, sent: 1, versions: ['B', 'MERGED'] as VersionName[] },
+    ]
+    const run: RunDetail = { ...detail(pass), runId: 'T-EVERYWHERE', record: { ...structuredClone(detail(pass).record!), refusedEverywhere: note } }
+    go('#/runs/T-EVERYWHERE')
+    render(<App api={fakeApi({ 'T-EVERYWHERE': run })} />)
+    expect(await screen.findByText(/요청 "주문"은\(는\) 이 입력에서 네 버전 모두가 똑같이 거절했습니다\(응답 409,201, 2번 중 1번\).*앱의 답: 재고 부족/)).toBeInTheDocument()
+    expect(screen.getByText(/요청 "확정"은\(는\) 이 입력에서 받은 버전\(B, MERGED\) 모두가 똑같이 거절했습니다\(응답 403\)/)).toBeInTheDocument()
+    expect(storyOf(run).headline).toBe(storyOf(detail(pass)).headline)
+  })
+
   it('앞 요청이 거절돼 뒤따라 거절된 요청은 이 상황으로 알 수 없다고 적는다', async () => {
     const run: RunDetail = { ...detail(pass), runId: 'T-FOLLOW', record: { ...structuredClone(detail(pass).record!), followOnRefusals: [{ step: '확정', cause: '주문', versions: { B: '400', MERGED: 'NOT_SENT' } }] } }
     go('#/runs/T-FOLLOW')
