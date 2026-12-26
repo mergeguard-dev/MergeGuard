@@ -132,6 +132,14 @@ abstract class Domain {
     abstract void fail(Version v, ObservationStatus status);
 
     /**
+     * 모든 버전을 실행한 뒤 한 번 부른다. 버전끼리 견줘 봐야 알 수 있는 관측 실패를 돌려준다(버전 → 이유).
+     * 실행기가 그 버전을 환경 오류로 기록하고 fail을 부른다.
+     */
+    Map<Version, String> settle() {
+        return Map.of();
+    }
+
+    /**
      * 점검하는 두 브랜치의 이름과 커밋. 관측하기 전에 부른다.
      *
      * @param sameCode 두 커밋의 코드가 같은지(GitWorkspace.sameCode)

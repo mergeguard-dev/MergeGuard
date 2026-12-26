@@ -25,7 +25,7 @@ import { expectedRecipients, isNoticeCheck, isNoticeInput, noticeRows } from '..
 import { q1Existing, q2What, q3Fixed } from '../model/questions'
 import { cellState, columnsOf, type CellState } from '../model/run'
 import { href, navigate } from '../router'
-import { expectedRefusals, failedAfterMerge, followOnRefusals, nextStep, pendingRulesNote, storyOf, teamTestWarning, unexplainedRefusals, versionOk } from '../model/story'
+import { expectedRefusals, failedAfterMerge, followOnRefusals, refusedEverywhere, nextStep, pendingRulesNote, storyOf, teamTestWarning, unexplainedRefusals, versionOk } from '../model/story'
 import { BookingImpact, BookingMatrixRows, BookingSiblings, bookingFixRows } from './booking'
 import { CustomImpact } from './custom'
 import { isBookingCheck, isBookingInput } from '../model/booking'
@@ -189,6 +189,12 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
               expectedRefusals(run).map((text) => (
                 <p key={text} className="verdict-detail">
                   확인한 거절: {text}
+                </p>
+              ))}
+            {done &&
+              refusedEverywhere(run).map((text) => (
+                <p key={text} className="verdict-detail">
+                  {text}
                 </p>
               ))}
             {done &&

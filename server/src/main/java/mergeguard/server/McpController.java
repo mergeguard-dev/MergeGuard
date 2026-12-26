@@ -306,6 +306,9 @@ class McpController {
             if (rec.has("failedAfterMerge")) {
                 out.put("failedAfterMerge", rec.get("failedAfterMerge"));
             }
+            if (rec.has("refusedEverywhere")) {
+                out.put("refusedEverywhere", rec.get("refusedEverywhere"));
+            }
             if (rec.has("followOnRefusals")) {
                 out.put("followOnRefusals", rec.get("followOnRefusals"));
             }

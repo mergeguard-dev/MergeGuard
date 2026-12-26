@@ -25,7 +25,12 @@ import tools.jackson.databind.json.JsonMapper;
  * 종료 코드(cleanup은 0 다 치움, 1 남았거나 확인 못 함): 0 PASS, 1 VIOLATION, 2 TEXT_CONFLICT, 3 INCONCLUSIVE, 4 INVALID_INPUT, 64 사용법 오류
  */
 public final class Main {
-    static final String DEFAULT_IMAGE = "eclipse-temurin:21-jre";
+    /**
+     * 각 버전을 띄울 실행 이미지. 태그만 쓰면 같은 이름으로 다른 이미지가 올라올 수 있어 다이제스트로 고정한다(태그는 사람이 읽으라고 남겼고, Docker는 다이제스트만 본다).
+     * 여러 플랫폼을 묶은 목록의 다이제스트라 Intel(linux/amd64)과 Apple Silicon(linux/arm64) 모두 같은 값으로 받는다. 2026-12-26에 Docker Hub에서 확인했다.
+     * 바꿀 때는 docker buildx imagetools inspect eclipse-temurin:21-jre 의 Digest를 적고 두 플랫폼이 들어 있는지 본다.
+     */
+    static final String DEFAULT_IMAGE = "eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b";
 
     private Main() {
     }

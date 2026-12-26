@@ -25,7 +25,7 @@ MergeGuard는 사용자의 PC에서 도는 프로그램이다. MergeGuard를 만
 | 외부 AI를 연결하고 AI 기능을 누를 때 | 사용자가 고른 서비스(OpenRouter, Anthropic, OpenAI, Gemini, 사용자가 적은 주소) | 저장소의 코드가 간다. 무엇이 얼마나 가는지는 아래 "외부 AI로 가는 것". 그 서비스의 개인정보 정책을 따른다 |
 | 무료 모델을 받을 때 | Ollama와 모델 파일을 내려주는 곳 | 파일을 받는 요청. 모델은 이 PC에서 돌고 코드는 밖으로 나가지 않는다 |
 | 설치할 때 | GitHub Releases, Eclipse Temurin 배포처 | 설치 파일을 받는 요청 |
-| 점검을 처음 돌릴 때(Docker로 격리할 때) | Docker Hub | 앱을 띄울 이미지(기본 `eclipse-temurin:21-jre`)를 받는 요청. 이 PC에 이미 있으면 받지 않는다. 연결 파일 `services`의 이미지(DB 등)는 MergeGuard가 받지 않고, 사용자가 `docker pull`로 직접 받는다 |
+| 점검을 처음 돌릴 때(Docker로 격리할 때) | Docker Hub | 앱을 띄울 이미지(기본 `eclipse-temurin:21-jre`, 다이제스트로 고정한 판)를 받는 요청. 그 판이 이 PC에 이미 있으면 받지 않는다. 연결 파일 `services`의 이미지(DB 등)는 MergeGuard가 받지 않고, 사용자가 `docker pull`로 직접 받는다 |
 | 점검 대상 앱을 빌드할 때 | 그 저장소의 빌드 설정이 정한 곳(Gradle 배포판, Maven Central 같은 저장소) | 그 저장소의 Gradle Wrapper나 Maven이 Gradle 자체와 의존성을 받는 요청. 무엇을 어디서 받을지는 MergeGuard가 아니라 그 저장소의 빌드 파일이 정한다. 빌드는 이 PC에서 돈다 |
 
 ## GitHub 로그인

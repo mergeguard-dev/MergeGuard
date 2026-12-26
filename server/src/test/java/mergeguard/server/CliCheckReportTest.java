@@ -105,6 +105,18 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 모든_버전이_똑같이_거절한_요청은_결과를_바꾸지_않고_참고로_적는다() {
+        JsonNode run = run("PASS", "[]", "{\"refusedEverywhere\":["
+                + "{\"step\":\"주문\",\"responses\":\"409,201\",\"refused\":1,\"sent\":2,\"versions\":[\"BASE\",\"A\",\"B\",\"MERGED\"],\"answer\":\"재고 부족\"},"
+                + "{\"step\":\"확정\",\"responses\":\"403\",\"refused\":1,\"sent\":1,\"versions\":[\"B\",\"MERGED\"]}]}");
+        assertEquals(0, report(run), out());
+        assertTrue(out().contains("결과: 문제 없음."), out());
+        assertTrue(out().contains("참고: 요청 \"주문\"은(는) 이 입력에서 네 버전 모두가 똑같이 거절했습니다(응답 409,201, 2번 중 1번). 합쳐서 생긴 일이 아니므로 결과와 종료 코드는 그대로입니다. "
+                + "이 요청이 성공했을 때의 결과는 이 입력으로 알 수 없습니다. 앱의 답: 재고 부족"), out());
+        assertTrue(out().contains("참고: 요청 \"확정\"은(는) 이 입력에서 받은 버전(B, MERGED) 모두가 똑같이 거절했습니다(응답 403). 합쳐서"), out());
+    }
+
+    @Test
     void 남은_규칙_후보와_뒤따른_거절은_결과를_바꾸지_않고_적는다() {
         tools.jackson.databind.node.ObjectNode run = (tools.jackson.databind.node.ObjectNode) run("PASS", "[]",
                 "{\"followOnRefusals\":[{\"step\":\"확정\",\"cause\":\"주문\",\"versions\":{\"B\":\"400\",\"MERGED\":\"NOT_SENT\"}}]}");

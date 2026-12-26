@@ -186,6 +186,8 @@ export interface RunRecord {
   }
   /** 브랜치에서는 성공했는데 합친 결과에서는 성공하지 못한 요청. accept에도 없고 아무도 확인하지 않은 거절이면 reasons에 REFUSED_AFTER_MERGE도 있다. rules는 그 요청을 보는 succeeds 규칙 */
   failedAfterMerge?: FailedAfterMerge[]
+  /** 그 요청을 받은 모든 버전(versions)이 똑같이 거절한 요청. 합쳐서 생긴 일이 아니라 판정에는 쓰지 않는다. responses는 받은 응답 코드, sent번 중 refused번 거절됐고, answer는 앱이 돌려준 본문 앞부분(비밀 값은 가렸다) */
+  refusedEverywhere?: { step: string; responses: string; refused: number; sent: number; versions: VersionName[]; answer?: string }[]
   /** 앞 요청(cause)이 거절돼 대상이 없어서 뒤따라 거절된 요청. versions는 버전별 응답이고, 보내지 못했으면 NOT_SENT */
   followOnRefusals?: { step: string; cause: string; versions: Partial<Record<VersionName, string>> }[]
   executions?: Partial<Record<VersionName, Execution>>

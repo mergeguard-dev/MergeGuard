@@ -127,6 +127,18 @@ export function expectedRefusals(run: RunDetail): string[] {
   )
 }
 
+/**
+ * 그 요청을 받은 모든 버전이 똑같이 거절한 요청(재고보다 많은 주문처럼 입력이 원래 거절되는 것).
+ * 합쳐서 생긴 일이 아니므로 판정은 그대로지만, 이 입력으로는 그 요청이 성공했을 때를 보지 못했다는 것을 적는다
+ */
+export function refusedEverywhere(run: RunDetail): string[] {
+  return (run.record?.refusedEverywhere ?? []).map((m) => {
+    const who = (['BASE', 'A', 'B', 'MERGED'] as const).every((v) => m.versions.includes(v)) ? '네 버전 모두' : `받은 버전(${m.versions.join(', ')}) 모두`
+    const count = m.sent > 1 ? `, ${m.sent}번 중 ${m.refused}번` : ''
+    return `요청 "${m.step}"은(는) 이 입력에서 ${who}가 똑같이 거절했습니다(응답 ${m.responses}${count}). 합쳐서 생긴 일이 아니므로 판정은 그대로입니다. 이 요청이 성공했을 때의 결과는 이 입력으로 알 수 없습니다.${m.answer ? ` 앱의 답: ${m.answer}` : ''}`
+  })
+}
+
 /** 앞 요청이 거절돼 뒤따라 거절된 요청. 판정은 그대로지만 이 상황에서 보지 못한 것을 적는다 */
 export function followOnRefusals(run: RunDetail): string[] {
   return (run.record?.followOnRefusals ?? []).map((m) => {

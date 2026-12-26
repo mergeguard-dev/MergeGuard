@@ -136,6 +136,15 @@ if [ -n "$HAVE_RUN" ]; then
     | if $lang == "en" then "Refused only in the merged result, recorded as expected: \($m.step | cell) (\($m.merged)), \(.title | cell) (`\(.id)`)\(changed)\n"
       else "합친 결과에서만 거절됐고 정상으로 확인해 둔 요청: \($m.step | cell) (\($m.merged)), \(.title | cell) (`\(.id)`)\(changed)\n" end
   ' "$RUN"
+  # 그 요청을 받은 모든 버전이 똑같이 거절한 요청. 합쳐서 생긴 일이 아니라 판정은 그대로지만, 이 입력으로 보지 못한 것을 적는다
+  jq -r --arg lang "$LANG_" '
+    def cell: tostring | gsub("[\\r\\n]+"; " ");
+    (.record.refusedEverywhere // [])[]
+    | (if (.sent // 1) > 1 then (if $lang == "en" then ", \(.refused) of \(.sent) sends" else ", \(.sent)번 중 \(.refused)번" end) else "" end) as $count
+    | (if (.answer // "") == "" then "" elif $lang == "en" then " The app answered: `\(.answer | cell | gsub("`"; "\u0027"))`" else " 앱의 답: `\(.answer | cell | gsub("`"; "\u0027"))`" end) as $answer
+    | if $lang == "en" then "Refused the same way by every version that received it (\((.versions // []) | join(", "))): \(.step | cell) (\(.responses)\($count)). The merge did not cause this, so the verdict is unchanged. This input does not show what happens when the request succeeds.\($answer)\n"
+      else "받은 버전(\((.versions // []) | join(", "))) 모두가 똑같이 거절한 요청: \(.step | cell) (\(.responses)\($count)). 합쳐서 생긴 일이 아니므로 판정은 그대로입니다. 이 요청이 성공했을 때의 결과는 이 입력으로 알 수 없습니다.\($answer)\n" end
+  ' "$RUN"
   if [ "$VERDICT" = TEXT_CONFLICT ] && jq -e '(.record.merge.conflictFiles // []) | length > 0' "$RUN" >/dev/null; then
     echo "$(t '충돌한 파일' 'Conflicting files'):"
     jq -r '.record.merge.conflictFiles[0:30][] | "- `\(.)`"' "$RUN"

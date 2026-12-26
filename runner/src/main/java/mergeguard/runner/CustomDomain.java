@@ -42,6 +42,12 @@ final class CustomDomain extends Domain {
     private final Map<Version, Map<String, String>> answers = new EnumMap<>(Version.class);
     /** 버전별로 앞 요청이 거절돼 뒤따라 거절된 요청. */
     private final Map<Version, Map<String, HttpProbe.FollowOn>> followOns = new EnumMap<>(Version.class);
+    /** 버전별로 accept에 없는 거절에 앱이 돌려준 본문 앞부분(요청 이름 → 본문). 알림에만 쓴다. */
+    private final Map<Version, Map<String, String>> refusalAnswers = new EnumMap<>(Version.class);
+    /** 요청 이름 → 그 요청을 받은 모든 버전이 똑같이 받은 응답(보낸 순서대로). settle()이 채운다. */
+    private final Map<String, List<Integer>> refusedEverywhere = new LinkedHashMap<>();
+    /** 네 버전을 견주는 점검인지. 연결 시험은 한 버전만 보므로 거절에서 멈춘다. */
+    private boolean compare = true;
     private String branchA;
     private String branchB;
     private Map<String, String> commits = Map.of();
@@ -295,6 +301,11 @@ final class CustomDomain extends Domain {
         return probeCall(readySeconds, null);
     }
 
+    /** 한 버전만 띄워 보는 연결 시험. 견줄 버전이 없으므로 약속하지 않은 거절에서 바로 멈추고 앱의 답을 보여 준다. */
+    void singleVersion() {
+        compare = false;
+    }
+
     @Override
     ProbeCall probeCall(int readySeconds, Version v) {
         List<String> features = adapter.fileFeatures() ? detected.getOrDefault(v, List.of()) : null;
@@ -302,7 +313,8 @@ final class CustomDomain extends Domain {
                 calls, adapter.observe(), features, adapter.readyProbePath(), adapter.headers(),
                 rules.stream().filter(r -> r.type() == Rule.Type.succeeds).map(Rule::step).distinct().toList(),
                 v == Version.MERGED || v == Version.FIXED
-                        ? adapter.steps().stream().map(Adapter.Step::name).filter(this::workedBefore).toList() : List.of());
+                        ? adapter.steps().stream().map(Adapter.Step::name).filter(this::workedBefore).toList() : List.of(),
+                compare);
         return new ProbeCall(HttpProbe.class.getName(), in, HttpProbe.Result.class, url -> HttpProbe.run(url, in),
                 adapter.profile() == null ? List.of() : List.of("--spring.profiles.active=" + adapter.profile()),
                 adapter.env(), adapter.services());
@@ -314,6 +326,7 @@ final class CustomDomain extends Domain {
         observations.put(v, new CustomObservation(ObservationStatus.OK, List.copyOf(p.features()), p.responses(), p.tables(), p.statuses()));
         answers.put(v, p.responses());
         followOns.put(v, p.followOns());
+        refusalAnswers.put(v, p.refusals());
         List<String> lines = new ArrayList<>();
         p.responses().forEach((k, r) -> lines.add("response\t" + k + "\t" + r));
         Map<String, Integer> rows = new LinkedHashMap<>();
@@ -345,6 +358,130 @@ final class CustomDomain extends Domain {
                         ? ObservationStatus.REFUSED_AFTER_MERGE : ObservationStatus.ENVIRONMENT_ERROR;
     }
 
+    /**
+     * 거절된 요청을 네 버전을 다 본 뒤에 가린다. 그 요청을 받은 버전이 모두 똑같이 거절했으면 입력이 원래 거절되는 것이지 합쳐서 생긴 일이 아니므로
+     * 관측을 그대로 쓰고 알림(refusedEverywhere)만 남긴다. 버전마다 답이 달랐거나 로그인이 안 된 응답(401)이면 전처럼 그 버전의 관측을 쓰지 않는다. 합치기 전 브랜치에서 되던 요청이
+     * 합친 뒤에 거절된 것은 여기서 다루지 않는다(unexplained가 판정에 넘긴다). succeeds 규칙이 보는 요청은 규칙이 판정한다.
+     */
+    @Override
+    Map<Version, String> settle() {
+        Map<Version, String> late = new EnumMap<>(Version.class);
+        refusedEverywhere.clear();
+        if (adapter == null) {
+            return late;
+        }
+        Map<String, List<Integer>> everywhere = new LinkedHashMap<>();
+        for (Adapter.Step s : adapter.steps()) {
+            if (watched(s.name())) {
+                continue;
+            }
+            List<Integer> same = sameEverywhere(s);
+            if (same != null) {
+                everywhere.put(s.name(), same);
+            }
+            for (Version v : Version.values()) {
+                if (failed(v) || late.containsKey(v) || open(v, s).isEmpty()) {
+                    continue;
+                }
+                boolean afterMerge = v == Version.MERGED || v == Version.FIXED;
+                if (same != null ? !afterMerge || same.equals(observations.get(v).statuses().get(s.name())) : afterMerge && workedBefore(s.name())) {
+                    continue;
+                }
+                if (open(v, s).contains(UNAUTHENTICATED)) {
+                    late.put(v, "단계 \"" + s.name() + "\" 응답 " + join(open(v, s)) + ". 로그인이 되지 않은 요청이다. 모든 버전이 똑같이 답해도 입력이 거절된 것으로 "
+                            + "보지 않는다. 연결 파일의 로그인 단계와 save, headers를 본다");
+                    continue;
+                }
+                late.put(v, "단계 \"" + s.name() + "\" 응답 " + join(open(v, s)) + ". 이 요청을 받은 버전이 모두 똑같이 거절했을 때만 입력이 거절된 것으로 보고 "
+                        + "이어서 판정한다. 버전마다 답이 달랐다(" + elsewhere(s.name()) + "). 성공해야 하는 요청이면 규칙(요청이 성공해야 함, succeeds)으로 정하고, "
+                        + "거절돼도 되는 요청일 때만 연결 파일의 accept에 적는다");
+            }
+        }
+        // 네 버전 가운데 관측을 쓰지 못하는 것이 있으면 어차피 판정을 미룬다. 그때는 "모두 똑같이 거절했다"고 말하지 않는다.
+        if (Version.REQUIRED.stream().noneMatch(late::containsKey)) {
+            refusedEverywhere.putAll(everywhere);
+        }
+        return late;
+    }
+
+    /** 로그인이 안 됐다는 응답. 입력 값 때문이 아니라 연결 파일의 로그인 설정이 틀렸을 때 모든 버전에서 똑같이 나오므로, 입력이 거절된 것으로 보지 않는다. */
+    private static final int UNAUTHENTICATED = 401;
+
+    private boolean watched(String step) {
+        return rules.stream().anyMatch(r -> r.type() == Rule.Type.succeeds && r.step().equals(step));
+    }
+
+    /** 이 버전에서 이 요청이 받은 거절 가운데 accept에도 없고 앞의 거절을 뒤따른 것도 아닌 것. */
+    private List<Integer> open(Version v, Adapter.Step s) {
+        return ownStatuses(v, s.name()).stream().filter(c -> c / 100 != 2 && !s.accept().contains(c)).distinct().toList();
+    }
+
+    /** 네 버전을 모두 끝까지 관측했고, 이 요청을 받은 버전이 모두 같은 응답을 같은 순서로 받았고, 그 안에 설명되지 않은 거절이 있으면 그 응답. 아니면 null. */
+    private List<Integer> sameEverywhere(Adapter.Step s) {
+        List<Integer> same = null;
+        for (Version v : Version.REQUIRED) {
+            if (failed(v)) {
+                return null;
+            }
+            String response = observations.get(v).responses().get(s.name());
+            if (CustomObservation.SKIPPED.equals(response)) {
+                continue; // 이 버전에는 없는 기능의 요청이라 받지 않았다
+            }
+            List<Integer> got = observations.get(v).statuses().get(s.name());
+            if (response == null || got == null || same != null && !same.equals(got)) {
+                return null;
+            }
+            same = got;
+        }
+        return same != null && Version.REQUIRED.stream().anyMatch(v -> !open(v, s).isEmpty())
+                && Version.REQUIRED.stream().noneMatch(v -> open(v, s).contains(UNAUTHENTICATED)) ? same : null;
+    }
+
+    private String elsewhere(String step) {
+        List<String> parts = new ArrayList<>();
+        for (Version v : Version.values()) {
+            CustomObservation o = observations.get(v);
+            if (o == null) {
+                continue;
+            }
+            String r = answer(v, step);
+            parts.add(v + " " + (o.status() != ObservationStatus.OK ? "관측 실패" : r == null ? "보내지 않음" : CustomObservation.SKIPPED.equals(r) ? "없는 기능" : r));
+        }
+        return String.join(", ", parts);
+    }
+
+    private static String join(List<Integer> codes) {
+        return String.join(",", codes.stream().map(String::valueOf).toList());
+    }
+
+    /**
+     * 그 요청을 받은 모든 버전이 똑같이 거절한 요청. 합쳐서 생긴 일이 아니므로 판정은 그대로다. 다만 이 입력으로는 그 요청이 성공했을 때의 결과를
+     * 보지 못했다는 것을 알린다. answer는 앱이 거절하며 돌려준 본문 앞부분이다(비밀 값은 가렸다).
+     */
+    private List<Map<String, Object>> refusedEverywhere() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        refusedEverywhere.forEach((step, codes) -> {
+            List<Integer> accept = adapter.steps().stream().filter(x -> x.name().equals(step)).findFirst().map(Adapter.Step::accept).orElse(List.of());
+            List<String> versions = Version.REQUIRED.stream().filter(v -> !failed(v) && codes.equals(observations.get(v).statuses().get(step)))
+                    .map(Enum::name).toList();
+            if (versions.isEmpty()) {
+                return;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("step", step);
+            m.put("responses", join(codes.stream().distinct().toList()));
+            m.put("refused", codes.stream().filter(c -> c / 100 != 2 && !accept.contains(c)).count());
+            m.put("sent", codes.size());
+            m.put("versions", versions);
+            String answer = refusalAnswers.getOrDefault(Version.MERGED, Map.of()).get(step);
+            if (answer != null && !answer.isEmpty()) {
+                m.put("answer", answer);
+            }
+            out.add(m);
+        });
+        return out;
+    }
+
     /** 이 요청이 합치기 전 브랜치에서는 성공했는지. BASE에서 되던 것을 한 브랜치가 혼자 막은 요청은 아니라고 본다. */
     private boolean workedBefore(String step) {
         String base = answer(Version.BASE, step);
@@ -369,6 +506,10 @@ final class CustomDomain extends Domain {
         List<Map<String, Object>> refused = failedAfterMerge();
         if (!refused.isEmpty()) {
             notes.put("failedAfterMerge", refused);
+        }
+        List<Map<String, Object>> everywhere = refusedEverywhere();
+        if (!everywhere.isEmpty()) {
+            notes.put("refusedEverywhere", everywhere);
         }
         List<Map<String, Object>> after = followOnRefusals();
         if (!after.isEmpty()) {
@@ -449,7 +590,7 @@ final class CustomDomain extends Domain {
 
     /**
      * 합치기 전 브랜치에서는 되던 요청이 거절된 것 가운데 아무도 설명하지 않은 것. accept에 적은 응답, succeeds 규칙이 보는 요청,
-     * 사람이 정상이라고 확인한 요청은 뺀다. 고친 브랜치의 거절은 합친 결과와 응답이 같을 때만 그 확인을 따른다.
+     * 사람이 정상이라고 확인한 요청, 그 요청을 받은 모든 버전이 똑같이 거절한 요청은 뺀다. 고친 브랜치의 거절은 합친 결과와 응답이 같을 때만 그 확인을 따른다.
      */
     private Map<Version, List<String>> unexplained() {
         List<Object> confirmed = failedAfterMerge().stream().filter(m -> m.containsKey("expectedBy")).map(m -> m.get("step")).toList();
@@ -462,7 +603,7 @@ final class CustomDomain extends Domain {
             for (Adapter.Step s : adapter.steps()) {
                 List<Integer> got = observations.get(v).statuses().getOrDefault(s.name(), List.of());
                 List<Integer> codes = ownStatuses(v, s.name()).stream().filter(c -> c / 100 != 2 && !s.accept().contains(c)).distinct().toList();
-                boolean known = rules.stream().anyMatch(r -> r.type() == Rule.Type.succeeds && r.step().equals(s.name()))
+                boolean known = watched(s.name()) || refusedEverywhere.containsKey(s.name())
                         || confirmed.contains(s.name()) && got.equals(observations.get(Version.MERGED).statuses().get(s.name()));
                 if (!codes.isEmpty() && !known) {
                     list.add("요청 \"" + s.name() + "\" 응답 " + String.join(",", codes.stream().map(String::valueOf).toList()));

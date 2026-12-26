@@ -112,6 +112,11 @@ final class Report {
             sb.append(expected == null ? "  주의 요청 \"" : "  확인한 거절 \"").append(m.get("step")).append("\": 합치기 전 ").append(m.get("before"))
                     .append(", 합친 결과 ").append(m.get("merged")).append(expected == null ? held ? "  (설명되지 않은 거절이라 판정을 미룸)\n" : "  (알림일 뿐 판정에는 쓰지 않음)\n" : "  " + expected + "\n");
         }
+        for (Map<String, Object> m : (List<Map<String, Object>>) rec.getOrDefault("refusedEverywhere", List.of())) {
+            sb.append("  참고 요청 \"").append(m.get("step")).append("\": 받은 모든 버전 ").append(m.get("versions")).append("이 똑같이 거절(응답 ")
+                    .append(m.get("responses")).append(", ").append(m.get("sent")).append("번 중 ").append(m.get("refused"))
+                    .append("번). 합쳐서 생긴 일이 아니라 판정에는 쓰지 않음").append(m.get("answer") == null ? "" : "  앱의 답: " + m.get("answer")).append('\n');
+        }
         if (rec.get("comparedToParent") != null) {
             sb.append("재실행 비교 ").append(rec.get("comparedToParent")).append('\n');
         }
