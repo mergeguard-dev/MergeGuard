@@ -114,5 +114,15 @@ lacks "해당 없음, 실패" "$S" '초록'
 S="$(MG_NA_GREEN=1 ./summary.sh ERROR "$TMP/out.txt" testdata/run-violation.json)"
 has "단계 이름 없이" "$S" '⚠️ 점검을 끝내지 못했습니다'
 
+# 모든 버전이 똑같이 거절한 요청은 판정을 바꾸지 않고 적는다
+jq '.outcome = "PASS" | .violations = [] | .violationCount = 0 | .record.refusedEverywhere = [{"step":"주문","responses":"409,201","refused":1,"sent":2,"versions":["BASE","A","B","MERGED"],"answer":"{\"error\":\"재고 `부족`\"}"}]' testdata/run-violation.json > "$TMP/everywhere.json"
+S="$(./summary.sh PASS "$TMP/out.txt" "$TMP/everywhere.json")"
+has "똑같이 거절" "$S" '✅ 이 입력에서는 합쳐도 규칙을 지킵니다'
+has "똑같이 거절" "$S" '받은 버전(BASE, A, B, MERGED) 모두가 똑같이 거절한 요청: 주문 (409,201, 2번 중 1번). 합쳐서 생긴 일이 아니므로 판정은 그대로입니다.'
+has "똑같이 거절" "$S" "앱의 답: \`{\"error\":\"재고 '부족'\"}\`"
+[ "$(grep -c '```' <<< "$S")" = 2 ] || { echo "실패: 똑같이 거절 — 코드 울타리 수가 2가 아님"; FAILED=1; }
+S="$(MG_LANG=en ./summary.sh PASS "$TMP/out.txt" "$TMP/everywhere.json")"
+has "똑같이 거절 영어" "$S" 'Refused the same way by every version that received it (BASE, A, B, MERGED): 주문 (409,201, 1 of 2 sends). The merge did not cause this, so the verdict is unchanged.'
+
 [ "$FAILED" = 0 ] && echo "summary-test: 모두 통과"
 exit "$FAILED"
