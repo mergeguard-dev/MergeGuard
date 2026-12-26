@@ -1,0 +1,16 @@
+점검 R20261225-151623-6fba 시작: pr-1007 와 pr-1011 (입력 reader-query)
+  멈추려면 Ctrl+C를 누르세요. 점검도 함께 취소합니다
+  BASE 대기 | A 대기 | B 대기 | MERGED 대기
+  BASE 빌드·실행 중 | A 빌드·실행 중 | B 대기 | MERGED 대기
+  BASE 빌드·실행 중 | A 빌드·실행 중 | B 빌드·실행 중 | MERGED 빌드·실행 중
+  BASE 관측 완료 | A 빌드·실행 중 | B 빌드·실행 중 | MERGED 빌드·실행 중
+  BASE 관측 완료 | A 관측 완료 | B 빌드·실행 중 | MERGED 빌드·실행 중
+  BASE 관측 완료 | A 관측 완료 | B 관측 완료 | MERGED 빌드·실행 중
+  BASE   OK
+  A      OK
+  B      OK
+  MERGED OK
+결과: 규칙 위반 1건. 지금 합치면 안 됩니다.
+  READER_CAN_QUERY 읽기 전용 사용자가 지표 조회: 기대 성공(2xx), 실제 응답 403 (합친 결과에서만)
+자세히: http://127.0.0.1:8080/#/runs/R20261225-151623-6fba
+rc=1
