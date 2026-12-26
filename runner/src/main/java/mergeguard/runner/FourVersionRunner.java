@@ -242,6 +242,14 @@ final class FourVersionRunner {
                     pool.shutdownNow();
                 }
             }
+            // 거절된 요청은 네 버전을 다 본 뒤에야 가릴 수 있다. 버전마다 답이 달랐던 거절은 여기서 그 버전의 관측 실패가 된다.
+            domain.settle().forEach((v, detail) -> {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> rec = (Map<String, Object>) executions.get(v.name());
+                rec.remove("observationSha256");
+                observationHashes.remove(v.name());
+                fail(v, rec, ObservationStatus.ENVIRONMENT_ERROR, "PROBE_FAILED: " + detail);
+            });
             record.put("executions", executions);
 
             // 6. 판정은 기존 모듈이 한다.

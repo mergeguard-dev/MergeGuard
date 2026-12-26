@@ -93,6 +93,7 @@ final class Smoke {
             } catch (IOException e) {
                 return fail(out, "실행 환경을 준비하지 못했습니다: " + e.getMessage(), List.of(), null, null);
             }
+            ((CustomDomain) domain).singleVersion();
             ProbeCall call = domain.probeCall(FourVersionRunner.READY_SECONDS, Version.A);
             long t1 = System.nanoTime();
             Isolation.Outcome o = isolation.execute("try-" + commit.get().substring(0, 7), jar, call, work.resolve("run"), evidence);
