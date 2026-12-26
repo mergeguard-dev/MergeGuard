@@ -219,7 +219,36 @@ A rule that was approved by mistake or has wrong content is fixed in the rule li
 | `group` | The sum of reserved quantity per product is at most the stock |
 | `perInput` | Every order in the input has exactly one payment record |
 | `noOverlap` | Booking times for the same room do not overlap |
+| `compare` | The sum of ordered quantity per product is at most that product's stock. A per-item sum or row count in one table is compared with the same item in another table |
 | `succeeds` | A read-only user can still query metrics. One request from the connection file (`step`) must succeed (2xx) every time it is sent |
+
+**Looking at some rows only (`where`) and comparing two tables (`compare`).** A rule that reads a table (`unique`, `each`, `group`, `perInput`, `noOverlap`, `compare`) can carry `where`, and then it looks only at the rows that meet every condition. There can be up to five conditions, and a value is a number, a string, `true`/`false`, `"$inputName"`, or `null` (with `==` and `!=` only: whether the field is empty).
+
+```json
+{"requirement": "A paid order's amount to pay cannot be negative",
+ "rule": {"id": "PAID_NOT_NEGATIVE", "title": "A paid order's amount to pay cannot be negative",
+          "type": "each", "table": "orders", "subject": ["id"], "field": "payable", "op": ">=", "right": 0,
+          "where": [{"field": "status", "op": "==", "value": "PAID"}]}}
+```
+
+`compare` groups one table by `by`, takes the sum (`sum`) or the number of rows (`count`), and compares it with the same item in another table (`other`). In a table with one row per item, `sum` is that row's value.
+
+```json
+{"requirement": "Ordered quantity that is not cancelled plus remaining stock equals the received quantity",
+ "rule": {"id": "STOCK_ADDS_UP", "title": "Ordered quantity that is not cancelled plus remaining stock equals the received quantity",
+          "type": "compare", "table": "orderItems", "by": ["productId"], "aggregate": "sum", "field": "quantity",
+          "where": [{"field": "status", "op": "!=", "value": "CANCELLED"}],
+          "plus": {"table": "products", "by": ["id"], "aggregate": "sum", "field": "stock"},
+          "op": "==",
+          "other": {"table": "products", "by": ["id"], "aggregate": "sum", "field": "received"}}}
+```
+
+- `other.by` must have as many fields as `by`; items are matched by value, in order. Leave out `by` on both sides to compare the whole tables at once.
+- Every item that appears in either table is checked. An item with no rows on one side counts as 0 there. A product with no orders has an ordered quantity of 0, and an order for a product that is missing from the product table is compared with a stock of 0.
+- Write `right` (a number or `"$inputName"`) in place of `other` to compare with that value. For example, add the remaining stock with `plus` and compare with the received quantity from the input with `"right": "$stock"`.
+- `plus` is optional and is added to the left-hand value. `other` and `plus` can each carry their own `where` (the form on the screen takes conditions for the first table only; write the others in JSON or through an AI draft).
+- If a field named in `where` is missing from a row, the row is not dropped and the check ends as inconclusive, because it may be a typo in the rule. A field whose value is `null` matches only a `null` condition.
+- Use `where` only when the requirement is about some of the rows. Using it to leave out rows that break the rule hides the violation. The sentence you read before approving starts with "…행만 본다" (looks only at these rows), so check it there.
 
 **Catching a request that is refused after the merge.** When one branch tightens a permission or a condition and the other adds a new address, each works alone and yet the merged result can answer 403. The stored data does not change, so a rule that reads tables cannot see it. `succeeds` names a `steps[].name` instead of a table.
 
@@ -252,7 +281,7 @@ A rule that was approved by mistake or has wrong content is fixed in the rule li
 - Commits are not compared. If new commits land on a branch and all of the above stay the same, the refusal still counts as confirmed, and if the code changed the line adds "확인한 뒤 코드가 바뀌었습니다" (the code has changed since this was confirmed) with the branch name. `commits` is used only for this. The reason for the refusal (the response body) is not compared, so when you see that line, check that the reason still holds. It does not appear when only JSON files (rules, connection file, inputs) in the `mergeguard/` folder at the top of the repository changed, so adding the confirmation to the target branch does not trigger it. If the commit from the time of confirmation cannot be found (a shallow clone, a force push), there is no way to tell, so it appears.
 - A 404 or 5xx, an unfinished check, and a request covered by a `succeeds` rule cannot be confirmed as expected. The entry is not used for the verdict, so approving only this does not make a check possible.
 
-Requirements the six kinds used for the verdict cannot express (comparing several tables, change over time and so on) cannot be judged yet.
+Requirements the seven kinds used for the verdict cannot express (change over time, comparing a row with other rows of the same table, calculations that multiply or divide values and so on) cannot be judged yet.
 
 ## 5. Check before merging
 
