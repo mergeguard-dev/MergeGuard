@@ -379,27 +379,34 @@ final class FourVersionRunner {
         domain.fail(v, status);
     }
 
-    /** 실험 저장소가 원래 가진 테스트 결과. 판정에는 쓰지 않고 기록만 한다. */
-    private static Map<String, Object> teamTests(Path src) {
+    /** 테스트 보고서를 찾지 않는 폴더. 모듈이 아니거나 남의 결과가 들어 있을 수 있다. */
+    private static final java.util.Set<String> NOT_MODULES = java.util.Set.of(".git", ".gradle", ".mvn", ".idea", "node_modules", "buildSrc",
+            "build", "target", "src");
+    /** 모듈 폴더를 찾아 내려가는 깊이. services/api/ 같은 두 단계 모듈까지 본다(실행 jar를 찾는 깊이와 같다). */
+    private static final int MODULE_DEPTH = 2;
+
+    /**
+     * 저장소가 원래 가진 테스트 결과. 판정에는 쓰지 않고 기록만 한다.
+     * 여러 모듈 프로젝트는 보고서가 모듈 폴더(app/target/surefire-reports 같은)에 생기므로 맨 위와 모듈 폴더의 것을 모두 더한다.
+     */
+    static Map<String, Object> teamTests(Path src) {
         int tests = 0;
         int failed = 0;
-        // Gradle과 Maven(surefire)의 결과 폴더. 속성 순서가 도구마다 달라 이름으로 읽는다.
-        for (String where : List.of("build/test-results/test", "target/surefire-reports")) {
-            Path dir = src.resolve(where);
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (Stream<Path> files = Files.list(dir)) {
-                for (Path f : (Iterable<Path>) files.filter(p -> p.getFileName().toString().endsWith(".xml"))::iterator) {
-                    Matcher m = SUITE.matcher(Files.readString(f));
-                    if (m.find()) {
-                        tests += attr(m.group(), "tests");
-                        failed += attr(m.group(), "failures") + attr(m.group(), "errors");
+        try {
+            for (Path dir : reportDirs(src)) {
+                try (Stream<Path> files = Files.list(dir)) {
+                    for (Path f : (Iterable<Path>) files.filter(p -> p.getFileName().toString().endsWith(".xml"))::iterator) {
+                        // 속성 순서가 도구마다 달라 이름으로 읽는다.
+                        Matcher m = SUITE.matcher(Files.readString(f));
+                        if (m.find()) {
+                            tests += attr(m.group(), "tests");
+                            failed += attr(m.group(), "failures") + attr(m.group(), "errors");
+                        }
                     }
                 }
-            } catch (IOException e) {
-                return Map.of("status", "UNREADABLE");
             }
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return Map.of("status", "UNREADABLE");
         }
         if (tests == 0) {
             return Map.of("status", "NOT_RUN");
@@ -409,6 +416,29 @@ final class FourVersionRunner {
         m.put("tests", tests);
         m.put("failed", failed);
         return m;
+    }
+
+    /** Gradle(build/test-results/test)과 Maven(target/surefire-reports)의 결과 폴더. 프로젝트 맨 위와 그 아래 모듈 폴더에서 찾는다. */
+    private static List<Path> reportDirs(Path src) throws IOException {
+        List<Path> out = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(src, MODULE_DEPTH)) {
+            for (Path module : walk.filter(Files::isDirectory).sorted().toList()) {
+                boolean skip = false;
+                for (Path part : src.relativize(module)) {
+                    skip |= NOT_MODULES.contains(part.toString());
+                }
+                if (skip) {
+                    continue;
+                }
+                for (String where : List.of("build/test-results/test", "target/surefire-reports")) {
+                    Path dir = module.resolve(where);
+                    if (Files.isDirectory(dir)) {
+                        out.add(dir);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     private static int attr(String tag, String name) {

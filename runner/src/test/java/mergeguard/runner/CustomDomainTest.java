@@ -677,6 +677,25 @@ class CustomDomainTest {
     }
 
     @Test
+    void 팀_테스트_결과는_모듈_폴더의_것까지_모두_더한다(@TempDir Path src) throws IOException {
+        assertEquals(Map.of("status", "NOT_RUN"), FourVersionRunner.teamTests(src));
+        String suite = "<?xml version=\"1.0\"?>\n<testsuite name=\"t\" time=\"0.1\" tests=\"%d\" errors=\"%d\" skipped=\"0\" failures=\"%d\">\n</testsuite>";
+        // Maven 여러 모듈: 맨 위에는 pom만 있고 보고서는 모듈에 생긴다
+        Files.writeString(Files.createDirectories(src.resolve("app/target/surefire-reports")).resolve("TEST-a.xml"), suite.formatted(5, 0, 0));
+        assertEquals("{status=PASSED, tests=5, failed=0}", FourVersionRunner.teamTests(src).toString());
+        // Gradle 모듈과 두 단계 아래 모듈
+        Files.writeString(Files.createDirectories(src.resolve("core/build/test-results/test")).resolve("TEST-b.xml"), suite.formatted(3, 1, 0));
+        Files.writeString(Files.createDirectories(src.resolve("services/api/target/surefire-reports")).resolve("TEST-c.xml"), suite.formatted(2, 0, 1));
+        assertEquals("{status=FAILED, tests=10, failed=2}", FourVersionRunner.teamTests(src).toString());
+        // 맨 위의 보고서도 전처럼 센다. 모듈이 아닌 폴더와 너무 깊은 폴더는 보지 않는다
+        Files.writeString(Files.createDirectories(src.resolve("target/surefire-reports")).resolve("TEST-d.xml"), suite.formatted(1, 0, 0));
+        Files.writeString(Files.createDirectories(src.resolve("node_modules/x/target/surefire-reports")).resolve("TEST-e.xml"), suite.formatted(100, 0, 100));
+        Files.writeString(Files.createDirectories(src.resolve("src/it/target/surefire-reports")).resolve("TEST-f.xml"), suite.formatted(100, 0, 100));
+        Files.writeString(Files.createDirectories(src.resolve("a/b/c/target/surefire-reports")).resolve("TEST-g.xml"), suite.formatted(100, 0, 100));
+        assertEquals("{status=FAILED, tests=11, failed=2}", FourVersionRunner.teamTests(src).toString());
+    }
+
+    @Test
     void 빌드_로그에서_다음_할_일을_알아본다() {
         assertTrue(BuildHints.build("[ERROR] Failed to execute goal ...: Fatal error compiling: error: release version 25 not supported").get(0).contains("Java 판"));
         assertTrue(BuildHints.build("> Could not resolve org.springframework.boot:spring-boot-starter-web:4.0.0.").get(0).contains("의존성"));
