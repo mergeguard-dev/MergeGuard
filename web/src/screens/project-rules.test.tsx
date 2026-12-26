@@ -131,6 +131,12 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
     await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
     await userEvent.type(screen.getByLabelText('조건 2의 필드'), 'cancelledAt')
     await userEvent.type(screen.getByLabelText('조건 2의 값'), 'null')
+    // 같은 행의 다른 필드와 견주는 조건
+    await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
+    await userEvent.type(screen.getByLabelText('조건 3의 필드'), 'paid')
+    await userEvent.selectOptions(screen.getByLabelText('조건 3의 비교'), '<')
+    await userEvent.selectOptions(screen.getByLabelText('조건 3에서 견줄 것'), 'field')
+    await userEvent.type(screen.getByLabelText('조건 3의 값'), 'total')
     // 필드를 비운 조건은 넣지 않는다
     await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
     await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
@@ -146,6 +152,7 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
       where: [
         { field: 'status', op: '==', value: 'PAID' },
         { field: 'cancelledAt', op: '==', value: null },
+        { field: 'paid', op: '<', value: { field: 'total' } },
       ],
     })
     // 조건이 없으면 where를 넣지 않는다(기존 규칙과 같은 모양)
@@ -175,7 +182,7 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
     await userEvent.selectOptions(screen.getByLabelText('견줄 표'), 'products')
     await userEvent.type(screen.getByLabelText('견줄 표에서 대상을 가리키는 필드'), 'id')
     await userEvent.selectOptions(screen.getByLabelText('견줄 표에서 셀 것'), 'sum')
-    await userEvent.type(screen.getByLabelText('견줄 표에서 더할 필드'), 'stock')
+    await userEvent.type(screen.getByLabelText('견줄 표에서 볼 필드'), 'stock')
     await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
     const plain = {
       id: 'RULE_1',
@@ -204,6 +211,11 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
     expect(withInput).toMatchObject({ right: '$stock', plus: { table: 'products' } })
     expect(withInput).not.toHaveProperty('other')
     expect(ruleToForm(withInput)?.f).toMatchObject({ otherKind: 'value', right: '$stock', plusTable: 'products' })
+    // 최댓값을 고르면 볼 필드를 받는다
+    await userEvent.type(screen.getByLabelText('지켜야 할 것'), '가장 큰 주문 수량은 입력한 한도 이하')
+    await userEvent.selectOptions(screen.getByLabelText('셀 것'), 'max')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(JSON.parse(calls.at(-1)!)).toMatchObject({ aggregate: 'max', field: 'quantity' })
   })
 
   it('지우기는 한 번 더 확인하고, 그만두면 지우지 않는다', async () => {
@@ -318,6 +330,7 @@ describe('규칙 내용을 양식의 칸으로 되돌리기', () => {
       { field: 'gone', op: '!=', value: 'null' },
       { field: 'on', op: '==', value: 'true' },
     ])
+    expect(ruleToForm({ type: 'unique', table: 't', by: ['id'], where: [{ field: 'paid', op: '<', value: { field: 'total' } }] })?.conds).toEqual([{ field: 'paid', op: '<', value: 'total', byField: true }])
     const other = { table: 'products', by: ['id'], aggregate: 'sum', field: 'stock' }
     expect(ruleToForm({ type: 'compare', table: 'items', by: ['productId'], aggregate: 'sum', field: 'qty', op: '<=', other, plus: { table: 'products', by: ['id'], aggregate: 'count' } })?.f).toMatchObject({
       by: 'productId',

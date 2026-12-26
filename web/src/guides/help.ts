@@ -92,7 +92,7 @@ export const CONCEPTS: Concept[] = [
         [{ ko: '묶어서 개수·합계 비교 (group)', en: 'Compare a count or sum per group (group)' }, { ko: '행을 묶어 센 개수나 합이 조건을 만족한다', en: 'The count or sum of each group of rows satisfies a condition' }, { ko: '상품별 예약 수량의 합은 재고 이하다', en: 'Reserved quantity per product stays within stock' }],
         [{ ko: '입력의 대상마다 행 수 비교 (perInput)', en: 'Compare rows per input item (perInput)' }, { ko: '입력에 넣은 대상마다 행이 정해진 수만큼 있다', en: 'Each item in the input has the expected number of rows' }, { ko: '입력한 주문마다 결제 기록이 정확히 하나다', en: 'Every order in the input has exactly one payment record' }],
         [{ ko: '구간 겹침 없음 (noOverlap)', en: 'No overlapping ranges (noOverlap)' }, { ko: '같은 대상의 시작~끝 구간이 서로 겹치지 않는다', en: 'Start-to-end ranges for the same subject never overlap' }, { ko: '같은 방의 예약 시간은 겹치지 않는다', en: 'Bookings for the same room never overlap' }],
-        [{ ko: '두 표 비교 (compare)', en: 'Compare two tables (compare)' }, { ko: '한 표를 대상별로 묶은 합계나 행 수가 다른 표의 같은 대상과 조건을 만족한다', en: 'A per-item sum or row count in one table satisfies a condition against the same item in another table' }, { ko: '상품별 주문 수량의 합은 그 상품의 재고 이하다', en: 'Ordered quantity per product stays within that product\'s stock' }],
+        [{ ko: '두 표 비교 (compare)', en: 'Compare two tables (compare)' }, { ko: '한 표를 대상별로 묶은 합계, 행 수, 최댓값, 최솟값이 다른 표의 같은 대상과 조건을 만족한다', en: 'A per-item sum, row count, largest or smallest value in one table satisfies a condition against the same item in another table' }, { ko: '상품별 주문 수량의 합은 그 상품의 재고 이하다', en: 'Ordered quantity per product stays within that product\'s stock' }],
         [{ ko: '요청이 성공해야 함 (succeeds)', en: 'A request must succeed (succeeds)' }, { ko: '고른 요청은 보낼 때마다 성공(2xx)한다. 거절(404를 뺀 4xx)되면 위반이다', en: 'The chosen request gets a 2xx response every time. A refusal (4xx except 404) is a violation' }, { ko: '읽기 전용 사용자도 지표를 조회할 수 있다', en: 'A read-only user can still query metrics' }],
       ],
     },
@@ -188,8 +188,8 @@ export const FAQS: Faq[] = [
     id: 'limits',
     q: { ko: '일곱 가지 규칙으로 표현할 수 없는 요구사항은요?', en: 'What about requirements the seven kinds cannot express?' },
     a: {
-      ko: '시간에 따른 변화를 보거나, 같은 표의 다른 행과 견주거나, 값을 곱하고 나누는 계산이 필요한 규칙은 아직 판정하지 못합니다.',
-      en: 'Rules that look at change over time, compare a row with other rows of the same table, or need values multiplied or divided cannot be judged yet.',
+      ko: '비율이나 날짜 수처럼 계산해서 나오는 값, 다른 표의 값으로 행을 거르는 조건, 같은 표의 다른 행을 가리키는 것, 시간에 따른 변화를 보는 규칙은 아직 판정하지 못합니다.',
+      en: 'Rules that need computed values such as ratios and day counts, that filter rows by a value in another table, that refer to other rows of the same table, or that look at change over time cannot be judged yet.',
     },
   },
   {

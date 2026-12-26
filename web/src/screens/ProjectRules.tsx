@@ -54,16 +54,24 @@ const list = (t: string) =>
 /** 비교할 값: 숫자면 숫자, "$이름"이면 입력 값, 나머지는 글자 그대로 */
 const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Number(t.trim())) ? Number(t.trim()) : t.trim())
 
-/** 볼 행의 조건 하나. 값은 칸에 적은 글자 그대로 둔다 */
-export type Cond = { field: string; op: string; value: string }
+/** 볼 행의 조건 하나. 값은 칸에 적은 글자 그대로 둔다. byField면 값 칸에 적은 것이 같은 행의 다른 필드 이름이다 */
+export type Cond = { field: string; op: string; value: string; byField?: boolean }
 const MAX_CONDS = 5
+/** 두 표 비교에서 셀 것. 묶어서 비교(group)는 앞의 둘만 쓴다 */
+const AGGREGATES = [
+  { value: 'count', label: '행 수' },
+  { value: 'sum', label: '필드 합계' },
+  { value: 'max', label: '필드 최댓값' },
+  { value: 'min', label: '필드 최솟값' },
+]
+const usesField = (aggregate: string | undefined) => aggregate === 'sum' || aggregate === 'max' || aggregate === 'min'
 /** 조건의 값: null, true, false는 그 뜻으로, 나머지는 비교할 값과 같게 읽는다 */
 const condValue = (t: string): unknown => {
   const x = t.trim()
   return x === 'null' ? null : x === 'true' ? true : x === 'false' ? false : rightValue(x)
 }
 const whereOf = (conds: Cond[]) => {
-  const w = conds.filter((c) => c.field.trim()).map((c) => ({ field: c.field.trim(), op: c.op, value: condValue(c.value) }))
+  const w = conds.filter((c) => c.field.trim()).map((c) => ({ field: c.field.trim(), op: c.op, value: c.byField ? { field: c.value.trim() } : condValue(c.value) }))
   return w.length ? { where: w } : {}
 }
 /** 규칙의 where를 양식의 조건으로. 양식으로 다시 적었을 때 같은 값이 되지 않으면 null */
@@ -72,6 +80,11 @@ function condsOf(where: unknown): Cond[] | null {
   if (!Array.isArray(where)) return null
   const out: Cond[] = []
   for (const c of where as Record<string, unknown>[]) {
+    const ref = c?.value && typeof c.value === 'object' ? (c.value as Record<string, unknown>).field : undefined
+    if (typeof ref === 'string' && typeof c.field === 'string' && typeof c.op === 'string') {
+      out.push({ field: c.field, op: c.op, value: ref, byField: true })
+      continue
+    }
     const value = c?.value === null ? 'null' : String(c?.value)
     if (typeof c?.field !== 'string' || typeof c.op !== 'string' || condValue(value) !== c.value) return null
     out.push({ field: c.field, op: c.op, value })
@@ -157,7 +170,7 @@ export function RuleForm({
       table: f[`${p}Table`] ?? tables[0],
       ...(list(v(`${p}By`)).length ? { by: list(v(`${p}By`)) } : {}),
       aggregate: f[`${p}Aggregate`] ?? 'count',
-      ...(f[`${p}Aggregate`] === 'sum' ? { field: v(`${p}Field`) } : {}),
+      ...(usesField(f[`${p}Aggregate`]) ? { field: v(`${p}Field`) } : {}),
     })
     switch (kind) {
       case 'each':
@@ -165,7 +178,8 @@ export function RuleForm({
       case 'unique':
         return { ...base, by: list(v('by')) }
       case 'group':
-        return { ...base, by: list(v('by')), aggregate: v('aggregate'), ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
+        // 최댓값과 최솟값은 두 표 비교에만 있다. 거기서 고른 채로 종류를 바꿨으면 행 수로 둔다
+        return { ...base, by: list(v('by')), aggregate: v('aggregate') === 'sum' ? 'sum' : 'count', ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
       case 'perInput':
         return { ...base, values: v('values'), ...(v('itemField') ? { itemField: v('itemField') } : {}), field: v('field'), op: v('op'), right: rightValue(v('right')) }
       case 'noOverlap':
@@ -175,7 +189,7 @@ export function RuleForm({
           ...base,
           ...(list(v('by')).length ? { by: list(v('by')) } : {}),
           aggregate: v('aggregate'),
-          ...(v('aggregate') === 'sum' ? { field: v('field') } : {}),
+          ...(usesField(v('aggregate')) ? { field: v('field') } : {}),
           ...(f.plusTable ? { plus: side('plus') } : {}),
           op: v('op'),
           ...(f.otherKind === 'value' ? { right: rightValue(v('right')) } : { other: side('other') }),
@@ -203,19 +217,19 @@ export function RuleForm({
     }
   }
   // 표의 필드를 적는 칸. 나머지 칸(비교할 값, 입력의 대상)은 표의 필드가 아니다
-  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'], compare: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], succeeds: [] }
+  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'], compare: usesField(v('aggregate')) ? ['by', 'field'] : ['by'], succeeds: [] }
   const fieldsOf = (t: string) => {
     const o = observed?.find((x) => x.table === t)
     return o && o.fields.length > 0 ? o.fields : null
   }
   const known = fieldsOf(table)
-  const written = kind === 'succeeds' ? [] : [...TABLE_FIELDS[kind].flatMap((k) => list(v(k))), ...conds.map((c) => c.field.trim()).filter(Boolean)]
+  const written = kind === 'succeeds' ? [] : [...TABLE_FIELDS[kind].flatMap((k) => list(v(k))), ...conds.flatMap((c) => (c.field.trim() ? [c.field.trim(), ...(c.byField ? [c.value.trim()] : [])] : [])).filter(Boolean)]
   const unknown = known ? [...new Set(written)].filter((name) => !known.includes(name)) : []
   // 두 표 비교의 다른 표에 적은 필드도 그 표에서 본 필드와 맞춰 본다
   const otherUnknown = (kind === 'compare' ? [...(f.otherKind === 'value' ? [] : ['other']), ...(f.plusTable ? ['plus'] : [])] : []).flatMap((p) => {
     const t = f[`${p}Table`] ?? tables[0]
     const has = fieldsOf(t)
-    const names = [...list(v(`${p}By`)), ...(f[`${p}Aggregate`] === 'sum' ? list(v(`${p}Field`)) : [])].filter((name) => has && !has.includes(name))
+    const names = [...list(v(`${p}By`)), ...(usesField(f[`${p}Aggregate`]) ? list(v(`${p}Field`)) : [])].filter((name) => has && !has.includes(name))
     return names.length ? [{ table: t, names: [...new Set(names)], has: has! }] : []
   })
   const fieldList = `rule-fields-${id}`
@@ -243,20 +257,23 @@ export function RuleForm({
       <label className="rule-field">
         <span>{what} 표에서 셀 것</span>
         <select value={f[`${p}Aggregate`] ?? 'count'} onChange={set(`${p}Aggregate`)} aria-label={`${what} 표에서 셀 것`}>
-          <option value="count">행 수</option>
-          <option value="sum">필드 합계</option>
+          {AGGREGATES.map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
         </select>
         <small className="dim">대상마다 행이 하나인 표에서는 합계가 그 행의 값입니다</small>
       </label>
-      {f[`${p}Aggregate`] === 'sum' && field(`${p}Field`, `${what} 표에서 더할 필드`, '숫자 필드', 'stock')}
+      {usesField(f[`${p}Aggregate`]) && field(`${p}Field`, `${what} 표에서 볼 필드`, '숫자 필드', 'stock')}
     </>
   )
-  const setCond = (i: number, k: keyof Cond) => (e: { target: { value: string } }) => setConds((cs) => cs.map((c, j) => (j === i ? { ...c, [k]: e.target.value } : c)))
+  const setCond = (i: number, k: 'field' | 'op' | 'value') => (e: { target: { value: string } }) => setConds((cs) => cs.map((c, j) => (j === i ? { ...c, [k]: e.target.value } : c)))
   const where = kind !== 'succeeds' && (
     <fieldset className="rule-where">
       <legend>볼 행의 조건 (선택)</legend>
       <small className="dim">
-        적으면 조건이 모두 맞는 행만 이 규칙이 봅니다. 예: status 같음 PAID. 값이 비어 있는 행은 값 칸에 null을 적습니다.{kind === 'compare' && ' 위에서 고른 첫 표의 행에만 적용됩니다.'}
+        적으면 조건이 모두 맞는 행만 이 규칙이 봅니다. 예: status 같음 PAID. 값이 비어 있는 행은 값 칸에 null을 적습니다. "같은 행의 필드"를 고르면 값 칸에 필드 이름을 적어 그 행의 두 필드를 견줍니다.{kind === 'compare' && ' 위에서 고른 첫 표의 행에만 적용됩니다.'}
       </small>
       {conds.map((c, i) => (
         <div className="rule-cond" key={i}>
@@ -268,7 +285,11 @@ export function RuleForm({
               </option>
             ))}
           </select>
-          <input type="text" value={c.value} onChange={setCond(i, 'value')} placeholder="PAID" aria-label={`조건 ${i + 1}의 값`} />
+          <select value={c.byField ? 'field' : 'value'} onChange={(e) => setConds((cs) => cs.map((x, j) => (j === i ? { ...x, byField: e.target.value === 'field' } : x)))} aria-label={`조건 ${i + 1}에서 견줄 것`}>
+            <option value="value">값</option>
+            <option value="field">같은 행의 필드</option>
+          </select>
+          <input type="text" value={c.value} onChange={setCond(i, 'value')} placeholder={c.byField ? 'total' : 'PAID'} aria-label={`조건 ${i + 1}의 값`} list={known && c.byField ? fieldList : undefined} />
           <button type="button" className="btn" onClick={() => setConds((cs) => cs.filter((_, j) => j !== i))} aria-label={`조건 ${i + 1} 빼기`}>
             빼기
           </button>
@@ -403,11 +424,14 @@ export function RuleForm({
             <label className="rule-field">
               <span>셀 것</span>
               <select value={f.aggregate} onChange={set('aggregate')} aria-label="셀 것">
-                <option value="count">행 수</option>
-                <option value="sum">필드 합계</option>
+                {AGGREGATES.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
               </select>
             </label>
-            {v('aggregate') === 'sum' && field('field', '더할 필드', '합계를 낼 숫자 필드', 'qty')}
+            {usesField(v('aggregate')) && field('field', v('aggregate') === 'sum' ? '더할 필드' : '볼 필드', '숫자 필드', 'qty')}
             <label className="rule-field">
               <span>조건</span>
               <select value={f.op} onChange={set('op')} aria-label="조건">
