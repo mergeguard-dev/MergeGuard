@@ -664,6 +664,25 @@ final class Cli {
         return lines;
     }
 
+    /**
+     * 그 요청을 받은 모든 버전이 똑같이 거절한 요청(재고보다 많은 주문처럼 입력이 원래 거절되는 것). 합쳐서 생긴 일이 아니므로 결과는 그대로지만,
+     * 이 입력으로는 그 요청이 성공했을 때를 보지 못했다는 것을 적는다.
+     */
+    static List<String> refusedEverywhere(JsonNode rec) {
+        List<String> lines = new ArrayList<>();
+        for (JsonNode m : rec.path("refusedEverywhere")) {
+            List<String> versions = new ArrayList<>();
+            m.path("versions").forEach(v -> versions.add(v.asString()));
+            int sent = m.path("sent").asInt();
+            String answer = m.path("answer").asString("");
+            lines.add("요청 \"" + m.path("step").asString() + "\"은(는) 이 입력에서 " + (versions.containsAll(TESTED) ? "네 버전 모두" : "받은 버전(" + String.join(", ", versions) + ") 모두")
+                    + "가 똑같이 거절했습니다(응답 " + m.path("responses").asString() + (sent > 1 ? ", " + sent + "번 중 " + m.path("refused").asInt() + "번" : "")
+                    + "). 합쳐서 생긴 일이 아니므로 결과와 종료 코드는 그대로입니다. 이 요청이 성공했을 때의 결과는 이 입력으로 알 수 없습니다."
+                    + (answer.isEmpty() ? "" : " 앱의 답: " + answer));
+        }
+        return lines;
+    }
+
     /** 점검할 때 승인하지 않은 규칙 후보가 있었으면 그 말. 없으면 null. */
     static String pendingRules(JsonNode run) {
         List<String> rules = new ArrayList<>();
@@ -744,6 +763,7 @@ final class Cli {
         }
         failedAfterMerge.forEach(l -> out.println("주의: " + l));
         expectedRefusals(rec).forEach(l -> out.println("확인한 거절: " + l));
+        refusedEverywhere(rec).forEach(l -> out.println("참고: " + l));
         followOnRefusals(rec).forEach(l -> out.println("참고: " + l));
         String pending = pendingRules(run);
         if (pending != null) {
