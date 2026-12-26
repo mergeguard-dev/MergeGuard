@@ -41,27 +41,41 @@ public record Rule(String id, String title, Type type, String table, List<String
     /**
      * 행을 거르는 조건 하나. 행의 field를 value와 op로 비교한다.
      *
-     * @param value 숫자, 문자열, true/false, "$입력이름", null(값이 비어 있는지. ==와 !=만)
+     * @param value 숫자, 문자열, true/false, "$입력이름", null(값이 비어 있는지. ==와 !=만), {"field":"같은 행의 다른 필드"}
      */
     public record Condition(String field, String op, JsonNode value) {
         String readable() {
             if (value.isNull()) {
                 return field + "이(가) " + (op.equals("==") ? "비어 있는" : "비어 있지 않은");
             }
-            String v = value.isString() && value.asString().startsWith("$") ? "입력 " + value.asString() : value.asString();
+            String v = value.isObject() ? "같은 행의 " + value.get("field").asString()
+                    : value.isString() && value.asString().startsWith("$") ? "입력 " + value.asString() : value.asString();
             return field + " " + op + " " + v;
         }
     }
 
     /**
-     * compare가 견주는 한쪽 값: 표의 행을 by로 묶어 센 수나 field의 합계. by가 비면 표 전체가 한 묶음이다.
-     * 대상마다 행이 하나인 표에서는 sum이 그 행의 값이다.
+     * compare가 견주는 한쪽 값: 표의 행을 by로 묶어 센 수나 field의 합계, 최댓값, 최솟값. by가 비면 표 전체가 한 묶음이다.
+     * 대상마다 행이 하나인 표에서는 sum, max, min이 모두 그 행의 값이다.
      */
     public record Side(String table, List<String> by, String aggregate, String field, List<Condition> where) {
         String readable() {
             return table + (where.isEmpty() ? "" : "(" + conditions(where) + " 행만)") + "의 "
-                    + ("sum".equals(aggregate) ? field + " 합계" : "행 수");
+                    + measure(aggregate, field);
         }
+    }
+
+    /** compare가 쓰는 집계. group은 count와 sum만 받는다. */
+    static final Set<String> AGGREGATES = Set.of("count", "sum", "max", "min");
+
+    /** 사람이 읽는 집계 이름: 행 수, qty 합계, qty 최댓값, qty 최솟값. */
+    static String measure(String aggregate, String field) {
+        return switch (aggregate) {
+            case "sum" -> field + " 합계";
+            case "max" -> field + " 최댓값";
+            case "min" -> field + " 최솟값";
+            default -> "행 수";
+        };
     }
 
     static String conditions(List<Condition> where) {
@@ -187,11 +201,11 @@ public record Rule(String id, String title, Type type, String table, List<String
             }
         }
         String agg = Adapter.text(n, "aggregate");
-        if (n.has("aggregate") && !"count".equals(agg) && !"sum".equals(agg)) {
-            err.add("aggregate: count 또는 sum");
+        if (n.has("aggregate") && (type == Type.compare ? agg == null || !AGGREGATES.contains(agg) : !"count".equals(agg) && !"sum".equals(agg))) {
+            err.add(type == Type.compare ? "aggregate: count, sum, max, min 중 하나" : "aggregate: count 또는 sum");
         }
-        if ("sum".equals(agg) && !n.has("field")) {
-            err.add("field: sum에는 더할 필드가 필요하다");
+        if (agg != null && !"count".equals(agg) && AGGREGATES.contains(agg) && !n.has("field")) {
+            err.add("field: " + agg + "에는 볼 필드가 필요하다");
         }
         String op = Adapter.text(n, "op");
         if (n.has("op") && (op == null || !OPS.containsKey(op))) {
@@ -220,6 +234,14 @@ public record Rule(String id, String title, Type type, String table, List<String
         if (type == Type.compare) {
             if (n.has("other") == n.has("right")) {
                 err.add("other: 견줄 값은 other(다른 표)와 right(숫자나 \"$입력이름\") 가운데 하나만 적는다");
+            }
+            // 합계나 행 수와 견주므로 글자는 받지 않는다. 받으면 실행할 때마다 판단 보류가 된다
+            if (right != null && right.isString() && !right.asString().startsWith("$")) {
+                err.add("right: compare에서는 숫자나 \"$입력이름\"만 쓴다");
+            }
+            if (emptyArray(n, "by")) {
+                err.removeIf(e -> e.startsWith("by: "));
+                err.add("by: 표 전체를 견줄 때는 by를 비워 두지 말고 아예 뺀다");
             }
             other = side(n.get("other"), "other", by.size(), err);
             plus = n.has("plus") ? side(n.get("plus"), "plus", by.size(), err) : null;
@@ -255,10 +277,12 @@ public record Rule(String id, String title, Type type, String table, List<String
             JsonNode value = c.get("value");
             boolean shape = c.isObject() && c.size() == 3 && field != null && FIELD.matcher(field).matches() && op != null
                     && OPS.containsKey(op) && value != null;
-            boolean okValue = shape && (value.isNumber() || value.isBoolean() || value.isNull()
+            boolean fieldRef = shape && value.isObject() && value.size() == 1 && Adapter.text(value, "field") != null
+                    && FIELD.matcher(Adapter.text(value, "field")).matches();
+            boolean okValue = shape && (fieldRef || value.isNumber() || value.isBoolean() || value.isNull()
                     || value.isString() && (!value.asString().startsWith("$") || References.REF.matcher(value.asString()).matches()));
             if (!okValue) {
-                err.add(name + ": 조건은 {\"field\":\"필드\",\"op\":\"==\",\"value\":값} 모양이고 값은 숫자, 문자열, true/false, null, \"$입력이름\" 중 하나");
+                err.add(name + ": 조건은 {\"field\":\"필드\",\"op\":\"==\",\"value\":값} 모양이고 값은 숫자, 문자열, true/false, null, \"$입력이름\", {\"field\":\"같은 행의 필드\"} 중 하나");
             } else if ((value.isNull() || value.isBoolean()) && !op.equals("==") && !op.equals("!=")) {
                 err.add(name + ": null과 true/false는 ==, !=로만 비교한다");
             } else {
@@ -283,20 +307,22 @@ public record Rule(String id, String title, Type type, String table, List<String
         if (table == null || !Adapter.NAME.matcher(table).matches()) {
             sub.add("table: 연결 파일 observe의 이름");
         }
-        List<String> by = fields(n, "by", sub);
-        if (by.size() != keys) {
+        List<String> by = emptyArray(n, "by") ? List.of() : fields(n, "by", sub);
+        if (emptyArray(n, "by")) {
+            sub.add("by: 표 전체를 견줄 때는 by를 비워 두지 말고 양쪽 모두 아예 뺀다");
+        } else if (by.size() != keys) {
             sub.add("by: 왼쪽 by와 필드 수가 같아야 한다(" + keys + "개)");
         }
         String agg = Adapter.text(n, "aggregate");
-        if (!"count".equals(agg) && !"sum".equals(agg)) {
-            sub.add("aggregate: count 또는 sum");
+        if (agg == null || !AGGREGATES.contains(agg)) {
+            sub.add("aggregate: count, sum, max, min 중 하나");
         }
         String field = Adapter.text(n, "field");
         if (n.has("field") && (field == null || !FIELD.matcher(field).matches())) {
             sub.add("field: 필드 이름 형식이 아니다");
         }
-        if ("sum".equals(agg) && !n.has("field")) {
-            sub.add("field: sum에는 더할 필드가 필요하다");
+        if (agg != null && !"count".equals(agg) && AGGREGATES.contains(agg) && !n.has("field")) {
+            sub.add("field: " + agg + "에는 볼 필드가 필요하다");
         }
         List<Condition> where = where(n, "where", sub);
         sub.forEach(e -> err.add(name + "." + e));
@@ -410,7 +436,7 @@ public record Rule(String id, String title, Type type, String table, List<String
             case noOverlap -> table + "에서 (" + String.join(", ", by) + ")이(가) 같은 행끼리 " + start + "~" + end
                     + " 구간이 겹치면 안 된다 (맞닿는 것은 허용)";
             case compare -> (by.isEmpty() ? "" : "(" + String.join(", ", by) + ")이(가) 같은 대상마다 ") + table + "의 "
-                    + ("sum".equals(aggregate) ? field + " 합계" : "행 수")
+                    + measure(aggregate, field)
                     + (plus == null ? "" : "에 " + plus.readable() + "을(를) 더한 값") + "은(는) " + (other == null ? side() : other.readable()) + OPS.get(op)
                     + ". 한쪽 표에 없는 대상은 0으로 본다";
             case succeeds -> "요청 \"" + step + "\"은(는) 보낼 때마다 성공(2xx)해야 한다. 거절(404를 뺀 4xx)되면 위반이다";
@@ -430,6 +456,10 @@ public record Rule(String id, String title, Type type, String table, List<String
     private String side() {
         return right.isObject() ? "같은 행의 " + right.get("field").asString()
                 : right.isString() && right.asString().startsWith("$") ? "입력 " + right.asString() : right.asString();
+    }
+
+    private static boolean emptyArray(JsonNode n, String name) {
+        return n.has(name) && n.get(name).isArray() && n.get(name).isEmpty();
     }
 
     private static List<String> fields(JsonNode n, String name, List<String> err) {

@@ -76,6 +76,23 @@ final class RuleChecker {
         if (c.value().isNull()) {
             return left.isNull() == c.op().equals("==");
         }
+        if (c.value().isObject()) {
+            // 같은 행의 다른 필드와 견준다. 한쪽이라도 비어 있으면 둘 다 비었을 때만 같고, 크기는 견줄 수 없으니 맞지 않는 행이다
+            String name = c.value().get("field").asString();
+            JsonNode other = row.get(name);
+            if (other == null) {
+                throw new InvalidObservation("where의 " + name + " 필드가 없음"
+                        + (row.isObject() ? ". 있는 필드: " + String.join(", ", row.propertyNames()) : ""));
+            }
+            if (left.isNull() || other.isNull()) {
+                boolean same = left.isNull() && other.isNull();
+                return c.op().equals("==") ? same : c.op().equals("!=") && !same;
+            }
+            if (!left.isValueNode() || !other.isValueNode()) {
+                throw new InvalidObservation("where의 " + c.field() + ", " + name + " 필드가 값이 아님");
+            }
+            return holdsBetween(left, other, c);
+        }
         if (left.isNull()) {
             return c.op().equals("!=");
         }
@@ -89,6 +106,10 @@ final class RuleChecker {
                 throw new InvalidObservation("입력에 " + c.value().asString() + " 값이 없음");
             }
         }
+        return holdsBetween(left, right, c);
+    }
+
+    private static boolean holdsBetween(JsonNode left, JsonNode right, Rule.Condition c) {
         if (left.isNumber() && right.isNumber()) {
             return holds(left.decimalValue().compareTo(right.decimalValue()), c.op());
         }
@@ -147,14 +168,24 @@ final class RuleChecker {
     private static Map<String, BigDecimal> totals(List<JsonNode> rows, List<String> by, String aggregate, String field) {
         Map<String, BigDecimal> out = new TreeMap<>();
         for (JsonNode row : rows) {
-            String k = by.isEmpty() ? WHOLE : key(by, row);
-            out.merge(k, "sum".equals(aggregate) ? number(field(row, field), field) : BigDecimal.ONE, BigDecimal::add);
+            String k = by.isEmpty() ? WHOLE : String.join("/", by.stream().map(f -> same(field(row, f))).toList());
+            if ("count".equals(aggregate)) {
+                out.merge(k, BigDecimal.ONE, BigDecimal::add);
+            } else {
+                out.merge(k, number(field(row, field), field),
+                        "max".equals(aggregate) ? BigDecimal::max : "min".equals(aggregate) ? BigDecimal::min : BigDecimal::add);
+            }
         }
         return out;
     }
 
+    /** 두 표의 대상을 맞출 때 쓰는 값. 한 표는 1, 다른 표는 1.0으로 적은 숫자를 같은 대상으로 본다(다른 종류의 규칙은 전과 같이 적힌 그대로 쓴다). */
+    private static String same(JsonNode v) {
+        return v.isNumber() ? v.decimalValue().stripTrailingZeros().toPlainString() : v.asString();
+    }
+
     private static String what(String table, String aggregate, String field) {
-        return table + "." + ("sum".equals(aggregate) ? field + " 합계" : "행 수");
+        return table + "." + Rule.measure(aggregate, field);
     }
 
     /**

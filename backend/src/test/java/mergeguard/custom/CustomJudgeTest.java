@@ -123,6 +123,48 @@ class CustomJudgeTest {
     }
 
     @Test
+    void where는_같은_행의_두_필드를_견줄_수_있다() {
+        String rows = "[{'id':'O1','n':-1,'paid':5,'total':5,'a':null,'b':null},{'id':'O2','n':-1,'paid':3,'total':5,'a':null,'b':'x'},{'id':'O3','n':-1,'paid':7,'total':5,'a':'x','b':'x'}]";
+        String rule = "{'id':'R','title':'t','type':'each','table':'t','subject':['id'],'field':'n','op':'>=','right':0,'where':[%s]}";
+        assertEquals(List.of("R/O1"), keys(rule.formatted("{'field':'paid','op':'==','value':{'field':'total'}}"), rows));
+        assertEquals(List.of("R/O2"), keys(rule.formatted("{'field':'paid','op':'<','value':{'field':'total'}}"), rows));
+        assertEquals(List.of("R/O1", "R/O3"), keys(rule.formatted("{'field':'paid','op':'>=','value':{'field':'total'}}"), rows));
+        // 비어 있는 값: 둘 다 비었을 때만 같다
+        assertEquals(List.of("R/O1", "R/O3"), keys(rule.formatted("{'field':'a','op':'==','value':{'field':'b'}}"), rows));
+        assertEquals(List.of("R/O2"), keys(rule.formatted("{'field':'a','op':'!=','value':{'field':'b'}}"), rows));
+        // 견줄 필드가 없으면 보류
+        Verdict v = judge(rule.formatted("{'field':'paid','op':'==','value':{'field':'sum'}}"), all("t", "[{'id':'O1','n':1,'paid':1}]"));
+        assertEquals("BASE:OBSERVATION_INVALID(규칙 R, 표 t: where의 sum 필드가 없음. 있는 필드: id, n, paid)", v.reasons().get(0));
+        assertEquals("t에서 paid < 같은 행의 total 행만 본다. t의 각 행에서 n은(는) 0 이상이어야 한다",
+                rule(rule.formatted("{'field':'paid','op':'<','value':{'field':'total'}}")).readable());
+        assertErr(rule.formatted("{'field':'paid','op':'<','value':{'field':'bad name'}}"), "where");
+        assertErr(rule.formatted("{'field':'paid','op':'<','value':{'field':'total','x':1}}"), "where");
+    }
+
+    @Test
+    void compare는_최댓값과_최솟값도_견준다() {
+        // 대상별 가장 큰 입찰가는 그 상품의 현재가와 같아야 한다
+        String max = "{'id':'TOP','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'max','field':'qty',"
+                + "'op':'==','other':{'table':'products','by':['id'],'aggregate':'min','field':'stock'}}";
+        String products = "[{'id':'P1','stock':7},{'id':'P1','stock':9},{'id':'P2','stock':-4}]";
+        assertEquals(List.of(), keys2(max, "[{'productId':'P1','qty':3},{'productId':'P1','qty':7},{'productId':'P2','qty':-4},{'productId':'P2','qty':-9}]", products));
+        assertEquals(List.of("TOP/P1"), keys2(max, "[{'productId':'P1','qty':3},{'productId':'P1','qty':8},{'productId':'P2','qty':-4}]", products));
+        Verdict v = judge(max, two("[{'productId':'P1','qty':8},{'productId':'P2','qty':-4}]", products));
+        assertEquals("items.qty 최댓값 == products.stock 최솟값 (7)", v.findings().get(0).evidence().get(Version.MERGED).expected());
+        assertEquals("items.qty 최댓값 = 8", v.findings().get(0).evidence().get(Version.MERGED).actual());
+        assertEquals("(productId)이(가) 같은 대상마다 items의 qty 최댓값은(는) products의 stock 최솟값과(와) 같아야 한다. 한쪽 표에 없는 대상은 0으로 본다",
+                rule(max).readable());
+        // 최솟값을 숫자와: 표 전체에서 가장 작은 값이 0 이상
+        String min = "{'id':'LOW','title':'t','type':'compare','table':'items','aggregate':'min','field':'qty','op':'>=','right':0}";
+        assertEquals(List.of("LOW/전체"), keys2(min, "[{'qty':3},{'qty':-1}]", "[]"));
+        assertEquals(List.of(), keys2(min, "[{'qty':3},{'qty':0}]", "[]"));
+        assertErr(max.replace("'aggregate':'max','field':'qty'", "'aggregate':'max'"), "field");
+        assertErr(max.replace("'aggregate':'min','field':'stock'", "'aggregate':'avg','field':'stock'"), "other.aggregate");
+        // group은 전과 같이 count와 sum만 받는다
+        assertErr("{'id':'G','title':'t','type':'group','table':'t','by':['k'],'aggregate':'max','field':'v','op':'<=','right':1}", "aggregate");
+    }
+
+    @Test
     void where의_필드가_없으면_행을_빼지_않고_판정을_보류한다() {
         String rule = "{'id':'R','title':'t','type':'each','table':'t','subject':['id'],'field':'n','op':'>=','right':0,'where':[{'field':'state','op':'==','value':'PAID'}]}";
         Verdict v = judge(rule, all("t", "[{'id':'O1','n':-1,'status':'PAID'}]"));
@@ -179,6 +221,38 @@ class CustomJudgeTest {
         String count = "{'id':'SEATS','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'count','op':'==',"
                 + "'other':{'table':'products','by':['id'],'aggregate':'count','where':[{'field':'stock','op':'>','value':5}]}}";
         assertEquals(List.of("SEATS/P1"), keys2(count, "[{'productId':'P2','qty':1,'status':'PAID'}]", "[{'id':'P1','stock':6},{'id':'P2','stock':7}]"));
+    }
+
+    @Test
+    void compare는_숫자로_적힌_대상을_모양이_달라도_같은_대상으로_본다() {
+        // 한 표는 1, 다른 표는 1.0이나 글자 "1"
+        assertEquals(List.of(), keys2(STOCK, "[{'productId':1,'qty':2}]", "[{'id':1.0,'stock':5}]"));
+        assertEquals(List.of(), keys2(STOCK, "[{'productId':1.50,'qty':2}]", "[{'id':1.5,'stock':5}]"));
+        assertEquals(List.of(), keys2(STOCK, "[{'productId':1,'qty':2}]", "[{'id':'1','stock':5}]"));
+        assertEquals(List.of("STOCK/1"), keys2(STOCK, "[{'productId':1,'qty':6}]", "[{'id':1.0,'stock':5}]"));
+        assertEquals(List.of("STOCK/100"), keys2(STOCK, "[{'productId':100,'qty':6}]", "[{'id':100.0,'stock':5}]"));
+    }
+
+    @Test
+    void compare의_잘못_적기_쉬운_곳은_무엇을_고칠지_알려_준다() {
+        String right = "{'id':'N','title':'t','type':'compare','table':'items','aggregate':'count','op':'<=','right':%s}";
+        assertTrue(Rule.parse(json(right.formatted("'$limit'"))).ok());
+        assertErr(right.formatted("'abc'"), "숫자나");
+        // 비운 by는 한 가지 안내만
+        ParseResult<Rule> other = Rule.parse(json(STOCK.replace("'by':['id'],", "'by':[],")));
+        assertEquals(List.of("other.by: 표 전체를 견줄 때는 by를 비워 두지 말고 양쪽 모두 아예 뺀다"), other.errors());
+        ParseResult<Rule> main = Rule.parse(json("{'id':'N','title':'t','type':'compare','table':'items','by':[],'aggregate':'count','op':'<=','right':1}"));
+        assertEquals(List.of("by: 표 전체를 견줄 때는 by를 비워 두지 말고 아예 뺀다"), main.errors());
+    }
+
+    @Test
+    void 숫자나_입력값과_견주는_compare는_왼쪽에_나온_대상만_본다() {
+        // "상품마다 주문 1건 이상"을 right로 적으면 주문이 없는 상품은 대상에 없어 잡지 못한다. other로 상품 표와 견줘야 한다
+        String right = "{'id':'HAS','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'count','op':'>=','right':1}";
+        assertEquals(List.of(), keys2(right, "[{'productId':'P1','qty':1}]", "[{'id':'P1','stock':1},{'id':'P2','stock':1}]"));
+        String other = "{'id':'HAS','title':'t','type':'compare','table':'items','by':['productId'],'aggregate':'count','op':'>=',"
+                + "'other':{'table':'products','by':['id'],'aggregate':'count'}}";
+        assertEquals(List.of("HAS/P2"), keys2(other, "[{'productId':'P1','qty':1}]", "[{'id':'P1','stock':1},{'id':'P2','stock':1}]"));
     }
 
     @Test
