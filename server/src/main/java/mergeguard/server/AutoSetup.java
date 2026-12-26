@@ -119,9 +119,22 @@ public class AutoSetup {
             "by" must not overlap in time.
             - perInput: {"values": "$orders", "itemField": "id", "field": "orderId", "op": "==", "right": 1}. For each \
             item of that input array, the number of rows whose "field" equals the item (its "itemField") is compared.
+            - compare: {"by": ["productId"], "aggregate": "sum", "field": "qty", "op": "<=", "other": {"table": "products", \
+            "by": ["id"], "aggregate": "sum", "field": "stock"}}. Compares two tables item by item: the rows of "table" \
+            grouped by "by" against the rows of "other.table" grouped by "other.by" (same number of columns, matched by \
+            value). Each side is a "count" of rows or a "sum" of "field"; where a table has one row per item, "sum" is \
+            that row's value. An item missing on one side counts as 0. Optional "plus" (same shape as "other") is added \
+            to the left side, e.g. ordered quantity plus remaining stock == received quantity. Leave out both "by" to \
+            compare whole tables. Instead of "other" you may write "right" (a number or "$inputField"), e.g. ordered \
+            quantity plus remaining stock == "$stock". Use it when a total kept in one table must agree with the records in another.
             - succeeds: {"step": "place order"}. No "table". The request with that step name must get a 2xx response \
             every time it is sent; a refusal (4xx except 404) breaks the rule. Use it when one branch changes who or what \
             is allowed and the other adds or uses a request that must keep working.
+            Every rule that has a "table" may also carry "where": [{"field": "status", "op": "==", "value": "paid"}]. \
+            Then the rule looks only at the rows that meet every condition (at most five). "value" is a number, a string, \
+            true/false, "$inputField", or null (with == or != only: the column is empty or not). "other" and "plus" of \
+            compare take their own "where". Use it when the requirement is about some rows only, such as orders that \
+            are not cancelled; do not use it to hide rows that break the rule.
             Do not add other fields to a rule.
             Propose at most three rules that this domain obviously requires for the data both branches touch. Base them on \
             what must be true, not on what the current code happens to do; the code may be wrong.

@@ -217,7 +217,9 @@ class AiClientSchemaTest {
                 "{\"id\":\"C001\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\"}",
                 "{\"id\":\"C002\",\"title\":\"t\",\"type\":\"noOverlap\",\"table\":\"orders\",\"by\":[\"id\"]}",
                 "{\"id\":\"C003\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"op\":\"<=\"}",
-                "{\"id\":\"C004\",\"title\":\"t\",\"type\":\"succeeds\",\"table\":\"orders\"}" }) {
+                "{\"id\":\"C004\",\"title\":\"t\",\"type\":\"succeeds\",\"table\":\"orders\"}",
+                "{\"id\":\"C005\",\"title\":\"t\",\"type\":\"compare\",\"table\":\"items\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"op\":\"<=\"}",
+                "{\"id\":\"C006\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"where\":[{\"field\":\"status\",\"op\":\"==\"}]}" }) {
             ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
             assertFalse(schema.validate(example).isEmpty(), rule);
         }
@@ -225,6 +227,9 @@ class AiClientSchemaTest {
                 "{\"id\":\"STOCK_SUM\",\"title\":\"t\",\"type\":\"group\",\"table\":\"orders\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"op\":\"<=\",\"right\":\"$stock\"}",
                 "{\"id\":\"MUST_WORK\",\"title\":\"t\",\"type\":\"succeeds\",\"step\":\"주문\"}",
                 "{\"id\":\"ONE_EACH\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"]}",
+                "{\"id\":\"PAID_ONCE\",\"title\":\"t\",\"type\":\"unique\",\"table\":\"orders\",\"by\":[\"id\"],\"where\":[{\"field\":\"status\",\"op\":\"==\",\"value\":\"PAID\"},{\"field\":\"cancelledAt\",\"op\":\"==\",\"value\":null}]}",
+                "{\"id\":\"ADDS_UP\",\"title\":\"t\",\"type\":\"compare\",\"table\":\"orders\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"plus\":{\"table\":\"products\",\"by\":[\"id\"],\"aggregate\":\"sum\",\"field\":\"stock\"},\"op\":\"==\",\"right\":\"$stock\"}",
+                "{\"id\":\"STOCK_KEPT\",\"title\":\"t\",\"type\":\"compare\",\"table\":\"items\",\"by\":[\"productId\"],\"aggregate\":\"sum\",\"field\":\"qty\",\"where\":[{\"field\":\"status\",\"op\":\"!=\",\"value\":\"CANCELLED\"}],\"op\":\"==\",\"plus\":{\"table\":\"products\",\"by\":[\"id\"],\"aggregate\":\"sum\",\"field\":\"stock\"},\"other\":{\"table\":\"products\",\"by\":[\"id\"],\"aggregate\":\"sum\",\"field\":\"received\"}}",
                 "{\"id\":\"SAME_ROW\",\"title\":\"t\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"a\",\"op\":\"<=\",\"right\":{\"field\":\"b\"}}" }) {
             ((tools.jackson.databind.node.ObjectNode) example.get("rules").get(0)).set("rule", JSON.readTree(rule));
             assertTrue(schema.validate(example).isEmpty(), rule + " " + schema.validate(example));
