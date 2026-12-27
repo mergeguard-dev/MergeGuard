@@ -612,6 +612,13 @@ a.latest:hover .latest-verdict strong { text-decoration: underline; text-underli
 .rule-field small { font-weight: 400; }
 .rule-field input, .rule-field select { min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); font-weight: 400; }
 .rule-form > .rule-field:first-child { grid-column: 1 / -1; }
+.rule-where { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.rule-where legend { padding: 0 4px; font-weight: 600; }
+.rule-where > .btn { align-self: flex-start; }
+.rule-cond { display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr) auto; gap: var(--s2); }
+.rule-cond input, .rule-cond select { min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); }
+.rule-check input { min-height: 0; }
+@media (max-width: 560px) { .rule-cond { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .rule-form { grid-template-columns: 1fr; } }
 .ai-note { color: var(--ink-2); max-width: 60em; }
 .ai-tag { display: inline-block; margin-right: var(--s2); padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-sm, 4px); font-size: var(--fs-xs); font-weight: 600; color: var(--ink); }

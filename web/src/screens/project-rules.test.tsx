@@ -109,6 +109,115 @@ describe('승인하거나 거절한 규칙을 되돌리고 고치고 지운다',
     expect(ruleToForm({ type: 'succeeds', step: '지표 조회' })).toMatchObject({ kind: 'succeeds', f: { step: '지표 조회' } })
   })
 
+  it('볼 행의 조건을 더하면 규칙에 where로 들어간다', async () => {
+    const calls: string[] = []
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => human,
+      getRules: async () => set([]),
+      draftRule: async (_id, _requirement, rule) => {
+        calls.push(JSON.stringify(rule))
+        return set([])
+      },
+    })
+    render(<App api={api} />)
+    await userEvent.type(await screen.findByLabelText('지켜야 할 것'), '결제된 주문의 금액은 0 이상')
+    await userEvent.type(screen.getByLabelText('행을 구분하는 필드'), 'id')
+    await userEvent.type(screen.getByLabelText('확인할 필드'), 'payable')
+    await userEvent.type(screen.getByLabelText('비교할 값'), '0')
+    await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
+    await userEvent.type(screen.getByLabelText('조건 1의 필드'), 'status')
+    await userEvent.type(screen.getByLabelText('조건 1의 값'), 'PAID')
+    await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
+    await userEvent.type(screen.getByLabelText('조건 2의 필드'), 'cancelledAt')
+    await userEvent.type(screen.getByLabelText('조건 2의 값'), 'null')
+    // 같은 행의 다른 필드와 견주는 조건
+    await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
+    await userEvent.type(screen.getByLabelText('조건 3의 필드'), 'paid')
+    await userEvent.selectOptions(screen.getByLabelText('조건 3의 비교'), '<')
+    await userEvent.selectOptions(screen.getByLabelText('조건 3에서 견줄 것'), 'field')
+    await userEvent.type(screen.getByLabelText('조건 3의 값'), 'total')
+    // 필드를 비운 조건은 넣지 않는다
+    await userEvent.click(screen.getByRole('button', { name: '조건 더하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(JSON.parse(calls.at(-1)!)).toEqual({
+      id: 'RULE_1',
+      title: '결제된 주문의 금액은 0 이상',
+      type: 'each',
+      table: 'orders',
+      subject: ['id'],
+      field: 'payable',
+      op: '>=',
+      right: 0,
+      where: [
+        { field: 'status', op: '==', value: 'PAID' },
+        { field: 'cancelledAt', op: '==', value: null },
+        { field: 'paid', op: '<', value: { field: 'total' } },
+      ],
+    })
+    // 조건이 없으면 where를 넣지 않는다(기존 규칙과 같은 모양)
+    await userEvent.type(screen.getByLabelText('지켜야 할 것'), '금액은 0 이상')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(JSON.parse(calls.at(-1)!)).not.toHaveProperty('where')
+  })
+
+  it('두 표 비교 규칙은 견줄 표와 더할 값을 받는다', async () => {
+    const calls: string[] = []
+    const api = fakeApi({}, calls, {
+      listProjects: async () => [mine],
+      getProject: async () => ({ ...human, observe: ['orderItems: GET /api/items', 'products: GET /api/products'] }),
+      getRules: async () => set([]),
+      draftRule: async (_id, _requirement, rule) => {
+        calls.push(JSON.stringify(rule))
+        return set([])
+      },
+    })
+    render(<App api={api} />)
+    await userEvent.type(await screen.findByLabelText('지켜야 할 것'), '주문 수량의 합은 재고 이하')
+    await userEvent.selectOptions(screen.getByLabelText('규칙 종류'), 'compare')
+    await userEvent.type(screen.getByLabelText('묶을 필드'), 'productId')
+    await userEvent.selectOptions(screen.getByLabelText('셀 것'), 'sum')
+    await userEvent.type(screen.getByLabelText('더할 필드'), 'quantity')
+    await userEvent.selectOptions(screen.getByLabelText('조건'), '<=')
+    await userEvent.selectOptions(screen.getByLabelText('견줄 표'), 'products')
+    await userEvent.type(screen.getByLabelText('견줄 표에서 대상을 가리키는 필드'), 'id')
+    await userEvent.selectOptions(screen.getByLabelText('견줄 표에서 셀 것'), 'sum')
+    await userEvent.type(screen.getByLabelText('견줄 표에서 볼 필드'), 'stock')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    const plain = {
+      id: 'RULE_1',
+      title: '주문 수량의 합은 재고 이하',
+      type: 'compare',
+      table: 'orderItems',
+      by: ['productId'],
+      aggregate: 'sum',
+      field: 'quantity',
+      op: '<=',
+      other: { table: 'products', by: ['id'], aggregate: 'sum', field: 'stock' },
+    }
+    expect(JSON.parse(calls.at(-1)!)).toEqual(plain)
+    await userEvent.type(screen.getByLabelText('지켜야 할 것'), '주문 수량과 재고를 더하면 입고량')
+    await userEvent.click(screen.getByLabelText('왼쪽에 더할 값 쓰기'))
+    await userEvent.type(screen.getByLabelText('더할 표에서 대상을 가리키는 필드'), 'id')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(JSON.parse(calls.at(-1)!)).toEqual({ ...plain, title: '주문 수량과 재고를 더하면 입고량', plus: { table: 'products', by: ['id'], aggregate: 'count' } })
+    // 다른 표 대신 입력 값과 견준다
+    await userEvent.type(screen.getByLabelText('지켜야 할 것'), '주문 수량과 재고를 더하면 입력한 입고량')
+    await userEvent.selectOptions(screen.getByLabelText('견줄 값'), 'value')
+    expect(screen.queryByLabelText('견줄 표')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('비교할 값'), '$stock')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    const withInput = JSON.parse(calls.at(-1)!)
+    expect(withInput).toMatchObject({ right: '$stock', plus: { table: 'products' } })
+    expect(withInput).not.toHaveProperty('other')
+    expect(ruleToForm(withInput)?.f).toMatchObject({ otherKind: 'value', right: '$stock', plusTable: 'products' })
+    // 최댓값을 고르면 볼 필드를 받는다
+    await userEvent.type(screen.getByLabelText('지켜야 할 것'), '가장 큰 주문 수량은 입력한 한도 이하')
+    await userEvent.selectOptions(screen.getByLabelText('셀 것'), 'max')
+    await userEvent.click(screen.getByRole('button', { name: '규칙 초안 넣기' }))
+    expect(JSON.parse(calls.at(-1)!)).toMatchObject({ aggregate: 'max', field: 'quantity' })
+  })
+
   it('지우기는 한 번 더 확인하고, 그만두면 지우지 않는다', async () => {
     const calls: string[] = []
     const api = fakeApi({}, calls, {
@@ -208,8 +317,38 @@ describe('규칙 내용을 양식의 칸으로 되돌리기', () => {
       kind: 'group',
       table: 't',
       f: { op: '<=', aggregate: 'sum', field: 'amount', by: 'roomId, day', right: '$limit' },
+      conds: [],
     })
     expect(ruleToForm({ type: 'noOverlap', table: 'b', by: ['roomId'], subject: ['id'], start: 's', end: 'e' })?.f).toMatchObject({ by: 'roomId', subject: 'id', start: 's', end: 'e' })
+  })
+  it('행 조건과 두 표 비교도 칸으로 되돌린다', () => {
+    expect(
+      ruleToForm({ type: 'unique', table: 't', by: ['id'], where: [{ field: 'status', op: '==', value: 'PAID' }, { field: 'n', op: '>', value: 3 }, { field: 'gone', op: '!=', value: null }, { field: 'on', op: '==', value: true }] })?.conds,
+    ).toEqual([
+      { field: 'status', op: '==', value: 'PAID' },
+      { field: 'n', op: '>', value: '3' },
+      { field: 'gone', op: '!=', value: 'null' },
+      { field: 'on', op: '==', value: 'true' },
+    ])
+    expect(ruleToForm({ type: 'unique', table: 't', by: ['id'], where: [{ field: 'paid', op: '<', value: { field: 'total' } }] })?.conds).toEqual([{ field: 'paid', op: '<', value: 'total', byField: true }])
+    const other = { table: 'products', by: ['id'], aggregate: 'sum', field: 'stock' }
+    expect(ruleToForm({ type: 'compare', table: 'items', by: ['productId'], aggregate: 'sum', field: 'qty', op: '<=', other, plus: { table: 'products', by: ['id'], aggregate: 'count' } })?.f).toMatchObject({
+      by: 'productId',
+      aggregate: 'sum',
+      field: 'qty',
+      op: '<=',
+      otherTable: 'products',
+      otherBy: 'id',
+      otherAggregate: 'sum',
+      otherField: 'stock',
+      plusTable: 'products',
+      plusAggregate: 'count',
+    })
+  })
+  it('양식으로 다시 적으면 값이 달라지는 규칙은 고칠 수 없다', () => {
+    // 글자 "3"은 양식에서 숫자 3이 된다. 다른 표에 붙은 조건은 양식에 칸이 없다
+    expect(ruleToForm({ type: 'unique', table: 't', by: ['id'], where: [{ field: 'code', op: '==', value: '3' }] })).toBeNull()
+    expect(ruleToForm({ type: 'compare', table: 'a', aggregate: 'count', op: '==', other: { table: 'b', aggregate: 'count', where: [{ field: 'x', op: '==', value: 1 }] } })).toBeNull()
   })
   it('양식이 모르는 종류는 고칠 수 없다', () => {
     expect(ruleToForm({ type: 'custom-script' })).toBeNull()

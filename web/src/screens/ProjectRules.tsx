@@ -26,13 +26,14 @@ export function draftSource(by: { tool: string; model?: string | null }): string
   return by.model ? `${tool} (${by.model})` : tool
 }
 
-type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap' | 'succeeds'
+type RuleKind = 'each' | 'unique' | 'group' | 'perInput' | 'noOverlap' | 'compare' | 'succeeds'
 const RULE_KINDS: { kind: RuleKind; label: string; hint: string }[] = [
   { kind: 'each', label: '각 행의 값 비교', hint: '표의 모든 행에서 한 필드가 조건을 지켜야 합니다. 예: 결제 금액은 0 이상' },
   { kind: 'unique', label: '중복 없음', hint: '고른 필드 조합이 표에 한 번만 나와야 합니다. 예: 같은 학생에게 같은 공지는 한 번' },
   { kind: 'group', label: '묶어서 개수·합계 비교', hint: '같은 값끼리 묶은 행 수나 합계가 조건을 지켜야 합니다. 예: 방마다 예약은 3건 이하' },
   { kind: 'perInput', label: '입력의 대상마다 행 수 비교', hint: '입력에 적은 대상마다 일치하는 행 수가 조건을 지켜야 합니다. 예: 신청한 학생마다 알림 1건' },
   { kind: 'noOverlap', label: '구간 겹침 없음', hint: '같은 대상의 시작~끝 구간이 서로 겹치면 안 됩니다(맞닿는 것은 허용). 예: 한 방의 예약 시간' },
+  { kind: 'compare', label: '두 표 비교', hint: '한 표를 대상별로 묶은 합계나 행 수를 다른 표의 같은 대상과 비교합니다. 한쪽 표에 없는 대상은 0으로 봅니다. 예: 상품별 주문 수량의 합은 그 상품의 재고 이하' },
   { kind: 'succeeds', label: '요청이 성공해야 함', hint: '고른 요청은 보낼 때마다 성공(2xx)해야 합니다. 합친 뒤 권한이나 조건에 막혀 거절되면 위반입니다. 예: 읽기 전용 사용자도 지표를 조회할 수 있다' },
 ]
 /** 서버가 준 요청 목록("이름: POST /주소 (…)")에서 이름만 꺼낸다 */
@@ -53,14 +54,70 @@ const list = (t: string) =>
 /** 비교할 값: 숫자면 숫자, "$이름"이면 입력 값, 나머지는 글자 그대로 */
 const rightValue = (t: string): unknown => (t.trim() !== '' && !Number.isNaN(Number(t.trim())) ? Number(t.trim()) : t.trim())
 
-/** 규칙 내용을 양식의 칸으로 되돌린다. 양식이 모르는 종류면 null(양식으로 고칠 수 없다) */
-export function ruleToForm(rule: Record<string, unknown> | null | undefined): { kind: RuleKind; table: string; f: Record<string, string> } | null {
+/** 볼 행의 조건 하나. 값은 칸에 적은 글자 그대로 둔다. byField면 값 칸에 적은 것이 같은 행의 다른 필드 이름이다 */
+export type Cond = { field: string; op: string; value: string; byField?: boolean }
+const MAX_CONDS = 5
+/** 두 표 비교에서 셀 것. 묶어서 비교(group)는 앞의 둘만 쓴다 */
+const AGGREGATES = [
+  { value: 'count', label: '행 수' },
+  { value: 'sum', label: '필드 합계' },
+  { value: 'max', label: '필드 최댓값' },
+  { value: 'min', label: '필드 최솟값' },
+]
+const usesField = (aggregate: string | undefined) => aggregate === 'sum' || aggregate === 'max' || aggregate === 'min'
+/** 조건의 값: null, true, false는 그 뜻으로, 나머지는 비교할 값과 같게 읽는다 */
+const condValue = (t: string): unknown => {
+  const x = t.trim()
+  return x === 'null' ? null : x === 'true' ? true : x === 'false' ? false : rightValue(x)
+}
+const whereOf = (conds: Cond[]) => {
+  const w = conds.filter((c) => c.field.trim()).map((c) => ({ field: c.field.trim(), op: c.op, value: c.byField ? { field: c.value.trim() } : condValue(c.value) }))
+  return w.length ? { where: w } : {}
+}
+/** 규칙의 where를 양식의 조건으로. 양식으로 다시 적었을 때 같은 값이 되지 않으면 null */
+function condsOf(where: unknown): Cond[] | null {
+  if (where === undefined) return []
+  if (!Array.isArray(where)) return null
+  const out: Cond[] = []
+  for (const c of where as Record<string, unknown>[]) {
+    const ref = c?.value && typeof c.value === 'object' ? (c.value as Record<string, unknown>).field : undefined
+    if (typeof ref === 'string' && typeof c.field === 'string' && typeof c.op === 'string') {
+      out.push({ field: c.field, op: c.op, value: ref, byField: true })
+      continue
+    }
+    const value = c?.value === null ? 'null' : String(c?.value)
+    if (typeof c?.field !== 'string' || typeof c.op !== 'string' || condValue(value) !== c.value) return null
+    out.push({ field: c.field, op: c.op, value })
+  }
+  return out
+}
+/** 두 표 비교의 한쪽(other, plus)을 양식의 칸으로. 그쪽에 따로 붙은 조건은 양식에 칸이 없다 */
+function sideToForm(side: unknown, prefix: string, f: Record<string, string>): boolean {
+  const s = side as Record<string, unknown> | null
+  if (!s || typeof s !== 'object' || s.where !== undefined || typeof s.table !== 'string') return false
+  f[`${prefix}Table`] = s.table
+  f[`${prefix}Aggregate`] = typeof s.aggregate === 'string' ? s.aggregate : 'count'
+  if (Array.isArray(s.by)) f[`${prefix}By`] = (s.by as unknown[]).join(', ')
+  if (typeof s.field === 'string') f[`${prefix}Field`] = s.field
+  return true
+}
+
+/** 규칙 내용을 양식의 칸으로 되돌린다. 양식이 모르는 종류나 모양이면 null(양식으로 고칠 수 없다) */
+export function ruleToForm(rule: Record<string, unknown> | null | undefined): { kind: RuleKind; table: string; f: Record<string, string>; conds: Cond[] } | null {
   if (!rule || !RULE_KINDS.some((k) => k.kind === rule.type)) return null
+  const conds = condsOf(rule.where)
+  if (!conds) return null
   const f: Record<string, string> = { op: '>=', aggregate: 'count' }
+  if (rule.type === 'compare') {
+    // 견줄 값이 다른 표가 아니라 숫자나 입력 값이면 "비교할 값" 칸으로
+    if (rule.other === undefined) f.otherKind = 'value'
+    else if (!sideToForm(rule.other, 'other', f)) return null
+    if (rule.plus !== undefined && !sideToForm(rule.plus, 'plus', f)) return null
+  }
   for (const k of ['field', 'op', 'aggregate', 'values', 'itemField', 'start', 'end', 'step']) if (typeof rule[k] === 'string') f[k] = rule[k] as string
   for (const k of ['subject', 'by']) if (Array.isArray(rule[k])) f[k] = (rule[k] as unknown[]).join(', ')
   if (rule.right !== undefined && rule.right !== null) f.right = String(rule.right)
-  return { kind: rule.type as RuleKind, table: typeof rule.table === 'string' ? rule.table : '', f }
+  return { kind: rule.type as RuleKind, table: typeof rule.table === 'string' ? rule.table : '', f, conds }
 }
 
 /**
@@ -99,6 +156,7 @@ export function RuleForm({
   const [ruleId, setRuleId] = useState(editing?.id ?? '')
   const [table, setTable] = useState(from?.table || (tables[0] ?? ''))
   const [f, setF] = useState<Record<string, string>>(from?.f ?? { op: '>=', aggregate: 'count' })
+  const [conds, setConds] = useState<Cond[]>(from?.conds ?? [])
   const [err, setErr] = useState<Error | null>(null)
   const [added, setAdded] = useState<string | null>(null)
   if (!api.draftRule) return null
@@ -107,18 +165,35 @@ export function RuleForm({
   const auto = `RULE_${taken.length + 1}`
   const build = (): Record<string, unknown> => {
     const id2 = ruleId.trim() || (taken.includes(auto) ? `RULE_${Date.now() % 100000}` : auto)
-    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, ...(kind === 'succeeds' ? {} : { table }) }
+    const base: Record<string, unknown> = { id: id2, title: requirement.trim().slice(0, 200), type: kind, ...(kind === 'succeeds' ? {} : { table, ...whereOf(conds) }) }
+    const side = (p: string) => ({
+      table: f[`${p}Table`] ?? tables[0],
+      ...(list(v(`${p}By`)).length ? { by: list(v(`${p}By`)) } : {}),
+      aggregate: f[`${p}Aggregate`] ?? 'count',
+      ...(usesField(f[`${p}Aggregate`]) ? { field: v(`${p}Field`) } : {}),
+    })
     switch (kind) {
       case 'each':
         return { ...base, subject: list(v('subject')), field: v('field'), op: v('op'), right: rightValue(v('right')) }
       case 'unique':
         return { ...base, by: list(v('by')) }
       case 'group':
-        return { ...base, by: list(v('by')), aggregate: v('aggregate'), ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
+        // 최댓값과 최솟값은 두 표 비교에만 있다. 거기서 고른 채로 종류를 바꿨으면 행 수로 둔다
+        return { ...base, by: list(v('by')), aggregate: v('aggregate') === 'sum' ? 'sum' : 'count', ...(v('aggregate') === 'sum' ? { field: v('field') } : {}), op: v('op'), right: rightValue(v('right')) }
       case 'perInput':
         return { ...base, values: v('values'), ...(v('itemField') ? { itemField: v('itemField') } : {}), field: v('field'), op: v('op'), right: rightValue(v('right')) }
       case 'noOverlap':
         return { ...base, by: list(v('by')), subject: list(v('subject')), start: v('start'), end: v('end') }
+      case 'compare':
+        return {
+          ...base,
+          ...(list(v('by')).length ? { by: list(v('by')) } : {}),
+          aggregate: v('aggregate'),
+          ...(usesField(v('aggregate')) ? { field: v('field') } : {}),
+          ...(f.plusTable ? { plus: side('plus') } : {}),
+          op: v('op'),
+          ...(f.otherKind === 'value' ? { right: rightValue(v('right')) } : { other: side('other') }),
+        }
       case 'succeeds':
         return { ...base, step: f.step ?? steps[0] }
     }
@@ -136,15 +211,27 @@ export function RuleForm({
       }
       setRequirement('')
       setRuleId('')
+      setConds([])
     } catch (e) {
       setErr(e as Error)
     }
   }
   // 표의 필드를 적는 칸. 나머지 칸(비교할 값, 입력의 대상)은 표의 필드가 아니다
-  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'], succeeds: [] }
-  const seen = observed?.find((o) => o.table === table)
-  const known = seen && seen.fields.length > 0 ? seen.fields : null
-  const unknown = known ? [...new Set(TABLE_FIELDS[kind].flatMap((k) => list(v(k))))].filter((name) => !known.includes(name)) : []
+  const TABLE_FIELDS: Record<RuleKind, string[]> = { each: ['subject', 'field'], unique: ['by'], group: v('aggregate') === 'sum' ? ['by', 'field'] : ['by'], perInput: ['field'], noOverlap: ['by', 'subject', 'start', 'end'], compare: usesField(v('aggregate')) ? ['by', 'field'] : ['by'], succeeds: [] }
+  const fieldsOf = (t: string) => {
+    const o = observed?.find((x) => x.table === t)
+    return o && o.fields.length > 0 ? o.fields : null
+  }
+  const known = fieldsOf(table)
+  const written = kind === 'succeeds' ? [] : [...TABLE_FIELDS[kind].flatMap((k) => list(v(k))), ...conds.flatMap((c) => (c.field.trim() ? [c.field.trim(), ...(c.byField ? [c.value.trim()] : [])] : [])).filter(Boolean)]
+  const unknown = known ? [...new Set(written)].filter((name) => !known.includes(name)) : []
+  // 두 표 비교의 다른 표에 적은 필드도 그 표에서 본 필드와 맞춰 본다
+  const otherUnknown = (kind === 'compare' ? [...(f.otherKind === 'value' ? [] : ['other']), ...(f.plusTable ? ['plus'] : [])] : []).flatMap((p) => {
+    const t = f[`${p}Table`] ?? tables[0]
+    const has = fieldsOf(t)
+    const names = [...list(v(`${p}By`)), ...(usesField(f[`${p}Aggregate`]) ? list(v(`${p}Field`)) : [])].filter((name) => has && !has.includes(name))
+    return names.length ? [{ table: t, names: [...new Set(names)], has: has! }] : []
+  })
   const fieldList = `rule-fields-${id}`
   const field = (k: string, label: string, help: string, placeholder = '') => (
     <label className="rule-field" key={k}>
@@ -152,6 +239,68 @@ export function RuleForm({
       <input type="text" value={f[k] ?? ''} onChange={set(k)} placeholder={placeholder} aria-label={label} list={known && TABLE_FIELDS[kind].includes(k) ? fieldList : undefined} />
       <small className="dim">{help}</small>
     </label>
+  )
+  const sideFields = (p: string, what: string) => (
+    <>
+      <label className="rule-field">
+        <span>{what} 표</span>
+        <select value={f[`${p}Table`] ?? tables[0]} onChange={set(`${p}Table`)} aria-label={`${what} 표`}>
+          {tables.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <small className="dim">{fieldsOf(f[`${p}Table`] ?? tables[0]) ? `본 필드: ${fieldsOf(f[`${p}Table`] ?? tables[0])!.join(', ')}` : '같은 표를 골라도 됩니다'}</small>
+      </label>
+      {field(`${p}By`, `${what} 표에서 대상을 가리키는 필드`, '위의 "묶을 필드"와 같은 수만큼, 같은 순서로. 값이 같은 것끼리 견줍니다', 'id')}
+      <label className="rule-field">
+        <span>{what} 표에서 셀 것</span>
+        <select value={f[`${p}Aggregate`] ?? 'count'} onChange={set(`${p}Aggregate`)} aria-label={`${what} 표에서 셀 것`}>
+          {AGGREGATES.map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+        <small className="dim">대상마다 행이 하나인 표에서는 합계가 그 행의 값입니다</small>
+      </label>
+      {usesField(f[`${p}Aggregate`]) && field(`${p}Field`, `${what} 표에서 볼 필드`, '숫자 필드', 'stock')}
+    </>
+  )
+  const setCond = (i: number, k: 'field' | 'op' | 'value') => (e: { target: { value: string } }) => setConds((cs) => cs.map((c, j) => (j === i ? { ...c, [k]: e.target.value } : c)))
+  const where = kind !== 'succeeds' && (
+    <fieldset className="rule-where">
+      <legend>볼 행의 조건 (선택)</legend>
+      <small className="dim">
+        적으면 조건이 모두 맞는 행만 이 규칙이 봅니다. 예: status 같음 PAID. 값이 비어 있는 행은 값 칸에 null을 적습니다. "같은 행의 필드"를 고르면 값 칸에 필드 이름을 적어 그 행의 두 필드를 견줍니다.{kind === 'compare' && ' 위에서 고른 첫 표의 행에만 적용됩니다.'}
+      </small>
+      {conds.map((c, i) => (
+        <div className="rule-cond" key={i}>
+          <input type="text" value={c.field} onChange={setCond(i, 'field')} placeholder="status" aria-label={`조건 ${i + 1}의 필드`} list={known ? fieldList : undefined} />
+          <select value={c.op} onChange={setCond(i, 'op')} aria-label={`조건 ${i + 1}의 비교`}>
+            {OPS.map((o) => (
+              <option key={o.op} value={o.op}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <select value={c.byField ? 'field' : 'value'} onChange={(e) => setConds((cs) => cs.map((x, j) => (j === i ? { ...x, byField: e.target.value === 'field' } : x)))} aria-label={`조건 ${i + 1}에서 견줄 것`}>
+            <option value="value">값</option>
+            <option value="field">같은 행의 필드</option>
+          </select>
+          <input type="text" value={c.value} onChange={setCond(i, 'value')} placeholder={c.byField ? 'total' : 'PAID'} aria-label={`조건 ${i + 1}의 값`} list={known && c.byField ? fieldList : undefined} />
+          <button type="button" className="btn" onClick={() => setConds((cs) => cs.filter((_, j) => j !== i))} aria-label={`조건 ${i + 1} 빼기`}>
+            빼기
+          </button>
+        </div>
+      ))}
+      {conds.length < MAX_CONDS && (
+        <button type="button" className="btn" onClick={() => setConds((cs) => [...cs, { field: '', op: '==', value: '' }])}>
+          조건 더하기
+        </button>
+      )}
+    </fieldset>
   )
   const compare = (
     <>
@@ -269,6 +418,56 @@ export function RuleForm({
             {field('end', '끝 필드', '구간의 끝', 'end')}
           </>
         )}
+        {kind === 'compare' && (
+          <>
+            {field('by', '묶을 필드', '쉼표로 여러 개. 비우면 표 전체를 한 번에 견줍니다', 'productId')}
+            <label className="rule-field">
+              <span>셀 것</span>
+              <select value={f.aggregate} onChange={set('aggregate')} aria-label="셀 것">
+                {AGGREGATES.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {usesField(v('aggregate')) && field('field', v('aggregate') === 'sum' ? '더할 필드' : '볼 필드', '숫자 필드', 'qty')}
+            <label className="rule-field">
+              <span>조건</span>
+              <select value={f.op} onChange={set('op')} aria-label="조건">
+                {OPS.map((o) => (
+                  <option key={o.op} value={o.op}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <small className="dim">위에서 센 값이 아래 견줄 값보다 어떠해야 하는지</small>
+            </label>
+            <label className="rule-field">
+              <span>견줄 값</span>
+              <select value={f.otherKind ?? 'table'} onChange={set('otherKind')} aria-label="견줄 값">
+                <option value="table">다른 표의 값</option>
+                <option value="value">숫자나 입력 값</option>
+              </select>
+              <small className="dim">숫자나 입력 값은 아래 "더할 값"으로 두 표를 더해 견줄 때 씁니다</small>
+            </label>
+            {f.otherKind === 'value' ? field('right', '비교할 값', '숫자 또는 입력 값("$이름")', '$stock') : sideFields('other', '견줄')}
+            <label className="rule-field rule-check">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={!!f.plusTable}
+                  onChange={(e) => setF((x) => ({ ...x, plusTable: e.target.checked ? (x.otherTable ?? tables[0]) : '' }))}
+                  aria-label="왼쪽에 더할 값 쓰기"
+                />{' '}
+                왼쪽에 더할 값 쓰기
+              </span>
+              <small className="dim">예: 주문 수량의 합에 남은 재고를 더한 값이 입고량과 같아야 할 때</small>
+            </label>
+            {!!f.plusTable && sideFields('plus', '더할')}
+          </>
+        )}
+        {where}
         <label className="rule-field">
           <span>규칙 id</span>
           <input type="text" value={ruleId} onChange={(e) => setRuleId(e.target.value.toUpperCase())} placeholder={auto} aria-label="규칙 id" disabled={!!editing} />
@@ -281,6 +480,11 @@ export function RuleForm({
           끝납니다.
         </p>
       )}
+      {otherUnknown.map((u) => (
+        <p className="af-warn" role="alert" key={u.table + u.names.join()}>
+          연결 시험에서 본 <code>{u.table}</code> 표에는 <code>{u.names.join(', ')}</code> 필드가 없습니다. 있는 필드: {u.has.join(', ')}.
+        </p>
+      ))}
       <div className="proposal-actions">
         <ActionButton run={save} busyLabel="넣는 중…" className="btn btn-primary" disabled={!requirement.trim() || (kind === 'succeeds' ? steps.length === 0 : !table)}>
           {editing ? '고친 규칙 다시 넣기' : '규칙 초안 넣기'}
