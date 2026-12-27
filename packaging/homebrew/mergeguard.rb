@@ -7,8 +7,8 @@
 class Mergeguard < Formula
   desc "Find feature conflicts between two branches before merging, by running four versions"
   homepage "https://github.com/mergeguard-dev/MergeGuard"
-  url "https://github.com/mergeguard-dev/MergeGuard/releases/download/v0.13.2/mergeguard-0.13.2.tar.gz"
-  sha256 "c18dc50a957f3742c210e1584473c2c0a9e135c1ba26aab87f01dd1d700e6ef0"
+  url "https://github.com/mergeguard-dev/MergeGuard/releases/download/v0.14.0/mergeguard-0.14.0.tar.gz"
+  sha256 "f96eb93bc6b2b54b43cf504eaaed026545381949565bdda6901bfadc94ab9ca1"
   license "MIT"
 
   depends_on "openjdk@21"
