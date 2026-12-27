@@ -25,7 +25,7 @@ Only what you turn on or press goes out.
 | You connect an outside AI and press an AI feature | The service you chose (OpenRouter, Anthropic, OpenAI, Gemini, or an address you entered) | Code from the repository. What and how much is listed under "What goes to an outside AI" below. That service's privacy policy applies |
 | You download the free model | Ollama and the hosts that serve the model files | The download requests. The model runs on this computer and your code does not leave it |
 | You install MergeGuard | GitHub Releases and the Eclipse Temurin distribution host | The download requests |
-| You run the first check (with Docker isolation) | Docker Hub | The request for the image that runs the app (`eclipse-temurin:21-jre` by default). Nothing is downloaded if the image is already on this computer. MergeGuard does not download the images listed under `services` in the connection file (a database, for example); you fetch those yourself with `docker pull` |
+| You run the first check (with Docker isolation) | Docker Hub | The request for the image that runs the app (`eclipse-temurin:21-jre` by default, pinned to one build by digest). Nothing is downloaded if that build is already on this computer. MergeGuard does not download the images listed under `services` in the connection file (a database, for example); you fetch those yourself with `docker pull` |
 | The app being checked is built | Wherever that repository's build settings point (the Gradle distribution host, repositories such as Maven Central) | Requests by that repository's Gradle Wrapper or Maven for Gradle itself and for dependencies. That repository's build files, not MergeGuard, decide what is downloaded and from where. The build runs on this computer |
 
 ## GitHub sign-in

@@ -57,6 +57,11 @@ class DockerPrepareTest {
     }
 
     @Test
+    void 기본_실행_이미지는_다이제스트로_고정한다() {
+        assertTrue(Main.DEFAULT_IMAGE.matches("eclipse-temurin:21-jre@sha256:[0-9a-f]{64}"), Main.DEFAULT_IMAGE);
+    }
+
+    @Test
     void 원인은_마지막_줄_하나만_전한다() {
         assertEquals("denied: requested access to the resource is denied",
                 Isolation.Docker.lastLine("Trying to pull…\n\ndenied: requested access to the resource is denied\n"));

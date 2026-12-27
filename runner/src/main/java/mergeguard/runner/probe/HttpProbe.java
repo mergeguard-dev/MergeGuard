@@ -26,7 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 직접 등록한 프로젝트용 관측 프로그램. 연결 파일에서 펼친 요청을 순서대로 보내고 관측 표를 읽는다.
- * 판정은 하지 않는다. 약속하지 않은 응답은 모두 관측 실패다.
+ * 판정은 하지 않는다. 약속하지 않은 응답은 관측 실패다. 다만 네 버전을 견주는 점검(compare)에서는 거절(404를 뺀 4xx)의 응답을 남기고 이어 간다.
+ * 모든 버전이 똑같이 거절한 요청인지는 네 버전을 다 본 뒤에야 알 수 있어서다. 그때도 404와 5xx 등은 관측 실패다.
  */
 public final class HttpProbe {
     /**
@@ -35,12 +36,20 @@ public final class HttpProbe {
      * @param readyPath    featuresPath가 없을 때 앱이 켜졌는지 물어볼 주소
      * @param mustSucceed  사람이 승인한 "요청이 성공해야 함" 규칙이 보는 단계. 거절(404를 뺀 4xx)돼도 멈추지 않고 요청마다 응답을 남긴다
      * @param carryOn      합치기 전 브랜치에서 성공한 단계(합친 결과와 고친 브랜치에서만 있다). 거절돼도 멈추지 않고 남은 요청과 관측을 이어 간다.
-     *                     거절은 statuses에 남으므로 판정하는 쪽이 통과로 세지 않는다
+     *                     거절은 statuses에 남으므로 판정하는 쪽이 통과로 세지 않는다. 그 응답이 돌려줬어야 할 값이 뒤에서 필요하면 거기서 멈춘다.
+     * @param compare      네 버전을 견주는 점검이면 true. 위 둘에 없는 단계가 거절돼도 멈추지 않고, 그 응답의 값이 필요한 요청만 건너뛰고 끝까지 간다.
+     *                     그 거절을 어떻게 볼지는 판정하는 쪽이 버전끼리 견줘 정한다. 연결 시험처럼 한 버전만 볼 때는 false나 null이고 거절에서 멈춘다
      * @param headers      모든 요청에 붙일 헤더. {saved.이름}은 앞 단계가 저장한 값으로 바뀌고, 아직 없으면 그 헤더를 뺀다
      */
     public record Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
             List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
-            Map<String, String> headers, List<String> mustSucceed, List<String> carryOn) {
+            Map<String, String> headers, List<String> mustSucceed, List<String> carryOn, Boolean compare) {
+        public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
+                List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
+                Map<String, String> headers, List<String> mustSucceed, List<String> carryOn) {
+            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, headers, mustSucceed, carryOn, false);
+        }
+
         public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
                 List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
                 Map<String, String> headers) {
@@ -83,22 +92,31 @@ public final class HttpProbe {
      * statuses: mustSucceed 단계와 거절이 있었던 단계 이름 → 보낸 순서대로의 상태 코드. 관측이 중간에 실패해도 그때까지의 것을 남긴다(판정에는 쓰지 않는다).
      * answer: 관측을 멈추게 한 응답의 본문 앞부분. 비밀 값은 가렸다. 본문이 비어 있었으면 빈 글이다.
      * followOns: 단계 이름 → 앞의 거절 때문에 뒤따라 거절된 응답. 하나도 보내지 못한 단계는 responses에 없다.
-     * 뒤의 넷은 있을 때만 기록 파일에 적는다.
+     * refusals: 단계 이름 → accept에 없는 거절 가운데 처음 것의 본문 앞부분(비밀 값은 가렸다). 관측을 끝까지 했을 때만 있다.
+     * 뒤의 다섯은 있을 때만 기록 파일에 적는다.
      */
     public record Result(String status, String detail, List<String> features, Map<String, String> responses,
             Map<String, List<JsonNode>> tables, List<String> steps,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, List<Integer>> statuses,
             @JsonInclude(JsonInclude.Include.NON_NULL) Unexpected unexpected,
             @JsonInclude(JsonInclude.Include.NON_NULL) String answer,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, FollowOn> followOns) implements ProbeResult {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, FollowOn> followOns,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> refusals) implements ProbeResult {
         public Result {
             statuses = statuses == null ? Map.of() : statuses;
             followOns = followOns == null ? Map.of() : followOns;
+            refusals = refusals == null ? Map.of() : refusals;
+        }
+
+        public Result(String status, String detail, List<String> features, Map<String, String> responses,
+                Map<String, List<JsonNode>> tables, List<String> steps, Map<String, List<Integer>> statuses,
+                Unexpected unexpected, String answer, Map<String, FollowOn> followOns) {
+            this(status, detail, features, responses, tables, steps, statuses, unexpected, answer, followOns, Map.of());
         }
 
         Result(String status, String detail, List<String> features, Map<String, String> responses,
                 Map<String, List<JsonNode>> tables, List<String> steps) {
-            this(status, detail, features, responses, tables, steps, Map.of(), null, null, Map.of());
+            this(status, detail, features, responses, tables, steps, Map.of(), null, null, Map.of(), Map.of());
         }
     }
 
@@ -116,7 +134,8 @@ public final class HttpProbe {
     public static Result run(String base, Input in) {
         Map<String, List<Integer>> statuses = new LinkedHashMap<>();
         Map<String, FollowOn> followOns = new LinkedHashMap<>();
-        Result r = run(base, in, statuses, followOns);
+        Map<String, String> refusals = new LinkedHashMap<>();
+        Result r = run(base, in, statuses, followOns, refusals);
         String detail = r.detail();
         List<String> watched = in.mustSucceed() == null ? List.of() : in.mustSucceed();
         // 규칙이 보지 않는 단계는 거절이 있었을 때만 남긴다. 몇 번째가 거절됐는지는 responses만으로 알 수 없다.
@@ -124,16 +143,18 @@ public final class HttpProbe {
         if (!"OK".equals(r.status())) {
             // 거절된 요청이 돌려줬어야 할 값이 없어 뒤에서 멈추는 일이 많다. 먼저 있었던 거절을 원인 후보로 함께 알린다.
             for (Map.Entry<String, List<Integer>> e : statuses.entrySet()) {
-                if (!watched.contains(e.getKey())) {
+                boolean must = watched.contains(e.getKey());
+                if (!must && !refusals.containsKey(e.getKey())) {
                     continue;
                 }
                 List<Integer> refused = e.getValue().stream().filter(s -> s / 100 != 2).distinct().toList();
                 if (!refused.isEmpty()) {
-                    detail += ". 앞서 성공해야 하는 단계 \"" + e.getKey() + "\"이(가) 거절됐다(응답 " + refused.get(0) + ")";
+                    detail += ". 앞서 " + (must ? "성공해야 하는 " : "") + "단계 \"" + e.getKey() + "\"이(가) 거절됐다(응답 " + refused.get(0) + ")";
                 }
             }
         }
-        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected(), r.answer(), followOns);
+        return new Result(r.status(), detail, r.features(), r.responses(), r.tables(), r.steps(), statuses, r.unexpected(), r.answer(), followOns,
+                "OK".equals(r.status()) ? refusals : Map.of());
     }
 
     /** 거절을 뜻하는 응답. 404와 5xx는 거절이 아니라 고장이나 없는 주소일 수 있어 넣지 않는다(accept와 같은 범위). */
@@ -156,9 +177,11 @@ public final class HttpProbe {
                 : "";
     }
 
-    private static Result run(String base, Input in, Map<String, List<Integer>> statuses, Map<String, FollowOn> followOns) {
+    private static Result run(String base, Input in, Map<String, List<Integer>> statuses, Map<String, FollowOn> followOns,
+            Map<String, String> refusals) {
         List<String> mustSucceed = in.mustSucceed() == null ? List.of() : in.mustSucceed();
         List<String> carryOn = in.carryOn() == null ? List.of() : in.carryOn();
+        boolean compare = Boolean.TRUE.equals(in.compare());
         // 세션 쿠키로 로그인하는 앱도 이어서 부를 수 있게 쿠키를 기억한다(이 실행 안에서만).
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .cookieHandler(new java.net.CookieManager()).build();
@@ -250,13 +273,19 @@ public final class HttpProbe {
                 String cause = !noSuchThing(s) || watched && s == 404 ? null : c.names().stream().map(notMade::get)
                         .filter(before -> before != null && !before.equals(c.step())).findFirst().orElse(null);
                 steps.add(c.method() + " " + c.path() + " -> " + s + (cause == null ? "" : because(cause)));
-                if (s / 100 != 2 && cause == null && !c.accept().contains(s) && !(refusal(s) && (watched || carryOn.contains(c.step())))) {
+                // 네 버전을 견줄 때는 거절에서 멈추지 않는다. 이 버전만 봐서는 입력이 원래 거절되는 것인지 알 수 없다(모든 버전이 똑같이 거절했으면 합쳐서 생긴 일이 아니다).
+                if (s / 100 != 2 && cause == null && !c.accept().contains(s) && !(refusal(s) && (compare || watched || carryOn.contains(c.step())))) {
                     return failed("단계 \"" + c.step() + "\" " + c.method() + " " + c.path() + " 응답 " + s
                             + hint(s), features, steps, new Unexpected(c.step(), s), answer(r, in, saved));
                 }
+                // 규칙이 보는 요청과 브랜치에서 되던 요청의 거절은 전처럼 그 값이 필요한 곳에서 멈춘다. 그 밖의 거절은 값이 필요한 요청만 건너뛴다.
+                boolean open = s / 100 != 2 && cause == null && !c.accept().contains(s);
                 if (s / 100 != 2 && c.save() != null) {
                     c.save().keySet().forEach(name -> notSaved.put(name, new Refused(cause == null ? c.step() : cause, s,
-                            cause != null || c.accept().contains(s))));
+                            !open || !watched && !carryOn.contains(c.step()))));
+                }
+                if (open) {
+                    refusals.computeIfAbsent(c.step(), k -> answer(r, in, saved));
                 }
                 List<Integer> got = statuses.computeIfAbsent(c.step(), k -> new ArrayList<>());
                 got.add(s);
