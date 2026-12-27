@@ -2,8 +2,6 @@
 
 [한국어](PRIVACY.md)
 
-> Draft (updated 2026-12-24), not yet reviewed. This mark is removed once Subin Kim has read and confirmed the text.
-
 MergeGuard is a program that runs on your computer. Its makers run no server, and MergeGuard does not send them your code, your check results or your usage. It collects no usage statistics.
 
 ## What stays on this computer
