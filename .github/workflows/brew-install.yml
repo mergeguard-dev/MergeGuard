@@ -1,0 +1,79 @@
+# 맥에서 Homebrew 포뮬러(packaging/homebrew/mergeguard.rb)로 실제 brew install을 해 본다.
+# tap 저장소가 아직 없으므로 러너 안에 임시 tap을 만들어 포뮬러를 넣는다. 받는 파일은 포뮬러에 적힌 공개 릴리스 묶음이다.
+# 설치 뒤 brew test, mergeguard version, 서버 켜기(프로세스 격리, GitHub의 맥 러너에는 Docker가 없다)까지 본다.
+name: brew-install
+
+on:
+  pull_request:
+    paths:
+      - "packaging/homebrew/**"
+      - ".github/workflows/brew-install.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packaging/homebrew/**"
+      - ".github/workflows/brew-install.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brew-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  brew:
+    name: 맥에서 brew install
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      PORT: "18090"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: 임시 tap에 포뮬러 넣기
+        run: |
+          set -euo pipefail
+          brew --version
+          brew tap-new --no-git mergeguard-dev/local
+          cp packaging/homebrew/mergeguard.rb "$(brew --repository mergeguard-dev/local)/Formula/mergeguard.rb"
+      - name: brew install
+        run: |
+          set -euo pipefail
+          brew install mergeguard-dev/local/mergeguard
+          brew test mergeguard-dev/local/mergeguard
+      - name: 설치한 명령 확인
+        run: |
+          set -euo pipefail
+          want="$(sed -n 's|.*/mergeguard-\([0-9][0-9.]*\)\.tar\.gz".*|\1|p' packaging/homebrew/mergeguard.rb)"
+          got="$(mergeguard version)"
+          echo "포뮬러의 판: $want / 설치된 명령: $got"
+          case "$got" in *"$want"*) ;; *) echo "::error::설치된 판이 포뮬러와 다릅니다"; exit 1 ;; esac
+          command -v mergeguard | grep -q "$(brew --prefix)/bin/mergeguard"
+      - name: 서버 켜기
+        run: |
+          set -euo pipefail
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
+          mkdir -p "$MERGEGUARD_HOME"
+          nohup mergeguard start "--server.port=$PORT" --no-open --mergeguard.isolation=process > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf "http://127.0.0.1:$PORT/api/system" > "$RUNNER_TEMP/system.json"; then
+              cat "$RUNNER_TEMP/system.json"; echo
+              curl -sf "http://127.0.0.1:$PORT/" | grep -qi "<title"
+              echo "### 맥에서 brew install: 통과 ($(mergeguard version))" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/server.log"; exit 1
+      - name: 지우기
+        if: always()
+        run: |
+          mergeguard stop || true
+          brew uninstall mergeguard-dev/local/mergeguard || true
+          brew untap mergeguard-dev/local || true
