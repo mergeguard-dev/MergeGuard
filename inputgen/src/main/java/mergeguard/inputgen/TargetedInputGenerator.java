@@ -178,7 +178,7 @@ public final class TargetedInputGenerator {
         List<Candidate> list = generate(schema, base, hints, k, seed,
                 v -> domain.check(v, Json.MAPPER.writeValueAsString(v)).ok());
         for (int i = 0; i < list.size(); i++) {
-            list.get(i).values().put("caseId", String.format("targeted-%02d", i + 1));
+            list.get(i).values().put("caseId", String.format(java.util.Locale.ROOT, "targeted-%02d", i + 1));
         }
         return list;
     }

@@ -48,7 +48,7 @@ public final class SchemaRandomGenerator {
         ArrayNode arr = Json.MAPPER.createArrayNode();
         for (int i = 1; i <= k; i++) {
             ObjectNode o = arr.addObject();
-            o.put("caseId", String.format("random-%02d", i));
+            o.put("caseId", String.format(java.util.Locale.ROOT, "random-%02d", i));
             o.put("domain", "custom");
             o.set("values", new SchemaRandomGenerator(inputSchema, rng).value(inputSchema, 0));
         }

@@ -27,7 +27,7 @@ public final class RandomInputGenerator {
         SplittableRandom rng = new SplittableRandom(seed);
         ArrayNode arr = Json.MAPPER.createArrayNode();
         for (int i = 1; i <= k; i++) {
-            String caseId = String.format("random-%02d", i);
+            String caseId = String.format(java.util.Locale.ROOT, "random-%02d", i);
             arr.add(domain == Domain.NOTICE ? notice(rng, caseId) : booking(rng, caseId));
         }
         return Json.PRETTY.writeValueAsString(arr) + "\n";
