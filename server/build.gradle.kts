@@ -4,7 +4,9 @@ plugins {
 }
 
 group = "mergeguard"
-version = "0.1.0-SNAPSHOT"
+// 판 번호는 저장소 맨 위 VERSION 파일의 값이다. 아래 의존성의 0.1.0-SNAPSHOT은 저장소 안 라이브러리 모듈의 좌표이고
+// 실행 기록의 ruleVersion에도 적히는 값이라 그대로 둔다.
+version = file("../VERSION").readText().trim()
 
 java {
     toolchain {
