@@ -82,7 +82,8 @@ final class Masker {
     private static final Pattern NOT_A_SECRET = Pattern.compile("(?is)\\s*|null|nil|none|true|false|bearer\\s*|basic\\s*|\\*+|\\[MASKED-\\d+]"
             + "|\\$\\{[\\w.\\-]+(?::-?(?:\\[MASKED-\\d+])?)?}|\\$\\{\\{[^}]*}}|\\$\\w+(?:\\.\\w+)*|\\{\\{[^}]*}}|#\\{[^}]*}[,;]?|\\{[\\w.\\[\\]]*}|/(?:[A-Za-z_\\-{}]+/?)*|[|>][+\\-]?");
 
-    private static final Pattern COMMENT_TAIL = Pattern.compile("\\s+#.*$");
+    /** 빈칸이 이어진 곳은 그 처음에서만 찾기 시작한다. 그러지 않으면 # 없이 빈칸만 긴 줄에서 걸리는 시간이 길이의 제곱으로 는다 */
+    private static final Pattern COMMENT_TAIL = Pattern.compile("(?<!\\s)\\s+#.*$");
     /** 환경 변수의 기본값만 비밀이다. 변수 이름은 연결 파일의 env를 쓰는 데 필요하다 */
     private static final Pattern ENV_DEFAULT = Pattern.compile("(\\$\\{[\\w.\\-]+:-?)([^{}]+)}");
     private static final Pattern CODE = Pattern.compile("(?i).*\\.(?:java|kts?|gradle|groovy|scala|jsx?|tsx?|mjs|cjs|vue|py|go|rb|cs|c|cc|cpp|h|hpp|swift|php|rs|dart)");
