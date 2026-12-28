@@ -83,7 +83,7 @@ public final class ProposalImporter {
         Files.write(dir.resolve("proposal.original.json"), raw);
         List<Path> files = new ArrayList<>();
         for (AcceptedInput in : r.valid()) {
-            Path f = dir.resolve("inputs").resolve(String.format("%02d-%s.json", in.index(), in.caseId()));
+            Path f = dir.resolve("inputs").resolve(String.format(java.util.Locale.ROOT, "%02d-%s.json", in.index(), in.caseId()));
             Files.writeString(f, Json.PRETTY.writeValueAsString(Json.MAPPER.readTree(in.json())) + "\n",
                     StandardCharsets.UTF_8);
             files.add(f);

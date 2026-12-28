@@ -40,7 +40,7 @@ class FormPostGuard extends OncePerRequestFilter {
                 return;
             }
             String type = req.getContentType();
-            boolean json = type != null && type.strip().toLowerCase().startsWith("application/json");
+            boolean json = type != null && type.strip().toLowerCase(java.util.Locale.ROOT).startsWith("application/json");
             boolean body = req.getContentLengthLong() > 0 || req.getHeader("Transfer-Encoding") != null;
             if (!json && (body || type != null)) {
                 refuse(res, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "JSON_REQUIRED", "본문은 Content-Type: application/json 으로 보내야 합니다");

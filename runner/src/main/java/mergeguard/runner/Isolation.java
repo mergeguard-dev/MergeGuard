@@ -206,7 +206,7 @@ interface Isolation {
 
         @Override
         public Outcome execute(String label, Path jar, ProbeCall probe, Path workDir, Path evidenceDir) {
-            String container = "mergeguard-" + label.toLowerCase();
+            String container = "mergeguard-" + label.toLowerCase(java.util.Locale.ROOT);
             List<mergeguard.custom.Adapter.Service> services = probe.services();
             String network = services.isEmpty() ? "none" : container + "-net";
             List<String> started = new ArrayList<>();

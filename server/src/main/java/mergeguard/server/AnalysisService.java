@@ -152,7 +152,7 @@ public class AnalysisService {
                 for (var c : mergeguard.inputgen.TargetedInputGenerator.generate(ad.inputSchema(), base, hints, count, s,
                         v -> CustomProjects.check(ad, envelope(v, "check")).errors().isEmpty())) {
                     list.add(new mergeguard.inputgen.TargetedInputGenerator.Candidate(
-                            envelope(c.values(), String.format("targeted-%02d", list.size() + 1)), c.strategy(), c.title(), c.reason()));
+                            envelope(c.values(), String.format(java.util.Locale.ROOT, "targeted-%02d", list.size() + 1)), c.strategy(), c.title(), c.reason()));
                 }
             } else {
                 mergeguard.inputgen.Domain domain = mergeguard.inputgen.Domain.of(project.domain());
@@ -351,7 +351,7 @@ public class AnalysisService {
             ProjectRegistry.Project p = project(an);
             int i = 0;
             for (Generated g : inputs) {
-                String caseId = String.format("ai-%02d", ++i);
+                String caseId = String.format(java.util.Locale.ROOT, "ai-%02d", ++i);
                 JsonNode input;
                 if (p.custom()) {
                     input = envelope(g.values(), caseId);
@@ -491,7 +491,7 @@ public class AnalysisService {
                 GitReader.Fix fix = git.fix(version(a, "A"), version(a, "B"), changes, message(id, pid));
                 ArrayNode files = f.putArray("files");
                 fix.files().forEach(files::add);
-                f.put("diff", fix.diff()).put("branch", "mergeguard/fix-" + id.substring(id.length() - 4) + "-" + pid.toLowerCase())
+                f.put("diff", fix.diff()).put("branch", "mergeguard/fix-" + id.substring(id.length() - 4) + "-" + pid.toLowerCase(java.util.Locale.ROOT))
                         .put("commit", fix.commit()).put("branchCreated", false);
             }
             try {
@@ -806,7 +806,7 @@ public class AnalysisService {
         try (GitReader git = open(a)) {
             for (String s : List.of("a", "b")) {
                 String ref = a.path("refs").path(s).asString();
-                if (!git.commit("refs/heads/" + ref).equals(Optional.of(version(a, s.toUpperCase())))) {
+                if (!git.commit("refs/heads/" + ref).equals(Optional.of(version(a, s.toUpperCase(java.util.Locale.ROOT))))) {
                     throw new ApiException(HttpStatus.CONFLICT, "BRANCH_MOVED", ref + " 브랜치가 분석한 뒤 바뀌었습니다. 새로 분석하세요");
                 }
             }

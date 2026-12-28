@@ -277,8 +277,8 @@ public final class Main {
         scores.forEach((m, s) -> OUT.printf("  %-9s %2d/%-2d: %d/%d/%-12d %2d/%-2d: %d/%d/%-12d %-10s %s%s%n", m,
                 s.found(), s.conflictCases(), s.found(), s.missed(), s.conflictInconclusive(), s.normalCorrect(),
                 s.normalCases(), s.normalCorrect(), s.falsePositives(), s.normalInconclusive(),
-                s.unexecutableRate() == null ? "해당 없음" : String.format("%.3f", s.unexecutableRate()),
-                s.medianFirstReproductionMs() == null ? "-" : String.format("%.0f (발견 %d건)", s.medianFirstReproductionMs(), s.found()),
+                s.unexecutableRate() == null ? "해당 없음" : String.format(java.util.Locale.ROOT, "%.3f", s.unexecutableRate()),
+                s.medianFirstReproductionMs() == null ? "-" : String.format(java.util.Locale.ROOT, "%.0f (발견 %d건)", s.medianFirstReproductionMs(), s.found()),
                 s.provisional() ? "  [잠정치: 미판정 있음]" : ""));
     }
 

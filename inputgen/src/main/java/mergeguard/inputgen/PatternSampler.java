@@ -17,16 +17,14 @@ final class PatternSampler {
     private static final String DOT = "abcdefghijklmnopqrstuvwxyz0123456789";
 
     private final String p;
-    private final SplittableRandom rng;
     private int i;
 
-    private PatternSampler(String p, SplittableRandom rng) {
+    private PatternSampler(String p) {
         this.p = p;
-        this.rng = rng;
     }
 
     static String sample(String pattern, SplittableRandom rng) {
-        PatternSampler s = new PatternSampler(pattern, rng);
+        PatternSampler s = new PatternSampler(pattern);
         Node n = s.alternation();
         if (s.i != pattern.length()) {
             throw s.unsupported("닫는 괄호가 남는다");
