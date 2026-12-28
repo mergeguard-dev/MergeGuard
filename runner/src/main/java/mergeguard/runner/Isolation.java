@@ -165,6 +165,7 @@ interface Isolation {
                     cp.add("/mg/" + name);
                 }
             }
+            readableByAll(dir);
             return new Docker(digestRef, dir, String.join(":", cp));
         }
 
@@ -229,7 +230,9 @@ interface Isolation {
                     String name = container + "-" + sv.name();
                     List<String> run = new ArrayList<>(List.of("docker", "run", "-d", "--rm", "--pull", "never", "--name", name,
                             "--network", network, "--network-alias", sv.name(), "--memory", "768m", "--cpus", "2",
-                            "--pids-limit", "512", "-e", "TZ=UTC"));
+                            "--pids-limit", "512"));
+                    run.addAll(SERVICE_PRIVILEGES);
+                    run.addAll(List.of("-e", "TZ=UTC"));
                     sv.env().forEach((k, v) -> run.addAll(List.of("-e", k + "=" + v)));
                     run.add(sv.image());
                     Exec.Result up = Exec.run(run, null, Duration.ofSeconds(60));
@@ -244,6 +247,9 @@ interface Isolation {
                 JsonMapper.builder().build().writeValue(in.resolve("probe-input.json").toFile(), probe.input());
                 // 컨테이너 사용자와 무관하게 결과를 쓸 수 있게 한다(임시 폴더, 실행 후 삭제).
                 out.toFile().setWritable(true, false);
+                // 앱은 관리자가 아닌 계정으로 돈다. 넘겨주는 파일은 그 계정이 읽을 수 있어야 한다.
+                readableByAll(in);
+                readableByAll(jar);
 
                 StringBuilder wait = new StringBuilder();
                 for (mergeguard.custom.Adapter.Service sv : services) {
@@ -260,8 +266,9 @@ interface Isolation {
                         + "http://127.0.0.1:8080 /in/probe-input.json /out/probe-result.json";
                 List<String> cmd = new ArrayList<>(List.of("docker", "run", "--rm", "--name", container,
                         "--network", network, "--read-only", "--tmpfs", "/tmp",
-                        "--memory", "768m", "--cpus", "2", "--pids-limit", "512",
-                        "-e", "TZ=UTC"));
+                        "--memory", "768m", "--cpus", "2", "--pids-limit", "512"));
+                cmd.addAll(appPrivileges(containerUser(workDir)));
+                cmd.addAll(List.of("-e", "TZ=UTC"));
                 probe.env().forEach((k, v) -> cmd.addAll(List.of("-e", k + "=" + v)));
                 cmd.addAll(List.of(
                         "-v", jar.toAbsolutePath() + ":/app/app.jar:ro",
@@ -298,6 +305,52 @@ interface Isolation {
                 }
                 if (!services.isEmpty()) {
                     Exec.run(List.of("docker", "network", "rm", network), null, Duration.ofSeconds(30));
+                }
+            }
+        }
+
+        /** 폴더 주인이 관리자이거나 주인을 알 수 없을 때 쓰는 계정(nobody). 이미지에 계정이 없어도 번호로 실행된다. */
+        static final String NOBODY = "65534:65534";
+
+        /**
+         * 함께 띄우는 서비스(DB 등)의 권한. 기본 권한을 모두 빼고, 공식 DB 이미지가 시작할 때 데이터 폴더의 주인을 바꾸고
+         * 전용 계정으로 내려가는 데 쓰는 다섯 가지만 돌려준다. 실행 중에 권한을 새로 얻지 못하게 한다.
+         */
+        static final List<String> SERVICE_PRIVILEGES = List.of("--cap-drop", "ALL",
+                "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
+                "--cap-add", "SETGID", "--cap-add", "SETUID",
+                "--security-opt", "no-new-privileges");
+
+        /** 점검할 앱의 권한: 관리자가 아닌 계정, 리눅스 권한(capability) 없음, 실행 중 권한 상승 금지. */
+        static List<String> appPrivileges(String user) {
+            return List.of("--user", user, "--cap-drop", "ALL", "--security-opt", "no-new-privileges");
+        }
+
+        /**
+         * 앱을 실행할 계정. 작업 폴더 주인의 번호를 쓰면 리눅스에서 넘겨준 파일을 읽고 결과를 쓸 수 있고, 남는 파일도 그 주인의 것이 된다.
+         * 주인이 관리자(0)이거나 번호를 알 수 없으면(윈도우) nobody로 실행한다.
+         */
+        static String containerUser(Path workDir) {
+            try {
+                int uid = (Integer) Files.getAttribute(workDir, "unix:uid");
+                int gid = (Integer) Files.getAttribute(workDir, "unix:gid");
+                return uid > 0 ? uid + ":" + gid : NOBODY;
+            } catch (IOException | RuntimeException e) {
+                return NOBODY;
+            }
+        }
+
+        /** 파일이나 폴더(아래 전부)를 누구나 읽을 수 있게 한다. 권한을 못 바꾸는 파일 시스템에서는 그대로 둔다. */
+        static void readableByAll(Path root) throws IOException {
+            if (!Files.exists(root)) {
+                return;
+            }
+            try (Stream<Path> walk = Files.walk(root)) {
+                for (Path p : (Iterable<Path>) walk::iterator) {
+                    p.toFile().setReadable(true, false);
+                    if (Files.isDirectory(p)) {
+                        p.toFile().setExecutable(true, false);
+                    }
                 }
             }
         }
