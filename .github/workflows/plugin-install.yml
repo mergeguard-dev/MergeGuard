@@ -1,0 +1,72 @@
+# Claude Code 플러그인이 실제 Claude Code에 설치되는지 본다. 로그인이나 AI 호출은 하지 않는다(돈이 들지 않는다).
+# 순서: 목록과 플러그인 폴더 검사(claude plugin validate) → 화면이 안내하는 두 명령 그대로 목록 추가와 설치
+#       → 설치된 플러그인에 슬래시 명령 셋(check, rules, setup)과 MCP 서버가 잡히는지 확인.
+# 슬래시 명령을 실제로 돌려 보는 일(/mergeguard:check 등)은 Claude 계정 로그인이 필요해 여기서는 하지 않는다.
+# 명령이 쓰는 도구와 터미널 명령이 서버에 있는지는 server의 PluginFilesTest가 본다.
+name: plugin-install
+
+on:
+  pull_request:
+    paths:
+      - "plugin/**"
+      - ".github/workflows/plugin-install.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugin/**"
+      - ".github/workflows/plugin-install.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin:
+    name: Claude Code에 플러그인 설치
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 확인해 본 판으로 고정한다. 올릴 때는 이 작업이 통과하는지 본다.
+      CLAUDE_CODE_VERSION: "2.1.358"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Claude Code 받기
+        run: |
+          set -euo pipefail
+          npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          claude --version
+      - name: 목록과 플러그인 폴더 검사
+        run: |
+          set -euo pipefail
+          claude plugin validate plugin
+          claude plugin validate plugin/mergeguard
+      - name: 화면이 안내하는 명령대로 설치
+        run: |
+          set -euo pipefail
+          # 러너의 설정을 건드리지 않게 빈 홈 폴더에서 한다
+          export HOME="$RUNNER_TEMP/claude-home"
+          mkdir -p "$HOME"
+          claude plugin marketplace add "$GITHUB_WORKSPACE/plugin"
+          claude plugin install mergeguard@mergeguard-local
+          claude plugin list | tee "$RUNNER_TEMP/list.txt"
+          grep -q "mergeguard@mergeguard-local" "$RUNNER_TEMP/list.txt"
+          grep -q "enabled" "$RUNNER_TEMP/list.txt"
+          claude plugin details mergeguard@mergeguard-local | tee "$RUNNER_TEMP/details.txt"
+          grep -E "Skills \(3\) +check, rules, setup" "$RUNNER_TEMP/details.txt"
+          grep -E "MCP servers \(1\) +mergeguard" "$RUNNER_TEMP/details.txt"
+          {
+            echo "### Claude Code에 플러그인 설치: 통과"
+            echo
+            echo "- Claude Code $(claude --version)"
+            echo "- 슬래시 명령: /mergeguard:check, /mergeguard:rules, /mergeguard:setup"
+            echo "- 슬래시 명령 실행은 로그인이 필요해 확인하지 않았다"
+          } >> "$GITHUB_STEP_SUMMARY"
