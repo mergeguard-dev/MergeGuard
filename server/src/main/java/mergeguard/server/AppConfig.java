@@ -113,6 +113,16 @@ class AppConfig implements WebMvcConfigurer {
         return new AiAssist(settings, client, analyses, waiting);
     }
 
+    @Bean
+    AiExplain aiExplain(AiSettings settings, AiClient client, AnalysisService analyses, RunService runs) {
+        return new AiExplain(settings, client, analyses, runs);
+    }
+
+    @Bean
+    AiRules aiRules(AiSettings settings, AiClient client, ProjectRegistry projects, CustomProjects custom, AutoSetup setup, RunService runs) {
+        return new AiRules(settings, client, projects, custom, setup, runs);
+    }
+
     /**
      * @param clientId MergeGuard의 GitHub OAuth 앱 Client ID. 비밀 값이 아니다(기기 인증은 client secret을 쓰지 않는다).
      */
