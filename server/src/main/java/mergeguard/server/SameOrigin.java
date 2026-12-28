@@ -36,7 +36,7 @@ class SameOrigin extends OncePerRequestFilter {
             try {
                 String h = URI.create(o).getHost();
                 if (h != null) {
-                    hosts.add(h.toLowerCase());
+                    hosts.add(h.toLowerCase(java.util.Locale.ROOT));
                 }
             } catch (IllegalArgumentException e) {
                 // 주소가 아닌 값은 건너뛴다
@@ -60,7 +60,7 @@ class SameOrigin extends OncePerRequestFilter {
         if (host == null) {
             return "";
         }
-        String h = host.strip().toLowerCase();
+        String h = host.strip().toLowerCase(java.util.Locale.ROOT);
         if (h.startsWith("[")) {
             int end = h.indexOf(']');
             return end < 0 ? "" : h.substring(0, end + 1);

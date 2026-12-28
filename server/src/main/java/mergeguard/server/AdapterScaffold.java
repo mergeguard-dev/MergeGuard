@@ -217,7 +217,7 @@ final class AdapterScaffold {
             }
             String path = join(base, m.group(2) == null ? "" : m.group(2));
             Matcher body = REQUEST_BODY.matcher(src.substring(m.end(), end));
-            found.add(new Endpoint(m.group(1).toUpperCase(), VAR.matcher(path).replaceAll("{$1}"), file,
+            found.add(new Endpoint(m.group(1).toUpperCase(java.util.Locale.ROOT), VAR.matcher(path).replaceAll("{$1}"), file,
                     m.group(2) == null || m.group(2).isEmpty() ? null : m.group(2),
                     body.find() ? (body.group(1) != null ? body.group(1) : body.group(2)) : null));
         }
@@ -245,7 +245,7 @@ final class AdapterScaffold {
             if (e.method().equals("GET") && !hasVar) {
                 observe.addObject().put("name", unique(lastWord(e.path()), names)).put("path", e.path());
             } else if (!e.method().equals("GET")) {
-                ObjectNode s = steps.addObject().put("name", unique(e.method().toLowerCase() + "_" + lastWord(e.path()), names))
+                ObjectNode s = steps.addObject().put("name", unique(e.method().toLowerCase(java.util.Locale.ROOT) + "_" + lastWord(e.path()), names))
                         .put("method", e.method()).put("path", e.path());
                 if (!e.method().equals("DELETE")) {
                     s.putObject("body");
