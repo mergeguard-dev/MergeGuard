@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { ObservedTable, ProjectRule, RuleSet } from '../api/types'
+import type { ObservedTable, ProjectRule, RuleSet, SentenceRuleResult } from '../api/types'
 import { DecisionLine, serviceName } from '../components/Ai'
 import { ActionButton, ErrorBox, Fold } from '../components/ui'
-import { useApi } from '../hooks'
+import { useApi, useAsync } from '../hooks'
+import { href } from '../router'
 
 /** 프로젝트 화면의 규칙 부분: 양식으로 쓰기, 초안 목록과 승인 */
 
@@ -159,7 +160,24 @@ export function RuleForm({
   const [conds, setConds] = useState<Cond[]>(from?.conds ?? [])
   const [err, setErr] = useState<Error | null>(null)
   const [added, setAdded] = useState<string | null>(null)
+  const [byAi, setByAi] = useState<SentenceRuleResult | null>(null)
+  // 연결한 AI가 있을 때만 "문장으로 초안" 버튼을 보인다. 없어도 양식은 그대로 쓴다
+  const [ai] = useAsync(() => (api.getAi && api.draftRuleFromSentence ? api.getAi().catch(() => null) : Promise.resolve(null)), [api])
   if (!api.draftRule) return null
+  const connected = ai.state === 'ready' && ai.data?.connected ? ai.data : null
+  const askAi = async () => {
+    setErr(null)
+    setAdded(null)
+    setByAi(null)
+    try {
+      const res = await api.draftRuleFromSentence!(id, requirement.trim())
+      setByAi(res)
+      onAdded(res.rules)
+      if (res.drafted) setRequirement('')
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
   const set = (k: string) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
   const v = (k: string) => (f[k] ?? '').trim()
   const auto = `RULE_${taken.length + 1}`
@@ -201,6 +219,7 @@ export function RuleForm({
   const save = async () => {
     setErr(null)
     setAdded(null)
+    setByAi(null)
     try {
       const rule = build()
       onAdded(await api.draftRule!(id, requirement.trim(), rule, editing ? true : undefined))
@@ -318,7 +337,7 @@ export function RuleForm({
     </>
   )
   return (
-    <Fold title={editing ? `규칙 ${editing.id} 고치기` : '양식으로 규칙 쓰기'} hint={editing ? '고쳐 넣으면 초안이 됩니다' : 'AI 없이 종류를 고르고 칸을 채웁니다'} open={open || !!editing || !!added || !!err}>
+    <Fold title={editing ? `규칙 ${editing.id} 고치기` : '양식으로 규칙 쓰기'} hint={editing ? '고쳐 넣으면 초안이 됩니다' : 'AI 없이 종류를 고르고 칸을 채웁니다'} open={open || !!editing || !!added || !!err || !!byAi}>
       {editing && (
         <p className="ai-note" role="status">
           <strong>{editing.id}</strong>를 고치는 중입니다. 다시 넣으면 지금 규칙이 이 내용의 초안으로 바뀝니다.
@@ -331,6 +350,48 @@ export function RuleForm({
           <input type="text" value={requirement} maxLength={500} onChange={(e) => setRequirement(e.target.value)} placeholder="예: 결제 금액은 음수가 될 수 없다" aria-label="지켜야 할 것" />
           <small className="dim">한 문장으로 적습니다. 규칙의 제목이 됩니다.</small>
         </label>
+        {!editing && api.draftRuleFromSentence && (
+          <div className="rule-field rule-ai" aria-label="문장으로 AI에게 초안 맡기기">
+            {connected ? (
+              <>
+                <ActionButton
+                  run={askAi}
+                  busyLabel={connected.provider === 'local' ? 'AI가 쓰는 중… 이 PC의 모델은 몇 분 걸릴 수 있습니다' : 'AI가 쓰는 중…'}
+                  className="btn"
+                  disabled={!requirement.trim()}
+                  title={requirement.trim() ? undefined : '위에 지켜야 할 것을 한 문장으로 먼저 적어 주세요'}
+                >
+                  이 문장으로 AI에게 초안 맡기기
+                </ActionButton>
+                <small className="dim">
+                  아래 칸을 채우는 대신 위 문장을 {connected.title ?? serviceName(connected.provider ?? '')}에 보내 규칙 초안을 받습니다. 문장과 함께 연결 파일의 요청 이름과 주소, 표 이름, 입력 형식, 연결 시험이나 점검에서 본 필드 이름이 갑니다. 소스
+                  코드와 행의 값은 보내지 않습니다. 받은 초안은 위 목록에 들어가고, 승인하기 전에는 판정에 쓰이지 않습니다.
+                </small>
+              </>
+            ) : (
+              <small className="dim">
+                <a href={href('/settings')}>AI를 연결하면</a> 아래 칸을 채우지 않고 문장만으로 초안을 받을 수 있습니다. 연결하지 않아도 아래 양식으로 모든 규칙을 쓸 수 있습니다.
+              </small>
+            )}
+          </div>
+        )}
+        {byAi && (
+          <div className="rule-field rule-ai-result" role="status">
+            {byAi.drafted ? (
+              <p className="ai-note">
+                <span className="ai-tag">AI가 쓴 초안</span> <code className="rule-id">{byAi.drafted.id}</code>를 넣었습니다. 검사 방법: {byAi.drafted.readable} 위 목록에서 이 문장이 적은 요구사항과 같은 뜻인지 읽어 보고 승인하거나 거절하세요.
+                {byAi.note && <span className="ai-basis">AI의 메모: {byAi.note}</span>}
+              </p>
+            ) : (
+              <p className="af-warn">AI가 이 문장을 규칙으로 옮기지 못했습니다. {byAi.note} 아래 양식으로 직접 쓸 수 있습니다.</p>
+            )}
+            {byAi.warnings.map((w) => (
+              <p className="af-warn" role="alert" key={w}>
+                {w}
+              </p>
+            ))}
+          </div>
+        )}
         <label className="rule-field">
           <span>종류</span>
           <select value={kind} onChange={(e) => setKind(e.target.value as RuleKind)} aria-label="규칙 종류">

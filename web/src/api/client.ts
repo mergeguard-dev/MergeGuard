@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
+import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, SentenceRuleResult, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
 import type { AdapterScanResult } from '../model/adapterForm'
 
 /**
@@ -57,6 +57,11 @@ export interface MergeGuardApi {
   /** 이 실행과 연결된 분석. 연결이 없으면 null */
   getRunAi(runId: string): Promise<Analysis | null>
   getProject(id: string): Promise<ProjectDetail | null>
+  /**
+   * 연결한 AI에게 이 점검의 위반 하나의 원인을 묻는다. 답이 올 때까지 기다리고, 설명이 붙은 분석을 돌려준다.
+   * 판정은 바뀌지 않는다. rule을 빼면 첫 위반 (API v1.15)
+   */
+  explainRun?(runId: string, rule?: string, subjectId?: string): Promise<Analysis>
   getRules(id: string): Promise<RuleSet | null>
   /** pending은 내린 결정의 취소다. 초안으로 돌아가 판정에서 빠진다 (API v1.10) */
   decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected' | 'pending', note?: string): Promise<RuleSet>
@@ -89,6 +94,10 @@ export interface MergeGuardApi {
   draftRule?(id: string, requirement: string, rule: Record<string, unknown>, replace?: boolean): Promise<RuleSet>
   /** 저장소의 규칙 파일(mergeguard/rules.json)에서 아직 없는 규칙을 초안으로 넣는다. 승인은 따로 한다 (API v1.11) */
   draftRepoRules?(id: string): Promise<{ rules: RuleSet; refused: { id: string | null; reason: string }[] }>
+  /**
+   * 문장으로 적은 "지켜야 할 것"을 연결한 AI가 규칙 초안으로 옮긴다. 승인은 따로 한다. drafted가 null이면 규칙으로 옮기지 못한 것이다 (API v1.15)
+   */
+  draftRuleFromSentence?(id: string, requirement: string): Promise<SentenceRuleResult>
   /** 자동 준비의 진행 상태. 지원하지 않는 서버면 null */
   getSetup?(id: string): Promise<SetupState | null>
   /** 연결한 AI에게 연결 파일 초안과 규칙 후보를 맡긴다. 소스 일부가 그 AI로 나가고 두 브랜치가 이 PC에서 빌드된다 */
