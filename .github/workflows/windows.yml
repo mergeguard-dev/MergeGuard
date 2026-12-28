@@ -15,6 +15,7 @@ on:
       - ".gitattributes"
       - "tools/e2e-noai.sh"
       - "tools/e2e-stop.ps1"
+      - "web/scripts/screens-check.mjs"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -390,6 +391,29 @@ jobs:
           tools/e2e-noai.sh "$MERGEGUARD_URL" https://github.com/mergeguard-lab/stockroom \
             lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
             main feature/cancel-order feature/deferred-stock VIOLATION
+
+      # 위에서 점검을 끝낸 18080 서버의 화면을 윈도우의 Edge로 열어 본다(첫 화면, 프로젝트, 결과, 사용법, 도움말).
+      # 화면이 뜨는지, 결과 화면에 판정 글이 한글 그대로 나오는지 보고, 찍은 화면을 결과물로 남긴다. 아무것도 바꾸지 않는다.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: 윈도우의 Edge로 화면 열어 보기
+        shell: bash
+        working-directory: web
+        env:
+          E2E_CHANNEL: msedge
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node scripts/screens-check.mjs "$MERGEGUARD_URL" "합치면 안 됩니다" "$RUNNER_TEMP/screens"
+      - name: 윈도우에서 찍은 화면 남기기
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+          retention-days: 7
 
       # 돌던 점검을 취소하고, 점검 도중에 mergeguard stop으로 서버를 끈다. 앱, 실행기, 임시 폴더가 남지 않고 까닭이 바르게 적혀야 한다.
       # 다른 Java 프로그램의 번호가 적혀 있으면 끄지 않는 것도 본다. 위의 두 서버와 섞이지 않게 작업 폴더를 따로 쓴다.
