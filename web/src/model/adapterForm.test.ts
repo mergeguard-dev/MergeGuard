@@ -24,6 +24,16 @@ describe('찾은 주소로 연결 파일 채우기', () => {
     expect(problems(addObserve(d, list))).toEqual([])
   })
 
+  it('만들기 요청은 나중에 넣어도 이미 만든 것을 가리키는 요청보다 앞에 들어간다', () => {
+    const d = addStep(addStep(emptyDoc(), cancel), post)
+    expect((d.steps as Record<string, unknown>[]).map((s) => s.name)).toEqual(['post_products', 'post_cancel'])
+    // 만들기 요청끼리, 가리키는 요청끼리는 넣은 순서 그대로다
+    const orders: ScannedEndpoint = { ...post, path: '/api/orders', body: [{ name: 'productId', kind: 'string' }] }
+    const confirm: ScannedEndpoint = { ...cancel, path: '/api/orders/{id}/confirm', body: [], feature: null }
+    const all = [cancel, post, confirm, orders].reduce(addStep, emptyDoc())
+    expect((all.steps as Record<string, unknown>[]).map((s) => s.path)).toEqual(['/api/products', '/api/orders', '/api/products/{productId}/cancel', '/api/orders/{orderId}/confirm'])
+  })
+
   it('같은 이름인데 종류가 다른 필드는 다른 입력으로 만든다', () => {
     const other: ScannedEndpoint = { ...post, path: '/api/x', body: [{ name: 'productId', kind: 'integer' }] }
     const d = addStep(addStep(emptyDoc(), post), other)

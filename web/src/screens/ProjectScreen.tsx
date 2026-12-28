@@ -417,7 +417,8 @@ function Origin({ id, origin, d, onDone }: { id: string; origin: string; d: Proj
 }
 
 /**
- * 내 저장소를 연결하는 순서. 저장소 경로는 화면에서 받지 않으므로 이 컴퓨터의 터미널과 Claude Code에서 한다.
+ * 내 저장소를 연결하는 순서. 저장소 경로는 화면에서 받지 않으므로 등록만 이 컴퓨터의 터미널에서 하고, 나머지는 화면 양식으로 잇는다.
+ * Claude Code 플러그인은 같은 일을 맡기는 다른 길로 뒤에 둔다.
  * 서버가 자기 위치를 알려 주면(API v1.3 /api/system) 그대로 붙여 넣을 수 있는 명령을 보여 준다.
  */
 export function RegisterHelp({ supported }: { supported: boolean }) {
@@ -436,23 +437,25 @@ export function RegisterHelp({ supported }: { supported: boolean }) {
       <p>Spring Boot 저장소면 됩니다(Gradle 또는 Maven). 저장소 코드는 바꾸지 않고, 등록하면 이 목록에 나타납니다.</p>
       <ol className="steps">
         <li>
-          <strong>Claude Code 안에서 MergeGuard 플러그인 설치</strong> <span className="dim">처음 한 번</span>
-          <CommandLine text={`/plugin marketplace add ${s?.plugin ?? '<MergeGuard 폴더>/plugin'}`} />
-          <CommandLine text="/plugin install mergeguard@mergeguard-local" />
+          <strong>저장소 폴더에서 등록</strong> <span className="dim">터미널</span>
+          <CommandLine text={`${cli} register`} />
+          <span className="dim">연결 파일이 없어도 됩니다. 등록하면 이 목록에 나타납니다.</span>
         </li>
         <li>
-          <strong>내 저장소에서 Claude Code를 열고 입력</strong>
-          <CommandLine text="/mergeguard:setup" />
-          <span className="dim">Claude가 API와 두 브랜치를 읽고 연결 파일을 만들어 등록하고, 한 브랜치를 실제로 띄워 연결을 확인합니다.</span>
+          <strong>이 화면에서 프로젝트를 열어 연결 채우기</strong>
+          <span className="dim">소스에서 찾은 주소를 골라 넣는 양식이 나옵니다. AI를 연결했다면 "AI로 자동 준비"에 맡길 수도 있습니다. 저장하면 한 브랜치를 실제로 띄워 연결을 시험합니다.</span>
         </li>
         <li>
-          <strong>지켜야 할 규칙을 말로 적기</strong>
-          <CommandLine text="/mergeguard:rules 재고는 입고한 수량보다 많아질 수 없다" />
-          <span className="dim">Claude가 초안을 쓰고, 이 화면에서 읽고 승인한 규칙만 판정에 씁니다. 규칙을 직접 썼다면 mergeguard draft-rule로 넣습니다.</span>
+          <strong>지켜야 할 규칙을 적고 승인</strong>
+          <span className="dim">프로젝트 화면의 규칙 양식으로 씁니다. 읽고 승인한 규칙만 판정에 씁니다.</span>
         </li>
       </ol>
-      <p className="dim">연결 파일을 직접 썼다면 저장소 폴더에서 등록하고 연결을 시험합니다.</p>
-      <CommandLine text={`${cli} register`} />
+      <p className="dim">Claude Code를 쓴다면 플러그인으로 같은 일을 맡길 수 있습니다. Claude Code 안에서 한 번 설치한 뒤 내 저장소에서 입력합니다.</p>
+      <CommandLine text={`/plugin marketplace add ${s?.plugin ?? '<MergeGuard 폴더>/plugin'}`} />
+      <CommandLine text="/plugin install mergeguard@mergeguard-local" />
+      <CommandLine text="/mergeguard:setup" />
+      <CommandLine text="/mergeguard:rules 재고는 입고한 수량보다 많아질 수 없다" />
+      <p className="dim">연결 파일을 직접 썼다면 등록한 뒤 터미널에서도 연결을 시험할 수 있습니다.</p>
       <CommandLine text={`${cli} try <프로젝트 ID> <브랜치>`} />
     </div>
   )

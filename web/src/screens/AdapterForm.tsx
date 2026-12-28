@@ -196,7 +196,7 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
         </p>
       )}
       {found.length > 0 && (
-        <Section title="저장소에서 찾은 주소" count={found.length} help={`브랜치 ${everywhere}개의 소스를 글자로 읽어 찾았습니다(실행하지 않습니다). 넣으면 아래 칸들이 함께 채워집니다. 점검할 두 브랜치가 바꾼 기능을 거치는 요청부터 넣으세요.`}>
+        <Section title="저장소에서 찾은 주소" count={found.length} help={`브랜치 ${everywhere}개의 소스를 글자로 읽어 찾았습니다(실행하지 않습니다). 넣으면 아래 칸들이 함께 채워집니다. 만들기 요청(주소에 {이름}이 없는 것)은 취소나 확정처럼 이미 만든 것을 가리키는 요청보다 앞에 들어갑니다. 점검할 두 브랜치가 바꾼 기능을 거치는 요청부터 넣으세요.`}>
           {scan?.truncated && <p className="dim">브랜치가 많아 앞의 {everywhere}개만 읽었습니다.</p>}
           {fillable(doc, found) > 0 && (
             <p className="af-warn" role="status">

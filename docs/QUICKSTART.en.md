@@ -95,7 +95,9 @@ The first screen shows only your own repositories. Examples are behind the "ì˜ˆì
 
 ### Register a repository that is on this computer
 
-Open Claude Code in your repository and type `/mergeguard:setup`. Claude reads the API and the two branches, writes the connection file, registers the project, and really starts one branch to confirm the connection. You can also write it yourself.
+Run `mergeguard register` in the repository folder. It registers the project even without a connection file, and you fill in the connection with the form on the project screen. When you add addresses found by the form, create requests (no `{name}` in the address) go before requests such as cancel or confirm.
+
+If you use Claude Code, open it in your repository and type `/mergeguard:setup`. Claude reads the API and the two branches, writes the connection file, registers the project, and really starts one branch to confirm the connection. You can also write it yourself.
 
 If you start without Claude Code, first create a skeleton in the repository folder. It finds the JSON API addresses in the source (`@GetMapping` and the like in `@RestController`), writes `mergeguard/adapter.json`, and tells you what to edit. It reads the source as text only and does not build or run anything, and it does not overwrite an existing file. The skeleton's request bodies and example input are empty; fill them in using the table below.
 
