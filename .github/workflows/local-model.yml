@@ -1,6 +1,7 @@
 # 이 PC의 무료 모델 기능을 진짜 Ollama와 진짜 작은 모델로 확인한다.
 # Ollama(약 1.8GB)와 모델(약 1GB)을 내려받고, 작은 모델의 답은 돌릴 때마다 달라서 세 번에 한 번쯤 쓸 수 있는 제안이 하나도 안 나온다.
-# 그래서 평소 PR에서는 돌지 않는다. 직접 실행할 때와 이 파일 자체를 바꿀 때만 돈다.
+# 그래서 평소 PR에서는 돌지 않는다. 직접 실행할 때와 이 파일, 이 테스트, 원인 묻기와 규칙 초안 코드를 바꿀 때만 돈다.
+# 원인 묻기와 문장으로 쓰는 규칙 초안은 끝까지 도는지만 합격 조건이고, 모델이 형식을 못 맞춘 것은 결과 줄에 그대로 적는다.
 # 앱이 모델을 실제로 내려받는지 보는 것이 목적이라 모델은 캐시하지 않는다.
 name: local-model
 
@@ -9,6 +10,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/local-model.yml
+      - server/src/main/java/mergeguard/server/AiExplain.java
+      - server/src/main/java/mergeguard/server/AiRules.java
+      - server/src/test/java/mergeguard/server/LocalModelLiveTest.java
 
 permissions:
   contents: read
@@ -21,7 +25,7 @@ jobs:
   live:
     name: 무료 모델로 끝까지
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -50,7 +54,7 @@ jobs:
           done
           tail -5 "$RUNNER_TEMP/ollama.log" 2>/dev/null || true
           curl -fsS http://127.0.0.1:11434/api/version
-      - name: 모델 받기, 연결, 시험 상황 제안
+      - name: 모델 받기, 연결, 시험 상황 제안, 원인 묻기, 규칙 초안
         working-directory: server
         env:
           MERGEGUARD_LIVE_OLLAMA: "1"
