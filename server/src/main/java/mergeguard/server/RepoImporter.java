@@ -180,7 +180,8 @@ public final class RepoImporter {
             n = old;
             skeletonSha = old.path("skeletonSha").isString() ? old.path("skeletonSha").asString() : null;
         }
-        if (Files.isRegularFile(inRepo)) {
+        // 규칙 파일(RepoRules)과 같이 보통 파일일 때만 가져온다
+        if (Files.isRegularFile(inRepo, java.nio.file.LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(inRepo.getParent())) {
             // 저장소가 연결 파일을 갖고 있으면 그것이 기준이다. 받을 때마다 다시 가져온다.
             Files.copy(inRepo, kept, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             ParseResult<Adapter> a = Adapter.parse(Files.readString(kept));
