@@ -885,3 +885,6 @@ table.data td { font-family: var(--mono); }
   .howto { grid-template-columns: minmax(0, 1fr); }
   .howto-view { position: static; order: -1; }
 }
+.rule-form > .rule-ai, .rule-form > .rule-ai-result { grid-column: 1 / -1; font-weight: 400; align-items: flex-start; }
+.ask-cause { display: flex; flex-direction: column; gap: var(--s2); }
+.ask-cause p { margin: 0; }

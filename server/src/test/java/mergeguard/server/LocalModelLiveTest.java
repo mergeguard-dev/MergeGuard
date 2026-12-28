@@ -26,7 +26,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 진짜 Ollama와 진짜 작은 모델로 처음부터 끝까지 해 본다: 모델 받기, 연결, 연결 시험, 시험 상황 제안.
+ * 진짜 Ollama와 진짜 작은 모델로 처음부터 끝까지 해 본다: 모델 받기, 연결, 연결 시험, 시험 상황 제안,
+ * 위반 원인 묻기, 문장으로 쓰는 규칙 초안.
  * 모델을 1GB쯤 내려받으므로 평소 테스트에서는 돌지 않고, GitHub Actions의 local-model 작업에서만 돈다
  * (환경 변수 MERGEGUARD_LIVE_OLLAMA=1, Ollama가 127.0.0.1:11434에 켜져 있어야 한다).
  */
@@ -62,6 +63,8 @@ class LocalModelLiveTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired
     Environment env;
+    @Autowired
+    FakeRunner fake;
     final HttpClient http = HttpClient.newHttpClient();
 
     String base() {
@@ -135,6 +138,75 @@ class LocalModelLiveTest {
         assertEquals("done", a.path("status").asString(), "작은 모델의 답을 읽지 못했다: " + a.path("error"));
         assertEquals("local", a.path("engine").path("tool").asString());
         assertTrue(valid >= 1, "형식을 지킨 제안이 하나도 없다: " + a);
+
+        // 4. 문장으로 적은 요구사항을 규칙 초안으로 옮기게 한다. 작은 모델이 형식을 못 맞추면 서버가 넣지 않고 AI_FAILED로 답한다.
+        //    여기서 보는 것은 끝까지 도는지와, 넣었다면 승인 대기로 들어가는지다. 품질은 기록만 한다.
+        HttpResponse<String> drafted = post("/api/projects/" + project + "/rules/from-sentence", "{\"requirement\":\"결제 금액은 음수가 되면 안 된다\"}");
+        JsonNode d = JSON.readTree(drafted.body());
+        System.out.println("LIVE-RESULT rule-draft http=" + drafted.statusCode() + " drafted=" + d.path("drafted").path("id").asString("-") + " error=" + d.path("error").asString("-"));
+        System.out.println("LIVE-RULE " + drafted.body());
+        assertTrue(drafted.statusCode() == 200 || "AI_FAILED".equals(d.path("error").asString()), drafted.body());
+        if (drafted.statusCode() == 200 && d.path("drafted").isObject()) {
+            String ruleId = d.path("drafted").path("id").asString();
+            for (JsonNode rule : d.path("rules").path("rules")) {
+                if (ruleId.equals(rule.path("id").asString())) {
+                    assertEquals("pending", rule.path("decision").path("status").asString(), "AI는 승인하지 못한다");
+                    assertEquals("local", rule.path("draftedBy").path("tool").asString());
+                }
+            }
+        }
+
+        // 5. 위반이 난 점검의 원인을 묻는다. 규칙은 사람이 쓴 것을 승인해 쓰고, 실행기는 가짜라 위반 기록은 정해져 있다.
+        String rule = "{\"id\":\"LIVE_PAYABLE_NOT_NEGATIVE\",\"title\":\"결제 금액은 0 이상\",\"type\":\"each\",\"table\":\"orders\",\"subject\":[\"id\"],\"field\":\"payable\",\"op\":\">=\",\"right\":0}";
+        call("POST", "/api/projects/" + project + "/rules", "{\"requirement\":\"결제 금액은 0 이상\",\"rule\":" + rule + "}");
+        call("POST", "/api/projects/" + project + "/rules/LIVE_PAYABLE_NOT_NEGATIVE/decision", "{\"decision\":\"adopted\"}");
+        fake.recordVersions = java.util.Map.of("A", head(repo, "feature/coupon"), "B", head(repo, "feature/point"));
+        String input = "{\"caseId\":\"live-1\",\"domain\":\"custom\",\"values\":{\"orders\":[{\"id\":\"O1\",\"price\":10000,\"coupon\":7000,\"points\":4000}]}}";
+        String run = call("POST", "/api/runs", "{\"projectId\":\"" + project + "\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"input\":" + input + "}").path("runId").asString();
+        JsonNode ran = call("GET", "/api/runs/" + run, null);
+        until = System.currentTimeMillis() + 60_000;
+        while (System.currentTimeMillis() < until && !"done".equals(ran.path("status").asString())) {
+            Thread.sleep(200);
+            ran = call("GET", "/api/runs/" + run, null);
+        }
+        assertEquals("done", ran.path("status").asString());
+        assertTrue(ran.path("violations").size() > 0, "가짜 실행기의 기록에는 위반이 있어야 한다: " + ran);
+        HttpResponse<String> explained = post("/api/runs/" + run + "/ai/explain", "{}");
+        JsonNode x = JSON.readTree(explained.body());
+        int verified = 0;
+        int unverified = 0;
+        String check = "-";
+        if (explained.statusCode() == 200) {
+            JsonNode p = x.path("proposals").get(x.path("proposals").size() - 1);
+            assertEquals("explanation", p.path("type").asString(), explained.body());
+            assertEquals("pending", p.path("decision").path("status").asString(), "받아들일지는 사람이 정한다");
+            assertEquals("local", p.path("engine").path("tool").asString());
+            check = p.path("check").path("status").asString();
+            for (JsonNode e : p.path("explanation").path("evidence")) {
+                if (e.path("verified").asBoolean()) {
+                    verified++;
+                } else {
+                    unverified++;
+                }
+            }
+        }
+        System.out.println("LIVE-RESULT explain http=" + explained.statusCode() + " check=" + check + " evidenceVerified=" + verified + " evidenceNotVerified=" + unverified + " error=" + x.path("error").asString("-"));
+        System.out.println("LIVE-EXPLAIN " + explained.body());
+        assertTrue(explained.statusCode() == 200 || "AI_FAILED".equals(x.path("error").asString()), explained.body());
+        JsonNode after = call("GET", "/api/runs/" + run, null);
+        assertEquals(ran.path("outcome"), after.path("outcome"), "판정은 실행 결과 그대로");
+        assertEquals(ran.path("violations"), after.path("violations"));
+    }
+
+    /** 실패해도 답을 그대로 돌려주는 화면 요청 */
+    HttpResponse<String> post(String path, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base() + path)).header("Content-Type", "application/json").header("Origin", base())
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    static String head(Path repo, String branch) throws Exception {
+        Process p = new ProcessBuilder("git", "rev-parse", "refs/heads/" + branch).directory(repo.toFile()).start();
+        return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
     }
 
 }

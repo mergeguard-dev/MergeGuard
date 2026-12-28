@@ -375,6 +375,8 @@ export interface Proposal {
 
 export interface Analysis {
   id: string
+  /** 누가 요청했는지. "explain"은 사람이 고른 입력으로 한 점검에 원인만 물어 생긴 기록이다 (API v1.15) */
+  requestedBy?: string | null
   status: 'requested' | 'in_progress' | 'done' | 'failed'
   error: RunError | null
   projectId: string
@@ -467,6 +469,17 @@ export interface RuleSet {
   editable: boolean
   ruleVersion: string | null
   rules: ProjectRule[]
+}
+
+/** 문장으로 적은 요구사항을 연결한 AI가 규칙 초안으로 옮긴 결과 (API v1.15) */
+export interface SentenceRuleResult {
+  rules: RuleSet
+  /** 넣은 초안. 규칙으로 옮기지 못했으면 null */
+  drafted: { id: string; readable: string } | null
+  /** AI가 적은 메모: 규칙이 무엇을 보고 무엇을 못 보는지, 또는 왜 옮기지 못했는지 */
+  note: string | null
+  /** 서버가 확인하다 본 것(연결 시험에서 본 표에 없는 필드 등) */
+  warnings: string[]
 }
 
 /** 화면에서 누른 연결 시험의 상태 (API v1.9). AI를 부르지 않는다 */

@@ -30,6 +30,8 @@ final class FakeRunner implements RunnerLauncher {
     volatile Mode mode = Mode.NORMAL;
     /** 기록에 적을 격리 방식을 정해 둔다(예전에 약한 격리로 돌았던 실행을 흉내 낼 때). null이면 받은 대로 적는다 */
     volatile String recordIsolation;
+    /** 기록에 적을 A와 B의 커밋. 실제 저장소의 커밋과 같아야 하는 테스트에서만 채운다. null이면 고정된 가짜 값 */
+    volatile java.util.Map<String, String> recordVersions;
     volatile CountDownLatch release = new CountDownLatch(0);
     /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
     volatile CountDownLatch blocked = new CountDownLatch(1);
@@ -39,6 +41,7 @@ final class FakeRunner implements RunnerLauncher {
     void reset() {
         calls.clear();
         recordIsolation = null;
+        recordVersions = null;
         cleanupExit = 0;
         mode = Mode.NORMAL;
         release.countDown();
@@ -105,6 +108,10 @@ final class FakeRunner implements RunnerLauncher {
             rec.put("kind", args.contains("--fixed") ? "fixed-recheck" : "run");
             ObjectNode v = rec.putObject("versions");
             v.put("A", "a".repeat(40)).put("B", "b".repeat(40)).put("BASE", "0".repeat(40)).put("MERGED", "m".repeat(40));
+            java.util.Map<String, String> real = recordVersions;
+            if (real != null) {
+                real.forEach(v::put);
+            }
             if (args.contains("--fixed")) {
                 v.put("FIXED", "f".repeat(40));
             }

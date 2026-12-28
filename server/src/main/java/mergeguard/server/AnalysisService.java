@@ -381,10 +381,15 @@ public class AnalysisService {
     }
 
     public ObjectNode explain(String id, JsonNode body, String model, UnaryOperator<JsonNode> reveal) {
+        return explain(id, body, engine(model), reveal);
+    }
+
+    /** @param engine 설명을 쓴 쪽. 화면에서 연결한 AI면 {tool: 서비스, model} */
+    public ObjectNode explain(String id, JsonNode body, ObjectNode engine, UnaryOperator<JsonNode> reveal) {
         ObjectNode[] out = new ObjectNode[1];
         store.update(id, a -> {
             RunJob job = linkedRun(a, str(body, "runId"));
-            ObjectNode n = proposal(a, "explanation", body, model);
+            ObjectNode n = proposal(a, "explanation", body, engine);
             ObjectNode x = JSON.createObjectNode();
             x.put("runId", job.runId()).put("rule", str(body, "rule")).put("subjectId", str(body, "subjectId"));
             x.put("cause", text(str(body, "cause"), "cause", 4000));
@@ -413,6 +418,64 @@ public class AnalysisService {
             out[0] = n.deepCopy();
         });
         return out[0];
+    }
+
+    /**
+     * 끝난 점검과 이어진 분석의 id. 사람이 고른 입력으로 돌려 분석이 없는 점검이면, 그 점검의 커밋으로 분석 기록을 새로 만들어 잇는다.
+     * 연결한 AI가 원인을 설명할 때 근거를 확인할 커밋과 실행 기록이 한 곳에 묶여야 하기 때문이다.
+     * 그 사이 브랜치가 바뀌었으면 만들지 않는다(다른 코드를 근거로 삼게 된다).
+     *
+     * @param engine 이 기록을 만들게 한 쪽(연결한 AI)
+     */
+    public String forRunOrNew(RunJob job, ObjectNode engine) {
+        Optional<AnalysisStore.Link> linked = runs.link(job);
+        if (linked.isPresent()) {
+            return linked.get().analysisId();
+        }
+        if (job.status() != RunStatus.DONE) {
+            throw new ApiException(HttpStatus.CONFLICT, "RUN_NOT_DONE", "끝난 점검만 물을 수 있습니다");
+        }
+        JsonNode input;
+        try {
+            input = JSON.readTree(Files.readAllBytes(runs.inputFile(job)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Object ran = runs.detail(job).get("versions");
+        synchronized (store) {
+            // 기다리는 사이 다른 요청이 먼저 이었을 수 있다
+            linked = runs.link(job);
+            if (linked.isPresent()) {
+                return linked.get().analysisId();
+            }
+            ObjectNode made = request(job.projectId(), job.refs().a(), job.refs().b(), "explain");
+            String id = made.get("id").asString();
+            for (String side : List.of("A", "B")) {
+                Object sha = ran instanceof Map<?, ?> m ? m.get(side) : null;
+                if (sha == null || !sha.equals(version(made, side))) {
+                    store.delete(id);
+                    throw new ApiException(HttpStatus.CONFLICT, "BRANCH_MOVED",
+                            "이 점검 뒤에 브랜치가 바뀌어 그때의 코드로 설명할 수 없습니다. 다시 점검한 뒤에 물어 주세요");
+                }
+            }
+            store.update(id, an -> {
+                an.set("engine", engine.deepCopy());
+                an.put("status", "done").put("startedAt", Instant.now().toString());
+                ObjectNode src = JSON.createObjectNode().put("title", "직접 고른 시험 상황").put("reason", "사람이 화면에서 고른 입력으로 점검했습니다.");
+                ObjectNode n = proposal(an, "input", src, JSON.createObjectNode().put("tool", "screen").putNull("model"));
+                n.set("input", input);
+                check(n, List.of());
+                ((ArrayNode) n.get("runIds")).add(job.runId());
+                settle(an, n, new Decision("adopted", null, "run", job.runId() + " 실행"));
+                ObjectNode ai = JSON.createObjectNode();
+                ai.put("summary", "사람이 고른 입력으로 한 점검입니다. 시험 상황은 AI가 만들지 않았고, 위반의 원인만 AI에게 물었습니다.");
+                ai.putArray("changes");
+                ai.putArray("interactions");
+                an.set("ai", ai);
+                finish(an);
+            });
+            return id;
+        }
     }
 
     public ObjectNode proposeFix(String id, JsonNode body, String model) {

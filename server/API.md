@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.14)
+# MergeGuard 실행 서버 API (v1.15)
+
+v1.15 (2026-12-28): 화면에서 연결한 AI에게 위반의 원인을 묻기(`POST /api/runs/{runId}/ai/explain`)와 문장으로 규칙 초안 받기(`POST /api/projects/{id}/rules/from-sentence`). Analysis에 `requestedBy`. 맨 아래 "연결한 AI에게 묻기 (v1.15)" 참고.
 
 v1.14 (2026-12-26): 실행 상세의 `record.refusedEverywhere`(그 요청을 받은 모든 버전이 똑같이 거절한 요청). 이런 요청 때문에 `ENVIRONMENT_ERROR`로 끝나던 점검이 끝까지 판정된다. 여러 모듈 프로젝트의 `teamTests`가 모듈 폴더의 보고서를 더한다.
 
@@ -605,3 +607,28 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 ### 돌고 있는 버전의 단계 `progressStage`
 
 RunDetail에 `progressStage`가 생겼다. `running`일 때만 값이 있고(그 외 `null`), `progress`가 `running`인 버전만 담는다. 예 `{"A":"build"}`. 값: `build`(빌드와 팀 테스트 중), `run`(앱을 띄워 요청을 보내고 관측하는 중). 그 버전 폴더에 `app.log`나 `container.log`가 생겼는지로 추정한 값이다.
+
+## 연결한 AI에게 묻기 (v1.15)
+
+Claude Code 플러그인의 `explain_result`, `draft_rules`와 같은 일을 화면에서 연결한 AI(키, 이 PC의 모델)로 한다. 둘 다 저장된 키로 바깥 서비스를 부르므로 이 서버의 화면에서 보낸 것만 받는다(`Origin`이 없으면 403 `FORBIDDEN_ORIGIN`). AI를 연결하지 않았으면 409 `AI_NOT_CONNECTED`. 답이 올 때까지 응답을 붙잡는다(이 PC의 모델은 몇 분, 끝은 `mergeguard.ai-timeout`). 보내기 전에 비밀 값으로 보이는 것을 가린다. 무엇이 나가는지는 `docs/PRIVACY.md`.
+
+### 위반의 원인 묻기
+
+`POST /api/runs/{runId}/ai/explain` 본문 `{}` 또는 `{"rule", "subjectId"}` → 200 `Analysis`.
+
+- 끝난 점검(`done`)의 위반 하나를 묻는다. 본문을 비우면 첫 위반이다. 어느 위반인지는 AI의 답이 아니라 실행 기록에서 정한다.
+- AI의 답 `{cause, evidence}`는 `type: "explanation"` 제안으로 붙는다. 근거는 Claude Code가 낸 설명과 같은 검사를 거친다: 코드 인용은 고정된 커밋의 그 파일에서, 행 수는 그 버전의 실행 기록에서 서버가 직접 찾고 `verified`, `found`를 적는다. 하나라도 다르거나 근거가 없으면 제안의 `check.status`가 `invalid`다. 판정(`outcome`, `violations`)은 바뀌지 않는다.
+- 같은 위반을 다시 물으면 새 제안의 `revises`가 앞의 설명을 가리키고 앞의 설명에는 `supersededBy`가 적힌다.
+- 분석과 이어지지 않은 점검(사람이 고른 입력)은 그 점검의 A, B 커밋으로 분석을 새로 만들어 잇는다. 그 분석은 `requestedBy: "explain"`, `status: "done"`이고 첫 제안은 그 점검의 입력(`engine.tool: "screen"`, `decision.status: "adopted"`)이다. 그 뒤로 `GET /api/runs/{runId}/ai`가 이 분석을 돌려준다.
+- 오류: 404 `RUN_NOT_FOUND`, 409 `RUN_NOT_DONE`, 409 `NO_VIOLATION`(위반이 없거나 본문의 위반이 그 점검에 없음), 409 `BRANCH_MOVED`(분석과 이어지지 않은 점검인데 그 뒤 브랜치가 바뀜. 아무것도 보내지 않고 기록도 만들지 않는다), 409 `EXPLAIN_RUNNING`(같은 점검을 이미 묻는 중), 400 `DIFF_TOO_LARGE`(두 변경이 30만 자를 넘음. 보내지 않는다), 502 `AI_FAILED`(답이 JSON이 아니거나 `cause`가 없음. JSON이 아닌 답은 한 번만 다시 묻는다. 실패하면 아무것도 붙이지 않는다).
+
+### 문장으로 규칙 초안 받기
+
+`POST /api/projects/{id}/rules/from-sentence` 본문 `{"requirement": "500자 이하 문장"}` → 200 `{"rules": 규칙 목록, "drafted": {"id", "readable"} | null, "note": AI의 메모 | null, "warnings": [문장]}`.
+
+- AI가 쓴 규칙은 양식으로 넣은 규칙과 같은 검사(`Rule` 형식, 연결 파일의 표와 요청 이름)를 거쳐 초안(`pending`)으로만 들어간다. `requirement`는 사람이 적은 문장 그대로이고 `draftedBy`는 `{"tool": 연결한 서비스, "model"}`이다. 승인은 지금처럼 `POST …/rules/{ruleId}/decision`으로 사람이 한다.
+- `drafted`가 `null`이면 AI가 이 문장을 규칙으로 옮길 수 없다고 답한 것이다(`note`에 이유). 규칙은 들어가지 않는다.
+- 같은 id의 규칙이 이미 있으면 그 규칙을 건드리지 않고 `_2`, `_3`을 붙인 id로 넣는다.
+- `warnings`: 규칙이 가리키는 필드가 마지막으로 통과한 연결 시험(없으면 가장 최근에 끝난 점검)에서 본 그 표에 없을 때. 초안은 들어가 있으므로 승인 전에 고치거나 거절한다.
+- 형식 검사에서 떨어진 규칙은 틀린 곳을 알려 한 번만 다시 묻는다. 그래도 틀리면 넣지 않고 502 `AI_FAILED`(`details`에 틀린 곳).
+- 오류: 404 `UNKNOWN_PROJECT`, 409 `RULES_FIXED`(공지·예약 프로젝트), 409 `ADAPTER_NOT_READY`(연결 파일이 없거나 형식이 틀림), 400 `INVALID_RULE`(문장이 비었거나 500자를 넘음, AI가 가린 비밀 값과 비교하는 규칙을 씀), 409 `TOO_MANY_RULES`.
