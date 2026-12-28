@@ -37,6 +37,8 @@ class GuidesTest {
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "UTC", "S256",
             // 직접 켜는 모델 실행기에 넘기는 환경 변수 이름
             "OLLAMA_HOST",
+            // 점검 컨테이너에서 빼거나 남기는 리눅스 권한(capability) 이름 (runner Isolation)
+            "ALL", "CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID",
             // mvnw가 Maven을 받아 두는 폴더를 바꾸는 환경 변수 이름
             "MAVEN_USER_HOME",
             // 켜려던 포트를 읽는 Spring의 환경 변수 이름
