@@ -21,6 +21,6 @@ public record Interval(int start, int end) {
     }
 
     private static String hhmm(int m) {
-        return String.format("%02d:%02d", m / 60, m % 60);
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", m / 60, m % 60);
     }
 }
