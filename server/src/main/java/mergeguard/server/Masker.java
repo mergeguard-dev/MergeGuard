@@ -82,8 +82,49 @@ final class Masker {
     private static final Pattern NOT_A_SECRET = Pattern.compile("(?is)\\s*|null|nil|none|true|false|bearer\\s*|basic\\s*|\\*+|\\[MASKED-\\d+]"
             + "|\\$\\{[\\w.\\-]+(?::-?(?:\\[MASKED-\\d+])?)?}|\\$\\{\\{[^}]*}}|\\$\\w+(?:\\.\\w+)*|\\{\\{[^}]*}}|#\\{[^}]*}[,;]?|\\{[\\w.\\[\\]]*}|/(?:[A-Za-z_\\-{}]+/?)*|[|>][+\\-]?");
 
-    /** 빈칸이 이어진 곳은 그 처음에서만 찾기 시작한다. 그러지 않으면 # 없이 빈칸만 긴 줄에서 걸리는 시간이 길이의 제곱으로 는다 */
-    private static final Pattern COMMENT_TAIL = Pattern.compile("(?<!\\s)\\s+#.*$");
+    /**
+     * 값 끝의 주석(빈칸 뒤의 #부터 줄 끝까지)이 시작하는 자리. 없으면 -1.
+     * 정규식 "\\s+#.*$"와 같은 자리를 찾되 글자를 한 번씩만 본다. 정규식은 # 없이 빈칸만 긴 줄에서 걸리는 시간이 길이의 제곱으로 늘었다.
+     */
+    static int commentTail(String v) {
+        int n = v.length();
+        int end = n; // 맨 끝의 줄바꿈 하나는 "$" 앞에 올 수 있다
+        if (end > 0 && isLineEnd(v.charAt(end - 1))) {
+            end -= end > 1 && v.charAt(end - 1) == '\n' && v.charAt(end - 2) == '\r' ? 2 : 1;
+        }
+        int lastLineEnd = -1; // 그 앞에 남은 마지막 줄바꿈. 주석은 그 뒤에서만 시작할 수 있다
+        for (int i = end - 1; i >= 0; i--) {
+            if (isLineEnd(v.charAt(i))) {
+                lastLineEnd = i;
+                break;
+            }
+        }
+        int i = 0;
+        while (i < n) {
+            if (!isSpace(v.charAt(i))) {
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < n && isSpace(v.charAt(i))) {
+                i++;
+            }
+            if (i < n && v.charAt(i) == '#' && i > lastLineEnd) {
+                return start;
+            }
+        }
+        return -1;
+    }
+
+    /** 정규식의 \\s와 같다 */
+    private static boolean isSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
+    }
+
+    /** 정규식의 "."이 건너지 못하는 글자 */
+    private static boolean isLineEnd(char c) {
+        return c == '\n' || c == '\r' || c == 0x85 || c == 0x2028 || c == 0x2029;
+    }
     /** 환경 변수의 기본값만 비밀이다. 변수 이름은 연결 파일의 env를 쓰는 데 필요하다 */
     private static final Pattern ENV_DEFAULT = Pattern.compile("(\\$\\{[\\w.\\-]+:-?)([^{}]+)}");
     private static final Pattern CODE = Pattern.compile("(?i).*\\.(?:java|kts?|gradle|groovy|scala|jsx?|tsx?|mjs|cjs|vue|py|go|rb|cs|c|cc|cpp|h|hpp|swift|php|rs|dart)");
@@ -401,8 +442,8 @@ final class Masker {
             if (first == '{' || first == '[' && !PLACEHOLDER.matcher(v).lookingAt() || first == '&' || first == '!') {
                 return v; // 안쪽 값은 LOOSE와 ASSIGNED가 본다
             }
-            Matcher comment = COMMENT_TAIL.matcher(v);
-            String bare = v.startsWith("# ") ? "" : comment.find() ? v.substring(0, comment.start()) : v.stripTrailing();
+            int comment = commentTail(v);
+            String bare = v.startsWith("# ") ? "" : comment >= 0 ? v.substring(0, comment) : v.stripTrailing();
             Matcher env = ENV_DEFAULT.matcher(bare);
             if (env.matches()) {
                 return env.group(1) + (NOT_A_SECRET.matcher(env.group(2)).matches() ? env.group(2) : token(env.group(2))) + "}";

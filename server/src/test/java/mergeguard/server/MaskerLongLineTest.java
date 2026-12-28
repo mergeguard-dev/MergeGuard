@@ -19,6 +19,23 @@ class MaskerLongLineTest {
     }
 
     @Test
+    void 주석이_시작하는_자리는_전의_정규식과_같다() {
+        java.util.regex.Pattern old = java.util.regex.Pattern.compile("\\s+#.*$");
+        String[] parts = {"a", " ", "\t", "#", "\n", "\r", "\r\n", "x#", "\u000B", "\f", "\u2028", "\u0085", "b c"};
+        java.util.Random r = new java.util.Random(20261228);
+        for (int n = 0; n < 20_000; n++) {
+            StringBuilder sb = new StringBuilder();
+            int len = r.nextInt(7);
+            for (int k = 0; k < len; k++) {
+                sb.append(parts[r.nextInt(parts.length)]);
+            }
+            String v = sb.toString();
+            java.util.regex.Matcher m = old.matcher(v);
+            assertEquals(m.find() ? m.start() : -1, Masker.commentTail(v), () -> "값: " + java.util.Arrays.toString(v.toCharArray()));
+        }
+    }
+
+    @Test
     void 주석이_붙은_설정_값은_전처럼_값만_가린다() {
         String out = new Masker().file("application.yml", "password: hunter2!  \t # 운영 값\n");
         assertFalse(out.contains("hunter2"), out);
