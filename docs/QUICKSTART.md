@@ -156,7 +156,7 @@ mergeguard init
 "headers": {"Authorization": "Bearer {saved.token}"}
 ```
 
-**DB가 있어야 켜지는 앱.** `services`에 DB 이미지를 적으면 버전마다 새 DB 컨테이너를 앱과 같은 전용 네트워크에 띄운다. 이 네트워크는 바깥으로 나가지 못한다. 앱은 `name`을 호스트 이름으로 접속하고, 접속 정보는 `env`로 준다. `port`를 적으면 그 포트가 열린 뒤에 앱을 켠다. MergeGuard는 이미지를 내려받지 않는다. 없으면 `docker pull <이미지>`를 직접 실행한다. 서비스는 3개까지, Docker 격리에서만 된다. 버전마다 빈 DB에서 시작하므로 스키마는 앱이 켜질 때 만들어야 한다(Flyway, `schema.sql` 등).
+**DB가 있어야 켜지는 앱.** `services`에 DB 이미지를 적으면 버전마다 새 DB 컨테이너를 앱과 같은 전용 네트워크에 띄운다. 이 네트워크는 바깥으로 나가지 못한다. 앱은 `name`을 호스트 이름으로 접속하고, 접속 정보는 `env`로 준다. `port`를 적으면 그 포트가 열린 뒤에 앱을 켠다. MergeGuard는 이미지를 내려받지 않는다. 없으면 `docker pull <이미지>`를 직접 실행한다. 서비스는 3개까지, Docker 격리에서만 된다. 서비스 컨테이너는 기본 권한을 빼고 `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`만 남겨 띄운다(MySQL, MariaDB, PostgreSQL, Redis, MongoDB, Prometheus 공식 이미지로 확인). 그 밖의 권한이 있어야 켜지는 이미지는 쓸 수 없다. 버전마다 빈 DB에서 시작하므로 스키마는 앱이 켜질 때 만들어야 한다(Flyway, `schema.sql` 등).
 
 ```json
 "env": {"DB_URL": "jdbc:postgresql://db:5432/app", "DB_USER": "app", "DB_PASSWORD": "test-only"},

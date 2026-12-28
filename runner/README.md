@@ -61,7 +61,7 @@ $RUN run --repo ../MergeGuard-lab/shop-lab --a feature/coupon --b feature/point 
 2. 원본 저장소에서 A·B의 커밋 ID와 공통 조상(BASE)을 읽는다. 공통 조상이 하나가 아니면 INCONCLUSIVE.
 3. 새 임시 폴더에 원본을 복제해 A에 B를 병합한다. Git이 충돌을 보고하면 TEXT_CONFLICT로 끝내고 아무것도 실행하지 않는다.
 4. 버전마다 새 복제본에서 `sh gradlew --no-daemon bootJar test --continue`로 빌드한다. `build/libs/app.jar`가 없으면 BUILD_FAILED.
-5. 버전마다 새 컨테이너(`--network none`, 읽기 전용 루트, 메모리 768MB)에서 앱을 띄우고, 같은 컨테이너 안의 관측 프로그램이 같은 요청을 보낸다.
+5. 버전마다 새 컨테이너(`--network none`, 읽기 전용 루트, 메모리 768MB, 관리자가 아닌 계정, `--cap-drop ALL`, `--security-opt no-new-privileges`)에서 앱을 띄우고, 같은 컨테이너 안의 관측 프로그램이 같은 요청을 보낸다.
    - 공지(`NoticeProbe`): 초기화 → 구독 등록 → 공지 발행 → 발송 기록 조회.
    - 예약(`BookingProbe`): 초기화(기존 예약 1건) → 입력 `order` 순서대로 연장·신규 접수 → DB 예약 조회. 앱이 켜졌다고 보고하지 않은 기능은 요청하지 않고 SKIPPED로 남긴다. 켜졌다고 보고한 기능이 404·500을 내면 ERROR(판정 보류)다. 2xx는 수락, 409는 거절.
    - 예약의 최종 상태는 기능 코드를 거치지 않고 DB에서 바로 읽는다(`GET /api/lab/bookings`). API 응답과 DB가 다르면 판정 모듈이 BOOKING_STATE 위반으로 남긴다.
