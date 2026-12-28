@@ -314,7 +314,7 @@ export function StartGuideScreen() {
             </div>
             <p className="dim">
               {t(
-                '어떤 요청을 보내고 무엇을 지켜야 하는지 정하는 단계입니다. AI가 쓴 초안과 규칙 후보는 사람이 읽고 승인해야 쓰입니다. AI가 없으면 프로젝트 화면에 나온 파일을 직접 채웁니다.',
+                '어떤 요청을 보내고 무엇을 지켜야 하는지 정하는 단계입니다. AI가 쓴 초안과 규칙 후보는 사람이 읽고 승인해야 쓰입니다. AI가 없으면 프로젝트 화면의 양식에서 소스에서 찾은 주소를 골라 넣습니다.',
                 'This step decides which requests are sent and what must stay true. Drafts and rule candidates written by an AI are used only after a person reads and approves them. Without an AI, you fill in the file shown on the project screen yourself.',
               )}{' '}
               <a href={href('/help')}>{t('연결 파일과 규칙이 무엇인지 보기', 'What the connection file and rules are')}</a>

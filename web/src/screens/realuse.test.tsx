@@ -24,6 +24,13 @@ it('프로젝트 추가는 서버가 알려 준 위치로 그대로 붙여 넣�
   expect(screen.getByText('/mergeguard:setup')).toBeInTheDocument()
   expect(screen.getByText('/work/MergeGuard/server/bin/mergeguard register')).toBeInTheDocument()
   expect(screen.getByText(/저장소 코드는 바꾸지 않고/)).toBeInTheDocument()
+  // 등록이 첫 단계이고 화면 양식으로 이어진다. 플러그인 설치는 그 뒤의 다른 길이다
+  const first = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('저장소 폴더에서 등록'))!
+  expect(first).toHaveTextContent('/work/MergeGuard/server/bin/mergeguard register')
+  expect(first).toHaveTextContent('연결 파일이 없어도 됩니다')
+  const register = screen.getByText('/work/MergeGuard/server/bin/mergeguard register')
+  const plugin = screen.getByText('/plugin marketplace add /work/MergeGuard/plugin')
+  expect(register.compareDocumentPosition(plugin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('Docker 없이 약한 격리로 켜져 있으면 모든 화면 위에 알린다', async () => {

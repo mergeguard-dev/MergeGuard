@@ -277,6 +277,8 @@ export function fillBodies(doc: Doc, found: ScannedEndpoint[]): Doc {
 /**
  * 찾은 주소를 보낼 요청으로 넣는다. 본문 칸은 요청 타입의 필드로, 주소의 {이름}과 본문의 값은 입력 값으로 이어 주고 예시도 채운다.
  * 일부 브랜치에만 있는 주소면 그 버전에서만 보내도록 기능 구분을 함께 넣는다.
+ * 주소에 {이름}이 없는 요청(만들기)은 {이름}이 있는 요청(취소, 확정처럼 이미 만든 것을 가리키는 요청)보다 앞에 넣는다.
+ * 찾은 순서대로 넣으면 "주문 취소"가 "주문 만들기"보다 먼저 가서 첫 연결 시험이 실패하기 때문이다.
  */
 export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
   const steps = stepsOf(doc)
@@ -301,7 +303,16 @@ export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
       step.feature = fname
     }
   }
-  return { ...d, steps: [...steps, step], ...(features.length > 0 ? { features } : {}) }
+  return { ...d, steps: insertInOrder(steps, step), ...(features.length > 0 ? { features } : {}) }
+}
+
+/** 이미 만든 것을 가리키는 요청인지: 주소에 {이름}이 있다 */
+const pointsAtExisting = (s: { path?: unknown }) => /\{[^}]+\}/.test(String(s.path))
+
+/** 만들기 요청은 첫 "가리키는 요청" 앞에, 그 밖의 요청은 맨 끝에 넣는다. 이미 있는 요청들의 순서는 바꾸지 않는다 */
+function insertInOrder<T extends { path?: unknown; method?: unknown }>(steps: T[], step: T): T[] {
+  const at = pointsAtExisting(step) || step.method === 'GET' ? -1 : steps.findIndex(pointsAtExisting)
+  return at < 0 ? [...steps, step] : [...steps.slice(0, at), step, ...steps.slice(at)]
 }
 
 export function addObserve(doc: Doc, e: ScannedEndpoint): Doc {
