@@ -150,6 +150,21 @@ describe('이력과 프로젝트', () => {
     expect(within(cards[1]).getByText('lab/build-booking-lab.sh ../MergeGuard-lab/booking-lab')).toBeInTheDocument()
     expect(within(cards[2]).getByText('mergeguard register my-shop')).toBeInTheDocument()
   })
+  it('준비가 덜 된 프로젝트는 점검 시작 대신 남은 준비로 보낸다', async () => {
+    const projects = [
+      { id: 'ready-shop', domain: 'custom', title: '준비된 곳', branches: ['main'], available: true, ready: true },
+      { id: 'new-shop', domain: 'custom', title: '막 불러온 곳', branches: ['main'], available: true, ready: false },
+      { id: 'old-server', domain: 'custom', title: '예전 서버', branches: ['main'], available: true },
+    ]
+    go('#/')
+    render(<App api={fakeApi({}, [], { listProjects: async () => projects })} />)
+    await screen.findByRole('link', { name: '점검 준비 마치기' })
+    const cards = screen.getAllByRole('listitem').filter((li) => li.className === 'project-card')
+    expect(within(cards[0]).getByRole('link', { name: '점검 시작' })).toHaveAttribute('href', '#/new?project=ready-shop')
+    expect(within(cards[1]).getByRole('link', { name: '점검 준비 마치기' })).toHaveAttribute('href', '#/projects/new-shop')
+    expect(within(cards[1]).queryByRole('link', { name: '점검 시작' })).toBeNull()
+    expect(within(cards[2]).getByRole('link', { name: '점검 시작' })).toBeInTheDocument()
+  })
   it('등록되지 않은 프로젝트의 이력은 그렇다고 적는다', async () => {
     go('#/')
     render(<App api={fakeApi()} />)

@@ -34,6 +34,24 @@ describe('찾은 주소로 연결 파일 채우기', () => {
     expect((all.steps as Record<string, unknown>[]).map((s) => s.path)).toEqual(['/api/products', '/api/orders', '/api/products/{productId}/cancel', '/api/orders/{orderId}/confirm'])
   })
 
+  it('다른 것의 id를 받는 만들기 요청은 그것을 만드는 요청 뒤에 온다', () => {
+    // 찾은 순서는 주문이 먼저다(파일 이름 순). 그대로 두면 첫 연결 시험이 "없는 상품"으로 실패한다
+    const orders: ScannedEndpoint = { ...post, path: '/api/orders', body: [{ name: 'id', kind: 'string' }, { name: 'productId', kind: 'string' }, { name: 'qty', kind: 'integer' }] }
+    const confirm: ScannedEndpoint = { ...cancel, path: '/api/orders/{id}/confirm', body: [], feature: null }
+    const paths = (list: ScannedEndpoint[]) => (list.reduce(addStep, emptyDoc()).steps as Record<string, unknown>[]).map((s) => s.path)
+    expect(paths([orders, post])).toEqual(['/api/products', '/api/orders'])
+    expect(paths([post, orders])).toEqual(['/api/products', '/api/orders'])
+    expect(paths([orders, confirm, post])).toEqual(['/api/products', '/api/orders', '/api/orders/{orderId}/confirm'])
+    // 셋이 이어져도 된다: 배송은 주문을, 주문은 상품을 받는다
+    const shipments: ScannedEndpoint = { ...post, path: '/api/shipments', body: [{ name: 'orderId', kind: 'string' }] }
+    expect(paths([shipments, orders, post])).toEqual(['/api/products', '/api/orders', '/api/shipments'])
+    expect(paths([orders, shipments, post])).toEqual(['/api/products', '/api/orders', '/api/shipments'])
+    // 서로를 가리키면 순서를 정할 수 없으므로 넣은 순서 그대로 둔다
+    const a: ScannedEndpoint = { ...post, path: '/api/as', body: [{ name: 'id', kind: 'string' }, { name: 'bId', kind: 'string' }] }
+    const b: ScannedEndpoint = { ...post, path: '/api/bs', body: [{ name: 'id', kind: 'string' }, { name: 'aId', kind: 'string' }] }
+    expect(paths([a, b])).toEqual(['/api/as', '/api/bs'])
+  })
+
   it('같은 이름인데 종류가 다른 필드는 다른 입력으로 만든다', () => {
     const other: ScannedEndpoint = { ...post, path: '/api/x', body: [{ name: 'productId', kind: 'integer' }] }
     const d = addStep(addStep(emptyDoc(), post), other)

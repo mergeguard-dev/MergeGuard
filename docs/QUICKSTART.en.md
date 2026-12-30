@@ -343,6 +343,13 @@ The exit code gives the result, so you can use it in scripts.
 | 2 | Git conflict |
 | 3 | Inconclusive, or could not start |
 
+Even with exit code 0, the screen and the terminal do not say "문제 없음" (no problem) in two cases. The verdict and the exit code stay the same.
+
+- "규칙 위반 없음, 확인 필요" (no rule broken, needs a look): the team's tests failed only in the merged result, or a request that worked on a branch did not succeed in the merged result.
+- "시험이 되지 않음" (nothing was tested): almost every request was refused (an order for more than the stock is refused, and so is every later request that names that order). No rule could have been broken, so this does not mean the merge is safe. Check again with an input whose requests succeed. In the check history these two show in a different colour from "문제 없음".
+
+For the example projects (notice, booking), `mergeguard check notice-lab feature/department feature/keyword` without `--input` uses the public example input from the screen.
+
 If you stop it with Ctrl+C, the check is cancelled too, and the app, containers and temporary folders it started are removed.
 
 One check can also run several inputs (up to 20). Repeat `--input`, give a folder with `--inputs` (every `.json` in it), or run every situation saved in the project with `--saved`.

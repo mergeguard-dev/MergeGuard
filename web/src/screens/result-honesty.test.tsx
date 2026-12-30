@@ -273,6 +273,30 @@ describe('결과가 보지 않은 것을 말한다', () => {
     expect(storyOf(run).headline).toBe(storyOf(detail(pass)).headline)
   })
 
+  it('요청이 거의 다 거절돼 시험이 되지 않은 통과는 목록과 결과 화면에서 "문제 없음"이라고 하지 않는다', async () => {
+    const run: RunDetail = { ...detail(pass), runId: 'T-UNTESTED', untested: true, untestedSteps: ['주문', '취소'] }
+    // 판정은 그대로 PASS다. 표시만 다르다
+    expect(run.outcome).toBe('PASS')
+    expect(listVerdict(run)).toEqual({ tone: 'warn', word: '시험이 되지 않음' })
+    expect(listVerdict({ ...run, untested: false })).toEqual({ tone: 'ok', word: '문제 없음' })
+    expect(listVerdict({ ...run, untested: undefined })).toEqual({ tone: 'ok', word: '문제 없음' })
+    expect(storyOf(run)).toMatchObject({ tone: 'warn', word: '시험이 되지 않음', headline: '요청이 거절돼 이 상황으로는 시험하지 못했습니다' })
+    expect(storyOf(run).detail).toContain('요청 "주문", "취소"이(가) 받은 모든 버전에서 한 번도 성공하지 못했습니다')
+    expect(nextStep(run, [])).toMatchObject({ title: '요청이 성공하는 입력으로 다시 점검하세요', action: { path: '/new?from=T-UNTESTED' } })
+    go('#/runs/T-UNTESTED')
+    render(<App api={fakeApi({ 'T-UNTESTED': run })} />)
+    expect(await screen.findByRole('heading', { name: '요청이 거절돼 이 상황으로는 시험하지 못했습니다' })).toBeInTheDocument()
+    expect(screen.queryByText('이 상황에서는 합쳐도 규칙이 지켜집니다')).not.toBeInTheDocument()
+  })
+
+  it('통과했어도 확인할 것이 남은 점검은 이력에서 초록색 "문제 없음"이 아니다', () => {
+    const run = detail(pass)
+    expect(listVerdict({ ...run, needsReview: true })).toEqual({ tone: 'warn', word: '위반 없음 · 확인 필요' })
+    // 둘 다면 합쳐서 생겼을 수 있는 쪽을 먼저 말한다
+    expect(listVerdict({ ...run, needsReview: true, untested: true }).word).toBe('시험이 되지 않음 · 확인 필요')
+    expect(listVerdict({ ...run, outcome: 'VIOLATION', violationCount: 2, needsReview: true, untested: true }).tone).toBe('bad')
+  })
+
   it('앞 요청이 거절돼 뒤따라 거절된 요청은 이 상황으로 알 수 없다고 적는다', async () => {
     const run: RunDetail = { ...detail(pass), runId: 'T-FOLLOW', record: { ...structuredClone(detail(pass).record!), followOnRefusals: [{ step: '확정', cause: '주문', versions: { B: '400', MERGED: 'NOT_SENT' } }] } }
     go('#/runs/T-FOLLOW')

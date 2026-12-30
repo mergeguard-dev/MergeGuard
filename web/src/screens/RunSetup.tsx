@@ -406,7 +406,7 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
           ))}
           {projectExample != null && <Situation on={sourceLabel === 'project-example'} title="프로젝트에 등록한 예시" sub={describe(projectExample)} src={`${projectId} 예시`} onPick={pickProjectExample} />}
           {ownInput && <Situation on title="직접 넣은 입력" sub={parsed.value ? describe(parsed.value) : '아래에서 고치는 중입니다.'} src={sourceLabel || 'manual'} onPick={() => undefined} />}
-          {examples.state === 'ready' && !exampleList.length && projectExample == null && !ownInput && !fromId && (
+          {examples.state === 'ready' && project && !exampleList.length && projectExample == null && !ownInput && !fromId && (
             <div className="situation">
               <span />
               <span className="dim">이 프로젝트에는 공개 예시가 없습니다. 아래 "다른 입력 쓰기"에서 입력을 넣으세요.</span>

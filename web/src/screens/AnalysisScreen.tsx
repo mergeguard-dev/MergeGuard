@@ -38,7 +38,9 @@ export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onC
   }
   // 제안으로 돌린 점검의 결과를 제안 옆에 적기 위해 이력을 읽는다. 못 읽어도 화면은 그대로 쓴다
   const [runList] = useAsync(() => api.listRuns().catch(() => []), [api, a.proposals.map((p) => p.runIds.join()).join('|')])
-  const runs = runList.state === 'ready' ? runList.data : undefined
+  // "모두 점검"이 진행 상황을 다시 읽을 때마다 아래 제안 줄도 같은 목록을 쓴다(위 표만 바뀌고 줄에는 "점검 중"이 남던 것)
+  const [polled, setPolled] = useState<RunSummary[] | null>(null)
+  const runs = polled ?? (runList.state === 'ready' ? runList.data : undefined)
   // 직접 등록한 프로젝트는 사람이 승인한 규칙이 있어야 점검할 수 있다. 없으면 실행 버튼 대신 할 일을 알려 준다
   const [rules] = useAsync(() => (a.domain === 'custom' ? api.getRules(a.projectId).catch(() => null) : Promise.resolve(null)), [api, a.projectId, a.domain])
   const ruleSet = rules.state === 'ready' ? rules.data : null
@@ -203,7 +205,7 @@ export function AnalysisView({ a, onChange, without = null }: { a: Analysis; onC
                   <a href={href(`/projects/${a.projectId}`)}>{ruleSet?.rules.some((r) => r.decision.status === 'pending') ? '규칙 초안 검토하기' : '규칙 만들기 안내'}</a>
                 </p>
               )}
-              <RunAll a={a} inputs={inputs} blocked={needsRule} onChange={onChange} />
+              <RunAll a={a} inputs={inputs} blocked={needsRule} onChange={onChange} onRuns={setPolled} />
               <div className="proposals">
                 {inputs.map((p) => (
                   <ProposalCard key={p.id} analysis={a} p={p} onChange={onChange} runs={runs} blocked={needsRule} />
@@ -237,7 +239,7 @@ function runnableInput(p: Proposal) {
  * 시험 상황을 한 번에 점검하고 결과를 한 표로 모아 보여 준다.
  * 하나씩 누르고 결과 화면을 오가지 않아도 된다. 서버는 점검을 한 번에 하나씩 차례로 돌린다.
  */
-function RunAll({ a, inputs, blocked, onChange }: { a: Analysis; inputs: Proposal[]; blocked: boolean; onChange: (a: Analysis) => void }) {
+function RunAll({ a, inputs, blocked, onChange, onRuns }: { a: Analysis; inputs: Proposal[]; blocked: boolean; onChange: (a: Analysis) => void; onRuns?: (l: RunSummary[]) => void }) {
   const api = useApi()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<Error | null>(null)
@@ -254,7 +256,15 @@ function RunAll({ a, inputs, blocked, onChange }: { a: Analysis; inputs: Proposa
   useEffect(() => {
     if (!key) return
     let alive = true
-    const load = () => api.listRuns().then((l) => alive && setRuns(l), () => undefined)
+    const load = () =>
+      api.listRuns().then(
+        (l) => {
+          if (!alive) return
+          setRuns(l)
+          onRuns?.(l)
+        },
+        () => undefined,
+      )
     load()
     const t = waiting ? window.setInterval(load, 3000) : undefined
     return () => {
@@ -282,7 +292,8 @@ function RunAll({ a, inputs, blocked, onChange }: { a: Analysis; inputs: Proposa
   const verdicts = ran.map((p) => ({ p, r: lastOf(p) }))
   const count = (tone: string) => verdicts.filter(({ r }) => r && r.status === 'done' && listVerdict(r).tone === tone).length
   const running = verdicts.filter(({ r }) => !r || r.status === 'queued' || r.status === 'running').length
-  const other = verdicts.length - count('ok') - count('bad') - running
+  const untested = verdicts.filter(({ r }) => r && r.status === 'done' && r.outcome === 'PASS' && r.untested && !r.needsReview).length
+  const other = verdicts.length - count('ok') - count('bad') - running - untested
   // 하나만 돌렸으면 그 결과는 아래 제안 줄에 이미 있다. 둘 이상일 때 한 표로 모은다
   if (todo.length < 2 && ran.length < 2) return null
   return (
@@ -300,6 +311,7 @@ function RunAll({ a, inputs, blocked, onChange }: { a: Analysis; inputs: Proposa
         <>
           <p className="run-all-summary" role="status">
             <strong>점검한 상황 {ran.length}개:</strong> 위반 {count('bad')}개, 문제 없음 {count('ok')}개
+            {untested > 0 && `, 거절돼 시험이 되지 않음 ${untested}개`}
             {other > 0 && `, 판정 못 함 ${other}개`}
             {running > 0 && `, 진행 중 ${running}개`}
           </p>

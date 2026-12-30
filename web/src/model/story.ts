@@ -222,17 +222,27 @@ export function storyOf(run: RunDetail): Story {
     if (tt?.mergedOnly)
       return {
         tone: 'warn',
-        word: '규칙 위반 없음 · 확인 필요',
+        word: run.untested ? '시험이 되지 않음 · 확인 필요' : '규칙 위반 없음 · 확인 필요',
         headline: '규칙은 지켜졌지만, 합친 결과에서만 팀 테스트가 실패했습니다',
-        detail: `네 버전 모두 승인한 규칙을 지켰습니다. 그런데 합친 결과의 팀 테스트는 ${tt.count}입니다. 합치기 전에 원인을 확인하세요.`,
+        detail: `네 버전 모두 승인한 규칙을 지켰습니다. 그런데 합친 결과의 팀 테스트는 ${tt.count}입니다. 합치기 전에 원인을 확인하세요.${untestedNote(run)}`,
       }
     if (failedAfterMerge(run).length > 0)
       return {
         tone: 'warn',
-        word: '규칙 위반 없음 · 확인 필요',
+        word: run.untested ? '시험이 되지 않음 · 확인 필요' : '규칙 위반 없음 · 확인 필요',
         headline: '규칙은 지켜졌지만, 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했습니다',
-        detail: '네 버전 모두 승인한 규칙을 지켰습니다. 그런데 그 요청이 성공해야 한다는 규칙은 없습니다. 합치기 전에 정상적인 거절인지 확인하세요.',
+        detail: `네 버전 모두 승인한 규칙을 지켰습니다. 그런데 그 요청이 성공해야 한다는 규칙은 없습니다. 합치기 전에 정상적인 거절인지 확인하세요.${untestedNote(run)}`,
       }
+    // 보낸 요청이 거의 다 거절됐으면 규칙이 깨질 일도 없었다. 초록 "문제 없음"으로 말하지 않는다. 판정(PASS)은 바꾸지 않는다
+    if (run.untested) {
+      const steps = (run.untestedSteps ?? []).map((s) => `"${s}"`).join(', ')
+      return {
+        tone: 'warn',
+        word: '시험이 되지 않음',
+        headline: '요청이 거절돼 이 상황으로는 시험하지 못했습니다',
+        detail: `규칙 위반은 없지만, 요청${steps ? ` ${steps}` : ''}이(가) 받은 모든 버전에서 한 번도 성공하지 못했습니다. 합쳐서 생긴 일이 아니라 입력이 원래 거절되는 것입니다. 합쳐도 되는지는 이 요청들이 성공하는 입력으로 점검해야 알 수 있습니다.`,
+      }
+    }
     return { tone: 'ok', word: '문제 없음', headline: '이 상황에서는 합쳐도 규칙이 지켜집니다', detail: `${surface(run)} 네 버전 모두 규칙을 지켰습니다. 다른 입력까지 안전하다는 뜻은 아닙니다.`.trim() }
   }
   if (run.outcome === 'VIOLATION' && run.violations.length > 0) {
@@ -273,6 +283,8 @@ export function nextStep(run: RunDetail, related: RunSummary[], ai: Analysis | n
     return { title: '합친 결과에서 실패한 팀 테스트를 확인하세요', why: '두 브랜치에서는 통과하던 테스트가 합친 뒤에만 깨졌습니다. 빌드 로그에 실패한 테스트 이름이 있습니다.', action: { label: '합친 결과 로그 보기', path: `/runs/${run.runId}/detail?v=MERGED` } }
   if (run.outcome === 'PASS' && failedAfterMerge(run).length > 0)
     return { title: '합친 결과에서 성공하지 못한 요청을 확인하세요', why: '버전별 요청과 응답을 나란히 볼 수 있습니다.', action: { label: '요청과 응답 보기', path: `/runs/${run.runId}/detail?v=MERGED` } }
+  if (run.outcome === 'PASS' && run.untested)
+    return { title: '요청이 성공하는 입력으로 다시 점검하세요', why: '아래 응답에서 앱이 왜 거절했는지 보고 값을 고칩니다(예: 재고보다 적은 수량).', action: { label: '입력을 고쳐 점검', path: again } }
   if (run.outcome === 'PASS' && pendingRulesNote(run) && run.projectId)
     return { title: '남은 규칙 후보를 검토하세요', why: '승인한 규칙만 검사했습니다. 후보를 승인하고 다시 점검하면 다른 문제가 나올 수 있습니다.', action: { label: '규칙 후보 보기', path: `/projects/${run.projectId}` } }
   if (run.outcome === 'PASS') return { title: '다른 상황도 시험해 보세요', why: '경계에 걸친 입력에서 결과가 달라질 수 있습니다.', action: { label: '다른 입력으로 점검', path: again } }
@@ -320,9 +332,19 @@ export function listVerdict(r: RunSummary, fix?: FixState): { tone: Tone; word: 
   if (r.cancelled) return { tone: 'warn', word: '취소함' }
   if (r.status === 'failed') return { tone: 'bad', word: '점검 실패' }
   if (fix === 'resolved') return { tone: 'ok', word: '수정본에서 해결됨' }
+  // 통과했어도 확인할 것이 남았거나 아무것도 시험하지 못한 점검은 초록색으로 보이지 않게 한다. 판정은 그대로다
+  if (r.outcome === 'PASS' && r.needsReview) return { tone: 'warn', word: r.untested ? '시험이 되지 않음 · 확인 필요' : '위반 없음 · 확인 필요' }
+  if (r.outcome === 'PASS' && r.untested) return { tone: 'warn', word: '시험이 되지 않음' }
   if (r.outcome === 'PASS') return { tone: 'ok', word: '문제 없음' }
   if (r.outcome === 'VIOLATION') return { tone: 'bad', word: `규칙 위반 ${r.violationCount ?? ''}건`.replace(' 건', '') }
   if (r.outcome === 'TEXT_CONFLICT') return { tone: 'warn', word: 'Git 충돌' }
   if (r.outcome === 'INVALID_INPUT') return { tone: 'warn', word: '입력 오류' }
   return { tone: 'warn', word: '판단 보류' }
+}
+
+/** 확인할 것이 따로 있는 통과에도, 요청이 거의 다 거절돼 시험이 되지 않았다는 사실은 함께 적는다. */
+function untestedNote(run: RunDetail): string {
+  if (!run.untested) return ''
+  const steps = (run.untestedSteps ?? []).map((s) => `"${s}"`).join(', ')
+  return ` 또 요청${steps ? ` ${steps}` : ''}이(가) 받은 모든 버전에서 한 번도 성공하지 못해, 이 입력으로는 규칙이 깨질 일이 시험되지 않았습니다.`
 }

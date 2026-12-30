@@ -4,6 +4,8 @@ v1.16 (2026-12-30): 묶음 점검(`/api/batches`, 입력 여러 개를 한 번�
 
 v1.16에 함께 들어간 것: 화면에서 연결한 AI에게 수정안 받기(`POST /api/runs/{runId}/ai/fix`). "연결한 AI에게 묻기"의 "수정안 받기" 참고.
 
+v1.16에 함께 들어간 것: 통과한 점검 가운데 초록 "문제 없음"으로 보이면 안 되는 것을 목록에서도 알 수 있게 했다. RunSummary에 `needsReview`, `untested`, RunDetail에 `untestedSteps`, Project에 `ready`. 판정(`outcome`)과 종료 코드는 바꾸지 않는다. 모두 더한 필드라 예전 화면은 그대로 동작한다.
+
 v1.15 (2026-12-28): 화면에서 연결한 AI에게 위반의 원인을 묻기(`POST /api/runs/{runId}/ai/explain`)와 문장으로 규칙 초안 받기(`POST /api/projects/{id}/rules/from-sentence`). Analysis에 `requestedBy`. 맨 아래 "연결한 AI에게 묻기 (v1.15)" 참고.
 
 v1.14 (2026-12-26): 실행 상세의 `record.refusedEverywhere`(그 요청을 받은 모든 버전이 똑같이 거절한 요청). 이런 요청 때문에 `ENVIRONMENT_ERROR`로 끝나던 점검이 끝까지 판정된다. 여러 모듈 프로젝트의 `teamTests`가 모듈 폴더의 보고서를 더한다.
@@ -123,6 +125,8 @@ v1.1 (2026-12-18): 화면 담당 요청으로 버전별 관측·로그 경로와
 
 `suggested`는 화면이 처음 골라 둘 브랜치 쌍이다. 설정에 적은 쌍이 있으면 그것, 없으면 서버가 기능 브랜치 중 충돌 없이 합쳐지는 첫 쌍을 고른다(`main`, `fix/`, `demo/`, `mergeguard/` 등은 제외). 고를 수 없으면 `null`. 이름순 첫 두 개를 고르면 예약 저장소처럼 Git 충돌로 끝날 수 있으니 이 값을 쓴다.
 
+`ready`(v1.16)는 지금 점검을 시작할 수 있는지다. 직접 등록하거나 불러온 프로젝트는 쓸 수 있는 연결 파일과 판정에 쓰는 승인된 규칙이 있어야 `true`이고, 예제는 늘 `true`다. 화면은 `false`면 "점검 시작" 대신 프로젝트 화면으로 보낸다.
+
 `available: false`면 등록한 경로에 저장소가 없다(lab/build-notice-lab.sh 등을 먼저 실행). 프로젝트 목록은 요청마다 다시 읽으므로 저장소를 만들면 서버를 다시 켜지 않아도 `true`가 된다. 직접 등록한 프로젝트는 등록할 때의 절대 경로를 쓰므로, 폴더를 옮겼거나 다른 PC에서 가져왔으면 `server/bin/mergeguard register`를 다시 실행한다. 저장소 경로는 응답에 넣지 않는다.
 
 ## RunSummary (목록 한 줄)
@@ -147,6 +151,11 @@ v1.1 (2026-12-18): 화면 담당 요청으로 버전별 관측·로그 경로와
   "violationCount": 8
 }
 ```
+
+v1.16부터 끝난 점검에는 두 값이 더 온다. 둘 다 판정을 바꾸지 않고, `outcome`이 `PASS`일 때만 `true`가 된다.
+
+- `needsReview`: 규칙은 지켰지만 합친 결과에서만 팀 테스트가 깨졌거나, 브랜치에서 되던 요청이 합친 결과에서 성공하지 못했다(`failedAfterMerge` 가운데 기대한 거절로 적지 않은 것).
+- `untested`: 보낸 요청이 거의 다 거절돼 시험이 되지 않았다. 받은 모든 버전에서 한 번도 성공하지 못한 요청이 성공한 요청보다 많거나 같고, 처음 거절된 요청 뒤로 성공한 요청이 없을 때다. RunDetail에는 그 요청들의 이름이 `untestedSteps`로 함께 온다. MCP `get_run`도 세 값을 준다.
 
 `kind`: `run`, `replay`, `fixed-recheck`. `startedAt`·`finishedAt`·`durationMs`·`outcome`은 해당 시점 전에는 `null`. `violationCount`는 판정 전 `null`.
 

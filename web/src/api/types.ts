@@ -15,6 +15,8 @@ export interface Project {
   title: string
   branches: string[]
   available: boolean
+  /** API v1.16: 점검 준비가 끝났는지(쓸 수 있는 연결 파일과 승인한 규칙). 예제는 늘 true. 예전 서버에는 없다 */
+  ready?: boolean
   /** 서버가 처음 값으로 권하는 두 브랜치. 없으면 null (API v1.2) */
   suggested?: { a: string; b: string } | null
   /** 써 보기용 예제인지. 이 값을 주지 않는 서버(API v1.3 이하)와 저장된 기록 보기에서는 없다 (API v1.4) */
@@ -63,6 +65,10 @@ export interface RunSummary {
   proposalId?: string | null
   /** 사람이 취소한 점검. status는 failed이고 판정이 없다. 예전 서버에는 없다 */
   cancelled?: boolean
+  /** API v1.16: 판정은 통과지만 합친 결과에서만 팀 테스트가 실패했거나 브랜치에서 되던 요청이 합친 뒤에 성공하지 못했다. 표시에만 쓴다 */
+  needsReview?: boolean
+  /** API v1.16: 판정은 통과지만 보낸 요청이 거의 다 모든 버전에서 거절돼 이 입력으로는 시험이 되지 않았다. 표시에만 쓴다 */
+  untested?: boolean
   /** 입력 여러 개를 한 번에 돌린 점검(묶음 점검)의 한 건이면 그 묶음과 몇 번째 입력인지 (API v1.16) */
   batch?: BatchMembership | null
 }
@@ -162,6 +168,8 @@ export interface RunDetail extends RunSummary {
   reasons: string[]
   /** API v1.13: 점검을 접수할 때 승인하지 않은 규칙 후보. 판정에 들어가지 않았다. 예제와 예전 점검은 null */
   pendingRules?: { id: string; title: string }[] | null
+  /** API v1.16: untested일 때, 받은 모든 버전에서 한 번도 성공하지 못한 요청의 이름 */
+  untestedSteps?: string[]
   comparedToParent: ParentComparison | null
   record: RunRecord | null
   /** API v1.1: running일 때만 버전별 진행(pending/running/observed/finished). 그 밖에는 null. */

@@ -356,5 +356,7 @@ describe('첫 화면은 내 저장소, 예제는 따로', () => {
     render(<App api={fakeApi({}, [], { listProjects: async () => [example] })} />)
     expect(await screen.findByText('아직 불러온 저장소가 없습니다')).toBeInTheDocument()
     expect(screen.queryByLabelText('프로젝트')).not.toBeInTheDocument()
+    // 프로젝트가 없는데 "이 프로젝트에는 공개 예시가 없습니다"라고 하지 않는다
+    expect(screen.queryByText(/공개 예시가 없습니다/)).not.toBeInTheDocument()
   })
 })
