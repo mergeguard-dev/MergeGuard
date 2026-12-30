@@ -71,6 +71,11 @@ public final class AdapterKind implements InputKind {
         return adapter.exampleInput();
     }
 
+    /** 연결 파일의 inputSchema. 겨냥 입력을 만들 때 읽는다. */
+    public JsonNode schemaNode() {
+        return adapter.inputSchema();
+    }
+
     @Override
     public Domain.Check check(JsonNode element, String json) {
         ParseResult<CustomCase> c = CustomCase.parse(json);

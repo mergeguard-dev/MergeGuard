@@ -10,7 +10,7 @@ AI 제안 가져오기, 고정 시드 무작위 입력, 세 방식(EXISTING·RAN
 
 ```bash
 cd inputgen
-./gradlew test installDist          # 테스트 60건
+./gradlew test installDist          # 테스트 63건
 BIN=build/install/mergeguard-inputs/bin/mergeguard-inputs
 ```
 
@@ -22,7 +22,7 @@ BIN=build/install/mergeguard-inputs/bin/mergeguard-inputs
 |---|---|
 | `$BIN import --domain notice --k 5 --proposal ai.json --out dir` | Claude Code 제안(JSON 배열 하나)을 원소마다 검사한다. `dir/proposal.original.json`(받은 바이트 그대로), `dir/inputs/NN-caseId.json`(유효 입력 하나씩), `dir/import.json`(시도·유효·형식 오류·중복·예산 초과·부족 수와 원소별 사유)을 쓴다. 고치거나 다시 만들지 않는다. |
 | `$BIN generate --domain notice --k 5 --seed N` | 고정 시드 무작위 입력 K개를 같은 JSON 배열 형식으로 낸다. 같은 시드면 어느 PC에서나 같은 결과(`SplittableRandom`, JDK 명세로 알고리즘 고정). |
-| `$BIN generate --method targeted --domain notice --k 5 --seed N --repo 저장소 --a 브랜치 --b 브랜치` | AI 없이 겨냥한 입력 K개를 같은 형식으로 낸다(`targeted-v1`). 같은 시드의 무작위 입력 하나에서 출발해, 같은 종류의 목록 두 개를 겹치게 하거나 정수 둘(셋)을 맞닿게 한 후보를 먼저 만든다. `--repo`를 주면 두 브랜치의 변경에서 이름이 닿는 입력 항목과 적힌 숫자를 단서로 순서를 정한다. 후보마다 무엇을 맞췄는지 적은 서로 다른 이름이 붙는다(화면 목록에 쓴다). 실행 결과는 보지 않는다. 유효하지 않은 후보는 버리고 다음 후보를 쓴다(무작위 방식과 다른 점). |
+| `$BIN generate --method targeted --domain notice --k 5 --seed N --repo 저장소 --a 브랜치 --b 브랜치` | AI 없이 겨냥한 입력 K개를 같은 형식으로 낸다(`targeted-v2`). `--domain` 대신 `--adapter 연결파일`을 주면 화면의 "시험 상황 자동으로 만들기"와 같은 방법으로 등록한 프로젝트의 입력을 만든다(연결 파일의 `exampleInput`에서 출발하고, 지난 점검 결과는 쓰지 않는다). 나온 파일은 AI 제안과 같은 모양이라 `import`나 `batch --proposal`에 그대로 넘길 수 있다. 같은 시드의 무작위 입력 하나에서 출발해, 같은 종류의 목록 두 개를 겹치게 하거나 정수 둘(셋)을 맞닿게 한 후보를 먼저 만든다. `--repo`를 주면 두 브랜치의 변경에서 이름이 닿는 입력 항목과 적힌 숫자를 단서로 순서를 정한다. 후보마다 무엇을 맞췄는지 적은 서로 다른 이름이 붙는다(화면 목록에 쓴다). 값 하나만 옮기는 후보(변경에 적힌 숫자, 경계)는 다른 정수와의 크기 순서가 뒤집히면 그 정수도 같은 만큼 옮긴 것을 먼저 쓴다(v2). 이 명령은 실행 결과를 보지 않는다. 유효하지 않은 후보는 버리고 다음 후보를 쓴다(무작위 방식과 다른 점). |
 | `$BIN batch --case ID --repo 실험저장소 --a 브랜치 --b 브랜치 --domain notice --k 5 --seed N --proposal ai.json ...` | 브랜치 쌍 하나에 EXISTING·RANDOM·AI를 실행기로 돌리고 `--csv`(기본 `../records/runs.csv`)에 방식별 요약 한 줄씩 붙인다. 상세는 `--out`(기본 `batches/`)의 묶음 폴더. |
 | `$BIN suite --cases 사례목록.csv --k 5 --csv runs.csv --jobs 2 ...` | 목록의 사례를 모두 `batch`와 같은 방법으로 돌린다. 여러 건을 동시에 돌리고, 끊긴 뒤 같은 명령을 다시 주면 남은 사례만 돈다. 아래 "사례 여러 건 돌리기". |
 | `$BIN check-csv --csv ../records/runs.csv` | 헤더, run_id 중복, 사례별 방식 줄 누락·중복, 개발 사본의 final_label 채움을 점검한다. 문제가 있으면 종료 코드 1. |
