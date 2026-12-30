@@ -130,6 +130,20 @@ If a check takes too long or you picked the wrong branch, stop it with "점검 �
 
 Every number on the screen is read or computed from the run record and the input file. No demo values are hard-coded.
 
+### Several inputs in one check
+
+Put inputs into "입력 여러 개로 한 번에 점검" (Check several inputs at once) on the check screen. They run one after another, and one screen shows the result of each input together with the overall result. If any input violates a rule the overall result is a violation, and if any input could not be judged the overall result is inconclusive, not "no problem". Each input is judged the same way as in a single-input check. All inputs run on the commits the branches had when the check was accepted, each commit is built once and the build is reused, and the app is started fresh for every input.
+
+An input that found a violation, or one you always want checked, can be saved to the project with "이 입력을 늘 돌릴 상황으로 저장" (Save this input as a situation to always run) on the result screen. The next check can take all saved situations at once.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --inputs cases/     # every .json in the folder
+mergeguard check my-shop feature/coupon feature/point --input a.json --input b.json
+mergeguard check my-shop feature/coupon feature/point --saved             # every saved situation
+```
+
+The exit code follows the overall result (0 all inputs pass, 1 any violation, 2 Git conflict, 3 some input could not be judged). `mergeguard export` also writes the saved situations to `mergeguard/inputs/`, and the GitHub Action runs every input in that folder.
+
 ## Bundled examples
 
 On the first start the installed build unpacks the notice-alert and lab-booking example repositories into the work folder (`~/.mergeguard/data/examples`). "예제로 써 보기" ("try an example") on the first screen runs them right after installing.
@@ -256,7 +270,7 @@ Inputs, outputs and what has been verified are in [docs/GITHUB-ACTION.en.md](doc
 ## Scope and limits
 
 - Targets are Spring Boot projects built with the Gradle Wrapper or Maven. In a multi-module repository the build runs from the top folder and the runnable jar is found in a module folder; if there is more than one, name it with `artifact` in the adapter file. When the project itself sits in a subfolder of the repository, choose that folder in the adapter form (it is saved as `projectDir`) and the build runs there. When a build or start fails, the connection test says what to do next (Java version, compile error, team tests, dependency download, missing database or settings). MergeGuard does not change the repository it checks.
-- One input per check. Passing one input does not prove other inputs are safe.
+- One check can run several inputs (up to 20). A pass means the inputs you gave showed no problem; it does not prove that inputs you did not give are safe.
 - MergeGuard checks approved rules. It does not find problems nobody wrote a rule for.
 - A rule is one of seven fixed kinds. A rule can carry conditions so that it looks at some rows only (`where`, "paid orders only"), and two tables can be compared item by item (`compare`, "ordered quantity per product stays within that product's stock"). Computed values such as ratios and day counts, conditions that filter rows by a value in another table, references between rows of one table, and change over time cannot be written as a rule yet. The format is in [docs/QUICKSTART.en.md](docs/QUICKSTART.en.md).
 - A request that succeeds on a branch but is refused after the merge (200 becomes 403) is a violation when a "request must succeed" rule covers it. Without such a rule MergeGuard points it out, and if the refusal is neither listed in `accept` in the connection file nor confirmed as expected, the result is inconclusive instead of a pass.

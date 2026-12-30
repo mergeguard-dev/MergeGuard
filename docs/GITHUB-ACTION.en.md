@@ -21,6 +21,7 @@ mergeguard export my-shop ~/work/my-shop  # writes into another folder (for a pr
 ```
 
 - It writes `mergeguard/adapter.json` and `mergeguard/rules.json`. **Only approved rules** go in; drafts waiting for approval are left out.
+- Situations saved in the project (inputs to always run) are written as `mergeguard/inputs/<name>.json`. The Action runs every input in that folder.
 - With `--workflow` it also creates an example `.github/workflows/mergeguard.yml`. If one already exists it is left alone.
 - If the repository has a file of the same name with different content, nothing is written. Pass `--force` to overwrite.
 - If the connection file is still a skeleton or an AI draft that has not been approved, or there is no approved rule, nothing is exported and the reason is given.
@@ -110,6 +111,7 @@ The repository meets the Marketplace listing conditions: public, a single `actio
 | `rules` | `mergeguard/rules.json` in the repository | Path of the rule file. `mergeguard export` can create it |
 | `rules-from` | `base` | `base` uses the target branch's rule file in a PR. `checkout` uses the checked-out file |
 | `input` | `exampleInput` of the connection file | Path of the input file |
+| `inputs-dir` | `mergeguard/inputs` when it has inputs | Folder of inputs. Every `.json` in it is run in one check, and the step fails if any violates. Not together with `input` |
 | `fixed` | none | A fixed branch. If given, also checks that the violations are gone |
 | `fail-on-violation` | `true` | Fail the step on a violation or a Git conflict |
 | `fail-on-inconclusive` | empty | When the check could not finish (inconclusive or an error). Left empty, the step fails so a broken check never looks green, except in the not-applicable case, which only warns. `true` fails there too (a typo in the adapter's `whenFile` or `whenText` also skips a step in every version, and would otherwise stay green). `false` always only warns |
@@ -167,4 +169,4 @@ Calling it from another repository and PRs from forks were verified in the publi
 
 - Each of the four versions is built and run, so expect about four times the target repository's build time.
 - The `actions/setup-java` and `actions/setup-node` that the Action uses are pinned by commit ID.
-- One check uses one input. Passing with this input does not guarantee other inputs.
+- When there is an input folder (`inputs-dir`, or `mergeguard/inputs/` in the repository), every input in it is run and the step fails if any of them violates a rule. The table in the summary is for the first input that violated; the result of each input and the overall result are in the check output below it. A pass means the inputs given showed no problem; it does not guarantee inputs that were not given.

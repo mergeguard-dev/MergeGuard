@@ -345,6 +345,17 @@ The exit code gives the result, so you can use it in scripts.
 
 If you stop it with Ctrl+C, the check is cancelled too, and the app, containers and temporary folders it started are removed.
 
+One check can also run several inputs (up to 20). Repeat `--input`, give a folder with `--inputs` (every `.json` in it), or run every situation saved in the project with `--saved`.
+
+```bash
+mergeguard check my-shop feature/coupon feature/point --inputs cases/
+mergeguard check my-shop feature/coupon feature/point --saved
+```
+
+Each input gets one result line and the overall result comes last. The exit code follows the overall result: 0 if every input passes, 1 if any input violates a rule, 2 on a Git conflict, 3 if any input could not be judged (inconclusive, failed or cancelled). If any input is malformed, the check says which input and what is wrong, and starts nothing. Each input is judged the same way as in a single-input check. All inputs run on the commits the branches had when the check was accepted, and each commit is built once.
+
+On the screen, put inputs into "입력 여러 개로 한 번에 점검" (Check several inputs at once) on the check screen. To save a situation, press "이 입력을 늘 돌릴 상황으로 저장" (Save this input as a situation to always run) on the result screen or "지금 고른 입력 저장" (Save the chosen input) on the check screen. A saved situation is only an input; the approved rules still decide what a violation is.
+
 If a violation came out and you made a fixed branch, run it together with the same input. Exit code 0 if every violation is gone, 1 if any remains or a new one appears.
 
 ```bash

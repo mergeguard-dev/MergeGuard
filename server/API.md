@@ -1,6 +1,8 @@
 # MergeGuard 실행 서버 API (v1.16)
 
-v1.16 (2026-12-30): 화면에서 연결한 AI에게 수정안 받기(`POST /api/runs/{runId}/ai/fix`). "연결한 AI에게 묻기"의 "수정안 받기" 참고.
+v1.16 (2026-12-30): 묶음 점검(`/api/batches`, 입력 여러 개를 한 번에)과 저장한 상황(`/api/projects/{id}/inputs`). RunSummary에 `batch`. 맨 아래 "묶음 점검과 저장한 상황 (v1.16)" 참고. 입력 하나짜리 점검(`POST /api/runs`)은 그대로다.
+
+v1.16에 함께 들어간 것: 화면에서 연결한 AI에게 수정안 받기(`POST /api/runs/{runId}/ai/fix`). "연결한 AI에게 묻기"의 "수정안 받기" 참고.
 
 v1.15 (2026-12-28): 화면에서 연결한 AI에게 위반의 원인을 묻기(`POST /api/runs/{runId}/ai/explain`)와 문장으로 규칙 초안 받기(`POST /api/projects/{id}/rules/from-sentence`). Analysis에 `requestedBy`. 맨 아래 "연결한 AI에게 묻기 (v1.15)" 참고.
 
@@ -645,3 +647,34 @@ Claude Code 플러그인의 `explain_result`, `draft_rules`와 같은 일을 화
 - `warnings`: 규칙이 가리키는 필드가 마지막으로 통과한 연결 시험(없으면 가장 최근에 끝난 점검)에서 본 그 표에 없을 때. 초안은 들어가 있으므로 승인 전에 고치거나 거절한다.
 - 형식 검사에서 떨어진 규칙은 틀린 곳을 알려 한 번만 다시 묻는다. 그래도 틀리면 넣지 않고 502 `AI_FAILED`(`details`에 틀린 곳).
 - 오류: 404 `UNKNOWN_PROJECT`, 409 `RULES_FIXED`(공지·예약 프로젝트), 409 `ADAPTER_NOT_READY`(연결 파일이 없거나 형식이 틀림), 400 `INVALID_RULE`(문장이 비었거나 500자를 넘음, AI가 가린 비밀 값과 비교하는 규칙을 씀), 409 `TOO_MANY_RULES`.
+
+## 묶음 점검과 저장한 상황 (v1.16)
+
+두 브랜치를 입력 여러 개로 한 번에 점검한다. 입력마다 `POST /api/runs`와 똑같은 실행이 하나씩 생기고(같은 검사, 같은 실행기, 같은 판정), 묶음은 그 실행들을 모아 전체 결과를 낸다. 전체 결과는 입력별 판정을 센 것이고 새로 판정하지 않는다.
+
+| 메서드 | 경로 | 용도 | 성공 |
+|---|---|---|---|
+| POST | `/api/batches` | 묶음 점검 접수 | 202 `Batch` |
+| GET | `/api/batches?limit=50` | 묶음 목록, 최신 순(`runs` 대신 `runIds`) | 200 |
+| GET | `/api/batches/{id}` | 묶음 상세 | 200 `Batch` |
+| POST | `/api/batches/{id}/cancel` | 끝나지 않은 입력을 모두 취소. 조건은 "점검 취소"와 같다 | 202 `Batch` |
+| DELETE | `/api/batches/{id}` | 묶음과 그 안의 실행 기록을 모두 지운다. 화면에서 보낸 것만 | 204 |
+| GET | `/api/projects/{id}/inputs` | 저장한 상황 목록 `[{name, caseId, sha256, savedAt, input}]` | 200 |
+| POST | `/api/projects/{id}/inputs` | 본문 `{"input": …}` 또는 `{"runId": …}`(그 점검이 쓴 입력). 점검에 쓸 수 있는 입력만 저장한다. 내용이 같은 것이 있으면 그것을 돌려준다 | 200 |
+| DELETE | `/api/projects/{id}/inputs/{name}` | 저장한 상황 지우기. 화면에서 보낸 것만 | 204 |
+
+`POST /api/batches` 본문: `{"projectId", "a", "b", "fixed"?, "inputs": [{"input": …, "source"?: …}, …]}` 또는 `inputs` 대신 `"saved": true`(저장한 상황 전부). 입력은 1개에서 20개까지다.
+
+- 틀린 입력이 하나라도 있으면 400 `INVALID_INPUT`이고 아무것도 접수하지 않는다. `details`의 각 줄이 "2번째 입력: …"으로 시작한다. 내용이 같은 입력이 두 번 들어와도 같다.
+- 20개를 넘으면 400 `TOO_MANY_INPUTS`, `saved`인데 저장한 것이 없으면 409 `NO_SAVED_INPUTS`. 브랜치, 규칙, 격리 확인의 오류는 `POST /api/runs`와 같은 코드다.
+- 접수한 순간의 A, B(, FIXED) 커밋을 적어 두고(`commits`) 모든 입력을 그 커밋에서 돌린다. 같은 커밋의 빌드는 한 번만 하고 다시 쓴다(실행 기록의 `executions.<버전>.buildReused`). 앱을 띄워 요청을 보내고 관측하는 일은 입력마다 새로 한다. 함께 쓰던 빌드는 마지막 입력이 끝나면 지운다.
+
+`Batch`: `batchId`(`B`로 시작), `projectId`, `domain`, `refs`, `commits`, `createdAt`, `startedAt`, `finishedAt`, `durationMs`, `status`(`queued`, `running`, `done`), `total`, `finished`, `outcome`, `counts`, `violationCount`, `buildsReused`, `runs`.
+
+- `runs`는 넣은 순서의 RunSummary이고 `reasons`, `error`, `progress`, `buildsReused`(빌드를 다시 쓴 버전 이름)가 붙는다. 입력별 자세한 결과는 `GET /api/runs/{runId}`다.
+- `counts`: `PASS`, `VIOLATION`, `TEXT_CONFLICT`, `INCONCLUSIVE`, `INVALID_INPUT`, `failed`, `cancelled`, `unfinished`의 입력 수.
+- `outcome`은 모든 입력이 끝나기 전에는 `null`이다. 끝난 뒤에는 하나라도 `VIOLATION`이면 `VIOLATION`, 아니고 `TEXT_CONFLICT`가 있으면 `TEXT_CONFLICT`, 모든 입력이 `PASS`일 때만 `PASS`, 그 밖에는(보류, 입력 오류, 실패, 취소가 하나라도 있으면) `INCONCLUSIVE`다. 판정하지 못한 입력을 통과로 세지 않는다.
+
+묶음에 든 실행의 RunSummary에는 `batch: {batchId, index, total}`이 있다(아니면 `null`). 그런 실행은 `DELETE /api/runs/{runId}`로 따로 지우지 못한다(409 `RUN_IN_USE`). 묶음을 지운다.
+
+저장한 상황은 등록 폴더의 `projects/<id>/inputs/<이름>.json`에 둔다(설정에 적은 예제 프로젝트는 `data/saved-inputs/<id>/`). `mergeguard export`와 `GET /api/projects/{id}/export`는 이것을 `mergeguard/inputs/<이름>.json`으로 함께 내보낸다. 저장한 상황은 입력일 뿐이라 판정에 쓰는 규칙을 바꾸지 않는다.
