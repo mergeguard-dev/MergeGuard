@@ -56,7 +56,9 @@
             "properties": {
               "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$" },
               "path": { "type": "string" },
-              "rowsAt": { "type": "string" }
+              "rowsAt": { "type": "string" },
+              "forEach": { "type": "string", "pattern": "^\\$[A-Za-z][A-Za-z0-9_]*$" },
+              "single": { "type": "boolean" }
             }
           }
         },

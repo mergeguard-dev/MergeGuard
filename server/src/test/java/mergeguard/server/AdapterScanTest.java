@@ -1,6 +1,7 @@
 package mergeguard.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -143,6 +144,39 @@ class AdapterScanTest {
         assertEquals(List.of("GET /orders", "POST /orders"), r.endpoints().stream().map(e -> e.method() + " " + e.path()).toList());
         assertNull(find(r, "POST /orders").projectDir());
         assertEquals(List.of("id:string", "qty:integer"), find(r, "POST /orders").body().stream().map(f -> f.name() + ":" + f.kind()).toList());
+    }
+
+    @Test
+    void 빌드_파일과_설정_파일에서_DB와_로그인과_환경_변수의_단서를_읽는다(@TempDir Path dir) throws Exception {
+        TestRepos.git(dir, "init", "-q", "-b", "main");
+        write(dir, "services/bank/gradlew", "");
+        write(dir, "services/bank/build.gradle", "dependencies {\n implementation 'org.springframework.boot:spring-boot-starter-security'\n"
+                + " runtimeOnly 'org.postgresql:postgresql'\n testRuntimeOnly 'com.h2database:h2'\n}\n");
+        write(dir, "services/bank/src/main/resources/application.yml", "spring:\n  datasource:\n    url: ${DB_URL}\n    username: ${DB_USER:app}\n"
+                + "server:\n  port: ${server.port.internal:8080}\n");
+        write(dir, "services/bank/src/main/java/x/AccountController.java", rest("AccountController", "/accounts", "Object"));
+        // 시험용 설정과 다른 프로젝트의 것은 섞지 않는다
+        write(dir, "services/bank/src/test/resources/application.yml", "x: ${TEST_ONLY}\n");
+        write(dir, "services/mail/gradlew", "");
+        write(dir, "services/mail/build.gradle", "dependencies {\n implementation 'org.springframework.boot:spring-boot-starter-data-redis'\n}\n");
+        TestRepos.git(dir, "add", ".");
+        TestRepos.git(dir, "commit", "-q", "-m", "base");
+        TestRepos.git(dir, "switch", "-q", "-c", "feature/audit");
+        write(dir, "services/bank/src/main/resources/application.yml", "spring:\n  datasource:\n    url: ${DB_URL}\n    username: ${DB_USER}\n"
+                + "audit:\n  key: ${AUDIT_KEY:none}\n");
+        TestRepos.git(dir, "commit", "-q", "-am", "audit");
+
+        AdapterScan.Result r = AdapterScan.scan(dir, List.of("feature/audit", "main"), null);
+
+        AdapterHints bank = r.hints().stream().filter(h -> "services/bank".equals(h.projectDir())).findFirst().orElseThrow();
+        assertEquals(List.of("postgres"), bank.databases());
+        assertTrue(bank.embedded(), "메모리 DB도 있으면 DB 없이 뜰 수도 있다고 알린다");
+        assertTrue(bank.security());
+        assertEquals(List.of("DB_URL=null", "DB_USER=null", "AUDIT_KEY=none"), bank.env().stream().map(e -> e.name() + "=" + e.fallback()).toList(),
+                "한 브랜치에서라도 기본값 없이 읽으면 꼭 줘야 하는 값이다. 소문자 이름은 환경 변수가 아니다");
+        AdapterHints mail = r.hints().stream().filter(h -> "services/mail".equals(h.projectDir())).findFirst().orElseThrow();
+        assertEquals(List.of("redis"), mail.databases());
+        assertFalse(mail.security());
     }
 
     @Test

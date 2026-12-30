@@ -89,8 +89,10 @@ public class AutoSetup {
             accounts that the code itself creates; never invent real credentials.
             - "observe": tables to read after the steps. {"name": "orders", "path": "/api/orders"}. The response must be \
             an array of rows; if it is wrapped, add "rowsAt": "content". One row is one subject. Only GET endpoints that \
-            return state as it is. Observe paths and readyPath are sent as written: no {placeholders}; use list \
-            endpoints such as /api/orders.
+            return state as it is. Prefer list endpoints such as /api/orders. When the API only returns one object at a \
+            time, fill the path like a step path and add "single": true: {"name": "accounts", "path": \
+            "/api/accounts/{item.id}", "forEach": "$accounts", "single": true} reads once per item into one table; \
+            {name} and {saved.name} work too. readyPath is sent as written: no {placeholders}.
             - "inputSchema": JSON Schema of the test input values. Keep ranges narrow (counts, patterns, maxima), set \
             "additionalProperties": false and "required".
             - "exampleInput": {"caseId": "example", "domain": "custom", "values": {...}}. The values must validate \
