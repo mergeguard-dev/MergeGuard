@@ -298,11 +298,10 @@ class BatchApiTest {
 
     // ---------- 도우미 ----------
 
-    static String revParse(String ref) throws Exception {
-        Process p = new ProcessBuilder("git", "-C", REPO.toString(), "rev-parse", ref).start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
-        assertEquals(0, p.waitFor());
-        return out;
+    static String revParse(String branch) {
+        try (GitReader git = new GitReader(REPO)) {
+            return git.commit("refs/heads/" + branch).orElseThrow();
+        }
     }
 
     JsonNode input(String caseId) throws IOException {

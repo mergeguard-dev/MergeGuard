@@ -91,12 +91,18 @@ final class SavedInputs {
         String base = input.path("caseId").asString("input").replaceAll("[^A-Za-z0-9._-]", "-").replaceFirst("^[^A-Za-z0-9]+", "");
         base = base.isEmpty() ? "input" : base.substring(0, Math.min(base.length(), 70));
         String name = base;
-        for (int i = 2; exists(now, name); i++) {
+        // list()는 링크와 JSON이 아닌 파일을 건너뛰므로 폴더에 실제로 있는 이름도 함께 본다
+        for (int i = 2; exists(now, name) || Files.exists(file(p, name), java.nio.file.LinkOption.NOFOLLOW_LINKS); i++) {
             name = base + "-" + i;
         }
         try {
-            Path dir = Files.createDirectories(dir(p));
-            Files.writeString(dir.resolve(name + ".json"), PRETTY.writeValueAsString(input) + "\n", StandardCharsets.UTF_8);
+            if (Files.isSymbolicLink(dir(p))) {
+                throw new ApiException(HttpStatus.CONFLICT, "INVALID_INPUT", "저장 폴더가 링크라 쓰지 않습니다: " + dir(p).getFileName());
+            }
+            Files.createDirectories(dir(p));
+            // 새 파일만 만든다. 그 사이 같은 이름의 파일이나 링크가 생겼으면 따라가 쓰지 않고 실패한다
+            Files.writeString(file(p, name), PRETTY.writeValueAsString(input) + "\n", StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -108,12 +114,22 @@ final class SavedInputs {
         return now.stream().anyMatch(s -> s.name().equalsIgnoreCase(name));
     }
 
+    /** 저장 폴더 바로 아래의 "<이름>.json". 이름이 정해진 꼴이 아니거나 붙인 경로가 폴더를 벗어나면 받지 않는다. */
+    private Path file(ProjectRegistry.Project p, String name) {
+        if (name == null || !NAME.matcher(name).matches()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "INPUT_NOT_FOUND", "저장한 상황 없음: " + name);
+        }
+        return BatchService.under(dir(p), name + ".json");
+    }
+
     void remove(ProjectRegistry.Project p, String name) {
-        if (name == null || !NAME.matcher(name).matches() || !Files.isRegularFile(dir(p).resolve(name + ".json"))) {
+        Path file = file(p, name);
+        // 링크는 따라가지 않는다. 링크 자체는 저장한 상황이 아니다
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(dir(p))) {
             throw new ApiException(HttpStatus.NOT_FOUND, "INPUT_NOT_FOUND", "저장한 상황 없음: " + name);
         }
         try {
-            Files.delete(dir(p).resolve(name + ".json"));
+            Files.delete(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

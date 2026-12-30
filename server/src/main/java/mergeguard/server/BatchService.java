@@ -399,11 +399,29 @@ public class BatchService {
     }
 
     Path cache(String id) {
-        return tmp.resolve(CACHE_PREFIX + id);
+        return under(tmp, CACHE_PREFIX + checked(id));
     }
 
     private Path file(String id) {
-        return root.resolve(id + ".json");
+        return under(root, checked(id) + ".json");
+    }
+
+    /** 묶음 ID 꼴이 아니면 경로를 만들지 않는다. */
+    private static String checked(String id) {
+        if (id == null || !BATCH_ID.matcher(id).matches()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "BATCH_NOT_FOUND", "묶음 점검 기록 없음: " + id);
+        }
+        return id;
+    }
+
+    /** 기준 폴더 바로 아래의 이름 하나만 받는다. 붙인 뒤에도 기준 폴더 아래인지 다시 본다. */
+    static Path under(Path base, String name) {
+        Path b = base.toAbsolutePath().normalize();
+        Path out = b.resolve(name).normalize();
+        if (!out.startsWith(b) || !b.equals(out.getParent())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "받을 수 없는 이름입니다: " + name);
+        }
+        return out;
     }
 
     private void remember(Batch b) {
@@ -421,8 +439,14 @@ public class BatchService {
         }
     }
 
-    private static void deleteTree(Path dir) {
-        if (!Files.isDirectory(dir)) {
+    /** 이 서버가 만든 빌드 보관 폴더만 지운다. 임시 폴더 바로 아래의 정해진 이름이 아니거나 링크면 건드리지 않는다. */
+    private void deleteTree(Path given) {
+        Path base = tmp.toAbsolutePath().normalize();
+        Path dir = given.toAbsolutePath().normalize();
+        String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
+        if (!dir.startsWith(base) || !base.equals(dir.getParent()) || !name.startsWith(CACHE_PREFIX)
+                || !BATCH_ID.matcher(name.substring(CACHE_PREFIX.length())).matches()
+                || !Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try (Stream<Path> walk = Files.walk(dir)) {
