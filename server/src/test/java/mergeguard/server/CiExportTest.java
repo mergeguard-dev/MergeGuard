@@ -109,6 +109,8 @@ class CiExportTest {
         assertTrue(CiExport.workflow("0.11.0").contains("MergeGuard@v0.11.0\n"));
         assertTrue(CiExport.workflow("0.12.0-dev.7").contains("MergeGuard@v0.12.0\n"));
         assertTrue(CiExport.workflow("dev").contains("MergeGuard@main\n"));
+        assertTrue(CiExport.workflow("0.15.0").contains("\n  merge_group:"), "병합 큐에서도 돈다");
+        assertTrue(CiExport.workflow("0.15.0").contains("\n  pull_request:\n"));
     }
 
     @Test

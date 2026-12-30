@@ -68,6 +68,62 @@ PR이 아닌 곳(수동 실행, 일정)에서 쓰거나 다른 두 브랜치를 
           branch-b: feature/point
 ```
 
+## 병합 큐와 다른 열린 PR
+
+PR 하나를 대상 브랜치와만 점검하면, 두 PR이 각자는 통과하고 함께 합쳐질 때만 깨지는 경우를 놓친다. 먼저 합쳐진 PR 때문에 깨지는 것은 다른 PR에 새 커밋이 올라와 다시 돌 때에야 보인다. 이를 줄이는 방법이 둘 있다. 둘 다 0.15.0 다음 판부터 된다.
+
+**병합 큐(`merge_group`).** 저장소에서 병합 큐를 쓰면 트리거에 `merge_group`을 더한다. 큐에서는 그 PR의 커밋과 "앞에 줄 선 PR까지 합친 대상 브랜치"(`pr-<번호>`와 `queue-ahead-<번호>`)를 점검한다. 위반이면 큐에서 빠지고 합쳐지지 않는다. 규칙은 대상 브랜치의 파일을 쓰고, 결과는 그 실행의 Summary에만 남는다(큐에는 댓글을 달 PR이 없다). 큐를 쓰지 않는 저장소에서는 이 트리거가 아무 일도 하지 않는다. `mergeguard export --workflow`가 만드는 워크플로에는 들어 있다. 큐가 merge 커밋으로 합치면 그 커밋의 두 번째 부모를, squash나 rebase로 합치면 `refs/pull/<번호>/head`를 PR의 커밋으로 쓴다.
+
+```yaml
+on:
+  pull_request:
+  merge_group:
+```
+
+병합 큐에서 이 점검을 필수로 두려면 `merge_group`이 꼭 있어야 한다. 없으면 큐가 결과를 기다리다 멈춘다.
+
+**다른 열린 PR과도 점검(선택).** 같은 대상 브랜치에 열린 다른 PR마다 이 PR과 합쳐 본다. 기본으로는 돌지 않고, 아래 job을 더해야 돈다. `open-prs` 액션이 목록을 만들고(최근에 고친 것부터 `limit`개, 기본 5, 최대 20), 그 목록을 matrix로 받아 PR마다 점검한다.
+
+```yaml
+jobs:
+  open-prs:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read     # 열린 PR 목록을 읽는다
+    outputs:
+      branches: ${{ steps.list.outputs.branches }}
+    steps:
+      - id: list
+        uses: mergeguard-dev/MergeGuard/open-prs@v0
+  with-open-prs:
+    needs: open-prs
+    if: needs.open-prs.outputs.branches != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        other: ${{ fromJSON(needs.open-prs.outputs.branches) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: mergeguard-dev/MergeGuard@v0
+        with:
+          branch-b: ${{ matrix.other }}   # branch-a는 이 PR의 브랜치
+          label: "${{ matrix.other }}와 함께"
+          comment: "false"                # PR마다 댓글이 늘지 않게. 결과는 각 job의 Summary와 검사 표시
+          language: ko
+```
+
+- 같은 저장소의 브랜치에서 온 PR만 넣는다. 포크에서 온 PR은 빼고 몇 개를 뺐는지 알린다. 같은 저장소의 PR에서 도는 job은 쓰기 토큰과 비밀 값을 가질 수 있으므로, 거기서 포크의 코드를 빌드하고 실행하지 않는다. 포크에서 온 이 PR 자신은 읽기 권한만으로 돈다.
+- 초안 PR은 기본으로 뺀다(`include-drafts: true`로 넣는다).
+- 규칙은 `branch-b`(다른 PR)가 아니라 이 PR의 대상 브랜치의 파일을 쓴다. 다른 PR이 규칙을 느슨하게 바꿔도 이 점검에 쓰이지 않는다.
+- 두 PR을 합친 결과를 보는 것이므로, 이 점검의 실패는 "둘 중 나중에 합칠 쪽이 먼저 합친 쪽을 받은 뒤 다시 확인해야 한다"는 뜻이다.
+- 기본 점검(`check` job)의 권한과 동작은 바뀌지 않는다. 더하는 job은 `pull-requests: read`와 `contents: read`만 쓴다.
+
 ## 어느 판으로 부를까
 
 `uses: mergeguard-dev/MergeGuard@` 뒤에 적는 것으로 Action의 단계와 설치할 MergeGuard의 판이 함께 정해진다.
@@ -154,6 +210,8 @@ Action은 자기 저장소의 `VERSION` 파일에 적힌 판의 릴리스 묶음
 | 시험 | 보는 것 |
 |---|---|
 | 요약 만들기 | 저장해 둔 실행 기록으로 위반, Git 충돌, 통과, 기록 없음의 요약이 맞게 나오는지 (`packaging/action/summary-test.sh`) |
+| 병합 큐와 대상 브랜치 | 만든 `merge_group` 이벤트와 저장소로, merge와 squash 큐에서 PR의 커밋과 앞에 줄 선 것을 맞게 고르는지, `branch-b`에 다른 PR을 줘도 규칙은 대상 브랜치에서 읽는지 (`packaging/action/merge-queue-test.sh`) |
+| 열린 PR 목록 | 같은 저장소의 브랜치만, 이 PR과 초안과 포크를 빼고, 최근 것부터 고르는지, 권한이 없으면 알리는지 (`packaging/action/open-prs-test.sh`) |
 | 예제 저장소 점검 (source) | 지금 소스에서 빌드해 설치하고 두 브랜치를 점검하면 `VIOLATION`이 나오는지 |
 | 예제 저장소 점검 (release) | 가장 최근 릴리스의 묶음을 받아 설치해도 같은 결과인지 |
 | 합친 결과에서만 거절되는 요청 | 규칙 위반 없이 합친 결과에서만 거절되는 요청이 있으면 요약이 "확인 필요"라고 하는지, 이유를 적어 대상 브랜치의 규칙 파일에 넣고 다시 돌리면 확인해 둔 요청으로 나오는지. 둘 다 `PASS`다 |

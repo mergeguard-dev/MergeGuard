@@ -68,6 +68,61 @@ Outside a PR (manual runs, schedules), or to look at two other branches, name th
           branch-b: feature/point
 ```
 
+## Merge queue and other open pull requests
+
+Checking a PR only against its target branch misses the case where two PRs each pass on their own and break only when both are merged. A break caused by a PR merged first shows only when the other PR gets a new commit and the check runs again. Two things narrow that gap. Both work from the release after 0.15.0.
+
+**Merge queue (`merge_group`).** If the repository uses a merge queue, add `merge_group` to the triggers. In the queue the action checks the PR's commit against "the target branch with the PRs ahead of it in the queue" (`pr-<number>` and `queue-ahead-<number>`). On a violation the PR leaves the queue and is not merged. The rules come from the target branch, and the result is only in the run's Summary (a queue has no PR to comment on). In a repository without a merge queue the trigger does nothing. The workflow written by `mergeguard export --workflow` has it. When the queue merges with a merge commit, its second parent is used as the PR's commit; with squash or rebase, `refs/pull/<number>/head` is used.
+
+```yaml
+on:
+  pull_request:
+  merge_group:
+```
+
+To make this check required with a merge queue, `merge_group` must be there. Without it the queue waits for the result and stalls.
+
+**Also check against other open PRs (optional).** Each other open PR on the same target branch is merged with this PR and checked. It does not run by default; add the jobs below. The `open-prs` action makes the list (the `limit` most recently updated, 5 by default, at most 20), and a matrix checks this PR against each.
+
+```yaml
+jobs:
+  open-prs:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read     # reads the list of open PRs
+    outputs:
+      branches: ${{ steps.list.outputs.branches }}
+    steps:
+      - id: list
+        uses: mergeguard-dev/MergeGuard/open-prs@v0
+  with-open-prs:
+    needs: open-prs
+    if: needs.open-prs.outputs.branches != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        other: ${{ fromJSON(needs.open-prs.outputs.branches) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: mergeguard-dev/MergeGuard@v0
+        with:
+          branch-b: ${{ matrix.other }}   # branch-a is this PR's branch
+          label: "with ${{ matrix.other }}"
+          comment: "false"                # no extra comment per PR; the result is in each job's Summary and check mark
+```
+
+- Only PRs from branches of the same repository are listed. PRs from forks are left out, with a note saying how many. A job on a same-repository PR can hold a write token and secrets, so fork code is not built or run there. When this PR itself comes from a fork, it runs with read permission only.
+- Draft PRs are left out by default (`include-drafts: true` adds them).
+- The rules come from this PR's target branch, not from `branch-b` (the other PR). Another PR loosening the rules does not affect this check.
+- The check looks at the two PRs merged together, so a failure means: whichever of the two is merged second must be checked again after taking in the first.
+- The permissions and behavior of the default check (the `check` job) do not change. The added jobs use only `pull-requests: read` and `contents: read`.
+
 ## Which version to call
 
 What you write after `uses: mergeguard-dev/MergeGuard@` decides both the Action's steps and the MergeGuard version that is installed.
@@ -154,6 +209,8 @@ This repository's self-test (`.github/workflows/action-selftest.yml`) runs the f
 | Test | What it looks at |
 |---|---|
 | Building the summary | Whether stored run records give the right summary for a violation, a Git conflict, a pass and a missing record (`packaging/action/summary-test.sh`) |
+| Merge queue and target branch | With a made-up `merge_group` event and repository, whether merge and squash queues pick the PR's commit and what is ahead of it, and whether the rules still come from the target branch when `branch-b` is another PR (`packaging/action/merge-queue-test.sh`) |
+| Open PR list | Whether only same-repository branches are listed, leaving out this PR, drafts and forks, most recent first, and whether a missing permission is reported (`packaging/action/open-prs-test.sh`) |
 | Checking the example repository (source) | Whether building and installing from the current source and checking two branches gives `VIOLATION` |
 | Checking the example repository (release) | Whether installing the most recent release bundle gives the same result |
 | A request refused only in the merged result | With no rule violation but a request refused only in the merged result, whether the summary says check needed, and whether it is listed as recorded once the reason is added to the rule file on the target branch and the check runs again. Both are `PASS` |
