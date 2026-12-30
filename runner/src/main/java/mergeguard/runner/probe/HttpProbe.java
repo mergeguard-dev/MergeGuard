@@ -250,9 +250,12 @@ public final class HttpProbe {
                 HttpResponse<String> r;
                 try {
                     JsonNode body = withSaved(c.body(), saved);
-                    r = send(http, c.method(), base + pathWithSaved(c.path(), saved),
-                            body == null || body.isNull() ? null : JSON.writeValueAsString(body),
-                            headers(global, c.headers(), saved));
+                    r = c.files().isEmpty()
+                            ? send(http, c.method(), base + pathWithSaved(c.path(), saved),
+                                    body == null || body.isNull() ? null : JSON.writeValueAsString(body),
+                                    headers(global, c.headers(), saved))
+                            : upload(http, c.method(), base + pathWithSaved(c.path(), saved), body, c.files(),
+                                    headers(global, c.headers(), saved));
                 } catch (MissingSaved e) {
                     Refused refused = notSaved.get(e.getMessage());
                     if (refused != null && refused.expected()) {
@@ -264,6 +267,7 @@ public final class HttpProbe {
                         if (c.save() != null) {
                             c.save().keySet().forEach(name -> notSaved.put(name, refused));
                         }
+                        c.saveHeader().keySet().forEach(name -> notSaved.put(name, refused));
                         continue;
                     }
                     if (refused != null) {
@@ -288,8 +292,9 @@ public final class HttpProbe {
                 // 규칙이 보는 요청과 브랜치에서 되던 요청의 거절은 전처럼 그 값이 필요한 곳에서 멈춘다. 그 밖의 거절은 값이 필요한 요청만 건너뛴다.
                 boolean open = s / 100 != 2 && cause == null && !c.accept().contains(s);
                 if (s / 100 != 2 && c.save() != null) {
-                    c.save().keySet().forEach(name -> notSaved.put(name, new Refused(cause == null ? c.step() : cause, s,
-                            !open || !watched && !carryOn.contains(c.step()))));
+                    java.util.stream.Stream.concat(c.save().keySet().stream(), c.saveHeader().keySet().stream())
+                            .forEach(name -> notSaved.put(name, new Refused(cause == null ? c.step() : cause, s,
+                                    !open || !watched && !carryOn.contains(c.step()))));
                 }
                 if (open) {
                     refusals.computeIfAbsent(c.step(), k -> answer(r, in, saved));
@@ -326,8 +331,38 @@ public final class HttpProbe {
                         saved.put(e.getKey(), v.asString());
                     }
                 }
+                if (s / 100 == 2) {
+                    for (Map.Entry<String, String> e : c.saveHeader().entrySet()) {
+                        boolean last = e.getValue().endsWith("/last");
+                        String header = last ? e.getValue().substring(0, e.getValue().length() - 5) : e.getValue();
+                        String v = r.headers().firstValue(header).orElse(null);
+                        if (v != null && last) {
+                            // Location: /orders/17 처럼 주소로 주는 번호. 물음표 뒤와 끝의 빗금은 뺀다
+                            String path = v.replaceAll("[?#].*$", "").replaceAll("/+$", "");
+                            v = path.substring(path.lastIndexOf('/') + 1);
+                        }
+                        if (v == null || v.isBlank()) {
+                            return failed("단계 \"" + c.step() + "\" 응답에 " + header + " 머리글이 없음 (응답의 머리글: "
+                                    + String.join(", ", r.headers().map().keySet()) + ")", features, steps);
+                        }
+                        saved.put(e.getKey(), v);
+                    }
+                }
                 responses.merge(c.step(), String.valueOf(s),
                         (old, now) -> List.of(old.split(",")).contains(now) ? old : old + "," + now);
+            }
+            // 같은 일을 버전마다 다른 주소로 보내는 단계들(insteadOf)은 하나만 보냈으면 된다. 대신 보낸 것이 있는 단계는 건너뛴 것으로 남기지 않는다
+            Map<String, String> sent = new LinkedHashMap<>();
+            for (Adapter.Call c : in.calls()) {
+                if (responses.containsKey(c.step()) && !CustomObservation.SKIPPED.equals(responses.get(c.step()))) {
+                    sent.putIfAbsent(c.group(), c.step());
+                }
+            }
+            for (Adapter.Call c : in.calls()) {
+                if (CustomObservation.SKIPPED.equals(responses.get(c.step())) && sent.containsKey(c.group())) {
+                    responses.remove(c.step());
+                    steps.add("단계 \"" + c.step() + "\" 보내지 않음 (이 버전에서는 \"" + sent.get(c.group()) + "\"(으)로 대신 보냄)");
+                }
             }
 
             Map<String, List<JsonNode>> tables = new LinkedHashMap<>();
@@ -557,6 +592,44 @@ public final class HttpProbe {
             return a;
         }
         return t;
+    }
+
+    /** 파일을 붙인 요청. 본문의 필드는 폼의 칸으로, 객체나 배열인 필드는 JSON 부분으로 보낸다. */
+    private static HttpResponse<String> upload(HttpClient http, String method, String url, JsonNode fields,
+            Map<String, Adapter.Upload> files, Map<String, String> headers) throws java.io.IOException, InterruptedException {
+        String boundary = "mergeguard" + java.util.UUID.randomUUID().toString().replace("-", "");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        if (fields != null && fields.isObject()) {
+            for (Map.Entry<String, JsonNode> e : fields.properties()) {
+                JsonNode v = e.getValue();
+                if (v.isNull()) {
+                    continue;
+                }
+                String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + quoted(e.getKey()) + "\"\r\n"
+                        + (v.isValueNode() ? "" : "Content-Type: application/json\r\n") + "\r\n";
+                out.write(head.getBytes(StandardCharsets.UTF_8));
+                out.write((v.isValueNode() ? v.asString() : JSON.writeValueAsString(v)).getBytes(StandardCharsets.UTF_8));
+                out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        for (Map.Entry<String, Adapter.Upload> e : files.entrySet()) {
+            Adapter.Upload u = e.getValue();
+            String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + quoted(e.getKey()) + "\"; filename=\""
+                    + quoted(u.filename()) + "\"\r\nContent-Type: " + u.type() + "\r\n\r\n";
+            out.write(head.getBytes(StandardCharsets.UTF_8));
+            out.write(u.bytes());
+            out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10));
+        headers.forEach(b::header);
+        b.header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()));
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private static String quoted(String name) {
+        return name.replace("\\", "\\\\").replace("\"", "%22").replace("\r", "").replace("\n", "");
     }
 
     private static HttpResponse<String> send(HttpClient http, String method, String url, String body,
