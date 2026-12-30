@@ -47,10 +47,17 @@ final class FourVersionRunner {
      * @param isolation    docker 또는 process
      * @param parentRunId  재실행·수정 재검증일 때 원래 실행 ID
      * @param adapterFile,rulesFile 직접 등록한 프로젝트의 연결 파일과 승인된 규칙. 공지·예약은 null
+     * @param buildCache   같은 커밋의 빌드 결과를 다시 쓸 폴더(입력 여러 개를 한 번에 점검할 때). 보통은 null이고 그러면 언제나 새로 빌드한다
      */
     record Request(Path repo, String refA, String refB, String fixedRef, String pinA, String pinB, String pinFixed,
             Path inputFile, String isolation, String image, Path runsDir, String parentRunId, String kind,
-            Path adapterFile, Path rulesFile) {
+            Path adapterFile, Path rulesFile, Path buildCache) {
+        Request(Path repo, String refA, String refB, String fixedRef, String pinA, String pinB, String pinFixed,
+                Path inputFile, String isolation, String image, Path runsDir, String parentRunId, String kind,
+                Path adapterFile, Path rulesFile) {
+            this(repo, refA, refB, fixedRef, pinA, pinB, pinFixed, inputFile, isolation, image, runsDir, parentRunId, kind,
+                    adapterFile, rulesFile, null);
+        }
     }
 
     /** 등록된 실험 프로젝트(notice-lab, booking-lab)의 공통 고정 실행 규격. */
@@ -235,7 +242,7 @@ final class FourVersionRunner {
                             continue;
                         }
                     }
-                    executeVersion(v, src, work.resolve(v.name()), isolation, built);
+                    executeVersion(v, src, work.resolve(v.name()), isolation, built, (String) versions.get(v.name()));
                 }
             } finally {
                 if (pool != null) {
@@ -274,7 +281,16 @@ final class FourVersionRunner {
     }
 
     /** 미리 해 둔 복제와 빌드. src가 null이면 복제에 실패한 것이고 cloned에 이유가 있다. build가 null이면 빌드 도구가 없다. */
-    private record Prebuilt(Path src, Exec.Result cloned, List<String> command, Exec.Result build, long buildMs) {
+    private record Prebuilt(Path src, Exec.Result cloned, List<String> command, Exec.Result build, long buildMs, BuildCache.Hit reused) {
+    }
+
+    /** 이 버전을 이미 빌드해 둔 것이 있으면 그것. --build-cache를 주지 않았으면 언제나 null이다. */
+    private BuildCache.Hit reusable(String commit, Path src, Path root, List<String> command) {
+        return req.buildCache() == null ? null : BuildCache.find(req.buildCache(), buildKey(commit, src, root, command));
+    }
+
+    private String buildKey(String commit, Path src, Path root, List<String> command) {
+        return BuildCache.key(commit, (String) record.get("adapterSha256"), src.relativize(root).toString(), command);
     }
 
     /** 다른 버전과 함께 돌려도 되는 부분: 복제와 빌드. 버전마다 폴더와 로그가 따로다. */
@@ -285,21 +301,25 @@ final class FourVersionRunner {
             Files.createDirectories(src.getParent());
             Exec.Result c = GitWorkspace.cloneAt(repo, commit, src);
             if (!c.ok()) {
-                return new Prebuilt(null, c, null, null, 0);
+                return new Prebuilt(null, c, null, null, 0, null);
             }
         }
         Path evidence = Files.createDirectories(runDir.resolve(v.name()));
         Path root = domain.projectRoot(src);
         List<String> command = domain.buildCommand(root);
         if (command == null) {
-            return new Prebuilt(src, null, null, null, 0);
+            return new Prebuilt(src, null, null, null, 0, null);
+        }
+        BuildCache.Hit reused = reusable(commit, src, root, command);
+        if (reused != null) {
+            return new Prebuilt(src, null, command, null, 0, reused);
         }
         long t0 = System.nanoTime();
         Exec.Result build = MavenWrapper.build(command, root, domain.buildLimit(), evidence.resolve("build.log"));
-        return new Prebuilt(src, null, command, build, (System.nanoTime() - t0) / 1_000_000);
+        return new Prebuilt(src, null, command, build, (System.nanoTime() - t0) / 1_000_000, null);
     }
 
-    private void executeVersion(Version v, Path src, Path versionWork, Isolation isolation, Prebuilt built) throws IOException {
+    private void executeVersion(Version v, Path src, Path versionWork, Isolation isolation, Prebuilt built, String commit) throws IOException {
         Path evidence = Files.createDirectories(runDir.resolve(v.name()));
         Map<String, Object> rec = new LinkedHashMap<>();
         executions.put(v.name(), rec);
@@ -320,27 +340,44 @@ final class FourVersionRunner {
         if (!buildCommand.equals(BUILD_COMMAND)) {
             rec.put("buildCommand", String.join(" ", buildCommand));
         }
-        long t0 = System.nanoTime();
-        Exec.Result build = built != null ? built.build()
-                : MavenWrapper.build(buildCommand, root, domain.buildLimit(), evidence.resolve("build.log"));
-        rec.put("buildMs", built != null ? built.buildMs() : (System.nanoTime() - t0) / 1_000_000);
-        rec.put("teamTests", teamTests(root));
-        Path jar = domain.artifact(root);
-        if (build.timedOut()) {
-            fail(v, rec, ObservationStatus.TIMEOUT, "빌드 제한 시간 초과");
-            return;
-        }
-        if (jar == null && !build.ok()) {
-            List<String> hints = BuildHints.build(build.output());
-            fail(v, rec, ObservationStatus.BUILD_FAILED, "빌드 실패(종료 코드 " + build.exit() + ")"
-                    + (hints.isEmpty() ? "" : ". 할 일: " + String.join(" / ", hints)) + ", build.log 참고");
-            return;
-        }
-        if (jar == null) {
-            fail(v, rec, ObservationStatus.BUILD_FAILED, buildCommand.contains("gradlew")
-                    ? "실행할 jar를 build/libs에서 하나로 정하지 못함(기본 " + BUILD_ARTIFACT + "), build.log 참고"
-                    : "빌드 뒤 target에서 실행할 jar를 하나로 정하지 못함, build.log 참고");
-            return;
+        BuildCache.Hit reused = built != null ? built.reused() : reusable(commit, src, root, buildCommand);
+        Path jar;
+        if (reused != null) {
+            // 같은 묶음의 앞선 입력이 이 커밋을 이미 빌드했다. 빌드와 팀 테스트는 입력을 읽지 않으므로 그 결과를 쓴다
+            if (reused.log() != null) {
+                Files.copy(reused.log(), evidence.resolve("build.log"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            rec.put("buildMs", 0L);
+            rec.put("buildReused", Map.of("builtBy", reused.builtBy(), "buildMs", reused.buildMs()));
+            rec.put("teamTests", reused.teamTests());
+            jar = reused.jar();
+        } else {
+            long t0 = System.nanoTime();
+            Exec.Result build = built != null ? built.build()
+                    : MavenWrapper.build(buildCommand, root, domain.buildLimit(), evidence.resolve("build.log"));
+            rec.put("buildMs", built != null ? built.buildMs() : (System.nanoTime() - t0) / 1_000_000);
+            rec.put("teamTests", teamTests(root));
+            jar = domain.artifact(root);
+            if (build.timedOut()) {
+                fail(v, rec, ObservationStatus.TIMEOUT, "빌드 제한 시간 초과");
+                return;
+            }
+            if (jar == null && !build.ok()) {
+                List<String> hints = BuildHints.build(build.output());
+                fail(v, rec, ObservationStatus.BUILD_FAILED, "빌드 실패(종료 코드 " + build.exit() + ")"
+                        + (hints.isEmpty() ? "" : ". 할 일: " + String.join(" / ", hints)) + ", build.log 참고");
+                return;
+            }
+            if (jar == null) {
+                fail(v, rec, ObservationStatus.BUILD_FAILED, buildCommand.contains("gradlew")
+                        ? "실행할 jar를 build/libs에서 하나로 정하지 못함(기본 " + BUILD_ARTIFACT + "), build.log 참고"
+                        : "빌드 뒤 target에서 실행할 jar를 하나로 정하지 못함, build.log 참고");
+                return;
+            }
+            if (req.buildCache() != null) {
+                BuildCache.store(req.buildCache(), buildKey(commit, src, root, buildCommand), jar,
+                        teamTests(root), (Long) rec.get("buildMs"), runId, evidence.resolve("build.log"));
+            }
         }
 
         long t1 = System.nanoTime();
