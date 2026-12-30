@@ -1,7 +1,7 @@
 # Claude Code 플러그인이 실제 Claude Code에 설치되는지 본다. 로그인이나 AI 호출은 하지 않는다(돈이 들지 않는다).
 # 순서: 목록과 플러그인 폴더 검사(claude plugin validate) → 화면이 안내하는 두 명령 그대로 목록 추가와 설치
 #       → 설치된 플러그인에 슬래시 명령 셋(check, rules, setup)과 MCP 서버가 잡히는지 확인.
-# 슬래시 명령을 실제로 돌려 보는 일(/mergeguard:check 등)은 Claude 계정 로그인이 필요해 여기서는 하지 않는다.
+# 슬래시 명령을 실제로 돌려 보는 일(/mergeguard:check 등)은 plugin-commands.yml이 한다(로그인 없이, 대본대로 답하는 가짜 모델 서버로).
 # 명령이 쓰는 도구와 터미널 명령이 서버에 있는지는 server의 PluginFilesTest가 본다.
 name: plugin-install
 
@@ -68,5 +68,5 @@ jobs:
             echo
             echo "- Claude Code $(claude --version)"
             echo "- 슬래시 명령: /mergeguard:check, /mergeguard:rules, /mergeguard:setup"
-            echo "- 슬래시 명령 실행은 로그인이 필요해 확인하지 않았다"
+            echo "- 슬래시 명령 실행은 plugin-commands 작업이 본다"
           } >> "$GITHUB_STEP_SUMMARY"

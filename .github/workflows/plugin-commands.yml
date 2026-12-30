@@ -1,0 +1,120 @@
+# Claude Code 플러그인의 슬래시 명령 셋(/mergeguard:setup, rules, check)을 실제 Claude Code로 끝까지 돌려 본다.
+# 유료 AI는 부르지 않는다(돈이 들지 않는다). Claude Code가 모델을 부르는 주소를 이 러너 안의 가짜 모델 서버로 돌리고,
+# 그 서버는 사람이 미리 적은 대본대로만 답한다(tools/e2e/plugin-commands). 로그인과 API 키는 쓰지 않는다.
+# 나머지는 진짜다: Claude Code가 플러그인을 읽어 명령을 펼치고, MergeGuard의 /mcp 도구를 부르고,
+# 서버가 예제 저장소(stockroom)의 네 버전을 Docker로 빌드해 띄워 판정한다. VIOLATION이어야 통과다.
+# 점검 중에 뜬 컨테이너가 권한을 줄여 떴는지도 함께 본다(tools/e2e/watch-containers.sh).
+# 확인하지 않는 것: 진짜 모델이 SKILL.md를 읽고 그 순서대로 하는지, 진짜 모델이 낸 내용의 질.
+name: plugin-commands
+
+on:
+  pull_request:
+    paths:
+      - "plugin/**"
+      - "server/src/main/**"
+      - "runner/src/main/**"
+      - "lab/stockroom-src/**"
+      - "lab/build-stockroom-lab.sh"
+      - "tools/e2e/plugin-commands/**"
+      - "tools/e2e/watch-containers.sh"
+      - ".github/workflows/plugin-commands.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugin/**"
+      - "tools/e2e/plugin-commands/**"
+      - ".github/workflows/plugin-commands.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-commands-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commands:
+    name: 슬래시 명령 셋을 Claude Code로 실행
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PORT: "8099"
+      # 확인해 본 판으로 고정한다(plugin-install.yml과 같은 값). 올릴 때는 이 작업이 통과하는지 본다.
+      CLAUDE_CODE_VERSION: "2.1.358"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          # 의존성을 Maven Central에서 매번 받다가 429(요청이 많음)로 자주 실패해서 Gradle 캐시를 쓴다
+          cache: gradle
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: 소스에서 묶음을 만들어 설치
+        run: |
+          set -euo pipefail
+          V="$(tr -d '[:space:]' < VERSION)-e2e"
+          packaging/build-dist.sh "$V"
+          export MERGEGUARD_PREFIX="$RUNNER_TEMP/mergeguard/share" MERGEGUARD_BIN="$RUNNER_TEMP/mergeguard/bin"
+          bash packaging/install.sh --from "build/dist/mergeguard-$V.tar.gz"
+          echo "$MERGEGUARD_BIN" >> "$GITHUB_PATH"
+          # 설치된 묶음 안의 플러그인으로 돌린다(사용자가 받는 것과 같은 파일)
+          echo "PLUGIN_DIR=$MERGEGUARD_PREFIX/$V/plugin/mergeguard" >> "$GITHUB_ENV"
+      - name: Claude Code 받기
+        run: |
+          set -euo pipefail
+          npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          claude --version
+      - name: 예제 저장소를 GitHub 주소로 받게 하기
+        run: |
+          set -euo pipefail
+          lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+          git config --global url."file://$RUNNER_TEMP/stockroom".insteadOf "https://github.com/mergeguard-lab/stockroom"
+      - name: 서버 켜기 (Docker 격리)
+        run: |
+          set -euo pipefail
+          docker info --format 'Docker {{.ServerVersion}} {{.OSType}}'
+          export MERGEGUARD_HOME="$RUNNER_TEMP/mg-home"
+          echo "MERGEGUARD_HOME=$MERGEGUARD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$MERGEGUARD_HOME"
+          nohup mergeguard start "--server.port=$PORT" --no-open > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf "http://127.0.0.1:$PORT/api/system" >/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::서버가 켜지지 않았습니다"; tail -50 "$RUNNER_TEMP/server.log"; exit 1
+      - name: 슬래시 명령 셋 실행 (유료 호출 없음)
+        env:
+          # 실제 계정이나 키가 이 단계에 들어오지 않게 비워 둔다. 스크립트가 가짜 값을 넣는다.
+          ANTHROPIC_API_KEY: ""
+        run: |
+          set -euo pipefail
+          test -d "$PLUGIN_DIR/skills/check"
+          tools/e2e/watch-containers.sh "$RUNNER_TEMP/containers.txt" &
+          watcher=$!
+          code=0
+          tools/e2e/plugin-commands/run.sh "http://127.0.0.1:$PORT" "$PLUGIN_DIR" "$RUNNER_TEMP/plugin-commands" || code=$?
+          kill "$watcher" 2>/dev/null || true
+          exit "$code"
+      - name: 점검 중에 뜬 컨테이너의 권한
+        run: tools/e2e/watch-containers.sh --check "$RUNNER_TEMP/containers.txt"
+      # 가짜 모델 서버가 받은 요청의 요약(펼친 명령의 앞부분, 부른 도구와 서버의 답)과 Claude Code의 답을 남긴다.
+      - name: 기록 남기기
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: plugin-commands
+          path: |
+            ${{ runner.temp }}/plugin-commands
+            ${{ runner.temp }}/containers.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 서버 로그
+        if: always()
+        run: |
+          echo "::group::서버 로그 (끝 200줄)"; tail -200 "$RUNNER_TEMP/server.log" || true; echo "::endgroup::"
