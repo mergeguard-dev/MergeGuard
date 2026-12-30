@@ -60,7 +60,7 @@ The "Claude Code로 쓰기" ("Use Claude Code") box on the Connect screen checks
 
 ## 3. Your own API key (Claude or OpenAI)
 
-Enter a key once and you can use "AI에게 준비 맡기기" ("Let AI prepare"), "연결한 AI에게 맡기기" ("Ask the connected AI"), "AI에게 원인 묻기" ("Ask the AI for the cause") on the result screen, and "이 문장으로 AI에게 초안 맡기기" ("Let the AI draft a rule from this sentence") on the rule form. Usage is billed to your account. The input format, approved rules and the changes in both branches are sent to that company; when you ask for a cause, the input and the records of that check are sent too. What each button sends is listed under "What goes to an outside AI" in [Privacy and data](PRIVACY.en.md).
+Enter a key once and you can use "AI에게 준비 맡기기" ("Let AI prepare"), "연결한 AI에게 맡기기" ("Ask the connected AI"), "AI에게 원인 묻기" ("Ask the AI for the cause") and "AI에게 수정안 받기" ("Get a fix from the AI") on the result screen, and "이 문장으로 AI에게 초안 맡기기" ("Let the AI draft a rule from this sentence") on the rule form. Usage is billed to your account. The input format, approved rules and the changes in both branches are sent to that company; when you ask for a cause, the input and the records of that check are sent too, and when you ask for a fix, so is the merged content of the source files the two branches changed. What each button sends is listed under "What goes to an outside AI" in [Privacy and data](PRIVACY.en.md).
 
 ### 3-1. Create a key
 
@@ -101,7 +101,7 @@ The key is stored only in a file on this machine (`data/ai.json` in the work fol
 
 ### 3-4. Rough cost
 
-"Ask the AI for the cause" and "Let the AI draft a rule from this sentence" get at most 2 answers per press (an answer in the wrong format is asked for once more). One "Let AI prepare" gets at most 4 answers from the AI, and each answer is capped at 16000 tokens (including thinking). On a rate limit (429), a server error or a dropped connection the request is sent again, so more requests can go out; a request resent after a dropped connection may still have been billed by the service. Counting 4 answers, the most one run can cost is roughly (December 2026 prices, input/output per 1M tokens):
+"Ask the AI for the cause", "Get a fix from the AI" and "Let the AI draft a rule from this sentence" get at most 2 answers per press (an answer in the wrong format, or one that cannot be applied, is asked for once more). One "Let AI prepare" gets at most 4 answers from the AI, and each answer is capped at 16000 tokens (including thinking). On a rate limit (429), a server error or a dropped connection the request is sent again, so more requests can go out; a request resent after a dropped connection may still have been billed by the service. Counting 4 answers, the most one run can cost is roughly (December 2026 prices, input/output per 1M tokens):
 
 | Model | Price | At most per run (estimate) |
 |---|---|---|
