@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 진짜 Ollama와 진짜 작은 모델로 처음부터 끝까지 해 본다: 모델 받기, 연결, 연결 시험, 시험 상황 제안,
- * 위반 원인 묻기, 문장으로 쓰는 규칙 초안.
+ * 위반 원인 묻기, 문장으로 쓰는 규칙 초안, 수정안 받기.
  * 모델을 1GB쯤 내려받으므로 평소 테스트에서는 돌지 않고, GitHub Actions의 local-model 작업에서만 돈다
  * (환경 변수 MERGEGUARD_LIVE_OLLAMA=1, Ollama가 127.0.0.1:11434에 켜져 있어야 한다).
  */
@@ -193,6 +193,24 @@ class LocalModelLiveTest {
         System.out.println("LIVE-RESULT explain http=" + explained.statusCode() + " check=" + check + " evidenceVerified=" + verified + " evidenceNotVerified=" + unverified + " error=" + x.path("error").asString("-"));
         System.out.println("LIVE-EXPLAIN " + explained.body());
         assertTrue(explained.statusCode() == 200 || "AI_FAILED".equals(x.path("error").asString()), explained.body());
+
+        // 6. 같은 위반의 수정안을 받는다. 작은 모델이 병합본에 적용할 수 있는 답을 못 내면 AI_FAILED이고, 그것도 기록만 한다.
+        //    받았다면 제안으로만 붙고 저장소에는 아무것도 생기지 않아야 한다.
+        HttpResponse<String> fixed = post("/api/runs/" + run + "/ai/fix", "{}");
+        JsonNode fx = JSON.readTree(fixed.body());
+        String fixCheck = "-";
+        if (fixed.statusCode() == 200) {
+            JsonNode p = fx.path("proposals").get(fx.path("proposals").size() - 1);
+            assertEquals("fix", p.path("type").asString(), fixed.body());
+            assertEquals("pending", p.path("decision").path("status").asString(), "채택할지는 사람이 정한다");
+            assertEquals("local", p.path("engine").path("tool").asString());
+            assertTrue(!p.path("fix").path("branchCreated").asBoolean(), "채택 전에는 브랜치를 만들지 않는다");
+            fixCheck = p.path("check").path("status").asString() + " files=" + p.path("fix").path("files");
+        }
+        System.out.println("LIVE-RESULT fix http=" + fixed.statusCode() + " check=" + fixCheck + " error=" + fx.path("error").asString("-"));
+        System.out.println("LIVE-FIX " + fixed.body());
+        assertTrue(fixed.statusCode() == 200 || "AI_FAILED".equals(fx.path("error").asString()), fixed.body());
+
         JsonNode after = call("GET", "/api/runs/" + run, null);
         assertEquals(ran.path("outcome"), after.path("outcome"), "판정은 실행 결과 그대로");
         assertEquals(ran.path("violations"), after.path("violations"));
