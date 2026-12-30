@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0          # the full history is needed to find the commit where the branches diverged
-      - uses: mergeguard-dev/MergeGuard@v0.15.0
+      - uses: mergeguard-dev/MergeGuard@v0.16.0
         with:
           language: en            # language of the summary. English (en) is the default; use ko for Korean
 ```
@@ -63,7 +63,7 @@ In a PR you do not have to name the branches. The PR's branch and its target bra
 Outside a PR (manual runs, schedules), or to look at two other branches, name them yourself.
 
 ```yaml
-      - uses: mergeguard-dev/MergeGuard@v0.15.0
+      - uses: mergeguard-dev/MergeGuard@v0.16.0
         with:
           branch-a: feature/coupon
           branch-b: feature/point
@@ -71,7 +71,7 @@ Outside a PR (manual runs, schedules), or to look at two other branches, name th
 
 ## Merge queue and other open pull requests
 
-Checking a PR only against its target branch misses the case where two PRs each pass on their own and break only when both are merged. A break caused by a PR merged first shows only when the other PR gets a new commit and the check runs again. Two things narrow that gap. Both work from the release after 0.15.0.
+Checking a PR only against its target branch misses the case where two PRs each pass on their own and break only when both are merged. A break caused by a PR merged first shows only when the other PR gets a new commit and the check runs again. Two things narrow that gap. Both work from 0.16.0.
 
 **Merge queue (`merge_group`).** If the repository uses a merge queue, add `merge_group` to the triggers. In the queue the action checks the PR's commit against "the target branch with the PRs ahead of it in the queue" (`pr-<number>` and `queue-ahead-<number>`). On a violation the PR leaves the queue and is not merged. The rules come from the target branch, and the result is only in the run's Summary (a queue has no PR to comment on). In a repository without a merge queue the trigger does nothing. The workflow written by `mergeguard export --workflow` has it. When the queue merges with a merge commit, its second parent is used as the PR's commit; with squash or rebase, `refs/pull/<number>/head` is used.
 
@@ -130,7 +130,7 @@ What you write after `uses: mergeguard-dev/MergeGuard@` decides both the Action'
 
 | What you write | Meaning | When to use it |
 |---|---|---|
-| `@v0.15.0` | Exactly that release. It does not change when the next release comes out | Recommended by default. To upgrade, change only the number |
+| `@v0.16.0` | Exactly that release. It does not change when the next release comes out | Recommended by default. To upgrade, change only the number |
 | `@v0` | A tag that moves to the most recent 0.x release | When you want to follow new releases automatically. Before 1.0, behaviour may change between releases |
 | `@<40-character commit ID>` | Exactly that commit. It does not change even if a tag is moved | When your organization requires Actions to be pinned to a commit |
 | `@main` | The Action's steps come from main, the installed MergeGuard is the last release | Not recommended. Steps that are still being worked on are used as they are |
@@ -192,10 +192,10 @@ The repository meets the Marketplace listing conditions: public, a single `actio
 
 The Action downloads the release bundle for the version written in the `VERSION` file of its own repository from GitHub Releases, and compares the sha256.
 
-- The same holds for `@main`. `VERSION` on main is currently 0.15.0 and that release exists, so **the v0.15.0 bundle** is downloaded. So even with `@main`, the MergeGuard that does the checking (server, runner, verdict) is the last release and does not include changes merged to main after it. Only the Action's own steps (`action.yml`, `packaging/action/`) come from main.
+- The same holds for `@main`. `VERSION` on main is currently 0.16.0 and that release exists, so **the v0.16.0 bundle** is downloaded. So even with `@main`, the MergeGuard that does the checking (server, runner, verdict) is the last release and does not include changes merged to main after it. Only the Action's own steps (`action.yml`, `packaging/action/`) come from main.
 - To run the latest source on main, set `version: source`. The Action repository's source is built, which takes a few more minutes.
 - With a version such as `version: 0.13.1`, only that version is used and the step fails if it cannot be downloaded. The release bundles of 0.13.0 and earlier were taken down (2026-12-24), so naming one of them fails.
-- If you pin a tag of `@v0.13.0` or earlier (without `version`), there is no bundle, so the Action builds from that tag's source, which takes a few more minutes. Moving to `@v0.15.0` or `@v0` is recommended.
+- If you pin a tag of `@v0.13.0` or earlier (without `version`), there is no bundle, so the Action builds from that tag's source, which takes a few more minutes. Moving to `@v0.16.0` or `@v0` is recommended.
 - If you give no version and the bundle cannot be downloaded, it is built from source. That happens while `VERSION` has been raised but the release does not exist yet, or when another repository uses the Action while the MergeGuard repository is private (that repository's token cannot read the release).
 
 The output `installed-from` tells you which way it was installed.
