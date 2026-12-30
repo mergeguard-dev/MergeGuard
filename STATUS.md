@@ -1,6 +1,6 @@
 # 현재 상태
 
-기준일 2026-12-30 KST, main `e66ae58`에 판 번호만 올린 것(판 0.16.0). 이 파일은 지금 상태의 짧은 요약이다. 작업별 기록은 `records/additions/`에 날짜별 파일로 있고, 2026-12-22까지 이 파일에 쌓였던 세션별 기록은 고치지 않고 `records/STATUS-history.md`로 옮겼다.
+기준일 2026-12-30 KST, main `ad4ae29`(판 0.16.0, 태그 v0.16.0). 이 파일은 지금 상태의 짧은 요약이다. 작업별 기록은 `records/additions/`에 날짜별 파일로 있고, 2026-12-22까지 이 파일에 쌓였던 세션별 기록은 고치지 않고 `records/STATUS-history.md`로 옮겼다.
 
 ## 일정
 
@@ -13,7 +13,7 @@
 - backend/ 판정 모듈(공지, 예약, 사용자 정의 규칙), runner/ 네 버전 실행기, inputgen/ 입력 생성과 평가 집계, server/ 실행 서버와 `mergeguard` 명령(Spring Boot 4.2.1), web/ 화면(React), plugin/ Claude Code 플러그인, lab/ 예제 저장소 생성 스크립트, packaging/ 설치 묶음과 설치 스크립트(macOS, Linux, Windows), action.yml GitHub Action.
 - 저장소는 공개(`mergeguard-dev/MergeGuard`, 2026-12-22 공개), MIT 라이선스. Releases의 최신 판은 v0.16.0이다(2026-12-30). 판마다 한 일은 `records/additions/`의 `version-*` 기록에 있다.
 - 0.15.0에 들어간 것(통합 49차, 50차): 점검 컨테이너 권한 줄이기, 앱에 연결한 AI로 원인 묻기와 문장으로 규칙 초안, 첫 화면 등록 안내와 요청 순서, 판정 코드 테스트 63건, PC 언어 설정과 무관한 글자 처리, 받아 온 저장소의 연결 파일 확인 강화, 새 검사(brew 설치, 플러그인 설치, 윈도우 Edge 화면, 실제 로컬 모델, CodeQL).
-- 0.16.0에 들어간 것(통합 51차): 점검 한 번에 입력 여러 개 돌리기와 늘 돌릴 상황 저장, 화면에서 연결한 AI에게 수정안 받기, 거절만 당하지 않는 자동 시험 상황(targeted-v2), 시험이 되지 않은 점검을 문제 없음으로 보이지 않게 하기, Action의 병합 대기열 지원과 열린 PR 점검, 새 검사 둘(슬래시 명령 실행, 윈도우 Docker 격리). `records/additions/2026-12-30-integration-51.md`.
+- 0.16.0에 들어간 것(통합 51차, 공개는 통합 52차): 점검 한 번에 입력 여러 개 돌리기와 늘 돌릴 상황 저장, 화면에서 연결한 AI에게 수정안 받기, 거절만 당하지 않는 자동 시험 상황(targeted-v2), 시험이 되지 않은 점검을 문제 없음으로 보이지 않게 하기, Action의 병합 대기열 지원과 열린 PR 점검, 새 검사 둘(슬래시 명령 실행, 윈도우 Docker 격리). `records/additions/2026-12-30-integration-51.md`.
 
 ## 테스트와 검증 (2026-12-30, 클라우드 리눅스)
 
