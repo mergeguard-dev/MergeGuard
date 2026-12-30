@@ -75,6 +75,7 @@ public class CustomProjects {
         if (errors.isEmpty()) {
             errors.addAll(a.calls(c.value().values()).errors());
             errors.addAll(a.resetBody(c.value().values()).errors());
+            errors.addAll(a.reads(c.value().values()).errors());
         }
         return errors.isEmpty() ? new InputValidator.Checked("custom", c.value().caseId(), List.of())
                 : new InputValidator.Checked(null, null, errors);

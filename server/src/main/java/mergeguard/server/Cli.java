@@ -393,7 +393,7 @@ final class Cli {
         out.println("이 파일은 출발점입니다. 지금 체크아웃된 브랜치의 소스를 글자로만 읽어 만들었고 맞는지 확인하지 않았습니다."
                 + " 다른 브랜치에만 있는 주소는 직접 더합니다. 고칠 곳:");
         out.println("  1. steps: 시나리오에 필요한 요청만 순서대로 남기고, body와 경로의 {이름}을 입력값으로 채웁니다(\"$이름\", 반복은 forEach)");
-        out.println("  2. observe: 판정에 쓸 목록만 남깁니다. 응답이 {\"content\": [...]}처럼 감싸져 있으면 rowsAt을 적습니다");
+        out.println("  2. observe: 판정에 쓸 목록만 남깁니다. 응답이 {\"content\": [...]}처럼 감싸져 있으면 rowsAt을, 하나씩만 주는 주소(/api/orders/{id})면 single을 적습니다");
         out.println("  3. exampleInput.values와 inputSchema: 실제 입력 한 건을 합성 값으로 적습니다");
         out.println("  4. 한 브랜치에만 있는 요청에는 feature를 적고 features에서 구분합니다(whenFile, 새 파일이 없으면 whenText)");
         out.println("그다음: mergeguard register, mergeguard try <id> <브랜치>. 항목 설명은 docs/QUICKSTART.md");

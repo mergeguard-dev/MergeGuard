@@ -69,12 +69,13 @@ class AdapterTest {
 
     @Test
     void 채우지_않고_보내는_주소에_자리표시가_있으면_실행_전에_거절한다() {
-        // 관측, 준비 확인, 초기화, 기능 묻기 주소는 그대로 보낸다. {id}가 있으면 실행할 때 주소가 깨지던 것을(무료 모델의 초안에서 봄) 형식 검사에서 막는다.
+        // 준비 확인, 초기화, 기능 묻기 주소는 그대로 보낸다. {id}가 있으면 실행할 때 주소가 깨지던 것을(무료 모델의 초안에서 봄) 형식 검사에서 막는다.
+        // 관측 주소는 단계의 주소처럼 입력값으로 채운다.
         ParseResult<Adapter> a = Adapter.parse(adapter(FILE_FEATURES + "\"readyPath\":\"/api/orders/{id}\",\"resetPath\":\"/reset/{saved.token}\",")
                 .replace("\"path\":\"/api/orders\"}]", "\"path\":\"/api/orders/{id}/cancel\"}]"));
         assertFalse(a.ok());
-        assertEquals(3, a.errors().stream().filter(e -> e.contains("자리표시({...})를 쓸 수 없다")).count(), a.errors().toString());
-        assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("observe[0].path:")), a.errors().toString());
+        assertEquals(2, a.errors().stream().filter(e -> e.contains("자리표시({...})를 쓸 수 없다")).count(), a.errors().toString());
+        assertTrue(a.errors().stream().noneMatch(e -> e.startsWith("observe[0].path:")), a.errors().toString());
         assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("readyPath:")), a.errors().toString());
         assertTrue(a.errors().stream().anyMatch(e -> e.startsWith("resetPath:")), a.errors().toString());
         assertTrue(Adapter.parse(adapter(FILE_FEATURES)).ok(), "단계 주소의 {id}는 입력으로 채우므로 된다");
@@ -118,6 +119,38 @@ class AdapterTest {
         assertTrue(a.ok(), a.errors().toString());
         assertEquals("data.content", a.value().observe().get(0).rowsAt());
         assertFalse(Adapter.parse(json.replace("data.content", "data..x")).ok());
+    }
+
+    @Test
+    void 관측_주소를_입력값과_저장한_값으로_채우고_객체_하나도_한_행으로_읽게_적을_수_있다() {
+        String steps = "\"steps\":[{\"name\":\"open\",\"method\":\"POST\",\"path\":\"/api/accounts\",\"forEach\":\"$accounts\","
+                + "\"body\":{\"owner\":\"$item.owner\"},\"save\":{\"no\":\"id\"},\"saveKey\":\"$item.owner\"}],";
+        String json = "{\"schemaVersion\":1," + steps + "\"observe\":["
+                + "{\"name\":\"accounts\",\"path\":\"/api/accounts/{saved.no[item.owner]}\",\"forEach\":\"$accounts\",\"single\":true},"
+                + "{\"name\":\"branch\",\"path\":\"/api/branches/{branch}/summary\",\"rowsAt\":\"data\",\"single\":true},"
+                + "{\"name\":\"all\",\"path\":\"/api/accounts\"}],\"inputSchema\":{\"type\":\"object\"}}";
+        ParseResult<Adapter> a = Adapter.parse(json);
+        assertTrue(a.ok(), a.errors().toString());
+        assertEquals("/api/accounts", a.value().readyProbePath(), "채워야 하는 주소로는 앱이 켜졌는지 묻지 않는다");
+        tools.jackson.databind.JsonNode values = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readTree("{\"branch\":\"seoul 1\",\"accounts\":[{\"owner\":\"kim\"},{\"owner\":\"lee\"}]}");
+        ParseResult<List<Adapter.Read>> reads = a.value().reads(values);
+        assertTrue(reads.ok(), reads.errors().toString());
+        assertEquals(List.of(
+                new Adapter.Read("accounts", "/api/accounts/{saved.no[kim]}", null, true, true),
+                new Adapter.Read("accounts", "/api/accounts/{saved.no[lee]}", null, true, true),
+                new Adapter.Read("branch", "/api/branches/seoul%201/summary", "data", true, true),
+                new Adapter.Read("all", "/api/accounts", null, false, false)), reads.value());
+
+        tools.jackson.databind.node.ObjectNode less = (tools.jackson.databind.node.ObjectNode) values.deepCopy();
+        less.remove("branch");
+        assertFalse(a.value().reads(less).ok(), "주소에 넣을 입력이 없으면 점검 전에 알린다");
+        assertTrue(Adapter.parse(json.replace(",\"forEach\":\"$accounts\",\"single\":true", ",\"single\":true")).errors().toString().contains("forEach"),
+                "{item…}은 forEach 없이 쓸 수 없다");
+        assertTrue(Adapter.parse(json.replace("saved.no[item.owner]", "saved.nope")).errors().toString().contains("saved.nope"), "저장한 적 없는 값");
+        assertFalse(Adapter.parse(json.replace("\"single\":true},{\"name\":\"branch\"", "\"single\":\"yes\"},{\"name\":\"branch\"")).ok());
+        ParseResult<Adapter> only = Adapter.parse(json.replace(",{\"name\":\"all\",\"path\":\"/api/accounts\"}", ""));
+        assertEquals("/", only.value().readyProbePath(), "채우는 주소뿐이면 맨 위 주소로 켜졌는지 묻는다");
     }
 
     @Test

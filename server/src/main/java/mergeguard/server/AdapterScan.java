@@ -38,8 +38,10 @@ final class AdapterScan {
      * @param rootBuild   저장소 맨 위에서 빌드할 수 있는지
      * @param projectDirs 따로 빌드할 수 있는 하위 폴더. 맨 위에서 빌드할 수 없으면 이 가운데 하나를 연결 파일의 projectDir에 적어야 한다
      * @param projectDir  이 저장소를 불러올 때 주소에 적혀 있던 하위 폴더(…/tree/main/complete). 없으면 null
+     * @param hints       앱을 띄우는 데 필요해 보이는 것(DB, 로그인, 환경 변수). 프로젝트 폴더마다 하나이고, 단서가 없으면 비어 있다
      */
-    record Result(List<String> branches, List<Found> endpoints, boolean truncated, boolean rootBuild, List<String> projectDirs, String projectDir) {
+    record Result(List<String> branches, List<Found> endpoints, boolean truncated, boolean rootBuild, List<String> projectDirs, String projectDir,
+            List<AdapterHints> hints) {
     }
 
     private AdapterScan() {
@@ -108,7 +110,8 @@ final class AdapterScan {
                 out.add(new Found(f.method(), f.path(), f.file(), List.copyOf(new TreeSet<>(f.branches())), f.body(), feature, f.projectDir()));
             }
             return new Result(List.copyOf(branches), out, allBranches.size() > branches.size(),
-                    folders.root(), folders.sub(), folders.sub().contains(hint) ? hint : null);
+                    folders.root(), folders.sub(), folders.sub().contains(hint) ? hint : null,
+                    AdapterHints.of(git, branches.stream().map(b -> "refs/heads/" + b).toList(), tracked, folders));
         }
     }
 

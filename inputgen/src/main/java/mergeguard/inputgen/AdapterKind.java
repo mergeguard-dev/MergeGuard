@@ -94,6 +94,7 @@ public final class AdapterKind implements InputKind {
         if (errors.isEmpty()) {
             errors.addAll(adapter.calls(values).errors());
             errors.addAll(adapter.resetBody(values).errors());
+            errors.addAll(adapter.reads(values).errors());
         }
         if (!errors.isEmpty()) {
             return new Domain.Check(null, null, List.copyOf(errors));

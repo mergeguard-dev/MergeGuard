@@ -229,4 +229,82 @@ describe('하위 폴더와 저장소의 규칙 파일', () => {
     const offer = await screen.findByRole('group', { name: '저장소의 규칙 파일' })
     expect(within(offer).getByRole('button', { name: '초안으로 넣기' })).toBeDisabled()
   })
+
+  it('로그인, DB, 하나씩 주는 주소가 필요한 앱도 JSON을 열지 않고 양식만으로 채워 저장한다', async () => {
+    const bank: AdapterScanResult = {
+      branches: ['main'],
+      truncated: false,
+      endpoints: [
+        { method: 'POST', path: '/api/auth/login', file: 'src/main/java/bank/AuthController.java', branches: ['main'], body: [{ name: 'username', kind: 'string' }, { name: 'password', kind: 'string' }], feature: null },
+        { method: 'POST', path: '/api/accounts', file: 'src/main/java/bank/AccountController.java', branches: ['main'], body: [{ name: 'id', kind: 'string' }, { name: 'balance', kind: 'integer' }], feature: null },
+        { method: 'GET', path: '/api/accounts/{id}', file: 'src/main/java/bank/AccountController.java', branches: ['main'], body: [], feature: null },
+      ],
+      hints: [{ projectDir: null, databases: ['postgres'], embedded: false, security: true, env: [{ name: 'BANK_ADMIN_PASSWORD', fallback: null, file: 'src/main/resources/application.yml' }] }],
+    }
+    const saved: unknown[] = []
+    const api = fakeApi({}, [], {
+      listProjects: async () => [mine],
+      getProject: async () => (saved.length > 0 ? human : skeleton),
+      getRules: async () => ({ projectId: mine.id, editable: true, ruleVersion: null, rules: [] }),
+      getAdapter: async () => ({ text: JSON.stringify(saved.length > 0 ? saved[saved.length - 1] : { schemaVersion: 1, steps: [], observe: [], inputSchema: { type: 'object' } }), adapterState: { source: saved.length > 0 ? 'human' : 'skeleton' } }),
+      scanAdapter: async () => bank,
+      saveAdapter: async (_id, adapter) => {
+        saved.push(adapter)
+        return human
+      },
+    })
+    render(<App api={api} />)
+
+    // 저장소에서 읽은 단서로 DB와 환경 변수, 로그인을 먼저 권한다
+    const env = await screen.findByRole('group', { name: '앱을 띄우는 환경' })
+    expect(env).toHaveTextContent('빌드 파일에 PostgreSQL 드라이버가 있습니다')
+    await userEvent.click(within(env).getByRole('button', { name: 'PostgreSQL 함께 띄우기' }))
+    expect(within(env).getByLabelText('서비스 1 이미지')).toHaveValue('postgres:16-alpine')
+    expect(env).toHaveTextContent('docker pull postgres:16-alpine')
+    await userEvent.click(within(env).getByRole('button', { name: '환경 변수 BANK_ADMIN_PASSWORD 넣기' }))
+    const pw = within(env).getAllByRole('textbox').find((x) => (x as HTMLInputElement).value === 'BANK_ADMIN_PASSWORD')!
+    expect(pw).toBeInTheDocument()
+    await userEvent.type(within(env).getByLabelText('환경 변수 4 값'), 'test-only-password')
+
+    const login = screen.getByRole('group', { name: '로그인과 머리글' })
+    expect(login).toHaveTextContent('Spring Security를 씁니다')
+    expect(within(login).getByLabelText('로그인 주소')).toHaveValue('POST /api/auth/login')
+    await userEvent.click(within(login).getByRole('button', { name: '로그인 요청 넣기' }))
+    const tokenAt = within(login).getByLabelText('토큰이 든 응답 필드')
+    await userEvent.clear(tokenAt)
+    await userEvent.type(tokenAt, 'data.token')
+
+    const found = screen.getByRole('region', { name: '저장소에서 찾은 주소' })
+    await userEvent.click(within(found).getByRole('button', { name: 'POST /api/accounts 요청으로 넣기' }))
+    await userEvent.click(within(found).getByRole('button', { name: 'GET /api/accounts/{id} 읽을 표로 넣기' }))
+    expect(screen.getByLabelText('읽을 표 1 주소')).toHaveValue('/api/accounts/{accountId}')
+    expect(screen.getByLabelText('읽을 표 1 응답이 하나')).toBeChecked()
+    expect(screen.queryByRole('list', { name: '저장하기 전에 채울 것' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText(/저장했습니다/)).toBeInTheDocument()
+    expect(saved[0]).toMatchObject({
+      headers: { Authorization: 'Bearer {saved.token}' },
+      env: { SPRING_DATASOURCE_URL: 'jdbc:postgresql://db:5432/app', BANK_ADMIN_PASSWORD: 'test-only-password' },
+      services: [{ name: 'db', image: 'postgres:16-alpine', port: 5432 }],
+      steps: [
+        { name: 'login', path: '/api/auth/login', body: { username: 'tester', password: 'test-only-password' }, save: { token: 'data.token' } },
+        { name: 'post_accounts', body: { id: '$accountId', balance: '$balance' } },
+      ],
+      observe: [{ name: 'accounts', path: '/api/accounts/{accountId}', single: true }],
+    })
+  })
+
+  it('요청마다 꺼내 둘 값과 머리글을 양식에서 적는다', async () => {
+    const saved = setup(JSON.stringify({ schemaVersion: 1, steps: [{ name: 'make', method: 'POST', path: '/api/products', body: { stock: '$stock' } }], observe: [{ name: 'products', path: '/api/products' }], inputSchema: { type: 'object', properties: { stock: { type: 'integer' } } }, exampleInput: { caseId: 'example', domain: 'custom', values: { stock: 1 } } }))
+    const card = await screen.findByRole('group', { name: '요청 1' })
+    await userEvent.click(within(card).getByRole('button', { name: '꺼내 둘 값 더하기' }))
+    const name = within(card).getByLabelText('요청 1 꺼내 둘 값 1 이름')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'productId')
+    await userEvent.click(within(card).getByRole('button', { name: '머리글 더하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText(/저장했습니다/)).toBeInTheDocument()
+    expect(saved[0]).toMatchObject({ steps: [{ name: 'make', save: { productId: 'id' }, headers: { 'X-Header': 'value' } }] })
+  })
 })

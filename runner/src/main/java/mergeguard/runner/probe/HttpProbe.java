@@ -40,10 +40,17 @@ public final class HttpProbe {
      * @param compare      네 버전을 견주는 점검이면 true. 위 둘에 없는 단계가 거절돼도 멈추지 않고, 그 응답의 값이 필요한 요청만 건너뛰고 끝까지 간다.
      *                     그 거절을 어떻게 볼지는 판정하는 쪽이 버전끼리 견줘 정한다. 연결 시험처럼 한 버전만 볼 때는 false나 null이고 거절에서 멈춘다
      * @param headers      모든 요청에 붙일 헤더. {saved.이름}은 앞 단계가 저장한 값으로 바뀌고, 아직 없으면 그 헤더를 뺀다
+     * @param reads        관측 주소를 입력값으로 펼친 것. null이면 observe의 주소를 그대로 한 번씩 읽는다
      */
     public record Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
             List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
-            Map<String, String> headers, List<String> mustSucceed, List<String> carryOn, Boolean compare) {
+            Map<String, String> headers, List<String> mustSucceed, List<String> carryOn, Boolean compare, List<Adapter.Read> reads) {
+        public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
+                List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
+                Map<String, String> headers, List<String> mustSucceed, List<String> carryOn, Boolean compare) {
+            this(readySeconds, featuresPath, resetPath, resetBody, calls, observe, features, readyPath, headers, mustSucceed, carryOn, compare, null);
+        }
+
         public Input(int readySeconds, String featuresPath, String resetPath, JsonNode resetBody,
                 List<Adapter.Call> calls, List<Adapter.Observe> observe, List<String> features, String readyPath,
                 Map<String, String> headers, List<String> mustSucceed, List<String> carryOn) {
@@ -324,11 +331,35 @@ public final class HttpProbe {
             }
 
             Map<String, List<JsonNode>> tables = new LinkedHashMap<>();
-            for (Adapter.Observe o : in.observe()) {
-                HttpResponse<String> r = send(http, "GET", base + o.path(), null, headers(global, Map.of(), saved));
-                steps.add("GET " + o.path() + " -> " + r.statusCode());
+            in.observe().forEach(o -> tables.put(o.name(), new ArrayList<>()));
+            List<Adapter.Read> reads = in.reads() != null ? in.reads()
+                    : in.observe().stream().map(o -> new Adapter.Read(o.name(), o.path(), o.rowsAt(), o.single(), false)).toList();
+            Map<String, int[]> absent = new LinkedHashMap<>(); // 표 → {읽은 수, 그 가운데 대상이 없던 수}
+            for (Adapter.Read o : reads) {
+                List<JsonNode> out = tables.computeIfAbsent(o.name(), k -> new ArrayList<>());
+                int[] seen = absent.computeIfAbsent(o.name(), k -> new int[2]);
+                seen[0]++;
+                // 기록과 안내에는 저장한 값을 채우기 전의 주소를 쓴다(요청과 같다). 저장한 값이 토큰일 수도 있다
+                String path = o.path();
+                String filled;
+                try {
+                    filled = pathWithSaved(path, saved);
+                } catch (MissingSaved e) {
+                    // 주소에 넣을 값을 돌려줄 요청이 건너뛰어졌거나 거절됐다. 읽을 대상이 없는 것이다
+                    steps.add("GET " + path + " -> 읽지 않음 (saved." + e.getMessage() + " 값이 없음)");
+                    seen[1]++;
+                    continue;
+                }
+                HttpResponse<String> r = send(http, "GET", base + filled, null, headers(global, Map.of(), saved));
+                if (r.statusCode() == 404 && o.perInput()) {
+                    // 입력값으로 채운 주소의 404는 그 대상이 이 버전에 없다는 뜻이다. 행 없이 넘어가고, 버전끼리의 차이는 규칙이 본다
+                    steps.add("GET " + path + " -> 404 (대상이 없어 행 없음)");
+                    seen[1]++;
+                    continue;
+                }
+                steps.add("GET " + path + " -> " + r.statusCode());
                 if (r.statusCode() != 200) {
-                    return failed("관측 " + o.path() + " 응답 " + r.statusCode() + (r.statusCode() == 401 || r.statusCode() == 403
+                    return failed("관측 " + path + " 응답 " + r.statusCode() + (r.statusCode() == 401 || r.statusCode() == 403
                             ? ". 로그인이 필요한 주소면 연결 파일의 headers와 로그인 단계의 save를 본다" : ""), features, steps, new Unexpected(null, r.statusCode()), answer(r, in, saved));
                 }
                 JsonNode rows = JSON.readTree(r.body());
@@ -337,23 +368,38 @@ public final class HttpProbe {
                         rows = rows == null ? null : rows.get(f);
                     }
                     if (rows == null) {
-                        return failed("관측 " + o.path() + " 응답에 " + o.rowsAt() + " 필드가 없음", features, steps);
+                        return failed("관측 " + path + " 응답에 " + o.rowsAt() + " 필드가 없음", features, steps);
                     }
-                } else if (rows.isObject()) {
-                    return failed("관측 " + o.path() + " 응답이 배열이 아니라 객체임. 행 배열이 들어 있는 필드를 연결 파일의 "
-                            + "observe.rowsAt에 적는다 (응답의 필드: " + String.join(", ", rows.propertyNames()) + ")", features, steps);
                 }
-                if (!rows.isArray() || rows.size() > MAX_ROWS) {
-                    return failed("관측 " + o.path() + "은 행 " + MAX_ROWS + "개 이하의 배열이어야 함", features, steps);
-                }
-                List<JsonNode> out = new ArrayList<>();
-                for (JsonNode row : rows) {
-                    if (!row.isObject()) {
-                        return failed("관측 " + o.path() + "의 원소가 객체가 아님", features, steps);
+                if (rows.isObject() && o.single()) {
+                    out.add(rows);
+                } else if (rows.isObject() && o.rowsAt() == null) {
+                    return failed("관측 " + path + " 응답이 배열이 아니라 객체임. 행 배열이 들어 있는 필드를 연결 파일의 "
+                            + "observe.rowsAt에 적는다. 이 객체 하나가 한 행이면 \"single\": true를 적는다 (응답의 필드: "
+                            + String.join(", ", rows.propertyNames()) + ")", features, steps);
+                } else if (!rows.isArray()) {
+                    return failed("관측 " + path + (o.rowsAt() == null ? "" : "의 " + o.rowsAt()) + "은(는) 행의 배열"
+                            + (o.single() ? "이나 객체 하나" : "") + "여야 함", features, steps);
+                } else {
+                    for (JsonNode row : rows) {
+                        if (!row.isObject()) {
+                            return failed("관측 " + path + "의 원소가 객체가 아님", features, steps);
+                        }
+                        out.add(row);
                     }
-                    out.add(row);
                 }
-                tables.put(o.name(), out);
+                if (out.size() > MAX_ROWS) {
+                    return failed("관측 " + o.name() + "은 행 " + MAX_ROWS + "개 이하여야 함", features, steps);
+                }
+            }
+            if (!compare) {
+                // 한 버전만 보는 연결 시험에서 하나도 읽지 못한 표는 주소를 잘못 적었을 가능성이 크다. 견줄 때는 버전마다 다를 수 있어 그대로 둔다
+                for (Map.Entry<String, int[]> e : absent.entrySet()) {
+                    if (e.getValue()[1] > 0 && e.getValue()[0] == e.getValue()[1]) {
+                        return failed("관측 " + e.getKey() + ": 읽은 주소 " + e.getValue()[0] + "개에 모두 대상이 없음(404이거나 저장한 값이 없음). "
+                                + "주소와 채우는 입력값이 앞의 요청이 만든 것을 가리키는지 본다", features, steps);
+                    }
+                }
             }
             return new Result("OK", "", features, responses, tables, steps);
         } catch (InterruptedException e) {

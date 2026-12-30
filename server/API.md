@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.16)
+# MergeGuard 실행 서버 API (v1.17)
+
+v1.17 (2026-12-30): `/adapter/scan`의 `hints`(앱을 띄우는 데 필요해 보이는 DB, 로그인, 환경 변수). 연결 파일의 `observe[].forEach`, `observe[].single`과 채우는 관측 주소. "연결 파일 양식이 쓰는 것" 참고. 모두 더한 것이라 예전 화면과 연결 파일은 그대로 동작한다.
 
 v1.16 (2026-12-30): 묶음 점검(`/api/batches`, 입력 여러 개를 한 번에)과 저장한 상황(`/api/projects/{id}/inputs`). RunSummary에 `batch`. 맨 아래 "묶음 점검과 저장한 상황 (v1.16)" 참고. 입력 하나짜리 점검(`POST /api/runs`)은 그대로다.
 
@@ -584,6 +586,8 @@ AI를 연결하지 않은 사람도 화면 안에서 연결 파일을 쓸 수 �
 
 - `GET /api/projects/{id}/adapter/scan` → `{"branches": [읽은 브랜치], "truncated": false, "endpoints": [{"method", "path", "file", "branches": [이 주소가 있는 브랜치], "body": [{"name", "kind"}], "feature": {"whenFile", "whenText"} | null}]}`. 저장소의 모든 로컬 브랜치(20개까지, 넘으면 `truncated`)에서 JSON API 주소를 찾는다. git으로 각 브랜치 끝의 소스를 글자로만 읽고 체크아웃, 빌드, 실행은 하지 않는다. `body`는 `@RequestBody` 타입의 필드(record, 클래스의 인스턴스 필드, 코틀린 data class)이고 `kind`는 `integer`, `number`, `boolean`, `string`, `array`, `object` 가운데 하나다. 읽지 못하면 빈 목록이다. `feature`는 일부 브랜치에만 있는 주소에 붙는 기능 구분 제안으로, 그 주소가 없는 브랜치에 그 파일이 없으면 `whenFile`만, 있으면 주소 표시의 글자를 `whenText`로 함께 준다. 연결 파일을 쓰지 않는 예제 프로젝트는 409 `ADAPTER_FIXED`.
   - v1.11: 어느 깊이의 `src/main`이든 읽는다(여러 모듈, 하위 폴더). `rootBuild`는 저장소 맨 위에서 빌드할 수 있는지(gradlew나 pom.xml), `projectDirs`는 따로 빌드하는 하위 폴더(gradlew가 있는 폴더, 위쪽에 pom.xml이 없는 pom.xml 폴더. 최대 50개)다. `endpoints[].projectDir`은 그 주소가 속한 하위 폴더이고 맨 위의 것이면 `null`이다. 앱이 다르므로 같은 주소라도 폴더마다 따로 나온다. 맨 위의 `projectDir`은 불러올 때 주소에 적혀 있던 폴더(`…/tree/main/complete`), 없으면 `null`.
+  - v1.17: `hints`는 `[{"projectDir": 하위 폴더 | null, "databases": ["postgres" | "mysql" | "mariadb" | "mongodb" | "redis"], "embedded": 메모리 DB 드라이버도 있는지, "security": Spring Security를 쓰는지, "env": [{"name", "fallback": 기본값 | null, "file"}]}]`. 읽은 브랜치들의 빌드 파일(`build.gradle`, `build.gradle.kts`, `pom.xml`)에 적힌 드라이버 이름과, `src/main/resources`의 `application*`, `bootstrap*` 설정 파일이 `${대문자_이름}`이나 `${이름:기본값}`으로 읽는 환경 변수다(프로젝트마다 40개까지). 글자로만 읽은 단서이고, 연결 파일에 넣는 것은 양식에서 사람이 한다. 단서가 없는 프로젝트는 목록에 없다.
+  - v1.17: 연결 파일의 `observe[].path`에 `{입력 이름}`, `{saved.이름}`, `{item.필드}`(`forEach`와 함께)를 쓸 수 있고, `"single": true`면 객체 하나를 한 행으로 읽는다. 입력으로 채울 수 없는 주소는 점검을 접수할 때 입력 오류로 알린다.
 - `GET /api/projects/{id}/trial`의 응답에 `observed`: `[{"table", "count", "fields": [필드 이름], "rows": [행]}]`. 연결 시험이 읽은 표다. `rows`는 실행기가 알려 준 앞의 몇 행(지금은 3행까지)이고 `count`가 전체 행 수다. `output`에서는 JVM이 켜질 때 쓰는 줄(`Picked up …`)을 뺀다.
 
 ## 저장소의 규칙 파일 (v1.11)
