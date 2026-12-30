@@ -15,7 +15,7 @@ const FILTERS: [Filter, string][] = [
   ['all', '전체'],
   ['bad', '규칙 위반'],
   ['ok', '문제 없음'],
-  ['other', '판단 못 함'],
+  ['other', '그 밖'],
 ]
 
 /**
@@ -198,7 +198,11 @@ function ProjectCard({ p, runs, fixOf, live }: { p: Project; runs: RunSummary[];
       <a className="pc-title" href={href(`/projects/${p.id}`)}>
         {p.title}
       </a>
-      {p.available ? (
+      {p.available && p.ready === false ? (
+        <a className="btn btn-sm pc-go" href={href(`/projects/${p.id}`)}>
+          점검 준비 마치기
+        </a>
+      ) : p.available ? (
         <a className="btn btn-sm pc-go" href={href(`/new?project=${p.id}`)}>
           점검 시작
         </a>

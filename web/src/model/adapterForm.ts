@@ -309,9 +309,35 @@ export function addStep(doc: Doc, e: ScannedEndpoint): Doc {
 /** 이미 만든 것을 가리키는 요청인지: 주소에 {이름}이 있다 */
 const pointsAtExisting = (s: { path?: unknown }) => /\{[^}]+\}/.test(String(s.path))
 
-/** 만들기 요청은 첫 "가리키는 요청" 앞에, 그 밖의 요청은 맨 끝에 넣는다. 이미 있는 요청들의 순서는 바꾸지 않는다 */
-function insertInOrder<T extends { path?: unknown; method?: unknown }>(steps: T[], step: T): T[] {
-  const at = pointsAtExisting(step) || step.method === 'GET' ? -1 : steps.findIndex(pointsAtExisting)
+/** 만들기 요청인지: 주소에 {이름}이 없고 읽기가 아니다 */
+const creates = (s: { path?: unknown; method?: unknown }) => !pointsAtExisting(s) && s.method !== 'GET'
+
+/** 이 만들기 요청이 본문에서 받는 다른 것의 id(주문의 productId). 자기가 만드는 것의 id는 뺀다 */
+function needsIds(s: { path?: unknown; body?: unknown }): string[] {
+  const refs = new Set<string>()
+  refsInValue(s.body, refs)
+  return [...refs].filter((n) => /id$/i.test(n) && n !== idName(String(s.path)))
+}
+
+/**
+ * 만들기 요청은 첫 "가리키는 요청" 앞에, 그 밖의 요청은 맨 끝에 넣는다. 이미 있는 요청들의 순서는 바꾸지 않는다.
+ * 만들기끼리는 다른 것의 id를 받는 요청이 그것을 만드는 요청 뒤에 오게 한다. 찾은 순서대로 두면 "주문 만들기"가
+ * "상품 만들기"보다 앞에 가서 첫 연결 시험이 "없는 상품"으로 실패한다. 서로를 가리켜 순서를 정할 수 없으면 앞의 규칙만 따른다.
+ */
+function insertInOrder<T extends { path?: unknown; method?: unknown; body?: unknown }>(steps: T[], step: T): T[] {
+  let at = pointsAtExisting(step) || step.method === 'GET' ? -1 : steps.findIndex(pointsAtExisting)
+  if (creates(step)) {
+    const mine = idName(String(step.path))
+    const needs = needsIds(step)
+    let after = 0
+    let before = steps.length
+    steps.forEach((s, i) => {
+      if (!creates(s)) return
+      if (needs.includes(idName(String(s.path)))) after = Math.max(after, i + 1)
+      if (needsIds(s).includes(mine)) before = Math.min(before, i)
+    })
+    if (after <= before) at = Math.max(after, Math.min(at < 0 ? steps.length : at, before))
+  }
   return at < 0 ? [...steps, step] : [...steps.slice(0, at), step, ...steps.slice(at)]
 }
 
