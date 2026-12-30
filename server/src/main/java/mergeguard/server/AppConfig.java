@@ -119,6 +119,11 @@ class AppConfig implements WebMvcConfigurer {
     }
 
     @Bean
+    AiFix aiFix(AiSettings settings, AiClient client, AnalysisService analyses, RunService runs, AiExplain explain) {
+        return new AiFix(settings, client, analyses, runs, explain);
+    }
+
+    @Bean
     AiRules aiRules(AiSettings settings, AiClient client, ProjectRegistry projects, CustomProjects custom, AutoSetup setup, RunService runs) {
         return new AiRules(settings, client, projects, custom, setup, runs);
     }

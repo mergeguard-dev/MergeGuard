@@ -167,6 +167,15 @@ public class AiExplain {
     }
 
     String prompt(JsonNode ctx, RunJob job, JsonNode finding, Masker masker) {
+        return prompt("Explain this violation.", ctx, job, finding, masker, m -> "");
+    }
+
+    /**
+     * 수정안을 물을 때도 같은 자료를 보낸다.
+     *
+     * @param more 변경을 가린 뒤에 덧붙일 글을 만든다(같은 Masker로 가려야 같은 값이 같은 표시가 된다)
+     */
+    String prompt(String ask, JsonNode ctx, RunJob job, JsonNode finding, Masker masker, java.util.function.Function<Masker, String> more) {
         String a = ctx.path("diffA").asString("");
         String b = ctx.path("diffB").asString("");
         if (a.length() + b.length() > AiAssist.MAX_DIFF_CHARS) {
@@ -182,7 +191,7 @@ public class AiExplain {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        StringBuilder t = new StringBuilder("Explain this violation.\n\n<violation>\n").append(masker.answer(finding).toPrettyString())
+        StringBuilder t = new StringBuilder(ask).append("\n\n<violation>\n").append(masker.answer(finding).toPrettyString())
                 .append("\n</violation>\n\n<approved_rules>\n").append(masker.same(ctx.path("rules")).toPrettyString())
                 .append("\n</approved_rules>\n\n<test_input>\n").append(masker.json(input).toPrettyString()).append("\n</test_input>\n\n<diff branch=\"A\" name=\"")
                 .append(ctx.path("branchA").asString("")).append("\">\n").append(a).append("\n</diff>\n\n<diff branch=\"B\" name=\"")
@@ -199,6 +208,7 @@ public class AiExplain {
             }
             t.append("\n</records>");
         }
+        t.append(more.apply(masker));
         String text = masker.known(t.toString());
         return Masker.hasPlaceholder(text) ? text + "\n\n" + MASK_NOTE : text;
     }

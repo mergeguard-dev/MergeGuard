@@ -1,4 +1,6 @@
-# MergeGuard 실행 서버 API (v1.15)
+# MergeGuard 실행 서버 API (v1.16)
+
+v1.16 (2026-12-30): 화면에서 연결한 AI에게 수정안 받기(`POST /api/runs/{runId}/ai/fix`). "연결한 AI에게 묻기"의 "수정안 받기" 참고.
 
 v1.15 (2026-12-28): 화면에서 연결한 AI에게 위반의 원인을 묻기(`POST /api/runs/{runId}/ai/explain`)와 문장으로 규칙 초안 받기(`POST /api/projects/{id}/rules/from-sentence`). Analysis에 `requestedBy`. 맨 아래 "연결한 AI에게 묻기 (v1.15)" 참고.
 
@@ -621,6 +623,17 @@ Claude Code 플러그인의 `explain_result`, `draft_rules`와 같은 일을 화
 - 같은 위반을 다시 물으면 새 제안의 `revises`가 앞의 설명을 가리키고 앞의 설명에는 `supersededBy`가 적힌다.
 - 분석과 이어지지 않은 점검(사람이 고른 입력)은 그 점검의 A, B 커밋으로 분석을 새로 만들어 잇는다. 그 분석은 `requestedBy: "explain"`, `status: "done"`이고 첫 제안은 그 점검의 입력(`engine.tool: "screen"`, `decision.status: "adopted"`)이다. 그 뒤로 `GET /api/runs/{runId}/ai`가 이 분석을 돌려준다.
 - 오류: 404 `RUN_NOT_FOUND`, 409 `RUN_NOT_DONE`, 409 `NO_VIOLATION`(위반이 없거나 본문의 위반이 그 점검에 없음), 409 `BRANCH_MOVED`(분석과 이어지지 않은 점검인데 그 뒤 브랜치가 바뀜. 아무것도 보내지 않고 기록도 만들지 않는다), 409 `EXPLAIN_RUNNING`(같은 점검을 이미 묻는 중), 400 `DIFF_TOO_LARGE`(두 변경이 30만 자를 넘음. 보내지 않는다), 502 `AI_FAILED`(답이 JSON이 아니거나 `cause`가 없음. JSON이 아닌 답은 한 번만 다시 묻는다. 실패하면 아무것도 붙이지 않는다).
+
+### 수정안 받기 (v1.16)
+
+`POST /api/runs/{runId}/ai/fix` 본문 `{}` 또는 `{"rule", "subjectId"}` → 200 `Analysis`.
+
+- Claude Code 플러그인의 `propose_fix`와 같은 일이다. 끝난 점검의 위반 하나를 고칠 코드를 묻는다. 원인을 물을 때 보내는 것에 더해 두 브랜치가 바꾼 소스 파일의 병합본 내용(파일 하나 2만 자, 모두 8만 자까지)과, 그 위반에 대해 앞서 받은 원인 설명(사람이 채택한 것, 없으면 가장 최근 것)을 보낸다. 원인 설명이 없어도 된다.
+- AI의 답 `{summary, files: [{path, find, replace} | {path, content}]}`는 `type: "fix"` 제안으로 붙는다. `propose_fix`와 같은 검사를 거친다: `src/main`, `src/test` 아래 파일만, `find`는 병합본 파일에 정확히 한 번, 병합본과 달라야 한다. 답에 든 가린 표시는 이 PC에서 원래 값으로 바꿔 넣고, 서버가 주지 않은 표시가 남으면 받지 않는다.
+- 여기서는 저장소에 아무것도 만들지 않고 아무것도 실행하지 않는다(`fix.branchCreated: false`). 사람이 `POST /api/analyses/{id}/proposals/{pid}/decision`으로 채택해야 브랜치가 생기고, 그 뒤에야 `POST …/proposals/{pid}/run`으로 같은 입력의 재검증을 돌릴 수 있다(채택 전에는 409 `REVIEW_REQUIRED`). 고쳐졌는지는 그 재검증의 판정으로만 말한다.
+- 같은 점검에 화면에서 받은, 아직 결정하지 않은 수정안이 있으면 새 제안의 `revises`가 그것을 가리킨다.
+- 적용할 수 없는 답(`INVALID_FIX`에 해당)과 JSON이 아닌 답은 이유를 알려 한 번만 다시 묻는다. `files`가 빈 답(고칠 수 없다는 답)은 다시 묻지 않는다. 실패하면 아무것도 붙이지 않고 502 `AI_FAILED`.
+- 그 밖의 오류는 원인 묻기와 같다. 같은 점검을 이미 묻는 중이면 409 `FIX_RUNNING`.
 
 ### 문장으로 규칙 초안 받기
 

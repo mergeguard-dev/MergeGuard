@@ -281,6 +281,135 @@ class AiHelpTest {
         assertTrue(SEEN.isEmpty());
     }
 
+    // ------------------------------------------------------------ 수정안 받기
+
+    /** 병합본의 Point.java 한 줄을 고치는 답 */
+    static final String FIX = "{\"summary\":\"포인트를 쓸 때 남은 결제 금액을 넘지 않게 했습니다.\",\"files\":["
+            + "{\"path\":\"src/main/java/Point.java\",\"find\":\"if (n > o.price) return;\",\"replace\":\"if (n > o.payable) return;\"}]}";
+
+    @Test
+    void 연결한_AI의_수정안은_제안으로만_붙고_채택해야_브랜치가_생겨_재검증할_수_있다() throws Exception {
+        approveRule();
+        String run = generatedRun();
+        JsonNode before = send("GET", "/api/runs/" + run, null).json;
+        assertError(send("POST", "/api/runs/" + run + "/ai/fix", "{}"), 409, "AI_NOT_CONNECTED");
+        connect();
+        ANSWERS.add(GOOD);
+        assertEquals(200, send("POST", "/api/runs/" + run + "/ai/explain", "{}").status);
+        ANSWERS.clear();
+        ANSWERS.add("```json\n" + FIX + "\n```");
+
+        Res r = send("POST", "/api/runs/" + run + "/ai/fix", "{}");
+        assertEquals(200, r.status, r.body);
+        JsonNode p = last(r.json);
+        assertEquals("fix", p.path("type").asString(), r.body);
+        assertEquals("compatible", p.path("engine").path("tool").asString());
+        assertEquals("pending", p.path("decision").path("status").asString(), "채택할지는 사람이 정한다");
+        assertEquals("valid", p.path("check").path("status").asString(), p.toString());
+        JsonNode f = p.path("fix");
+        assertEquals(run, f.path("runId").asString());
+        assertTrue(f.path("summary").asString().contains("포인트"));
+        assertEquals("[\"src/main/java/Point.java\"]", f.path("files").toString());
+        assertTrue(f.path("diff").asString().contains("-") && f.path("diff").asString().contains("if (n > o.payable) return;"), f.toString());
+        assertFalse(f.path("branchCreated").asBoolean(), "채택 전에는 저장소에 아무것도 만들지 않는다");
+        String branch = f.path("branch").asString();
+        assertNotEquals(f.path("commit").asString(), head(branch), "브랜치가 아직 없다");
+
+        String sent = SEEN.get(SEEN.size() - 1);
+        assertTrue(sent.contains("Propose a fix for this violation") && sent.contains("NOTICE_DUPLICATE"), sent);
+        assertTrue(sent.contains("merged_file path=") && sent.contains("src/main/java/Point.java") && sent.contains("src/main/java/Coupon.java"), "두 브랜치가 바꾼 파일의 병합본을 보낸다");
+        assertTrue(sent.contains("earlier_explanation") && sent.contains("음수"), "앞서 받은 원인 설명을 함께 보낸다");
+        assertTrue(sent.contains("records version=") && sent.contains("diff branch="));
+
+        // 채택 전에는 고친 코드를 실행하지 않는다
+        String id = r.json.path("id").asString();
+        String pid = p.path("id").asString();
+        assertError(send("POST", "/api/analyses/" + id + "/proposals/" + pid + "/run", "{}"), 409, "REVIEW_REQUIRED");
+        JsonNode after = send("GET", "/api/runs/" + run, null).json;
+        assertEquals(before.path("outcome"), after.path("outcome"), "판정은 실행 결과 그대로");
+
+        // 사람이 채택하면 브랜치가 생기고, 같은 입력으로 다시 점검할 수 있다
+        assertEquals(200, send("POST", "/api/analyses/" + id + "/proposals/" + pid + "/decision", "{\"decision\":\"adopted\"}").status);
+        assertEquals(f.path("commit").asString(), head(branch));
+        Res again = send("POST", "/api/analyses/" + id + "/proposals/" + pid + "/run", "{}");
+        assertEquals(202, again.status, again.body);
+        JsonNode recheck = send("GET", "/api/runs/" + done(again.json.path("runId").asString()), null).json;
+        assertEquals(run, recheck.path("parentRunId").asString());
+        assertEquals(branch, recheck.path("refs").path("fixed").asString());
+        assertEquals(before.path("input"), recheck.path("input"), "같은 입력으로 다시 점검한다");
+    }
+
+    @Test
+    void 적용할_수_없는_수정안은_틀린_곳을_알려_한_번_다시_묻고_다시_받으면_앞의_것을_대신한다() throws Exception {
+        approveRule();
+        String run = generatedRun();
+        connect();
+        ANSWERS.add(FIX.replace("if (n > o.price) return;", "if (n > o.cost) return; // 병합본에 없는 줄"));
+        ANSWERS.add(FIX);
+        Res r = send("POST", "/api/runs/" + run + "/ai/fix", "{\"rule\":\"NOTICE_DUPLICATE\",\"subjectId\":\"S23\"}");
+        assertEquals(200, r.status, r.body);
+        assertEquals(2, SEEN.size());
+        assertTrue(SEEN.get(1).contains("could not be applied to the MERGED code") && SEEN.get(1).contains("정확히 한 번"), SEEN.get(1));
+        assertFalse(SEEN.get(0).contains("earlier_explanation"), "원인 설명이 없어도 물을 수 있다");
+        JsonNode first = last(r.json);
+        int proposals = r.json.path("proposals").size();
+
+        // 빌드 파일은 고치지 못한다. 두 번 다 틀리면 아무것도 붙이지 않는다
+        ANSWERS.clear();
+        ANSWERS.add("{\"summary\":\"빌드 파일을 고칩니다.\",\"files\":[{\"path\":\"build.gradle\",\"content\":\"x\"}]}");
+        Res bad = send("POST", "/api/runs/" + run + "/ai/fix", "{}");
+        assertError(bad, 502, "AI_FAILED");
+        assertTrue(bad.body.contains("src/main"), bad.body);
+        assertEquals(4, SEEN.size(), "두 번까지만 부른다");
+        assertEquals(proposals, send("GET", "/api/runs/" + run + "/ai", null).json.path("proposals").size());
+
+        // 고칠 수 없다는 답은 다시 묻지 않고 이유를 보여 준다
+        ANSWERS.clear();
+        ANSWERS.add("{\"summary\":\"변경만으로는 어디를 고칠지 알 수 없습니다.\",\"files\":[]}");
+        Res none = send("POST", "/api/runs/" + run + "/ai/fix", "{}");
+        assertError(none, 502, "AI_FAILED");
+        assertTrue(none.body.contains("알 수 없습니다"), none.body);
+        assertEquals(5, SEEN.size());
+
+        ANSWERS.clear();
+        ANSWERS.add(FIX.replace("o.payable) return;", "o.payable || n < 0) return;"));
+        Res second = send("POST", "/api/runs/" + run + "/ai/fix", "{}");
+        assertEquals(200, second.status, second.body);
+        assertEquals(first.path("id").asString(), last(second.json).path("revises").asString(), "결정하지 않은 앞의 수정안을 대신한다");
+
+        assertError(send("POST", "/api/runs/" + run + "/ai/fix", "{\"rule\":\"NO_SUCH_RULE\"}"), 409, "NO_VIOLATION");
+        HttpResponse<String> script = http.send(HttpRequest.newBuilder(URI.create(base() + "/api/runs/" + run + "/ai/fix"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, script.statusCode(), "화면에서 누른 것만 받는다");
+    }
+
+    @Test
+    void 수정안을_물을_때_보내는_파일에서_비밀_값을_가리고_답의_표시는_원래_값으로_바꾼다() throws Exception {
+        TestRepos.git(repo, "switch", "-q", "feature/point");
+        Files.writeString(repo.resolve("src/main/java/Key.java"), "class Key {\n    String apiKey = \"hunter2-do-not-send\";\n    int limit = 7300;\n}\n");
+        TestRepos.git(repo, "add", ".");
+        TestRepos.git(repo, "commit", "-q", "-m", "key");
+        TestRepos.git(repo, "switch", "-q", "main");
+        approveRule();
+        String run = generatedRun();
+        connect();
+        ANSWERS.add("{\"summary\":\"한도를 낮췄습니다.\",\"files\":[{\"path\":\"src/main/java/Key.java\","
+                + "\"content\":\"class Key {\\n    String apiKey = \\\"[MASKED-1]\\\";\\n    int limit = 100;\\n}\\n\"}]}");
+        Res r = send("POST", "/api/runs/" + run + "/ai/fix", "{}");
+        assertEquals(200, r.status, r.body);
+        String sent = SEEN.get(SEEN.size() - 1);
+        assertFalse(sent.contains("do-not-send"), sent);
+        assertTrue(sent.contains("merged_file path=") && sent.contains("class Key {") && sent.contains("[MASKED-1]"), sent);
+        String diff = last(r.json).path("fix").path("diff").asString();
+        assertTrue(diff.contains("int limit = 100;"), diff);
+        assertFalse(diff.lines().anyMatch(l -> (l.startsWith("+") || l.startsWith("-")) && l.contains("apiKey")), "표시를 원래 값으로 바꿔 넣어 키 줄은 달라지지 않는다: " + diff);
+
+        // 서버가 주지 않은 표시가 남은 수정안은 받지 않는다
+        ANSWERS.clear();
+        ANSWERS.add("{\"summary\":\"s\",\"files\":[{\"path\":\"src/main/java/Key.java\",\"find\":\"int limit = 7300;\",\"replace\":\"String other = \\\"[MASKED-9]\\\";\"}]}");
+        assertError(send("POST", "/api/runs/" + run + "/ai/fix", "{}"), 502, "AI_FAILED");
+    }
+
     // ------------------------------------------------------------ 문장으로 규칙 초안
 
     @Test
