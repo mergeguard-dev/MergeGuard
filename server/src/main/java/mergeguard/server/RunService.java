@@ -61,6 +61,25 @@ public class RunService {
             JsonNode input, String analysisId, String proposalId) {
     }
 
+    /**
+     * 입력 여러 개를 한 번에 점검할 때 그 묶음의 모든 실행이 함께 쓰는 것. 실행 하나하나는 입력 하나짜리 점검과 똑같이 접수되고 판정된다.
+     *
+     * @param buildCache 같은 커밋을 이미 빌드해 둔 것을 다시 쓰는 폴더
+     * @param pinA,pinB,pinFixed 묶음을 접수한 순간의 커밋. 도중에 브랜치가 움직여도 모든 입력이 같은 버전에서 돈다
+     */
+    record Shared(Path buildCache, String pinA, String pinB, String pinFixed) {
+    }
+
+    /** 실행이 어느 묶음에 들었는지 알려 주는 것. 묶음 쪽(BatchService)이 넣는다. 없으면 null을 돌려준다 */
+    private volatile java.util.function.Function<String, Map<String, Object>> batchOf = id -> null;
+    /** 실행 하나가 끝났거나 시작하지 못하고 끝났을 때 부른다 */
+    private volatile java.util.function.Consumer<String> finished = id -> { };
+
+    void batches(java.util.function.Function<String, Map<String, Object>> batchOf, java.util.function.Consumer<String> finished) {
+        this.batchOf = batchOf;
+        this.finished = finished;
+    }
+
     private final ProjectRegistry projects;
     private final InputValidator validator;
     private final RunStore store;
@@ -93,6 +112,10 @@ public class RunService {
     // ---------------------------------------------------------------- 접수
 
     public RunJob submit(CreateRun req) {
+        return submit(req, null);
+    }
+
+    RunJob submit(CreateRun req, Shared shared) {
         // 약한 격리를 확인받기 전에는 무엇도 접수하지 않는다. 접수하지 않으면 점검하는 앱도 뜨지 않는다
         String isolation = weak.forRun();
         if (req == null || blank(req.projectId()) || req.a() == null || req.b() == null) {
@@ -164,6 +187,12 @@ public class RunService {
             args.addAll(List.of("--parent", parent.runId()));
         }
         args.addAll(List.of("--isolation", isolation, "--runs", store.runnerRuns(job.runId()).toString()));
+        if (shared != null) {
+            args.addAll(List.of("--build-cache", shared.buildCache().toString(), "--pin-a", shared.pinA(), "--pin-b", shared.pinB()));
+            if (req.fixed() != null) {
+                args.addAll(List.of("--pin-fixed", shared.pinFixed()));
+            }
+        }
         if (rules != null) {
             // 접수한 순간의 연결 파일과 승인된 규칙을 고정한다. 기다리는 동안 바뀌어도 이 실행에는 영향이 없다.
             try {
@@ -360,6 +389,7 @@ public class RunService {
             stop = stops.get(runId);
             if (job == null || stop == null || closing.isDone()) {
                 stops.remove(runId);
+                finished.accept(runId);
                 return;
             }
             job = job.running(Instant.now());
@@ -404,6 +434,7 @@ public class RunService {
             store.update(job.failed(Instant.now(), null, "LAUNCH_FAILED", String.valueOf(e.getMessage())));
         } finally {
             stops.remove(runId);
+            finished.accept(runId);
         }
     }
 
@@ -455,6 +486,11 @@ public class RunService {
             RunJob job = get(runId);
             if (job.status() == RunStatus.QUEUED || job.status() == RunStatus.RUNNING) {
                 throw new ApiException(HttpStatus.CONFLICT, "RUN_NOT_FINISHED", "아직 끝나지 않은 점검은 지울 수 없습니다: " + runId);
+            }
+            Map<String, Object> batch = batchOf.apply(runId);
+            if (batch != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "RUN_IN_USE",
+                        "입력 여러 개를 한 번에 돌린 점검 " + batch.get("batchId") + "의 한 건이라 따로 지우지 않았습니다. 그 점검을 통째로 지우세요");
             }
             List<String> children = store.list().stream().filter(j -> runId.equals(j.parentRunId())).map(RunJob::runId).toList();
             if (!children.isEmpty()) {
@@ -548,6 +584,8 @@ public class RunService {
         Optional<AnalysisStore.Link> link = link(j);
         m.put("analysisId", link.map(AnalysisStore.Link::analysisId).orElse(null));
         m.put("proposalId", link.map(AnalysisStore.Link::proposalId).orElse(null));
+        // 입력 여러 개를 한 번에 돌린 점검의 한 건이면 그 묶음과 몇 번째 입력인지
+        m.put("batch", batchOf.apply(j.runId()));
         return m;
     }
 

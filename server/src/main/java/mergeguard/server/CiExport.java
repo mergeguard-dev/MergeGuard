@@ -76,10 +76,15 @@ final class CiExport {
         if (!why.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "EXPORT_NOT_READY", "아직 CI용 파일을 만들 수 없습니다", why);
         }
-        return new Bundle(List.of(
+        List<ExportFile> files = new ArrayList<>(List.of(
                 new ExportFile(ADAPTER, adapter), // 글자 그대로. 저장소에 이미 같은 파일이 있으면 "같음"으로 나와야 한다
-                new ExportFile(RULES, PRETTY.writeValueAsString(out) + "\n"),
-                new ExportFile(WORKFLOW, workflow(version))), out.size(), pending);
+                new ExportFile(RULES, PRETTY.writeValueAsString(out) + "\n")));
+        // 저장한 상황(등록 폴더의 inputs/). Action은 이 폴더가 있으면 그 안의 입력을 모두 돌린다
+        for (SavedInputs.Saved s : new SavedInputs(p.dir()).list(p)) {
+            files.add(new ExportFile(SavedInputs.REPO_DIR + "/" + s.name() + ".json", SavedInputs.text(s)));
+        }
+        files.add(new ExportFile(WORKFLOW, workflow(version)));
+        return new Bundle(List.copyOf(files), out.size(), pending);
     }
 
     /** PR마다 점검하는 워크플로. 릴리스한 판이면 그 태그로 고정한다. */

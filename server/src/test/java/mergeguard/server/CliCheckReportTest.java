@@ -171,4 +171,38 @@ class CliCheckReportTest {
         assertTrue(out().contains("이유: 네 버전 모두: " + why), out());
         assertEquals(1, out().lines().filter(l -> l.startsWith("왜 생겼나: 관측한 결과에 규칙을 적용하지 못했습니다")).count(), out());
     }
+
+    // ---------- 입력 여러 개 ----------
+
+    private static JsonNode batch(String outcome, int pass, int violation, int inconclusive, int failed) {
+        return JsonMapper.builder().build().readTree("{\"total\":" + (pass + violation + inconclusive + failed) + ",\"outcome\":\"" + outcome
+                + "\",\"violationCount\":" + violation * 2 + ",\"counts\":{\"PASS\":" + pass + ",\"VIOLATION\":" + violation
+                + ",\"TEXT_CONFLICT\":0,\"INCONCLUSIVE\":" + inconclusive + ",\"INVALID_INPUT\":0,\"failed\":" + failed + ",\"cancelled\":0,\"unfinished\":0}}");
+    }
+
+    private int many(JsonNode b) {
+        return Cli.manyReport(new PrintStream(bytes, true, StandardCharsets.UTF_8), b, "http://127.0.0.1:8080/#/batches/B1");
+    }
+
+    @Test
+    void 입력_여러_개의_종료_코드는_전체_결과를_따른다() {
+        assertEquals(0, many(batch("PASS", 3, 0, 0, 0)), out());
+        assertTrue(out().contains("입력 3개 모두에서"), out());
+        assertTrue(out().contains("다른 입력까지 보장하지는 않습니다"), out());
+        assertEquals(1, many(batch("VIOLATION", 2, 1, 1, 0)), out());
+        assertTrue(out().contains("입력 4개 가운데 1개에서 위반"), out());
+        assertEquals(3, many(batch("INCONCLUSIVE", 2, 0, 1, 1)), out());
+        assertTrue(out().contains("판정하지 못함 2"), out());
+        assertTrue(out().contains("전체는 문제 없음이 아닙니다"), out());
+    }
+
+    @Test
+    void 입력별_한_줄에는_파일_이름과_결과와_실행_ID가_있다() {
+        JsonMapper m = JsonMapper.builder().build();
+        assertEquals("[2/3] b.json (case-b): 규칙 위반 2건  R20261230-000000-abcd", Cli.manyLine(2, 3, m.readTree(
+                "{\"status\":\"done\",\"outcome\":\"VIOLATION\",\"violationCount\":2,\"caseId\":\"case-b\",\"source\":\"terminal:b.json\",\"runId\":\"R20261230-000000-abcd\"}")));
+        assertTrue(Cli.manyLine(1, 3, m.readTree("{\"status\":\"failed\",\"cancelled\":true,\"caseId\":\"c\",\"source\":\"saved:c\",\"runId\":\"R1\"}")).contains("c (c): 취소됨"));
+        assertTrue(Cli.manyLine(1, 3, m.readTree("{\"status\":\"done\",\"outcome\":\"INCONCLUSIVE\",\"reasons\":[\"MERGED:BUILD_FAILED\"],\"caseId\":\"c\",\"source\":\"terminal:c.json\",\"runId\":\"R1\"}"))
+                .contains("판정 보류 [MERGED:BUILD_FAILED]"));
+    }
 }

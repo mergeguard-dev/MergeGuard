@@ -36,10 +36,13 @@ final class FakeRunner implements RunnerLauncher {
     /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
     volatile CountDownLatch blocked = new CountDownLatch(1);
     volatile int cleanupExit;
+    /** 입력의 caseId마다 낼 판정(PASS, INCONCLUSIVE 등). 없는 caseId는 고정된 가짜 위반이다. 묶음 점검 테스트에서 채운다 */
+    final java.util.Map<String, String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicInteger seq = new AtomicInteger();
 
     void reset() {
         calls.clear();
+        outcomes.clear();
         recordIsolation = null;
         recordVersions = null;
         cleanupExit = 0;
@@ -126,6 +129,15 @@ final class FakeRunner implements RunnerLauncher {
         rec.putObject("environment").put("isolation", isolation).putNull("seed");
         rec.putObject("executions").putObject("BASE").put("status", "OK");
         ObjectNode verdict = rec.putObject("verdict");
+        String outcome = outcomes.get(rec.path("caseId").asString());
+        if (outcome != null) {
+            verdict.put("outcome", outcome);
+            verdict.putArray("reasons");
+            verdict.putArray("findings");
+            rec.put("durationMs", 5);
+            JSON.writeValue(dir.resolve("run.json").toFile(), rec);
+            return new Result(outcome.equals("PASS") ? 0 : 3, false);
+        }
         verdict.put("outcome", "VIOLATION");
         verdict.putArray("reasons");
         verdict.putArray("findings").addObject().put("rule", "NOTICE_DUPLICATE").put("subjectId", "S23")

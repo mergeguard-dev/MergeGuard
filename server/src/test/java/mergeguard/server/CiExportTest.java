@@ -58,6 +58,20 @@ class CiExportTest {
     }
 
     @Test
+    void 저장한_상황도_저장소의_inputs_폴더로_내보낸다() throws Exception {
+        Path repo = registered("shop");
+        ProjectRegistry.Project p = project("shop");
+        JsonNode input = JSON.readTree("{\"caseId\":\"coupon twice\",\"steps\":[]}");
+        SavedInputs.Saved saved = new SavedInputs(p.dir()).save(p, input);
+        assertEquals("coupon-twice", saved.name());
+        assertEquals(0, cli(tmp, "export", "shop"), out);
+        Path file = repo.resolve("mergeguard/inputs/coupon-twice.json");
+        assertTrue(Files.isRegularFile(file), out);
+        assertEquals(input, JSON.readTree(Files.readString(file)));
+        assertTrue(out.contains("mergeguard/inputs/coupon-twice.json"), out);
+    }
+
+    @Test
     void 승인한_규칙만_Action이_읽는_모양으로_저장소에_쓴다() throws Exception {
         Path repo = registered("shop");
         assertEquals(0, cli(tmp, "export", "shop"), out);

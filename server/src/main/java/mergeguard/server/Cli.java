@@ -457,9 +457,18 @@ final class Cli {
         List<String> pos = new ArrayList<>();
         String inputFile = null;
         String fixed = null;
+        // --input을 여러 번 주거나 --inputs로 폴더를 주면 입력 여러 개를 한 번에 점검한다
+        List<String> inputFiles = new ArrayList<>();
+        String inputsDir = null;
+        boolean saved = false;
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--input") && i + 1 < args.length) {
                 inputFile = args[++i];
+                inputFiles.add(inputFile);
+            } else if (args[i].equals("--inputs") && i + 1 < args.length) {
+                inputsDir = args[++i];
+            } else if (args[i].equals("--saved")) {
+                saved = true;
             } else if (args[i].equals("--fixed") && i + 1 < args.length) {
                 fixed = args[++i];
             } else {
@@ -467,10 +476,41 @@ final class Cli {
             }
         }
         if (pos.size() != 3 || pos.stream().anyMatch(x -> x.startsWith("--"))) {
-            out.println("사용법: mergeguard check <프로젝트 ID> <브랜치 A> <브랜치 B> [--input 입력.json] [--fixed 고친 브랜치]");
+            out.println("사용법: mergeguard check <프로젝트 ID> <브랜치 A> <브랜치 B> [--input 입력.json]... [--inputs 입력 폴더] [--saved] [--fixed 고친 브랜치]");
             out.println("  입력을 빼면 연결 파일의 exampleInput으로 점검합니다. 서버가 켜져 있어야 합니다");
+            out.println("  --input을 여러 번 쓰거나 --inputs로 폴더(그 안의 .json 파일 전부)를 주면 입력 여러 개를 한 번에 점검하고 입력별 결과와 전체 결과를 냅니다");
+            out.println("  --saved는 이 프로젝트에 저장해 둔 상황(화면에서 \"늘 돌릴 상황으로 저장\")을 모두 돌립니다");
             out.println("  --fixed를 주면 고친 브랜치도 같은 입력으로 돌려 위반이 사라졌는지 봅니다");
             return 64;
+        }
+        if (saved) {
+            if (!inputFiles.isEmpty() || inputsDir != null) {
+                out.println("--saved는 --input, --inputs와 함께 쓰지 않습니다");
+                return 64;
+            }
+            return checkMany(pos, null, fixed);
+        }
+        if (inputsDir != null) {
+            Path dir = cwd.resolve(inputsDir);
+            if (!Files.isDirectory(dir)) {
+                out.println("폴더가 없습니다: " + dir);
+                return 1;
+            }
+            try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+                List<String> found = files.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".json"))
+                        .sorted().map(Path::toString).toList();
+                if (found.isEmpty()) {
+                    out.println("폴더에 .json 파일이 없습니다: " + dir);
+                    return 1;
+                }
+                inputFiles.addAll(found);
+            }
+        }
+        if (inputFiles.size() > 1) {
+            return checkMany(pos, inputFiles, fixed);
+        }
+        if (inputsDir != null) {
+            inputFile = inputFiles.get(0);
         }
         JsonNode input;
         if (inputFile != null) {
@@ -721,6 +761,125 @@ final class Cli {
         return lines;
     }
 
+    /**
+     * 입력 여러 개를 한 번에 점검한다(묶음 점검). 입력마다 한 줄, 끝에 전체 결과를 적는다.
+     * 종료 코드는 전체 결과를 따른다: 모든 입력이 문제 없음 0, 하나라도 규칙 위반 1, Git 충돌 2, 판정하지 못한 입력이 있으면 3.
+     */
+    private int checkMany(List<String> pos, List<String> files, String fixed) throws IOException, InterruptedException {
+        ObjectNode body = JSON.createObjectNode().put("projectId", pos.get(0)).put("a", pos.get(1)).put("b", pos.get(2));
+        if (fixed != null) {
+            body.put("fixed", fixed);
+        }
+        if (files == null) {
+            body.put("saved", true);
+        }
+        tools.jackson.databind.node.ArrayNode inputs = files == null ? JSON.createArrayNode() : body.putArray("inputs");
+        for (String name : files == null ? List.<String>of() : files) {
+            Path f = cwd.resolve(name);
+            if (!Files.isRegularFile(f)) {
+                out.println("파일이 없습니다: " + f);
+                return 1;
+            }
+            try {
+                inputs.addObject().put("source", "terminal:" + f.getFileName()).set("input", JSON.readTree(Files.readString(f)));
+            } catch (tools.jackson.core.JacksonException e) {
+                out.println("오류: 입력 JSON 문법 오류(" + f.getFileName() + "): " + e.getOriginalMessage());
+                return 1;
+            }
+        }
+        JsonNode batch = http("POST", server + "/api/batches", JSON.writeValueAsString(body));
+        String id = batch.path("batchId").asString();
+        int total = batch.path("total").asInt();
+        String link = server + "/#/batches/" + id;
+        out.println("묶음 점검 " + id + " 시작: " + pos.get(1) + " 와 " + pos.get(2) + " (입력 " + total + "개, 하나씩 차례로 돌립니다)");
+        out.println("  멈추려면 Ctrl+C를 누르세요. 남은 점검도 함께 취소합니다");
+        cancelOnStop(id);
+        int reported = 0;
+        String lastProgress = "";
+        long deadline = System.nanoTime() + java.time.Duration.ofMinutes(30L * total).toNanos();
+        while (true) {
+            batch = http("GET", server + "/api/batches/" + id, null);
+            if (stopping) {
+                Thread.currentThread().join();
+            }
+            JsonNode rows = batch.path("runs");
+            // 끝난 입력은 차례대로 한 번씩 적는다
+            while (reported < rows.size() && List.of("done", "failed").contains(rows.get(reported).path("status").asString())) {
+                out.println(manyLine(reported + 1, total, rows.get(reported)));
+                reported++;
+                lastProgress = "";
+            }
+            if (batch.path("status").asString().equals("done")) {
+                break;
+            }
+            if (reported < rows.size() && rows.get(reported).path("progress").isObject()) {
+                String now = "[" + (reported + 1) + "/" + total + "] " + progressLine(rows.get(reported).path("progress"));
+                if (!now.equals(lastProgress)) {
+                    out.println("  " + now);
+                    lastProgress = now;
+                }
+            }
+            if (System.nanoTime() > deadline) {
+                out.println("기다리기를 멈춥니다(입력 하나에 30분씩 잡았습니다). 결과는 화면에서 확인하세요: " + link);
+                return 3;
+            }
+            Thread.sleep(pollMillis);
+        }
+        return manyReport(out, batch, link);
+    }
+
+    /** 묶음 점검에서 끝난 입력 하나를 한 줄로. */
+    static String manyLine(int index, int total, JsonNode run) {
+        String name = run.path("source").asString("").replaceFirst("^(terminal|saved):", "");
+        String what;
+        if (run.path("status").asString().equals("failed")) {
+            what = run.path("cancelled").asBoolean(false) ? "취소됨" : "실행 실패 " + run.path("error").path("code").asString();
+        } else {
+            what = switch (run.path("outcome").asString("")) {
+                case "PASS" -> "문제 없음";
+                case "VIOLATION" -> "규칙 위반 " + run.path("violationCount").asInt() + "건";
+                case "TEXT_CONFLICT" -> "Git 충돌";
+                case "INVALID_INPUT" -> "입력 오류";
+                default -> {
+                    List<String> why = new ArrayList<>();
+                    run.path("reasons").forEach(r -> why.add(r.asString()));
+                    yield "판정 보류" + (why.isEmpty() ? "" : " " + why);
+                }
+            };
+        }
+        return "[" + index + "/" + total + "] " + name + " (" + run.path("caseId").asString("?") + "): " + what + "  " + run.path("runId").asString();
+    }
+
+    /** 묶음 점검의 전체 결과를 적고 종료 코드를 정한다. 전체 결과는 서버가 입력별 판정을 세어 낸 것이다. */
+    static int manyReport(PrintStream out, JsonNode batch, String link) {
+        JsonNode c = batch.path("counts");
+        int total = batch.path("total").asInt();
+        int undecided = total - c.path("PASS").asInt() - c.path("VIOLATION").asInt() - c.path("TEXT_CONFLICT").asInt();
+        List<String> parts = new ArrayList<>();
+        parts.add("문제 없음 " + c.path("PASS").asInt());
+        parts.add("규칙 위반 " + c.path("VIOLATION").asInt());
+        if (c.path("TEXT_CONFLICT").asInt() > 0) {
+            parts.add("Git 충돌 " + c.path("TEXT_CONFLICT").asInt());
+        }
+        parts.add("판정하지 못함 " + undecided);
+        out.println("입력 " + total + "개: " + String.join(", ", parts));
+        String outcome = batch.path("outcome").asString("");
+        switch (outcome) {
+            case "PASS" -> out.println("전체 결과: 문제 없음. 입력 " + total + "개 모두에서 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
+            case "VIOLATION" -> out.println("전체 결과: 규칙 위반. 입력 " + total + "개 가운데 " + c.path("VIOLATION").asInt() + "개에서 위반이 나왔습니다(모두 "
+                    + batch.path("violationCount").asInt() + "건). 지금 합치면 안 됩니다.");
+            case "TEXT_CONFLICT" -> out.println("전체 결과: Git 충돌. 먼저 충돌을 풀어야 점검할 수 있습니다.");
+            default -> out.println("전체 결과: 판정 보류. 입력 " + undecided + "개를 판정하지 못했습니다. 나머지가 문제 없음이어도 전체는 문제 없음이 아닙니다.");
+        }
+        out.println("자세히: " + link);
+        return switch (outcome) {
+            case "PASS" -> 0;
+            case "VIOLATION" -> 1;
+            case "TEXT_CONFLICT" -> 2;
+            default -> 3;
+        };
+    }
+
     /** 끝난 점검의 결과를 적고 종료 코드를 정한다. */
     static int report(PrintStream out, JsonNode run, String fixed, String link, String server) {
         JsonNode rec = run.path("record").isObject() ? run.path("record") : run;
@@ -896,7 +1055,8 @@ final class Cli {
 
     /** 서버에 점검 취소를 부탁하고, 뒷정리가 끝날 때까지 잠시 기다린다. */
     void cancelRun(String runId) {
-        String screen = server + "/#/runs/" + runId;
+        boolean many = runId.startsWith("B");
+        String screen = server + (many ? "/#/batches/" : "/#/runs/") + runId;
         String byHand = "점검이 아직 돌고 있을 수 있습니다. 화면에서 \"점검 취소\"를 누르세요: " + screen;
         out.println("\n점검을 멈추는 중입니다...");
         try {
@@ -905,12 +1065,16 @@ final class Cli {
                 out.println(byHand);
                 return;
             }
-            String url = server + "/api/runs/" + runId;
+            String url = server + (many ? "/api/batches/" : "/api/runs/") + runId;
             http("POST", url + "/cancel", "", token);
             long until = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
             while (System.nanoTime() < until) {
                 JsonNode run = http("GET", url, null);
-                if (!run.path("status").asString().equals("running")) {
+                if (many && run.path("status").asString().equals("done")) {
+                    out.println("남은 점검을 취소했습니다. 끝난 입력의 결과: " + screen);
+                    return;
+                }
+                if (!many && !run.path("status").asString().equals("running")) {
                     out.println(run.path("error").path("message").asString("점검이 끝났습니다. 결과: " + screen));
                     return;
                 }
