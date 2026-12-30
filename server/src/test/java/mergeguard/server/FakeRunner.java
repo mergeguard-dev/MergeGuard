@@ -32,6 +32,8 @@ final class FakeRunner implements RunnerLauncher {
     volatile String recordIsolation;
     /** 기록에 적을 A와 B의 커밋. 실제 저장소의 커밋과 같아야 하는 테스트에서만 채운다. null이면 고정된 가짜 값 */
     volatile java.util.Map<String, String> recordVersions;
+    /** 기록을 쓰기 직전에 고친다(판정과 요청별 응답을 정해 둘 때). null이면 고정된 가짜 값 그대로 */
+    volatile java.util.function.Consumer<ObjectNode> recordEdit;
     volatile CountDownLatch release = new CountDownLatch(0);
     /** BLOCK 모드에서 버전 폴더를 다 만들고 release를 기다리기 시작하면 열린다. 테스트가 그 시점의 진행 상황을 읽을 때 쓴다. */
     volatile CountDownLatch blocked = new CountDownLatch(1);
@@ -42,6 +44,7 @@ final class FakeRunner implements RunnerLauncher {
         calls.clear();
         recordIsolation = null;
         recordVersions = null;
+        recordEdit = null;
         cleanupExit = 0;
         mode = Mode.NORMAL;
         release.countDown();
@@ -131,6 +134,10 @@ final class FakeRunner implements RunnerLauncher {
         verdict.putArray("findings").addObject().put("rule", "NOTICE_DUPLICATE").put("subjectId", "S23")
                 .put("classification", "MERGE_ONLY").put("expected", "1회").put("actual", "2회");
         rec.put("durationMs", 5);
+        java.util.function.Consumer<ObjectNode> edit = recordEdit;
+        if (edit != null) {
+            edit.accept(rec);
+        }
         JSON.writeValue(dir.resolve("run.json").toFile(), rec);
         return new Result(1, false);
     }

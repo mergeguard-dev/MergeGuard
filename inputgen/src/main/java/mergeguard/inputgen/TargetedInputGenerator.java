@@ -24,10 +24,19 @@ import tools.jackson.databind.node.ObjectNode;
  * <li>경계: 정수의 최솟값과 최댓값, 빈 목록과 꽉 찬 목록</li>
  * </ol>
  * 변경과 이름이 닿는 입력 항목을 알려 주면(Hints) 한쪽은 A, 다른 쪽은 B의 변경에 닿는 짝을 먼저 고른다.
- * 실행 결과는 보지 않는다. 같은 base, 같은 시드면 같은 결과가 나온다. 유효하지 않은 후보는 버리고 다음 후보를 쓴다.
+ * 같은 base, 같은 시드, 같은 지난 결과면 같은 결과가 나온다. 유효하지 않은 후보는 버리고 다음 후보를 쓴다.
+ *
+ * <p>v2에서 달라진 것은 앱이 통째로 거절해 아무것도 시험하지 못하는 입력을 줄이는 두 가지다.
+ * <ul>
+ * <li>값 하나만 옮기는 후보(변경에 나온 숫자, 경계)는 그 값과 다른 정수의 크기 순서가 뒤집히면 그 정수도 같은 만큼 옮긴 것을 먼저 쓴다.
+ * 출발 입력은 연결 시험을 통과한 것이라, 재고가 수량보다 적어지는 것처럼 순서가 뒤집히면 요청이 거절되기 쉽다.
+ * 순서를 일부러 뒤집는 것은 맞닿음 후보가 따로 한다.</li>
+ * <li>지난 점검 결과(Tried)를 주면 이미 돌려 본 입력은 다시 내지 않고, 모든 버전이 거절한 입력에서만 본 크기 순서를 가진 후보는 뺀다.
+ * 결과를 주지 않으면 실행 결과는 보지 않는다.</li>
+ * </ul>
  */
 public final class TargetedInputGenerator {
-    public static final String VERSION = "targeted-v1";
+    public static final String VERSION = "targeted-v2";
     private static final int MAX_TRIPLES = 60;
 
     private TargetedInputGenerator() {
@@ -43,6 +52,29 @@ public final class TargetedInputGenerator {
      * @param title    목록에서 서로 구별되는 짧은 이름. 무엇을 어떤 값으로 맞췄는지 적는다(예: stock = orders[0].qty + 1 (7))
      */
     public record Candidate(ObjectNode values, String strategy, String title, String reason) {
+    }
+
+    /**
+     * 이미 점검해 본 입력 하나.
+     *
+     * @param values  그 입력의 값(출발 입력과 같은 모양)
+     * @param refused 보낸 요청이 모든 버전에서 거절돼 아무것도 시험하지 못했는지
+     */
+    public record Tried(JsonNode values, boolean refused) {
+    }
+
+    /**
+     * @param avoided 지난 점검에서 거절된 입력에서만 본 크기 순서라서 뺀 후보 수
+     * @param learned 그렇게 배운 순서(예: "qty > stock")
+     */
+    public record Outcome(List<Candidate> list, int avoided, List<String> learned) {
+    }
+
+    /** @param sign 두 값의 차의 부호(-1, 0, 1) */
+    private record Order(List<Object> x, List<Object> y, int sign) {
+        String text() {
+            return name(x) + (sign == 0 ? " = " : sign > 0 ? " > " : " < ") + name(y);
+        }
     }
 
     private record IntLeaf(List<Object> path, long min, long max) {
@@ -63,6 +95,12 @@ public final class TargetedInputGenerator {
 
     public static List<Candidate> generate(JsonNode schema, ObjectNode base, Hints hints, int k, long seed,
             Predicate<ObjectNode> valid) {
+        return generate(schema, base, hints, k, seed, valid, List.of()).list();
+    }
+
+    /** @param tried 이 프로젝트에서 이미 점검해 본 입력들. 없으면 빈 목록 */
+    public static Outcome generate(JsonNode schema, ObjectNode base, Hints hints, int k, long seed,
+            Predicate<ObjectNode> valid, List<Tried> tried) {
         List<IntLeaf> ints = new ArrayList<>();
         List<StrList> lists = new ArrayList<>();
         List<EnumLeaf> enums = new ArrayList<>();
@@ -90,7 +128,20 @@ public final class TargetedInputGenerator {
 
         List<Candidate> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        seen.add(base.toString());
+        seen.add(canonical(base));
+        tried.forEach(t -> seen.add(canonical(t.values())));
+        Set<Order> avoid = refusedOrders(base, ints, tried);
+        int[] avoided = new int[1];
+        Predicate<ObjectNode> usable = v -> {
+            if (!valid.test(v)) {
+                return false;
+            }
+            if (orders(v, ints).stream().anyMatch(avoid::contains)) {
+                avoided[0]++;
+                return false;
+            }
+            return true;
+        };
         Set<String> usedKeys = new LinkedHashSet<>();
         int[] at = new int[first.size()];
         boolean more = true;
@@ -100,7 +151,7 @@ public final class TargetedInputGenerator {
                 // 이 줄에서 쓸 수 있는 후보가 나올 때까지 넘긴다.
                 while (at[q] < first.get(q).size()) {
                     more = true;
-                    if (take(first.get(q).get(at[q]++), enums, seed, seen, usedKeys, valid, out)) {
+                    if (take(first.get(q).get(at[q]++), enums, seed, seen, usedKeys, usable, out)) {
                         break;
                     }
                 }
@@ -110,9 +161,61 @@ public final class TargetedInputGenerator {
             if (out.size() >= k) {
                 break;
             }
-            take(d, enums, seed, seen, usedKeys, valid, out);
+            take(d, enums, seed, seen, usedKeys, usable, out);
+        }
+        return new Outcome(out, avoided[0], avoid.stream().map(Order::text).toList());
+    }
+
+    /** 같은 단위의 정수 둘씩의 크기 순서. 값이 없는 자리(모양이 다른 입력)는 건너뛴다. */
+    private static List<Order> orders(JsonNode values, List<IntLeaf> ints) {
+        List<Order> out = new ArrayList<>();
+        for (int i = 0; i < ints.size(); i++) {
+            for (int j = i + 1; j < ints.size(); j++) {
+                JsonNode x = find(values, ints.get(i).path);
+                JsonNode y = find(values, ints.get(j).path);
+                if (x != null && y != null && x.isIntegralNumber() && y.isIntegralNumber() && sameUnit(ints.get(i), ints.get(j))) {
+                    out.add(new Order(ints.get(i).path, ints.get(j).path, Long.compare(x.asLong(), y.asLong())));
+                }
+            }
         }
         return out;
+    }
+
+    /**
+     * 거절된 입력이 출발 입력과 달랐던 크기 순서 가운데, 거절되지 않은 입력에서는 한 번도 보지 못한 것.
+     * 거절의 까닭이 다른 데 있었을 수도 있다. 그 순서로 거절되지 않은 입력이 하나라도 생기면 다시 쓴다.
+     */
+    private static Set<Order> refusedOrders(ObjectNode base, List<IntLeaf> ints, List<Tried> tried) {
+        Set<Order> fine = new LinkedHashSet<>(orders(base, ints));
+        tried.stream().filter(t -> !t.refused()).forEach(t -> fine.addAll(orders(t.values(), ints)));
+        Set<Order> out = new LinkedHashSet<>();
+        tried.stream().filter(Tried::refused).forEach(t -> out.addAll(orders(t.values(), ints)));
+        out.removeAll(fine);
+        return out;
+    }
+
+    /** 객체의 키 순서를 맞춘 글. 같은 입력인지 볼 때 쓴다(목록의 순서는 요청 순서라 그대로 둔다). */
+    private static String canonical(JsonNode n) {
+        if (n.isObject()) {
+            StringBuilder sb = new StringBuilder("{");
+            new java.util.TreeMap<>(n.properties().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                    .forEach((k, v) -> sb.append(Json.MAPPER.writeValueAsString(k)).append(':').append(canonical(v)).append(','));
+            return sb.append('}').toString();
+        }
+        if (n.isArray()) {
+            StringBuilder sb = new StringBuilder("[");
+            n.forEach(x -> sb.append(canonical(x)).append(','));
+            return sb.append(']').toString();
+        }
+        return n.toString();
+    }
+
+    private static JsonNode find(JsonNode root, List<Object> path) {
+        JsonNode n = root;
+        for (Object o : path) {
+            n = n == null ? null : o instanceof Integer i ? n.get(i) : n.get((String) o);
+        }
+        return n;
     }
 
     private static boolean take(Draft d, List<EnumLeaf> enums, long seed, Set<String> seen, Set<String> usedKeys,
@@ -132,7 +235,7 @@ public final class TargetedInputGenerator {
                 }
             }
         }
-        if (!seen.add(v.toString()) || !valid.test(v)) {
+        if (!seen.add(canonical(v)) || !valid.test(v)) {
             return false;
         }
         if (d.key != null) {
@@ -377,6 +480,27 @@ public final class TargetedInputGenerator {
         long delta = target - get(base, leaf.path).asLong();
         if (delta == 0) {
             return;
+        }
+        // 값 하나만 옮기는 후보: 크기 순서가 뒤집히는 다른 정수를 같은 만큼 옮긴 것을 먼저 낸다. 그것을 쓰면 값 하나만 옮긴 것은 쓰지 않는다.
+        if (key == null && (strategy.equals("constant") || strategy.equals("bound"))) {
+            ObjectNode kept = base.deepCopy();
+            List<String> with = new ArrayList<>();
+            boolean ok = true;
+            long from = get(base, leaf.path).asLong();
+            for (IntLeaf s : ints) {
+                long v = get(base, s.path).asLong();
+                if (s != leaf && sameUnit(s, leaf) && Long.compare(v, from) != Long.compare(v, target)) {
+                    ok &= v + delta >= s.min && v + delta <= s.max;
+                    set(kept, s.path, Json.MAPPER.getNodeFactory().numberNode(v + delta));
+                    with.add(name(s.path));
+                }
+            }
+            if (ok && !with.isEmpty()) {
+                key = "keep|" + title;
+                set(kept, leaf.path, Json.MAPPER.getNodeFactory().numberNode(target));
+                out.add(new Draft(tier, kept, strategy, title + ", " + String.join(", ", with) + "도 함께",
+                        why + " 크기 순서가 뒤집히지 않게 " + String.join(", ", with) + "도 같은 만큼 옮겼습니다.", key));
+            }
         }
         ObjectNode shifted = base.deepCopy();
         boolean moved = false;

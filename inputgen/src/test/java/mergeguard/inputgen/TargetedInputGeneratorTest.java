@@ -123,6 +123,55 @@ class TargetedInputGeneratorTest {
         }
     }
 
+    private static final String FLAT_SCHEMA = """
+            {"type":"object","properties":{"productId":{"type":"string"},"orderId":{"type":"string"},
+              "qty":{"type":"integer"},"stock":{"type":"integer"}}}""";
+    private static final String FLAT_BASE = "{\"productId\":\"1\",\"orderId\":\"1\",\"qty\":1,\"stock\":1}";
+    private static final TargetedInputGenerator.Hints FLAT_HINTS =
+            new TargetedInputGenerator.Hints(Set.of("qty", "stock"), Set.of("qty", "stock"), List.of(10L));
+
+    private static TargetedInputGenerator.Outcome flat(int k, List<TargetedInputGenerator.Tried> tried) {
+        return TargetedInputGenerator.generate(Json.MAPPER.readTree(FLAT_SCHEMA), (ObjectNode) Json.MAPPER.readTree(FLAT_BASE),
+                FLAT_HINTS, k, 1, v -> true, tried);
+    }
+
+    @Test
+    void 값_하나만_옮길_때는_크기_순서가_뒤집히는_값도_함께_옮긴다() {
+        // 양식이 만든 입력(정수가 모두 1)에서 qty만 10으로 올리면 재고보다 많은 주문이라 모든 버전이 거절한다(4차 점검에서 5개 중 4개가 그랬다).
+        List<TargetedInputGenerator.Candidate> list = flat(5, List.of()).list();
+        assertEquals(5, list.size());
+        long crossed = list.stream().filter(c -> c.values().get("qty").asLong() > c.values().get("stock").asLong()).count();
+        assertEquals(1, crossed, "수량이 재고를 넘는 것은 일부러 맞닿게 한 하나뿐이다: " + list);
+        TargetedInputGenerator.Candidate ten = list.stream().filter(c -> c.strategy().equals("constant")).findFirst().orElseThrow();
+        assertEquals(ten.values().get("qty"), ten.values().get("stock"), "같던 두 값은 함께 옮긴다");
+        assertTrue(ten.title().contains("도 함께") && ten.reason().contains("크기 순서"), ten.title() + " / " + ten.reason());
+        assertEquals(5, list.stream().map(TargetedInputGenerator.Candidate::title).distinct().count());
+    }
+
+    @Test
+    void 지난_점검에서_모든_버전이_거절한_순서는_다시_만들지_않는다() {
+        List<TargetedInputGenerator.Candidate> first = flat(5, List.of()).list();
+        List<TargetedInputGenerator.Tried> tried = first.stream()
+                .map(c -> new TargetedInputGenerator.Tried(c.values(), c.values().get("qty").asLong() > c.values().get("stock").asLong())).toList();
+        TargetedInputGenerator.Outcome next = flat(5, tried);
+        assertFalse(next.list().isEmpty());
+        assertEquals(List.of("qty > stock"), next.learned());
+        assertTrue(next.avoided() > 0);
+        for (TargetedInputGenerator.Candidate c : next.list()) {
+            assertTrue(c.values().get("qty").asLong() <= c.values().get("stock").asLong(), c.title());
+            assertTrue(first.stream().noneMatch(f -> f.values().equals(c.values())), "이미 돌려 본 입력은 다시 내지 않는다: " + c.title());
+        }
+        // 키 순서만 다른 같은 입력도 이미 돌려 본 것으로 본다.
+        var reordered = new TargetedInputGenerator.Tried(Json.MAPPER.readTree("{\"stock\":2,\"qty\":1,\"orderId\":\"1\",\"productId\":\"1\"}"), false);
+        assertTrue(flat(5, List.of(reordered)).list().stream().noneMatch(c -> c.values().get("stock").asLong() == 2 && c.values().get("qty").asLong() == 1));
+        // 같은 순서로 거절되지 않은 입력이 하나라도 있으면 그 순서는 다시 쓴다. 모양이 다른 지난 입력은 건너뛴다.
+        List<TargetedInputGenerator.Tried> mixed = new java.util.ArrayList<>(tried);
+        mixed.add(new TargetedInputGenerator.Tried(Json.MAPPER.readTree("{\"productId\":\"1\",\"orderId\":\"1\",\"qty\":7,\"stock\":3}"), false));
+        mixed.add(new TargetedInputGenerator.Tried(Json.MAPPER.readTree("{\"other\":[1,2]}"), true));
+        assertEquals(List.of(), flat(5, mixed).learned());
+        assertEquals(flat(5, tried).list(), flat(5, tried).list(), "같은 지난 결과면 같은 목록");
+    }
+
     @Test
     void 유효하지_않은_후보는_버리고_다음_후보를_쓴다() {
         List<TargetedInputGenerator.Candidate> list = TargetedInputGenerator.generate(Json.MAPPER.readTree(CUSTOM_SCHEMA),

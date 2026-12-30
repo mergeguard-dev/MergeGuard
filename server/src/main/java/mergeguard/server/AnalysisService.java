@@ -106,8 +106,11 @@ public class AnalysisService {
         return view(n);
     }
 
+    /** 시험 상황을 다시 만들 때 돌아보는 지난 점검 수 */
+    private static final int TRIED_LIMIT = 200;
+
     /**
-     * AI 없이 시험 입력을 만든다. 두 브랜치의 변경에서 글자 단서만 뽑아(이름이 닿는 입력 항목, 적힌 숫자)
+     * AI 없이 시험 입력을 만든다. 이 프로젝트에서 이미 점검한 입력은 다시 내지 않고, 모든 버전이 요청을 거절해 시험이 되지 않은 입력의 꼴은 피한다. 두 브랜치의 변경에서 글자 단서만 뽑아(이름이 닿는 입력 항목, 적힌 숫자)
      * 겹침과 맞닿는 경계를 겨냥한 입력을 제안으로 붙이고 분석을 끝낸다. 실행과 판정은 다른 제안과 같다.
      *
      * @param k    만들 입력 수(기본 5, 1~20)
@@ -144,13 +147,15 @@ public class AnalysisService {
             long s = seed != null ? seed
                     : Long.parseUnsignedLong(version(an, "A").substring(0, 12), 16) * 31 + Long.parseUnsignedLong(version(an, "B").substring(0, 12), 16);
             List<mergeguard.inputgen.TargetedInputGenerator.Candidate> list;
+            mergeguard.inputgen.TargetedInputGenerator.Outcome outcome = null;
             mergeguard.inputgen.TargetedInputGenerator.Hints hints;
             if (ad != null) {
                 ObjectNode base = (ObjectNode) ad.exampleInput().get("values");
                 hints = mergeguard.inputgen.DiffHints.from(diffA, diffB, base);
                 list = new ArrayList<>();
-                for (var c : mergeguard.inputgen.TargetedInputGenerator.generate(ad.inputSchema(), base, hints, count, s,
-                        v -> CustomProjects.check(ad, envelope(v, "check")).errors().isEmpty())) {
+                outcome = mergeguard.inputgen.TargetedInputGenerator.generate(ad.inputSchema(), base, hints, count, s,
+                        v -> CustomProjects.check(ad, envelope(v, "check")).errors().isEmpty(), runs.tried(projectId, TRIED_LIMIT));
+                for (var c : outcome.list()) {
                     list.add(new mergeguard.inputgen.TargetedInputGenerator.Candidate(
                             envelope(c.values(), String.format(java.util.Locale.ROOT, "targeted-%02d", list.size() + 1)), c.strategy(), c.title(), c.reason()));
                 }
@@ -171,7 +176,11 @@ public class AnalysisService {
             ai.put("summary", "AI 없이 만든 시험 입력 " + list.size() + "개입니다. 두 브랜치의 변경에서 이름이 닿는 입력 항목(A: "
                     + (hints.sideA().isEmpty() ? "없음" : String.join(", ", hints.sideA())) + " / B: "
                     + (hints.sideB().isEmpty() ? "없음" : String.join(", ", hints.sideB()))
-                    + ")을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다.");
+                    + ")을 먼저 서로 겹치거나 맞닿게 했습니다. 코드의 뜻은 읽지 않았습니다."
+                    + (outcome == null || outcome.learned().isEmpty() ? ""
+                            : " 지난 점검에서 모든 버전이 요청을 거절한 꼴(" + String.join(", ", outcome.learned()) + ")은 만들지 않았습니다"
+                                    + (outcome.avoided() > 0 ? "(후보 " + outcome.avoided() + "개 뺌)." : "."))
+                    + (list.size() < count ? " 이미 점검한 상황과 쓸 수 없는 후보를 빼니 만들 수 있는 것이 " + list.size() + "개였습니다." : ""));
             ai.putArray("changes");
             ai.putArray("interactions");
             an.set("ai", ai);

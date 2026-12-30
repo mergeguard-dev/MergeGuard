@@ -456,9 +456,10 @@ Claude Code 플러그인이 쓰는 주소(Streamable HTTP, 상태 없음, 도구
 # AI 없이 시험 입력 만들기 (v1.6)
 
 - `POST /api/analyses`의 본문에 `"engine": "builtin"`을 넣으면 Claude Code를 기다리지 않고 서버가 바로 시험 입력을 만들어 `status: "done"`인 분석을 돌려준다. 선택 필드 `k`(만들 수, 기본 5, 1~20), `seed`(빼면 두 브랜치의 커밋에서 정해 같은 커밋이면 같은 결과).
-- 분석과 각 제안의 `engine`은 `{"tool": "mergeguard", "model": "targeted-v1"}`이다. AI가 만든 것이 아니다. `ai.summary`에 무엇을 보고 만들었는지 적고 `ai.changes`, `ai.interactions`는 빈 배열이다.
+- 분석과 각 제안의 `engine`은 `{"tool": "mergeguard", "model": "targeted-v2"}`이다(2026-12-30 전에 만든 분석은 `targeted-v1`). AI가 만든 것이 아니다. `ai.summary`에 무엇을 보고 만들었는지 적고 `ai.changes`, `ai.interactions`는 빈 배열이다.
 - 제안은 `type: "input"`이고 `reason`에 만든 방법이 한 줄로 들어간다. 실행(`POST /api/analyses/{id}/proposals/{pid}/run`)과 판정은 다른 제안과 같다.
 - 직접 등록 프로젝트는 연결 파일의 `inputSchema`와 `exampleInput`에서 출발한다. 연결 파일이 준비되지 않았으면 409 `ADAPTER_NOT_READY`.
+- `targeted-v2`는 직접 등록 프로젝트에서 이 프로젝트의 지난 점검(최근 200건 가운데 판정이 통과나 위반인 것)을 본다. 이미 점검한 입력은 다시 내지 않고, 보낸 요청이 모든 버전에서 거절된 점검에서만 본 정수끼리의 크기 순서는 만들지 않는다. 그래서 같은 커밋과 같은 `seed`여도 그 사이에 점검을 했으면 결과가 달라진다. 뺀 것이 있으면 `ai.summary`에 적고, 만들 수 있는 것이 `k`보다 적으면 그만큼만 돌려준다.
 
 # AI 연결과 GitHub 로그인 (v1.7)
 

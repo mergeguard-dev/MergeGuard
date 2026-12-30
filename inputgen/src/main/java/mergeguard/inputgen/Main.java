@@ -120,8 +120,25 @@ public final class Main {
         long seed = Long.parseLong(req(o, "seed"));
         String json;
         if ("targeted".equals(o.get("method"))) {
+            if (kind instanceof AdapterKind ak) {
+                // 화면의 "시험 상황 자동으로 만들기"와 같은 방법: 연결 파일의 예시 입력에서 출발하고, 지난 점검 결과는 쓰지 않는다.
+                if (ak.exampleInput() == null || !ak.exampleInput().path("values").isObject()) {
+                    ERR.println("연결 파일에 exampleInput이 없다. 겨냥 입력은 예시 입력에서 출발한다");
+                    System.exit(64);
+                    return;
+                }
+                var base = (tools.jackson.databind.node.ObjectNode) ak.exampleInput().get("values");
+                TargetedInputGenerator.Hints hints = !o.containsKey("repo") ? TargetedInputGenerator.Hints.NONE
+                        : DiffHints.from(gitDiff(o.get("repo"), req(o, "b"), req(o, "a")), gitDiff(o.get("repo"), req(o, "a"), req(o, "b")), base);
+                var arr = Json.MAPPER.createArrayNode();
+                for (var c : TargetedInputGenerator.generate(ak.schemaNode(), base, hints, k, seed, v -> ak.check(null, envelope(v, "check")).ok())) {
+                    arr.add(Json.MAPPER.readTree(envelope(c.values(), String.format(java.util.Locale.ROOT, "targeted-%02d", arr.size() + 1))));
+                }
+                write(o, Json.PRETTY.writeValueAsString(arr) + "\n");
+                return;
+            }
             if (!(kind instanceof Domain domain)) {
-                ERR.println("--method targeted는 여기서 공지·예약만 만든다(등록한 프로젝트의 겨냥 입력은 화면과 서버가 만든다)");
+                ERR.println("--method targeted는 공지, 예약, 연결 파일(--adapter)에 쓴다");
                 System.exit(64);
                 return;
             }
@@ -133,11 +150,21 @@ public final class Main {
         } else {
             json = kind.random(k, seed);
         }
+        write(o, json);
+    }
+
+    private static void write(Map<String, String> o, String json) throws IOException {
         if (o.containsKey("out")) {
             Files.writeString(Path.of(o.get("out")), json, StandardCharsets.UTF_8);
         } else {
             OUT.print(json);
         }
+    }
+
+    private static String envelope(tools.jackson.databind.JsonNode values, String caseId) {
+        var e = Json.MAPPER.createObjectNode().put("caseId", caseId).put("domain", "custom");
+        e.set("values", values);
+        return Json.MAPPER.writeValueAsString(e);
     }
 
     /** 공통 조상에서 to까지의 변경(git diff from...to). */
