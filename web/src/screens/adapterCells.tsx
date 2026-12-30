@@ -103,3 +103,63 @@ export function Section({ title, count, help, children }: { title: string; count
     </section>
   )
 }
+
+
+/**
+ * {이름: 값} 묶음을 줄마다 고친다(머리글, 환경 변수, 꺼내 둘 값). 이름을 바꿔도 순서는 그대로다.
+ * 형식(쓸 수 있는 이름과 값)은 저장할 때 서버가 검사해 알려 준다.
+ */
+export function Pairs({
+  value,
+  onChange,
+  label,
+  keyPlaceholder,
+  valuePlaceholder,
+  addLabel,
+  newKey,
+  newValue = '',
+}: {
+  value: Record<string, string>
+  onChange: (v: Record<string, string>) => void
+  label: string
+  keyPlaceholder?: string
+  valuePlaceholder?: string
+  addLabel: string
+  newKey: string
+  newValue?: string
+}) {
+  const entries = Object.entries(value)
+  return (
+    <div className="af-body">
+      {entries.map(([k, v], j) => (
+        <div className="af-pair" key={j}>
+          <Cell
+            value={k}
+            {...nameOf(entries.filter((_, x) => x !== j).map(([name]) => name), '이름')}
+            onCommit={(nk) => onChange(Object.fromEntries(entries.map((e, x) => (x === j ? [String(nk), e[1]] : e))))}
+            label={`${label} ${j + 1} 이름`}
+            placeholder={keyPlaceholder}
+            mono
+          />
+          <Cell value={v} {...plain} onCommit={(nv) => onChange(Object.fromEntries(entries.map((e, x) => (x === j ? [e[0], String(nv)] : e))))} label={`${label} ${j + 1} 값`} placeholder={valuePlaceholder} mono />
+          <button type="button" className="btn btn-sm" aria-label={`${label} ${j + 1} 빼기`} onClick={() => onChange(Object.fromEntries(entries.filter((_, x) => x !== j)))}>
+            빼기
+          </button>
+        </div>
+      ))}
+      <span className="af-tools">
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            let k = newKey
+            for (let x = 2; k in value; x++) k = `${newKey}${x}`
+            onChange({ ...value, [k]: newValue })
+          }}
+        >
+          {addLabel}
+        </button>
+      </span>
+    </div>
+  )
+}

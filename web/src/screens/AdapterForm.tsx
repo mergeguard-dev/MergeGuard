@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { Badge, Fold } from '../components/ui'
-import { Cell, Section, loose, move, nameOf, plain, replaceAt, withField } from './adapterCells'
+import { Cell, Pairs, Section, loose, move, nameOf, plain, replaceAt, withField } from './adapterCells'
+import { EnvironmentFold, LoginFold } from './AdapterSetup'
 import {
   KIND_LABEL,
   addMissingInputs,
   addObserve,
   addStep,
   canObserve,
+  hintsIn,
+  oneAtATime,
   defaultExample,
   endpointsIn,
   featuresOf,
@@ -33,10 +36,11 @@ import {
 type Row = Record<string, unknown>
 const isObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
 const METHODS = ['POST', 'PUT', 'PATCH', 'DELETE', 'GET']
+const pairsOf = (v: unknown): Record<string, string> => (isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? x : JSON.stringify(x)])) : {})
 
 /**
  * 연결 파일을 양식으로 쓴다. 저장소에서 찾은 주소를 골라 넣으면 본문 칸, 입력 형식, 예시 입력이 함께 채워진다.
- * 양식이 다루지 않는 항목(머리글, 환경 변수, 함께 띄울 서비스 등)은 건드리지 않으므로 JSON으로 적어 둔 것이 그대로 남는다.
+ * 양식이 다루지 않는 항목(실행 jar 경로, 초기화 주소 등)은 건드리지 않으므로 JSON으로 적어 둔 것이 그대로 남는다.
  */
 export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) => void; scan: AdapterScanResult | null }) {
   const steps = stepsOf(doc)
@@ -60,6 +64,7 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
   const pickDir = needsProjectDir(doc, scan)
   const found = scan && !pickDir ? endpointsIn(scan, dir) : []
   const everywhere = scan?.branches.length ?? 0
+  const hints = pickDir ? null : hintsIn(scan, dir)
 
   return (
     <div className="adapter-form">
@@ -129,7 +134,7 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
                           읽을 표로 넣기
                         </button>
                       )}
-                      {!canObserve(e) && (
+                      {(!canObserve(e) || oneAtATime(e)) && (
                         <button type="button" className="btn btn-sm" aria-label={`${key} 요청으로 넣기`} onClick={() => onDoc(addStep(doc, e))}>
                           요청으로 넣기
                         </button>
@@ -142,6 +147,9 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
           </ul>
         </Section>
       )}
+
+      <EnvironmentFold doc={doc} onDoc={onDoc} hints={hints} />
+      <LoginFold doc={doc} onDoc={onDoc} hints={hints} found={found} />
 
       <Section title="보낼 요청" count={steps.length} help={'네 버전에 똑같이, 위에서부터 차례로 보냅니다. 본문의 값에 "$이름"을 적으면 입력 값의 그 이름으로 바뀌고, 주소의 {이름}도 같습니다. 반복을 고르면 그 목록의 항목마다 한 번씩 보내고, 항목은 "$item"(또는 "$item.id")으로 씁니다.'}>
         {steps.map((s, i) => {
@@ -269,6 +277,28 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
                   />
                 </label>
               </div>
+              <Fold
+                title="응답에서 꺼내 둘 값, 이 요청의 머리글"
+                hint={isObj(s.save) || isObj(s.headers) ? '적어 둔 것이 있습니다' : '서버가 만든 번호나 로그인 토큰을 뒤 요청에 쓸 때'}
+                open={isObj(s.save) || isObj(s.headers)}
+              >
+                <p className="dim">
+                  꺼내 둘 값은 "이름"과 "응답의 필드"(예: <code>id</code>, <code>data.token</code>)를 적습니다. 뒤 요청의 주소에서는 <code>{'{saved.이름}'}</code>, 본문에서는 <code>$saved.이름</code>으로 씁니다. 반복하는 요청이면 항목마다 따로 둘 열쇠를 적고{' '}
+                  <code>{'{saved.이름[item.id]}'}</code>처럼 씁니다.
+                </p>
+                <span className="af-label">꺼내 둘 값</span>
+                <Pairs value={pairsOf(s.save)} onChange={(v) => set('save', Object.keys(v).length > 0 ? v : undefined)} label={`요청 ${n} 꺼내 둘 값`} keyPlaceholder="이름" valuePlaceholder="응답의 필드" addLabel="꺼내 둘 값 더하기" newKey="value" newValue="id" />
+                {typeof s.forEach === 'string' && isObj(s.save) && (
+                  <div className="af-row">
+                    <label>
+                      <span>항목마다 따로 둘 열쇠</span>
+                      <Cell value={s.saveKey} {...plain} onCommit={(v) => set('saveKey', v)} label={`요청 ${n} 항목마다 따로 둘 열쇠`} placeholder="예: $item.id" mono />
+                    </label>
+                  </div>
+                )}
+                <span className="af-label">이 요청에만 붙일 머리글</span>
+                <Pairs value={pairsOf(s.headers)} onChange={(v) => set('headers', Object.keys(v).length > 0 ? v : undefined)} label={`요청 ${n} 머리글`} keyPlaceholder="예: Authorization" valuePlaceholder="예: Bearer {saved.token}" addLabel="머리글 더하기" newKey="X-Header" newValue="value" />
+              </Fold>
             </div>
           )
         })}
@@ -277,7 +307,11 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
         </button>
       </Section>
 
-      <Section title="결과로 읽을 표" count={observe.length} help="요청을 다 보낸 뒤 읽을 GET 주소입니다. 응답은 행의 목록이어야 하고, 규칙은 이 표의 필드로 씁니다. 응답이 묶음이고 목록이 그 안에 있으면 목록이 든 필드를 적습니다(예: content).">
+      <Section
+        title="결과로 읽을 표"
+        count={observe.length}
+        help="요청을 다 보낸 뒤 읽을 GET 주소입니다. 규칙은 이 표의 필드로 씁니다. 응답이 행의 목록이면 그대로 읽고, 묶음 안에 목록이 있으면 목록이 든 필드를 적습니다(예: content). 하나씩만 돌려주는 주소(/api/accounts/{accountId})는 주소의 {이름}을 입력 값으로 채우고 '응답이 하나'를 켭니다. 목록 입력의 항목마다 읽으려면 반복을 고르고 주소에 {item.id}처럼 씁니다. 그 값의 대상이 없는 버전(404)에서는 행 없이 넘어갑니다."
+      >
         {observe.map((o, i) => {
           const n = i + 1
           const set = (k: string, v: unknown) => setObserve(replaceAt(observe, i, withField(o, k, v)))
@@ -294,6 +328,22 @@ export function AdapterForm({ doc, onDoc, scan }: { doc: Doc; onDoc: (d: Doc) =>
               <label>
                 <span>목록이 든 필드</span>
                 <Cell value={o.rowsAt} {...plain} onCommit={(v) => set('rowsAt', v)} label={`읽을 표 ${n} 목록이 든 필드`} placeholder="없으면 비움" mono />
+              </label>
+              <label>
+                <span>반복</span>
+                <select value={typeof o.forEach === 'string' ? o.forEach : ''} onChange={(e) => set('forEach', e.target.value)} aria-label={`읽을 표 ${n} 반복`}>
+                  <option value="">한 번만</option>
+                  {typeof o.forEach === 'string' && !arrays.includes(o.forEach.slice(1)) && <option value={o.forEach}>{o.forEach}</option>}
+                  {arrays.map((a) => (
+                    <option key={a} value={`$${a}`}>
+                      {a}의 항목마다
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="af-check">
+                <span>응답이 하나(객체)</span>
+                <input type="checkbox" checked={o.single === true} onChange={(e) => set('single', e.target.checked ? true : undefined)} aria-label={`읽을 표 ${n} 응답이 하나`} />
               </label>
               <span className="af-tools">
                 <button type="button" className="btn btn-sm" aria-label={`읽을 표 ${n} 빼기`} onClick={() => setObserve(replaceAt(observe, i, null))}>

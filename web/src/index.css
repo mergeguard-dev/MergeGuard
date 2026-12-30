@@ -840,7 +840,7 @@ input.text:hover { border-color: var(--ink-3); }
 .af-tools { display: inline-flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
 .af-name { align-self: center; min-width: 7em; }
 .af-body { display: grid; gap: var(--s2); min-width: 0; }
-.af-body .af-pair { grid-template-columns: minmax(6em, 14em) minmax(8em, 1fr) auto; align-items: start; gap: var(--s2); }
+.af-body .af-pair { grid-template-columns: minmax(6em, 20em) minmax(8em, 1fr) auto; align-items: start; gap: var(--s2); }
 .cell { display: grid; gap: 2px; min-width: 0; }
 .cell input { width: 100%; min-width: 0; }
 .cell-wide input { min-width: min(18em, 100%); }
@@ -850,6 +850,9 @@ input.text:hover { border-color: var(--ink-3); }
 .af-found li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s1) 0; border-top: 1px solid var(--line); }
 .af-found li > code { flex: 1 1 14em; overflow-wrap: anywhere; }
 .af-found-actions { margin-left: auto; }
+.af-check { align-self: center; }
+.af-check input { justify-self: start; }
+.af-warn .btn { margin: 2px 0; }
 .af-warn { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); }
 .af-todo { margin: 0; padding: var(--s2) var(--s3) var(--s2) calc(var(--s3) + 1.2em); border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
 @media (max-width: 560px) { .af-body .af-pair { grid-template-columns: 1fr; } }

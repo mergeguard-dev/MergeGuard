@@ -1,5 +1,5 @@
 // 연결 파일(adapter.json)을 양식으로 고치기 위한 계산. 화면 없이 시험할 수 있게 순수 함수로 둔다.
-// 양식이 다루지 않는 항목(headers, env, services, save 등)은 건드리지 않고 그대로 둔다.
+// 양식이 다루지 않는 항목(artifact, resetPath 등)은 건드리지 않고 그대로 둔다.
 
 export type Doc = Record<string, unknown>
 export type InputKind = 'integer' | 'number' | 'string' | 'boolean' | 'array' | 'object'
@@ -29,6 +29,20 @@ export interface AdapterScanResult {
   projectDirs?: string[]
   /** 불러올 때 주소에 적혀 있던 하위 폴더 */
   projectDir?: string | null
+  /** 앱을 띄우는 데 필요해 보이는 것. 프로젝트 폴더마다 하나. 예전 서버에는 없다 */
+  hints?: ScanHints[]
+}
+/** 빌드 파일과 설정 파일에서 읽어 낸 단서 */
+export interface ScanHints {
+  projectDir: string | null
+  /** 드라이버가 적힌 DB: postgres, mysql, mariadb, mongodb, redis */
+  databases: string[]
+  /** 메모리 DB 드라이버도 있어 DB 없이 뜰 수도 있다 */
+  embedded: boolean
+  /** Spring Security를 쓴다 */
+  security: boolean
+  /** 설정 파일이 ${이름}으로 읽는 환경 변수. fallback이 null이면 기본값이 없다 */
+  env: { name: string; fallback: string | null; file: string }[]
 }
 
 export const KIND_LABEL: Record<InputKind, string> = { integer: '정수', number: '소수', string: '글자', boolean: '참/거짓', array: '목록', object: '묶음(JSON)' }
@@ -130,10 +144,10 @@ function refsInValue(v: unknown, out: Set<string>) {
   else if (isObj(v)) Object.values(v).forEach((x) => refsInValue(x, out))
 }
 
-/** 요청들이 쓰는 입력 이름: 본문의 "$이름", 주소의 {이름}, 반복의 "$이름" */
+/** 요청과 읽을 표가 쓰는 입력 이름: 본문의 "$이름", 주소의 {이름}, 반복의 "$이름" */
 export function refsOf(doc: Doc): string[] {
   const out = new Set<string>()
-  for (const s of stepsOf(doc)) {
+  for (const s of [...stepsOf(doc), ...observeOf(doc)]) {
     refsInValue(s.body, out)
     refsInValue(s.forEach, out)
     if (typeof s.path === 'string') for (const m of s.path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)[^}]*\}/g)) if (!RESERVED.has(m[1])) out.add(m[1])
@@ -149,7 +163,7 @@ export function missingInputs(doc: Doc): string[] {
 
 /** 반복(forEach)에 쓰이는 이름은 목록이어야 한다 */
 function guessKind(doc: Doc, name: string): InputKind {
-  return stepsOf(doc).some((s) => s.forEach === `$${name}`) ? 'array' : 'string'
+  return [...stepsOf(doc), ...observeOf(doc)].some((s) => s.forEach === `$${name}`) ? 'array' : 'string'
 }
 
 /** 빠진 입력 값을 예시와 함께 채운다 */
@@ -221,11 +235,13 @@ export function endpointsIn(scan: AdapterScanResult, dir: string | null): Scanne
 
 /** 이미 연결 파일에 들어 있는 주소인지(요청 또는 읽을 표) */
 export function used(doc: Doc, e: ScannedEndpoint): boolean {
-  return stepsOf(doc).some((s) => endpointKey(s) === endpointKey(e)) || (e.method === 'GET' && observeOf(doc).some((o) => o.path === e.path))
+  return stepsOf(doc).some((s) => endpointKey(s) === endpointKey(e)) || (e.method === 'GET' && observeOf(doc).some((o) => endpointKey({ method: 'GET', path: o.path }) === endpointKey(e)))
 }
 
-/** 결과를 읽을 표로 쓸 수 있는 주소: 자리표시 없는 GET */
-export const canObserve = (e: ScannedEndpoint) => e.method === 'GET' && !e.path.includes('{')
+/** 결과를 읽을 표로 쓸 수 있는 주소: GET. 주소에 {이름}이 있으면 입력 값으로 채워 하나씩 읽는다 */
+export const canObserve = (e: ScannedEndpoint) => e.method === 'GET'
+/** 하나씩만 돌려주는 주소로 보이는지: 주소에 {이름}이 있다 */
+export const oneAtATime = (e: { path?: unknown }) => /\{[^}]+\}/.test(String(e.path))
 
 /** 본문의 필드를 같은 이름의 입력 값에 잇는다. 입력이 없으면 예시와 함께 만든다 */
 function wiring(doc: Doc) {
@@ -341,10 +357,171 @@ function insertInOrder<T extends { path?: unknown; method?: unknown; body?: unkn
   return at < 0 ? [...steps, step] : [...steps.slice(0, at), step, ...steps.slice(at)]
 }
 
+/**
+ * 찾은 GET 주소를 읽을 표로 넣는다. 주소에 {이름}이 있으면(/api/accounts/{id}) 입력 값에 이어 그 값의 것 하나를 읽고,
+ * 응답이 객체 하나라고 보고 한 행으로 읽게 한다. 목록 입력의 항목마다 읽으려면 양식에서 반복을 고른다.
+ */
 export function addObserve(doc: Doc, e: ScannedEndpoint): Doc {
-  const observe = observeOf(doc)
-  return { ...doc, observe: [...observe, { name: unique(lastWord(e.path), new Set(observe.map((o) => String(o.name)))), path: e.path }] }
+  const w = wiring(doc)
+  const path = wirePath(e.path, w)
+  const d = w.doc()
+  const observe = observeOf(d)
+  const name = unique(lastWord(e.path), new Set(observe.map((o) => String(o.name))))
+  return { ...d, observe: [...observe, oneAtATime(e) ? { name, path, single: true } : { name, path }] }
 }
+
+const strings = (v: unknown): Record<string, string> => (isObj(v) ? Object.fromEntries(Object.entries(v).filter((x): x is [string, string] => typeof x[1] === 'string')) : {})
+export const headersOf = (doc: Doc) => strings(doc.headers)
+export const envOf = (doc: Doc) => strings(doc.env)
+export const servicesOf = (doc: Doc) => arr(doc.services)
+
+/** 맨 위 항목 하나를 바꾼다. 비었으면 뺀다 */
+export function setTop(doc: Doc, key: string, value: unknown): Doc {
+  const d = { ...doc }
+  const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0) || (isObj(value) && Object.keys(value).length === 0)
+  if (empty) delete d[key]
+  else d[key] = value
+  return d
+}
+
+/** 로그인 주소로 보이는 요청: 주소에 login, signin, auth, token, session이 들어간 POST */
+export const looksLikeLogin = (e: { method?: unknown; path?: unknown }) => e.method === 'POST' && /log-?in|sign-?in|auth|token|session/i.test(String(e.path)) && !/log-?out|sign-?out|refresh/i.test(String(e.path))
+
+export interface LoginState {
+  /** 로그인 요청이 몇 번째 요청인지 */
+  step: number
+  /** 토큰을 저장한 이름. 쿠키로 로그인하면 null */
+  saved: string | null
+  /** 토큰이 든 응답 필드 */
+  tokenAt: string | null
+  /** 토큰을 붙이는 머리글 이름과 값 */
+  header: string | null
+  value: string | null
+}
+
+/** 연결 파일에 적힌 로그인: 저장한 값을 모든 요청의 머리글에 쓰는 요청, 없으면 로그인 주소로 보이는 요청(쿠키) */
+export function loginOf(doc: Doc): LoginState | null {
+  const steps = stepsOf(doc)
+  for (const [header, value] of Object.entries(headersOf(doc))) {
+    const m = /\{saved\.([A-Za-z][A-Za-z0-9_]*)\}/.exec(value)
+    if (!m) continue
+    const step = steps.findIndex((s) => isObj(s.save) && typeof s.save[m[1]] === 'string')
+    if (step >= 0) return { step, saved: m[1], tokenAt: String((steps[step].save as Record<string, unknown>)[m[1]]), header, value }
+  }
+  const step = steps.findIndex((s) => looksLikeLogin(s) && !isObj(s.save))
+  return step >= 0 ? { step, saved: null, tokenAt: null, header: null, value: null } : null
+}
+
+const loginExample = (field: string): string => (/pass|pwd|secret/i.test(field) ? 'test-only-password' : /mail/i.test(field) ? 'tester@example.invalid' : 'tester')
+
+/**
+ * 로그인 요청을 맨 앞에 넣는다. 계정은 입력 값이 아니라 그대로 적는 시험용 값이다.
+ * kind가 token이면 응답의 토큰을 꺼내 모든 요청의 Authorization 머리글에 붙이고, cookie면 요청만 넣는다(쿠키는 실행기가 이어 보낸다).
+ */
+export function addLogin(doc: Doc, e: { method: string; path: string; body: { name: string }[] } | null, kind: 'token' | 'cookie'): Doc {
+  const steps = stepsOf(doc)
+  const fields = e && e.body.length > 0 ? e.body.map((f) => f.name) : ['username', 'password']
+  const step: Record<string, unknown> = {
+    name: unique('login', new Set(steps.map((s) => String(s.name)))),
+    method: e?.method ?? 'POST',
+    path: e?.path ?? '/api/auth/login',
+    body: Object.fromEntries(fields.map((f) => [f, loginExample(f)])),
+  }
+  if (kind === 'cookie') return { ...doc, steps: [step, ...steps] }
+  const name = unique('token', new Set(steps.flatMap((s) => (isObj(s.save) ? Object.keys(s.save) : []))))
+  step.save = { [name]: 'token' }
+  return { ...doc, steps: [step, ...steps], headers: { ...headersOf(doc), Authorization: `Bearer {saved.${name}}` } }
+}
+
+/** 토큰이 든 응답 필드를 바꾼다 */
+export function setTokenAt(doc: Doc, login: LoginState, field: string): Doc {
+  if (login.saved === null) return doc
+  const steps = stepsOf(doc)
+  const s = steps[login.step]
+  return { ...doc, steps: steps.map((x, i) => (i === login.step ? { ...s, save: { ...(isObj(s.save) ? s.save : {}), [login.saved!]: field } } : x)) }
+}
+
+/** 토큰을 붙이는 머리글의 이름이나 값을 바꾼다. 값에는 {saved.이름}이 들어 있어야 로그인으로 알아본다 */
+export function setLoginHeader(doc: Doc, login: LoginState, header: string, value: string): Doc {
+  if (login.header === null) return doc
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(headersOf(doc))) out[k === login.header ? header : k] = k === login.header ? value : v
+  return { ...doc, headers: out }
+}
+
+export interface DbPreset {
+  kind: string
+  label: string
+  service: { name: string; image: string; port: number; env?: Record<string, string> }
+  /** 앱에 줄 환경 변수. Spring Boot가 읽는 이름이다 */
+  env: Record<string, string>
+}
+const DB_PASSWORD = 'test-only-password'
+/** 자주 쓰는 DB를 앱 옆에 띄우는 묶음. 값은 모두 시험용이고 컨테이너 밖에서는 닿지 않는다 */
+export const DB_PRESETS: DbPreset[] = [
+  {
+    kind: 'postgres',
+    label: 'PostgreSQL',
+    service: { name: 'db', image: 'postgres:16-alpine', port: 5432, env: { POSTGRES_DB: 'app', POSTGRES_USER: 'app', POSTGRES_PASSWORD: DB_PASSWORD } },
+    env: { SPRING_DATASOURCE_URL: 'jdbc:postgresql://db:5432/app', SPRING_DATASOURCE_USERNAME: 'app', SPRING_DATASOURCE_PASSWORD: DB_PASSWORD },
+  },
+  {
+    kind: 'mysql',
+    label: 'MySQL',
+    service: { name: 'db', image: 'mysql:8.0', port: 3306, env: { MYSQL_DATABASE: 'app', MYSQL_USER: 'app', MYSQL_PASSWORD: DB_PASSWORD, MYSQL_ROOT_PASSWORD: DB_PASSWORD } },
+    env: { SPRING_DATASOURCE_URL: 'jdbc:mysql://db:3306/app?useSSL=false&allowPublicKeyRetrieval=true', SPRING_DATASOURCE_USERNAME: 'app', SPRING_DATASOURCE_PASSWORD: DB_PASSWORD },
+  },
+  {
+    kind: 'mariadb',
+    label: 'MariaDB',
+    service: { name: 'db', image: 'mariadb:11', port: 3306, env: { MARIADB_DATABASE: 'app', MARIADB_USER: 'app', MARIADB_PASSWORD: DB_PASSWORD, MARIADB_ROOT_PASSWORD: DB_PASSWORD } },
+    env: { SPRING_DATASOURCE_URL: 'jdbc:mariadb://db:3306/app', SPRING_DATASOURCE_USERNAME: 'app', SPRING_DATASOURCE_PASSWORD: DB_PASSWORD },
+  },
+  {
+    kind: 'mongodb',
+    label: 'MongoDB',
+    service: { name: 'mongo', image: 'mongo:7', port: 27017 },
+    env: { SPRING_DATA_MONGODB_URI: 'mongodb://mongo:27017/app', SPRING_MONGODB_URI: 'mongodb://mongo:27017/app' },
+  },
+  {
+    kind: 'redis',
+    label: 'Redis',
+    service: { name: 'redis', image: 'redis:7-alpine', port: 6379 },
+    env: { SPRING_DATA_REDIS_HOST: 'redis', SPRING_DATA_REDIS_PORT: '6379' },
+  },
+]
+export const MAX_SERVICES = 3
+
+/** DB 묶음을 넣는다: 함께 띄울 서비스 하나와, 앱이 그 DB에 붙을 환경 변수. 이미 적어 둔 환경 변수는 바꾸지 않는다 */
+export function addDb(doc: Doc, preset: DbPreset): Doc {
+  const services = servicesOf(doc)
+  const name = unique(preset.service.name, new Set(services.map((x) => String(x.name))))
+  // 이름이 바뀌면(db가 이미 있어 db_2) 주소의 호스트도 맞춘다. 서비스 이름에는 _를 쓸 수 없어 -로 바꾼다
+  const host = name.replace(/_/g, '-')
+  const env = Object.fromEntries(Object.entries(preset.env).map(([k, v]) => [k, host === preset.service.name ? v : v.replace(`//${preset.service.name}:`, `//${host}:`).replace(new RegExp(`^${preset.service.name}$`), host)]))
+  return { ...doc, services: [...services, { ...preset.service, name: host }], env: { ...env, ...envOf(doc) } }
+}
+
+/** 고른 폴더의 프로젝트에서 읽어 낸 단서 */
+export function hintsIn(scan: AdapterScanResult | null, dir: string | null): ScanHints | null {
+  return scan?.hints?.find((h) => (h.projectDir ?? null) === dir) ?? null
+}
+
+/** 단서에 있는 DB 가운데 아직 함께 띄우지 않는 것 */
+export function suggestedDbs(doc: Doc, hints: ScanHints | null): DbPreset[] {
+  if (!hints) return []
+  const images = servicesOf(doc).map((s) => String(s.image))
+  return DB_PRESETS.filter((p) => hints.databases.includes(p.kind) && !images.some((i) => i.includes(p.service.image.split(':')[0])))
+}
+
+/** 설정 파일이 읽는데 아직 주지 않은 환경 변수 */
+export function missingEnv(doc: Doc, hints: ScanHints | null): ScanHints['env'] {
+  const have = envOf(doc)
+  return (hints?.env ?? []).filter((e) => !(e.name in have))
+}
+
+/** 로그인이 필요해 보이는데 로그인 요청이 없다 */
+export const needsLogin = (doc: Doc, hints: ScanHints | null) => !!hints?.security && loginOf(doc) === null
 
 /** 저장하기 전에 화면에서 바로 알려 줄 수 있는 빠진 것. 형식 검사는 서버가 다시 한다 */
 export function problems(doc: Doc): string[] {
