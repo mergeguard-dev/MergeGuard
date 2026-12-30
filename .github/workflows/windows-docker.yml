@@ -111,8 +111,10 @@ jobs:
           $docker = "$env:RD_BIN\docker.exe"
           $start = Get-Date
           # 창 없이, 묻는 창 없이, 쿠버네티스 없이 moby 엔진만 켠다.
-          & "$env:RD_BIN\rdctl.exe" start --container-engine.name=moby --kubernetes.enabled=false --application.start-in-background --no-modal-dialogs --application.path-management-strategy=manual
-          Write-Host "rdctl start: $LASTEXITCODE"
+          # (--application.path-management-strategy는 윈도우에 없는 옵션이라 주지 않는다. 주면 rdctl이 켜지 않고 끝난다.)
+          & "$env:RD_BIN\rdctl.exe" start --container-engine.name=moby --kubernetes.enabled=false --application.start-in-background --no-modal-dialogs
+          # 켜라는 명령이 거절되면 엔진을 기다리지 않고 바로 실패한다.
+          if ($LASTEXITCODE -ne 0) { throw "rdctl start가 $LASTEXITCODE 로 끝났습니다" }
           while (((Get-Date) - $start).TotalMinutes -lt 10) {
             # docker info가 멈춰도 이 단계가 끝나도록 따로 띄워 20초만 기다린다
             $job = Start-Job -ArgumentList $docker -ScriptBlock { param($d) & $d info --format '{{.OSType}} {{.ServerVersion}}' 2>$null }
