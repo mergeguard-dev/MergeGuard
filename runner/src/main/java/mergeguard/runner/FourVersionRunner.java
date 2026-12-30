@@ -66,6 +66,8 @@ final class FourVersionRunner {
             "bootJar", "test", "--continue");
     static final Duration BUILD_LIMIT = Duration.ofSeconds(300);
     static final int READY_SECONDS = 60;
+    /** 내려받기가 잠깐 거절됐을 때 빌드를 다시 하기 전에 기다리는 시간. 테스트에서 줄인다. */
+    static java.time.Duration RETRY_WAIT = java.time.Duration.ofSeconds(20);
 
     private static final ObjectMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private static final Pattern SUITE = Pattern.compile("<testsuite [^>]*>");
@@ -315,8 +317,28 @@ final class FourVersionRunner {
             return new Prebuilt(src, null, command, null, 0, reused);
         }
         long t0 = System.nanoTime();
-        Exec.Result build = MavenWrapper.build(command, root, domain.buildLimit(), evidence.resolve("build.log"));
+        Exec.Result build = buildRetrying(command, root, domain.buildLimit(), evidence.resolve("build.log"));
         return new Prebuilt(src, null, command, build, (System.nanoTime() - t0) / 1_000_000, null);
+    }
+
+    /** 빌드한다. 내려받기 거절(429)처럼 잠깐의 일로 실패했으면 조금 기다렸다 한 번만 다시 한다. 처음 로그는 build-first.log로 남긴다. */
+    static Exec.Result buildRetrying(List<String> command, Path root, java.time.Duration limit, Path log) {
+        Exec.Result first = MavenWrapper.build(command, root, limit, log);
+        if (first.ok() || first.timedOut() || !BuildHints.transientDownload(first.output())) {
+            return first;
+        }
+        try {
+            if (Files.isRegularFile(log)) {
+                Files.copy(log, log.resolveSibling("build-first.log"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            Thread.sleep(RETRY_WAIT.toMillis());
+        } catch (IOException e) {
+            // 처음 로그를 남기지 못해도 다시 해 본다
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return first;
+        }
+        return MavenWrapper.build(command, root, limit, log);
     }
 
     private void executeVersion(Version v, Path src, Path versionWork, Isolation isolation, Prebuilt built, String commit) throws IOException {
@@ -354,12 +376,18 @@ final class FourVersionRunner {
         } else {
             long t0 = System.nanoTime();
             Exec.Result build = built != null ? built.build()
-                    : MavenWrapper.build(buildCommand, root, domain.buildLimit(), evidence.resolve("build.log"));
+                    : buildRetrying(buildCommand, root, domain.buildLimit(), evidence.resolve("build.log"));
             rec.put("buildMs", built != null ? built.buildMs() : (System.nanoTime() - t0) / 1_000_000);
             rec.put("teamTests", teamTests(root));
             jar = domain.artifact(root);
             if (build.timedOut()) {
                 fail(v, rec, ObservationStatus.TIMEOUT, "빌드 제한 시간 초과");
+                return;
+            }
+            if (jar == null && !build.ok() && BuildHints.transientDownload(build.output())) {
+                // 코드가 아니라 내려받기가 실패한 것이다. 합친 버전에서만 나도 합쳐서 생긴 문제로 보이지 않게 빌드 실패와 가른다
+                fail(v, rec, ObservationStatus.ENVIRONMENT_ERROR, "DOWNLOAD_FAILED: 의존성을 내려받다 거절되거나 연결이 끊겼다(한 번 다시 해 봄). "
+                        + "코드 때문이 아닐 수 있으니 잠시 뒤 다시 점검한다, build.log 참고");
                 return;
             }
             if (jar == null && !build.ok()) {
@@ -397,7 +425,10 @@ final class FourVersionRunner {
         rec.put("observationFile", v.name() + "/observation.json");
         rec.put("features", probe.features());
         if ("NOT_READY".equals(probe.status())) {
-            fail(v, rec, ObservationStatus.TIMEOUT, probe.detail());
+            // 한 브랜치가 새 설정을 요구하기 시작하면 그 버전만 켜지지 않는다. 앱 로그에서 알아본 까닭을 함께 적는다
+            Path appLog = evidence.resolve("app.log");
+            List<String> hints = BuildHints.app(Files.isRegularFile(appLog) ? Files.readString(appLog) : null);
+            fail(v, rec, ObservationStatus.TIMEOUT, probe.detail() + (hints.isEmpty() ? "" : ". 할 일: " + String.join(" / ", hints)));
             return;
         }
         if (!"OK".equals(probe.status())) {

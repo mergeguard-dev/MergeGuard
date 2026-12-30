@@ -157,9 +157,11 @@ final class CustomDomain extends Domain {
         if (actual == null) {
             return "기능 목록 없음";
         }
+        // 주소를 옮긴 브랜치에서는 옛 주소의 기능이 사라지고 새 주소의 기능이 생긴다. 서로 대신하는 단계의 기능은 견주지 않는다
+        java.util.Set<String> variants = adapter.variantFeatures();
         if (v == Version.A || v == Version.B) {
             CustomObservation base = observations.get(Version.BASE);
-            return base == null || actual.containsAll(base.features()) ? null
+            return base == null || actual.containsAll(base.features().stream().filter(f -> !variants.contains(f)).toList()) ? null
                     : "BASE에 있던 기능 " + base.features() + " 중 일부가 없음, 켜진 기능 " + actual;
         }
         if (v == Version.BASE) {
@@ -168,7 +170,9 @@ final class CustomDomain extends Domain {
         if (failed(Version.A) || failed(Version.B)) {
             return null; // 앞 버전의 관측 실패로 이미 판정 보류다. 이 버전에 잘못된 이유를 붙이지 않는다.
         }
-        return super.featureProblem(v, actual);
+        List<String> expected = expectedFeatures(v).stream().filter(f -> !variants.contains(f)).toList();
+        return expected.equals(actual.stream().filter(f -> !variants.contains(f)).sorted().toList()) ? null
+                : "이 버전에서 켜진 기능 " + actual + ", 실행 규격의 기대 " + expectedFeatures(v);
     }
 
     private boolean failed(Version v) {
@@ -262,6 +266,8 @@ final class CustomDomain extends Domain {
             if (!tests) {
                 cmd.remove("test");
             }
+            // bootJar가 테스트나 문서 작업에 걸려 있는 프로젝트는 연결 파일에 적은 작업을 빼고 빌드한다
+            adapter.skipTasks().forEach(t -> cmd.addAll(List.of("-x", t)));
             return List.copyOf(cmd);
         }
         if (!Files.isRegularFile(src.resolve("pom.xml"))) {

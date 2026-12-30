@@ -59,7 +59,7 @@ final class Smoke {
             }
             Path evidence = Files.createDirectories(work.resolve("evidence"));
             long t0 = System.nanoTime();
-            Exec.Result built = MavenWrapper.build(build, root, domain.buildLimit(), evidence.resolve("build.log"));
+            Exec.Result built = FourVersionRunner.buildRetrying(build, root, domain.buildLimit(), evidence.resolve("build.log"));
             Path repaired = evidence.resolve(MavenWrapper.REPAIR_LOG);
             if (Files.isRegularFile(repaired)) {
                 Files.readAllLines(repaired).forEach(line -> out.println("  Maven  " + line));

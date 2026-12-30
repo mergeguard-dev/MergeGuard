@@ -34,6 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * @param env           앱을 켤 때 줄 환경변수(시험용 값만)
  * @param services      앱과 같은 격리 네트워크에 함께 띄울 컨테이너(DB 등). 이 PC에 이미 있는 이미지여야 한다
  * @param buildParallel 함께 빌드할 버전 수(1~4). 0이면 기본값. 실행과 관측은 언제나 한 번에 하나다
+ * @param skipTasks     Gradle 빌드에서 돌리지 않을 작업 이름(-x). bootJar가 문서나 테스트 작업에 걸려 있는 프로젝트에서 쓴다
  * @param projectDir    빌드할 프로젝트가 저장소의 하위 폴더에 있을 때 그 폴더(예 complete, services/order). null이면 저장소 맨 위.
  *                      빌드 명령, 실행 jar 찾기(artifact도 이 폴더 기준), 팀 테스트 결과 읽기를 이 폴더에서 한다.
  *                      features의 whenFile은 지금처럼 저장소 맨 위 기준이다
@@ -41,7 +42,7 @@ import tools.jackson.databind.node.ObjectNode;
 public record Adapter(String profile, String artifact, String featuresPath, String resetPath, JsonNode resetBody,
         List<Step> steps, List<Observe> observe, JsonNode inputSchema, JsonNode exampleInput, List<Feature> features,
         String readyPath, boolean runTests, int buildSeconds, Map<String, String> headers, Map<String, String> env,
-        List<Service> services, int buildParallel, String projectDir) {
+        List<Service> services, int buildParallel, String projectDir, List<String> skipTasks) {
 
     /**
      * 소스에 whenFile이 있는 버전에서 켜진 것으로 보는 기능. whenText가 있으면 그 파일에 그 글자가 있어야 켜진 것으로 본다
@@ -56,7 +57,22 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
      * @param saveKey 반복 단계에서 항목마다 따로 저장할 때의 열쇠(예 "$item.id"). 뒤 단계는 {saved.이름[item.id]}로 쓴다
      */
     public record Step(String name, String feature, String method, String path, JsonNode body, String forEach,
-            List<Integer> accept, Map<String, String> headers, Map<String, String> save, String saveKey) {
+            List<Integer> accept, Map<String, String> headers, Map<String, String> save, String saveKey,
+            Map<String, Upload> files, Map<String, String> saveHeader, String insteadOf) {
+    }
+
+    /**
+     * 요청에 붙여 올리는 파일 하나. 이 값이 있으면 요청을 multipart/form-data로 보낸다.
+     *
+     * @param filename 파일 이름
+     * @param text     글자로 적은 내용. base64와 둘 중 하나만 쓴다. "$입력이름"이면 입력의 글자를 넣는다
+     * @param base64   글자가 아닌 내용
+     * @param type     Content-Type
+     */
+    public record Upload(String filename, String text, String base64, String type) {
+        public byte[] bytes() {
+            return base64 != null ? java.util.Base64.getDecoder().decode(base64) : text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     /** @param port 0보다 크면 앱을 켜기 전에 이 포트가 열릴 때까지 기다린다 */
@@ -94,9 +110,18 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
      * @param names 이 요청이 가리키는 대상의 이름(주문 번호 같은 입력값). 앞에서 거절돼 만들어지지 않은 대상을 뒤 요청이 가리키는지 알아보는 데 쓴다
      */
     public record Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept,
-            Map<String, String> headers, Map<String, String> save, Set<String> names) {
+            Map<String, String> headers, Map<String, String> save, Set<String> names, Map<String, Upload> files,
+            Map<String, String> saveHeader, String group) {
         public Call {
             names = names == null ? Set.of() : names;
+            files = files == null ? Map.of() : files;
+            saveHeader = saveHeader == null ? Map.of() : saveHeader;
+            group = group == null ? step : group;
+        }
+
+        public Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept,
+                Map<String, String> headers, Map<String, String> save, Set<String> names) {
+            this(step, feature, method, path, body, accept, headers, save, names, Map.of(), Map.of(), null);
         }
 
         public Call(String step, String feature, String method, String path, JsonNode body, List<Integer> accept) {
@@ -113,7 +138,9 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     private static final Pattern ROWS_AT = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,59}(\\.[A-Za-z_][A-Za-z0-9_]{0,59}){0,5}$");
     private static final Set<String> FIELDS = Set.of("schemaVersion", "profile", "artifact", "featuresPath", "features",
             "resetPath", "resetBody", "readyPath", "runTests", "buildSeconds", "steps", "observe", "inputSchema",
-            "exampleInput", "headers", "env", "services", "buildParallel", "projectDir");
+            "exampleInput", "headers", "env", "services", "buildParallel", "projectDir", "skipTasks");
+    private static final Pattern TASK_NAME = Pattern.compile("^:?[A-Za-z][A-Za-z0-9_-]{0,60}(:[A-Za-z][A-Za-z0-9_-]{0,60}){0,5}$");
+    private static final int MAX_SKIP_TASKS = 10;
     /** 저장소 안의 하위 폴더. 위로 올라가는 경로(..)와 절대 경로, 역슬래시는 받지 않는다 */
     private static final Pattern PROJECT_DIR = Pattern.compile("^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}){0,5}$");
     /** 앞 단계가 저장한 값을 가리키는 이름. 입력값 이름으로는 쓸 수 없다. */
@@ -127,7 +154,7 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     private static final Set<String> NO_HEADERS = Set.of("host", "content-length", "content-type", "connection", "upgrade",
             "expect", "transfer-encoding");
     private static final Pattern ENV_NAME = Pattern.compile("^[A-Z][A-Z0-9_]{0,60}$");
-    private static final Pattern ENV_VALUE = Pattern.compile("^[\\x20-\\x7E]{0,300}$");
+    private static final Pattern ENV_VALUE = Pattern.compile("^[\\x20-\\x7E]{0,2000}$");
     private static final Set<String> NO_ENV = Set.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "PATH",
             "LD_PRELOAD", "LD_LIBRARY_PATH", "CLASSPATH", "HOME", "TZ");
     private static final Pattern SERVICE_NAME = Pattern.compile("^[a-z][a-z0-9-]{0,30}$");
@@ -136,7 +163,15 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     public static final int MIN_BUILD_SECONDS = 60;
     public static final int MAX_BUILD_SECONDS = 1800;
     private static final Set<String> STEP_FIELDS = Set.of("name", "feature", "method", "path", "body", "forEach", "accept",
-            "headers", "save", "saveKey");
+            "headers", "save", "saveKey", "files", "saveHeader", "insteadOf");
+    private static final Pattern PART_NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_.\\[\\]-]{0,59}$");
+    private static final Pattern FILE_NAME = Pattern.compile("^[A-Za-z0-9_][A-Za-z0-9_. -]{0,99}$");
+    private static final Pattern MEDIA_TYPE = Pattern.compile("^[a-z0-9.+-]{1,60}/[a-z0-9.+-]{1,60}$");
+    private static final Pattern SAVE_HEADER = Pattern.compile("^[A-Za-z][A-Za-z0-9-]{0,59}(/last)?$");
+    private static final Set<String> UPLOAD_FIELDS = Set.of("filename", "text", "base64", "type");
+    private static final int MAX_FILE_TEXT = 20_000;
+    private static final int MAX_FILE_BASE64 = 100_000;
+    private static final int MAX_FILES = 5;
     private static final int MAX_CALLS = 1000;
     /** 대상의 번호를 담는 필드 이름(id, orderId, order_ids). */
     private static final Pattern ID_FIELD = Pattern.compile("(?:^|_)[iI][dD]s?$|I[dD]s?$");
@@ -163,6 +198,19 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         String artifact = text(r, "artifact");
         if (r.has("artifact") && (artifact == null || !ARTIFACT.matcher(artifact).matches())) {
             err.add("artifact: 프로젝트 안의 .jar 상대 경로여야 한다 (예 build/libs/app.jar)");
+        }
+        List<String> skipTasks = new ArrayList<>();
+        JsonNode skip = r.get("skipTasks");
+        if (skip != null && (!skip.isArray() || skip.size() > MAX_SKIP_TASKS)) {
+            err.add("skipTasks: Gradle 작업 이름의 배열(" + MAX_SKIP_TASKS + "개까지). 예 [\"test\", \"asciidoctor\"]");
+        } else if (skip != null) {
+            for (JsonNode t : skip) {
+                if (!t.isString() || !TASK_NAME.matcher(t.asString()).matches()) {
+                    err.add("skipTasks: 작업 이름은 영문으로 시작하고 영문, 숫자, 밑줄, 붙임표, 쌍점만 쓴다. 예 \"test\", \":docs:asciidoctor\"");
+                } else {
+                    skipTasks.add(t.asString());
+                }
+            }
         }
         String projectDir = text(r, "projectDir");
         if (r.has("projectDir") && (projectDir == null || !PROJECT_DIR.matcher(projectDir).matches())) {
@@ -294,8 +342,22 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
             }
             Map<String, String> stepHeaders = strings(s, "headers", at, HEADER_NAME, HEADER_VALUE, NO_HEADERS, "헤더", err);
             Map<String, String> save = strings(s, "save", at, NAME, ROWS_AT, Set.of(), "저장할 값", err);
+            Map<String, String> saveHeader = strings(s, "saveHeader", at, NAME, SAVE_HEADER, Set.of(), "응답 머리글에서 저장할 값", err);
+            saveHeader.keySet().stream().filter(save::containsKey)
+                    .forEach(k -> err.add(at + "saveHeader." + k + ": save에도 같은 이름이 있다. 이름을 다르게 적는다"));
+            Map<String, Upload> files = uploads(s, at, method, err);
+            String insteadOf = text(s, "insteadOf");
+            if (s.has("insteadOf")) {
+                Step other = steps.stream().filter(x -> x.name().equals(insteadOf)).findFirst().orElse(null);
+                if (other == null || other.insteadOf() != null) {
+                    err.add(at + "insteadOf: 앞에 적은 단계의 이름을 적는다(그 단계가 다시 다른 단계를 가리키면 안 된다). "
+                            + "같은 일을 버전마다 다른 주소로 보낼 때, 나중 주소의 단계에 처음 단계의 이름을 적는다");
+                } else if (feature == null || other.feature() == null) {
+                    err.add(at + "insteadOf: 이 단계와 \"" + insteadOf + "\" 모두 feature가 있어야 한다. 버전마다 둘 중 하나만 보내려는 것이다");
+                }
+            }
             String saveKey = text(s, "saveKey");
-            if (s.has("saveKey") && (saveKey == null || !References.REF.matcher(saveKey).matches() || save.isEmpty())) {
+            if (s.has("saveKey") && (saveKey == null || !References.REF.matcher(saveKey).matches() || save.isEmpty() && saveHeader.isEmpty())) {
                 err.add(at + "saveKey: save와 함께 쓰는 \"$item.id\" 같은 입력 참조. 항목마다 값을 따로 저장한다");
             }
             Set<String> used = new HashSet<>();
@@ -310,10 +372,11 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                             : "앞 단계에서 저장한 적이 없다. 값을 돌려주는 단계에 \"save\": {\"" + n + "\": 응답 필드}를 적는다"));
                 }
             }
-            for (String k : save.keySet()) {
+            for (String k : java.util.stream.Stream.concat(save.keySet().stream(), saveHeader.keySet().stream()).toList()) {
                 savedSoFar.add(saveKey == null ? k : k + "[]");
             }
-            steps.add(new Step(name, feature, method, p, s.get("body"), each, List.copyOf(accept), stepHeaders, save, saveKey));
+            steps.add(new Step(name, feature, method, p, s.get("body"), each, List.copyOf(accept), stepHeaders, save, saveKey,
+                    files, saveHeader, s.has("insteadOf") ? insteadOf : null));
         }
         Set<String> usedInHeaders = new HashSet<>();
         headers.values().forEach(v -> savedIn(v, usedInHeaders));
@@ -370,8 +433,20 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 ? new ParseResult<>(new Adapter(profile, artifact, featuresPath, reset, r.get("resetBody"), List.copyOf(steps),
                         List.copyOf(observe), r.get("inputSchema"), r.get("exampleInput"), List.copyOf(features), ready,
                         !r.has("runTests") || r.get("runTests").asBoolean(), buildSeconds, headers, env,
-                        List.copyOf(services), buildParallel, projectDir), List.of())
+                        List.copyOf(services), buildParallel, projectDir, List.copyOf(skipTasks)), List.of())
                 : new ParseResult<>(null, List.copyOf(err));
+    }
+
+    /**
+     * 같은 일을 버전마다 다른 주소로 보내는 단계(insteadOf)들의 기능 이름. 주소를 옮긴 브랜치에서는 옛 주소의 기능이 사라지는 것이 정상이라,
+     * 기능이 버전 사이에 그대로 이어지는지 볼 때 이 이름들은 뺀다.
+     */
+    public Set<String> variantFeatures() {
+        Set<String> targets = new HashSet<>();
+        steps.stream().filter(s -> s.insteadOf() != null).forEach(s -> targets.add(s.insteadOf()));
+        Set<String> out = new java.util.TreeSet<>();
+        steps.stream().filter(s -> s.insteadOf() != null || targets.contains(s.name())).forEach(s -> out.add(s.feature()));
+        return out;
     }
 
     /** 빌드할 프로젝트 폴더. projectDir이 없으면 저장소 맨 위 그대로다. */
@@ -461,12 +536,30 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 Map<String, String> headers = new java.util.LinkedHashMap<>();
                 s.headers().forEach((k, v) -> headers.put(k, fillSaved(v, values, item, s.name(), err)));
                 Map<String, String> save = s.save();
+                Map<String, String> saveHeader = s.saveHeader();
                 if (s.saveKey() != null) {
                     String key = key(s.saveKey().substring(1), values, item, s.name(), err);
                     save = new java.util.LinkedHashMap<>();
                     for (Map.Entry<String, String> e : s.save().entrySet()) {
                         save.put(e.getKey() + "[" + key + "]", e.getValue());
                     }
+                    saveHeader = new java.util.LinkedHashMap<>();
+                    for (Map.Entry<String, String> e : s.saveHeader().entrySet()) {
+                        saveHeader.put(e.getKey() + "[" + key + "]", e.getValue());
+                    }
+                }
+                Map<String, Upload> files = new java.util.LinkedHashMap<>();
+                for (Map.Entry<String, Upload> e : s.files().entrySet()) {
+                    Upload u = e.getValue();
+                    if (u.text() != null && References.REF.matcher(u.text()).matches()) {
+                        JsonNode v = References.resolve(u.text(), values, item);
+                        if (v == null || !v.isValueNode() || v.isNull()) {
+                            err.add(s.name() + ": files." + e.getKey() + ".text의 " + u.text() + "이(가) 입력에 없거나 글자가 아니다");
+                            continue;
+                        }
+                        u = new Upload(u.filename(), v.asString(), null, u.type());
+                    }
+                    files.put(e.getKey(), u);
                 }
                 Set<String> names = new java.util.TreeSet<>();
                 Matcher inPath = PLACEHOLDER.matcher(s.path());
@@ -476,7 +569,8 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 namesInBody(s.body(), values, item, false, names);
                 names.removeAll(choices);
                 out.add(new Call(s.name(), s.feature(), s.method(), fillPath(s.path(), s.name(), values, item, err),
-                        fill(s.body(), values, item, s.name(), err), s.accept(), headers, save, names));
+                        fill(s.body(), values, item, s.name(), err), s.accept(), headers, save, names, files, saveHeader,
+                        s.insteadOf()));
             }
         }
         if (out.size() > MAX_CALLS) {
@@ -718,6 +812,60 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 err.add(at + f + ": 허용하지 않은 필드");
             }
         });
+    }
+
+    private static Map<String, Upload> uploads(JsonNode s, String at, String method, List<String> err) {
+        Map<String, Upload> out = new java.util.LinkedHashMap<>();
+        if (!s.has("files")) {
+            return out;
+        }
+        JsonNode files = s.get("files");
+        if (!files.isObject() || files.isEmpty() || files.size() > MAX_FILES) {
+            err.add(at + "files: {\"부분 이름\": {\"filename\": \"a.csv\", \"text\": \"내용\"}} 형식으로 " + MAX_FILES + "개까지 적는다");
+            return out;
+        }
+        if ("GET".equals(method)) {
+            err.add(at + "files: GET 요청에는 파일을 붙일 수 없다");
+        }
+        JsonNode body = s.get("body");
+        if (body != null && !body.isNull() && !body.isObject()) {
+            err.add(at + "body: files와 함께 쓸 때는 객체로 적는다. 필드 하나가 폼의 한 칸이 된다");
+        }
+        for (Map.Entry<String, JsonNode> e : files.properties()) {
+            String f = at + "files." + e.getKey();
+            JsonNode u = e.getValue();
+            if (!PART_NAME.matcher(e.getKey()).matches() || !u.isObject()) {
+                err.add(f + ": 부분 이름은 영문으로 시작하고, 값은 {\"filename\", \"text\" 또는 \"base64\", \"type\"} 객체다");
+                continue;
+            }
+            unknown(u, UPLOAD_FIELDS, f + ".", err);
+            String filename = text(u, "filename");
+            if (filename == null || !FILE_NAME.matcher(filename).matches()) {
+                err.add(f + ".filename: 영문, 숫자, 점, 밑줄, 빈칸, 붙임표로 된 100자 이하 파일 이름");
+            }
+            String text = text(u, "text");
+            String base64 = text(u, "base64");
+            if (text == null == (base64 == null)) {
+                err.add(f + ": text(글자 내용)와 base64 가운데 하나만 적는다");
+            } else if (text != null && text.length() > MAX_FILE_TEXT) {
+                err.add(f + ".text: " + MAX_FILE_TEXT + "자 이하");
+            } else if (base64 != null) {
+                try {
+                    if (base64.length() > MAX_FILE_BASE64) {
+                        throw new IllegalArgumentException();
+                    }
+                    java.util.Base64.getDecoder().decode(base64);
+                } catch (IllegalArgumentException bad) {
+                    err.add(f + ".base64: " + MAX_FILE_BASE64 + "자 이하의 base64 글자");
+                }
+            }
+            String type = text(u, "type");
+            if (u.has("type") && (type == null || !MEDIA_TYPE.matcher(type).matches())) {
+                err.add(f + ".type: \"text/csv\" 같은 형식");
+            }
+            out.put(e.getKey(), new Upload(filename, text, base64, type != null ? type : text != null ? "text/plain" : "application/octet-stream"));
+        }
+        return out;
     }
 
     static String text(JsonNode n, String f) {

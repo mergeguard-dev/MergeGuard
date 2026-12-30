@@ -266,6 +266,8 @@ interface Isolation {
                         + "http://127.0.0.1:8080 /in/probe-input.json /out/probe-result.json";
                 List<String> cmd = new ArrayList<>(List.of("docker", "run", "--rm", "--name", container,
                         "--network", network, "--read-only", "--tmpfs", "/tmp",
+                        // 상대 경로에 로그나 파일 DB를 쓰는 앱도 켜지게, 쓸 수 있는 /tmp에서 띄운다
+                        "--workdir", "/tmp",
                         "--memory", "768m", "--cpus", "2", "--pids-limit", "512"));
                 cmd.addAll(appPrivileges(containerUser(workDir)));
                 cmd.addAll(List.of("-e", "TZ=UTC"));

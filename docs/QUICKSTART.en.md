@@ -136,11 +136,28 @@ It lists the requests sent identically to all four versions and the addresses th
 | `headers` | Headers added to every request. Values saved by an earlier step can be used, as in `{"Authorization": "Bearer {saved.token}"}` |
 | `steps[].save` | Values taken from the response JSON and kept. `{"token": "data.accessToken"}`. Later steps use them in a path as `{saved.token}`, in a body as `"$saved.token"`, and in headers |
 | `steps[].saveKey` | The key for saving separately per item in a repeated step. `"saveKey": "$item.ref"`. Later, pick one by key: `{saved.orderId[item]}`, `"$saved.orderId[item.ref]"` |
+| `steps[].files` | Files to upload with the request. When present the request is sent as `multipart/form-data`. `{"file": {"filename": "rows.csv", "text": "$csv", "type": "text/csv"}}`. The key is the form part name. Give the content as `text` (literal text, or `"$inputName"` for text from the input) or as `base64`, one of the two. It cannot point to a file on this PC or in the repository. The fields of `body` go along as form fields (object or array fields as JSON parts). Up to 5 per request |
+| `steps[].saveHeader` | A value to keep from a response header. `{"orderId": "Location/last"}`. With `/last` at the end only the last segment of the address is kept, like the `17` of `Location: /orders/17`. Used exactly like `save`, and `saveKey` applies to it as well |
+| `steps[].insteadOf` | When the same action is sent to a different address depending on the version, write the name of the first step on the step for the later address. Both steps need a `feature`. If one of them was sent in a version, the other is not left as a "skipped step" and does not block the verdict, and the features of both steps are left out of the check that "the features of the merged result are the union of both branches". See "A branch that moved an address" below |
+| `skipTasks` | Gradle tasks to leave out of the build. `["test", "asciidoctor"]`. For projects whose runnable-jar task depends on test or documentation tasks, so that the build fails or takes long even with `runTests` set to `false` (passed as `-x name`). Not used for Maven |
 | `steps[].headers` | Headers added to that request only |
-| `env` | Environment variables for starting the app. `{"DB_URL": "jdbc:postgresql://db:5432/app"}` |
+| `env` | Environment variables for starting the app. `{"DB_URL": "jdbc:postgresql://db:5432/app"}`. A value may be up to 2000 characters |
 | `services[]` | Containers started with the app. `{"name": "db", "image": "postgres:16-alpine", "port": 5432, "env": {…}}` |
 
 Every version starts empty in a new container, so no reset address is needed. Seed data that the app inserts on startup goes into all four versions alike.
+
+**A branch that moved an address.** When one branch moves `POST /api/files` to `POST /api/v2/files`, that branch and the merged result no longer have the old address. Declare each address as a feature (`whenFile` and `whenText` tell which versions have it) and write `"insteadOf": "name of the old step"` on the step for the new address.
+
+```json
+"features": [{"name": "V1", "whenFile": "src/main/java/app/FileController.java", "whenText": "@PostMapping(\"/api/files\")"},
+             {"name": "V2", "whenFile": "src/main/java/app/FileController.java", "whenText": "@PostMapping(\"/api/v2/files\")"}],
+"steps": [{"name": "upload", "feature": "V1", "method": "POST", "path": "/api/files",
+           "body": {"owner": "$owner"}, "files": {"file": {"filename": "notes.txt", "text": "$text"}}},
+          {"name": "upload_v2", "feature": "V2", "insteadOf": "upload", "method": "POST", "path": "/api/v2/files",
+           "body": {"owner": "$owner"}, "files": {"file": {"filename": "notes.txt", "text": "$text"}}}]
+```
+
+If neither could be sent in some version, the verdict is held as before (`STEP_NOT_RUN`).
 
 **APIs where the server creates the ID.** When creating an order makes the server choose a number that later requests must use, put a name of your own (`ref`) in the input and save the number per name with `saveKey`.
 

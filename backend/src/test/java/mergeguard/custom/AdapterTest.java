@@ -202,4 +202,79 @@ class AdapterTest {
                     calls.value().get(0).names(), properties);
         }
     }
+
+    private static String steps(String steps) {
+        return """
+                {"schemaVersion":1,"features":[{"name":"OLD","whenFile":"A.java"},{"name":"NEW","whenFile":"B.java"}],
+                 "steps":[%s],
+                 "observe":[{"name":"orders","path":"/api/orders"}],
+                 "inputSchema":{"type":"object"}}""".formatted(steps);
+    }
+
+    @Test
+    void 파일을_올리는_단계와_응답_머리글_저장과_대신_보내는_단계를_읽는다() throws Exception {
+        ParseResult<Adapter> a = Adapter.parse(steps("""
+                {"name":"up","feature":"OLD","method":"POST","path":"/api/upload","body":{"kind":"csv"},
+                 "files":{"file":{"filename":"rows.csv","text":"$csv","type":"text/csv"},"icon":{"filename":"i.png","base64":"AAEC"}},
+                 "saveHeader":{"job":"Location/last"}},
+                {"name":"up2","feature":"NEW","insteadOf":"up","method":"POST","path":"/api/v2/upload",
+                 "files":{"file":{"filename":"rows.csv","text":"a,b"}},"saveHeader":{"job":"Location/last"}},
+                {"name":"see","method":"GET","path":"/api/jobs/{saved.job}"}"""));
+        assertTrue(a.ok(), a.errors().toString());
+        var calls = a.value().calls(tools.jackson.databind.json.JsonMapper.builder().build().readTree("{\"csv\":\"id\\n1\\n\"}"));
+        assertTrue(calls.ok(), calls.errors().toString());
+        Adapter.Call up = calls.value().get(0);
+        assertEquals("id\n1\n", up.files().get("file").text());
+        assertEquals("text/csv", up.files().get("file").type());
+        assertEquals("application/octet-stream", up.files().get("icon").type());
+        assertEquals(3, up.files().get("icon").bytes().length);
+        assertEquals(java.util.Map.of("job", "Location/last"), up.saveHeader());
+        assertEquals("up", up.group());
+        assertEquals("up", calls.value().get(1).group(), "대신 보내는 단계는 처음 단계와 한 묶음이다");
+        assertEquals("text/plain", calls.value().get(1).files().get("file").type());
+        assertEquals("see", calls.value().get(2).group());
+        // 입력에 글자가 없으면 요청을 만들 때 알린다
+        var missing = a.value().calls(tools.jackson.databind.json.JsonMapper.builder().build().readTree("{}"));
+        assertTrue(missing.errors().stream().anyMatch(e -> e.contains("files.file.text")), missing.errors().toString());
+    }
+
+    @Test
+    void 파일과_머리글_저장과_대신_보내는_단계를_잘못_적으면_무엇이_틀렸는지_알린다() {
+        java.util.function.Function<String, java.util.List<String>> errors = step -> Adapter.parse(steps(
+                "{\"name\":\"first\",\"feature\":\"OLD\",\"method\":\"POST\",\"path\":\"/a\"},"
+                        + "{\"name\":\"plain\",\"method\":\"POST\",\"path\":\"/p\"}," + step)).errors();
+        String head = "{\"name\":\"x\",\"feature\":\"NEW\",\"method\":\"POST\",\"path\":\"/b\",";
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"../a\",\"text\":\"x\"}}}").get(0).contains("files.f.filename"));
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"a.txt\",\"text\":\"x\",\"base64\":\"AA==\"}}}").get(0).contains("하나만"));
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"a.txt\"}}}").get(0).contains("하나만"));
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"a.txt\",\"base64\":\"***\"}}}").get(0).contains("base64"));
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"a.txt\",\"text\":\"x\",\"type\":\"csv\"}}}").get(0).contains("files.f.type"));
+        assertTrue(errors.apply(head + "\"files\":{\"f\":{\"filename\":\"a.txt\",\"text\":\"x\",\"path\":\"/etc/passwd\"}}}").stream()
+                .anyMatch(e -> e.contains("path")), "저장소나 PC의 파일을 가리키는 항목은 없다");
+        assertTrue(errors.apply(head + "\"body\":[1],\"files\":{\"f\":{\"filename\":\"a.txt\",\"text\":\"x\"}}}").get(0).contains("body"));
+        assertTrue(errors.apply(head.replace("POST", "GET") + "\"files\":{\"f\":{\"filename\":\"a.txt\",\"text\":\"x\"}}}").get(0).contains("GET"));
+        assertTrue(errors.apply(head + "\"files\":{}}").get(0).contains("files:"));
+        assertTrue(errors.apply(head + "\"saveHeader\":{\"id\":\"Loca tion\"}}").get(0).contains("saveHeader.id"));
+        assertTrue(errors.apply(head + "\"save\":{\"id\":\"id\"},\"saveHeader\":{\"id\":\"Location\"}}").get(0).contains("같은 이름"));
+        assertTrue(errors.apply(head + "\"insteadOf\":\"nope\"}").get(0).contains("insteadOf"));
+        assertTrue(errors.apply(head + "\"insteadOf\":\"x\"}").get(0).contains("insteadOf"), "자기 자신은 가리킬 수 없다");
+        assertTrue(errors.apply(head + "\"insteadOf\":\"plain\"}").get(0).contains("feature"), "늘 보내는 단계를 대신할 수는 없다");
+        assertTrue(errors.apply(head + "\"insteadOf\":\"first\"},{\"name\":\"y\",\"feature\":\"NEW\",\"method\":\"POST\",\"path\":\"/c\",\"insteadOf\":\"x\"}")
+                .get(0).contains("insteadOf"), "사슬로 잇지 않는다");
+        assertEquals(java.util.List.of(), errors.apply(head + "\"insteadOf\":\"first\"}"));
+    }
+
+    @Test
+    void 빌드에서_뺄_작업_이름과_긴_환경_변수_값을_받는다() {
+        ParseResult<Adapter> a = Adapter.parse(adapter("\"skipTasks\":[\"test\",\":docs:asciidoctor\"],\"env\":{\"SPRING_DATASOURCE_URL\":\"" + "x".repeat(1500) + "\"},"
+                + "\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"C.java\"}],"));
+        assertTrue(a.ok(), a.errors().toString());
+        assertEquals(java.util.List.of("test", ":docs:asciidoctor"), a.value().skipTasks());
+        assertEquals(java.util.List.of(), Adapter.parse(adapter("\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"C.java\"}],")).value().skipTasks());
+        for (String bad : java.util.List.of("\"test\"", "[\"-Dx=1\"]", "[\"test --init-script x\"]", "[1]")) {
+            ParseResult<Adapter> b = Adapter.parse(adapter("\"skipTasks\":" + bad + ",\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"C.java\"}],"));
+            assertTrue(b.errors().stream().anyMatch(e -> e.startsWith("skipTasks:")), bad + " " + b.errors());
+        }
+        assertFalse(Adapter.parse(adapter("\"env\":{\"A\":\"" + "x".repeat(2001) + "\"},\"features\":[{\"name\":\"CANCEL\",\"whenFile\":\"C.java\"}],")).ok());
+    }
 }

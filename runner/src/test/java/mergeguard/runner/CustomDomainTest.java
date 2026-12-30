@@ -108,6 +108,27 @@ class CustomDomainTest {
     }
 
     @Test
+    void 주소를_옮긴_브랜치에서_옛_주소의_기능이_사라져도_기능이_어긋났다고_하지_않는다() {
+        String moved = """
+                {"schemaVersion":1,"readyPath":"/ping",
+                 "features":[{"name":"V1","whenFile":"A.java"},{"name":"V2","whenFile":"B.java"},{"name":"QUOTA","whenFile":"Q.java"}],
+                 "steps":[{"name":"up","feature":"V1","method":"POST","path":"/v1"},
+                          {"name":"up2","feature":"V2","insteadOf":"up","method":"POST","path":"/v2"}],
+                 "observe":[{"name":"orders","path":"/orders"}],"inputSchema":{"type":"object"}}""";
+        Domain d = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8), moved, RULES);
+        assertTrue(d.parse());
+        java.util.function.BiConsumer<Version, List<String>> seen = (v, features) -> {
+            assertNull(d.featureProblem(v, features), v + " " + features);
+            d.accept(v, new HttpProbe.Result("OK", "", features, Map.of(), Map.of("orders", List.of()), List.of(), Map.of(), null, null, Map.of(), Map.of()));
+        };
+        seen.accept(Version.BASE, List.of("V1"));
+        seen.accept(Version.A, List.of("QUOTA", "V1"));
+        seen.accept(Version.B, List.of("V2"));
+        assertNull(d.featureProblem(Version.MERGED, List.of("QUOTA", "V2")), "옛 주소의 V1은 합친 결과에 없어도 된다");
+        assertTrue(d.featureProblem(Version.MERGED, List.of("V2")).contains("QUOTA"), "서로 대신하지 않는 기능은 전처럼 본다");
+    }
+
+    @Test
     void 기능은_병합본이_두_브랜치의_합집합이어야_한다() throws IOException {
         Domain d = domain();
         for (Object[] x : new Object[][] {{Version.BASE, "[]"}, {Version.A, "[\"COUPON\"]"}, {Version.B, "[\"POINT\"]"}}) {
@@ -743,6 +764,11 @@ class CustomDomainTest {
         assertTrue(quick.parse());
         assertFalse(quick.buildCommand(src).contains("test"));
         assertEquals(900, quick.buildLimit().toSeconds());
+        Domain skipping = Domain.forInput(INPUT.getBytes(StandardCharsets.UTF_8),
+                ADAPTER.replaceFirst("\\{", "{\"runTests\":false,\"skipTasks\":[\"test\",\"asciidoctor\"],"), RULES);
+        assertTrue(skipping.parse());
+        assertEquals(List.of("sh", "gradlew", "--no-daemon", "--quiet", "--console=plain", "bootJar", "--continue", "-x", "test", "-x", "asciidoctor"),
+                skipping.buildCommand(src));
         Files.delete(src.resolve("gradlew"));
         assertTrue(quick.buildCommand(src).contains("-DskipTests"));
     }

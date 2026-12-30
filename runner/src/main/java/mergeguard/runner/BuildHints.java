@@ -48,7 +48,59 @@ final class BuildHints {
             hint("required a bean of type|could not resolve placeholder|binding to target .* failed|application failed to start",
                     "앱이 켜지는 데 필요한 설정이 없습니다. 앱 로그의 Description과 Action을 보고, 외부 API 키 같은 값이 필요하면 가짜 값을 쓰는 시험용 프로필을 만들어 연결 파일의 profile에 적으세요"));
 
+    /** 저장소 서버가 잠깐 거절했거나 연결이 끊겨 의존성을 받지 못한 것. 다시 하면 될 수 있고, 코드가 틀려서 생긴 실패가 아니다. */
+    private static final Pattern TRANSIENT = Pattern.compile("status code:? ?(429|50[0234])\\b|\\b(429|503) (too many requests|service unavailable)"
+            + "|too many requests|unknownhostexception|connection (timed out|reset)|read timed out|connect timed out"
+            + "|temporary failure in name resolution|premature end of|remote host terminated the handshake", Pattern.CASE_INSENSITIVE);
+    /** 내려받기 줄에서만 찾는다. 테스트가 찍은 "connection reset" 같은 글을 내려받기 실패로 읽지 않게 한다. */
+    private static final Pattern DOWNLOAD = Pattern.compile("could not (resolve|get|transfer|download|head)|failed to (read artifact descriptor|collect dependencies)"
+            + "|could not (find|determine) artifact|resolving dependencies|\\.(pom|jar|module|zip)\\b|https?://", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PLACEHOLDER = Pattern.compile("Could not resolve placeholder '([^']{1,120})'");
+    private static final Pattern PROPERTY = Pattern.compile("^\\s*Property: ([A-Za-z0-9_.\\[\\]-]{1,120})\\s*$", Pattern.MULTILINE);
+    private static final Pattern ENV = Pattern.compile("(?:environment variable|env(?:ironment)? var)[ :'\"]+([A-Z][A-Z0-9_]{1,60})\\b[^\\n]{0,40}(?:not set|missing|required|is not defined)"
+            + "|(?:missing|required) environment variable[ :'\"]+([A-Z][A-Z0-9_]{1,60})", Pattern.CASE_INSENSITIVE);
+
     private BuildHints() {
+    }
+
+    /** 빌드가 내려받기 거절(429)이나 끊긴 연결처럼 잠깐의 일로 실패했는지. */
+    static boolean transientDownload(String log) {
+        if (log == null) {
+            return false;
+        }
+        String[] lines = log.split("\\R");
+        for (int i = 0; i < lines.length; i++) {
+            if (TRANSIENT.matcher(lines[i]).find()) {
+                // Gradle과 Maven은 주소와 원인을 서로 다른 줄에 찍는다. 앞뒤 몇 줄 안에 내려받기 줄이 있어야 한다
+                for (int j = Math.max(0, i - 4); j <= Math.min(lines.length - 1, i + 2); j++) {
+                    if (DOWNLOAD.matcher(lines[j]).find()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 앱 로그에 이름이 찍힌, 없어서 켜지지 못한 설정. 찾지 못하면 빈 목록이다. */
+    static List<String> missingSettings(String log) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (log != null) {
+            for (Pattern p : List.of(PLACEHOLDER, PROPERTY, ENV)) {
+                java.util.regex.Matcher m = p.matcher(log);
+                while (m.find() && out.size() < 8) {
+                    String name = m.group(1) != null ? m.group(1) : m.group(2);
+                    // ${app.key:기본값}의 기본값은 뺀다
+                    out.add(name.replaceAll(":.*$", ""));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Spring Boot가 설정 이름을 읽는 환경 변수 이름(app.api-key → APP_APIKEY). 이미 환경 변수 이름이면 그대로다. */
+    static String envName(String setting) {
+        return setting.replaceAll("[-\\[\\]]", "").replace('.', '_').toUpperCase(java.util.Locale.ROOT);
     }
 
     /** 빌드 로그에서 알아본 다음 할 일. */
@@ -59,6 +111,11 @@ final class BuildHints {
     /** 앱 로그에서 알아본 다음 할 일. */
     static List<String> app(String log) {
         List<String> out = match(APP, log);
+        List<String> missing = missingSettings(log);
+        if (!missing.isEmpty()) {
+            out.add(0, "앱 로그에 따르면 설정 " + String.join(", ", missing) + "이(가) 없어 앱이 켜지지 못했습니다. 연결 파일의 env에 환경 변수 "
+                    + String.join(", ", missing.stream().map(BuildHints::envName).distinct().toList()) + "(으)로 시험용 값을 넣으세요");
+        }
         // 마지막 것은 Spring Boot가 켜지다 멈추면 늘 찍는 문장이라, 더 구체적인 것을 찾았으면 뺀다.
         String generic = APP.get(APP.size() - 1).what();
         if (out.size() > 1) {

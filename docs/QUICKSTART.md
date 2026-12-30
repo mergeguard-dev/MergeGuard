@@ -137,10 +137,27 @@ mergeguard init
 | `steps[].save` | 응답 JSON에서 꺼내 둘 값. `{"token": "data.accessToken"}`. 뒤 단계의 경로 `{saved.token}`, 본문 `"$saved.token"`, 헤더에서 쓴다 |
 | `steps[].saveKey` | 반복 단계에서 항목마다 따로 저장할 때의 열쇠. `"saveKey": "$item.ref"`. 뒤에서는 `{saved.orderId[item]}`, `"$saved.orderId[item.ref]"`처럼 열쇠를 붙여 고른다 |
 | `steps[].headers` | 그 요청에만 붙일 헤더 |
-| `env` | 앱을 켤 때 줄 환경변수. `{"DB_URL": "jdbc:postgresql://db:5432/app"}` |
+| `steps[].files` | 요청에 붙여 올릴 파일. 있으면 요청을 `multipart/form-data`로 보낸다. `{"file": {"filename": "rows.csv", "text": "$csv", "type": "text/csv"}}`. 이름은 폼의 부분 이름이다. 내용은 `text`(글자 그대로, 또는 `"$입력이름"`으로 입력의 글자)나 `base64` 가운데 하나로 적는다. 이 PC나 저장소의 파일을 가리킬 수는 없다. `body`의 필드는 폼의 칸으로 함께 간다(객체나 배열인 필드는 JSON 부분으로). 한 요청에 5개까지 |
+| `steps[].saveHeader` | 응답 머리글에서 꺼내 둘 값. `{"orderId": "Location/last"}`. 끝에 `/last`를 붙이면 `Location: /orders/17`의 `17`처럼 주소의 마지막 조각만 둔다. `save`와 똑같이 쓰고 `saveKey`도 함께 듣는다 |
+| `steps[].insteadOf` | 같은 일을 버전마다 다른 주소로 보낼 때, 나중 주소의 단계에 처음 단계의 이름을 적는다. 두 단계 모두 `feature`가 있어야 한다. 한 버전에서 둘 중 하나를 보냈으면 다른 하나는 "건너뛴 단계"로 남지 않아 판정을 막지 않고, 두 단계의 기능은 "합친 결과의 기능은 두 브랜치 기능의 합"이라는 확인에서 뺀다. 아래 "주소를 옮긴 브랜치" 참고 |
+| `env` | 앱을 켤 때 줄 환경변수. `{"DB_URL": "jdbc:postgresql://db:5432/app"}`. 값은 2000자까지 |
+| `skipTasks` | Gradle 빌드에서 돌리지 않을 작업 이름. `["test", "asciidoctor"]`. `runTests`가 `false`여도 실행 jar 작업이 테스트나 문서 작업에 걸려 있어 빌드가 실패하거나 오래 걸리는 프로젝트에서 쓴다(`-x 이름`으로 넘긴다). Maven에는 쓰지 않는다 |
 | `services[]` | 앱과 함께 띄울 컨테이너. `{"name": "db", "image": "postgres:16-alpine", "port": 5432, "env": {…}}` |
 
 버전마다 새 컨테이너에서 빈 상태로 켜므로 초기화 주소가 없어도 된다. 앱이 시작할 때 넣는 기본 데이터가 있으면 네 버전에 똑같이 들어간다.
+
+**주소를 옮긴 브랜치.** 한 브랜치가 `POST /api/files`를 `POST /api/v2/files`로 옮기면 그 브랜치와 합친 결과에는 옛 주소가 없다. 두 주소를 각각 기능으로 적고(`whenFile`과 `whenText`로 그 주소가 있는 버전을 가린다), 새 주소의 단계에 `"insteadOf": "옛 단계 이름"`을 적는다.
+
+```json
+"features": [{"name": "V1", "whenFile": "src/main/java/app/FileController.java", "whenText": "@PostMapping(\"/api/files\")"},
+             {"name": "V2", "whenFile": "src/main/java/app/FileController.java", "whenText": "@PostMapping(\"/api/v2/files\")"}],
+"steps": [{"name": "upload", "feature": "V1", "method": "POST", "path": "/api/files",
+           "body": {"owner": "$owner"}, "files": {"file": {"filename": "notes.txt", "text": "$text"}}},
+          {"name": "upload_v2", "feature": "V2", "insteadOf": "upload", "method": "POST", "path": "/api/v2/files",
+           "body": {"owner": "$owner"}, "files": {"file": {"filename": "notes.txt", "text": "$text"}}}]
+```
+
+어느 버전에서도 둘 다 보내지 못했으면 전처럼 판정 보류(`STEP_NOT_RUN`)다.
 
 **서버가 ID를 만들어 주는 API.** 주문을 만들면 서버가 번호를 정하고 뒤 요청이 그 번호를 써야 하는 경우, 입력에는 내가 붙인 이름(`ref`)을 적고 `saveKey`로 번호를 이름별로 저장한다.
 

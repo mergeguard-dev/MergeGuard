@@ -41,7 +41,10 @@
               "feature": { "type": "string" },
               "accept": { "type": "array", "items": { "type": "integer", "minimum": 400, "maximum": 499 } },
               "save": { "type": "object" },
-              "saveKey": { "type": "string" }
+              "saveKey": { "type": "string" },
+              "saveHeader": { "type": "object" },
+              "insteadOf": { "type": "string", "maxLength": 60 },
+              "files": { "type": "object" }
             }
           }
         },
