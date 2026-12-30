@@ -519,6 +519,33 @@ public class RunService {
                 : runnerFile(j, version, "observation.json").map(f -> JSON.readTree(f.toFile()));
     }
 
+    /**
+     * 이 프로젝트에서 끝까지 판정한 점검의 입력들(최근 것부터 limit개까지). 시험 상황을 다시 만들 때 이미 돌려 본 입력과
+     * 모든 버전이 거절한 입력을 피하는 데 쓴다. 판정 보류나 실패로 끝난 점검은 무엇이 거절됐는지 알 수 없어 넣지 않는다.
+     */
+    public List<mergeguard.inputgen.TargetedInputGenerator.Tried> tried(String projectId, int limit) {
+        List<mergeguard.inputgen.TargetedInputGenerator.Tried> out = new ArrayList<>();
+        for (RunJob j : store.list()) {
+            if (out.size() >= limit) {
+                break;
+            }
+            JsonNode rec = projectId.equals(j.projectId()) ? store.record(j).orElse(null) : null;
+            String outcome = rec == null ? "" : rec.path("verdict").path("outcome").asString("");
+            if (!outcome.equals("PASS") && !outcome.equals("VIOLATION")) {
+                continue;
+            }
+            try {
+                JsonNode values = JSON.readTree(inputFile(j).toFile()).path("values");
+                if (values.isObject()) {
+                    out.add(new mergeguard.inputgen.TargetedInputGenerator.Tried(values, Untested.is(rec)));
+                }
+            } catch (RuntimeException e) {
+                // 입력 파일이 지워졌거나 읽을 수 없는 지난 점검은 건너뛴다
+            }
+        }
+        return out;
+    }
+
     public Map<String, Object> summary(RunJob j) {
         JsonNode rec = store.record(j).orElse(null);
         JsonNode verdict = rec == null ? null : rec.path("verdict");

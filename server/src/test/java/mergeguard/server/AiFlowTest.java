@@ -88,7 +88,7 @@ class AiFlowTest {
         assertEquals(202, r.status, r.body);
         assertEquals("done", r.json.path("status").asString(), r.body);
         assertEquals("mergeguard", r.json.path("engine").path("tool").asString());
-        assertEquals("targeted-v1", r.json.path("engine").path("model").asString());
+        assertEquals("targeted-v2", r.json.path("engine").path("model").asString());
         assertTrue(r.json.path("ai").path("summary").asString().contains("AI 없이"), r.body);
         JsonNode ps = r.json.path("proposals");
         assertEquals(4, ps.size(), r.body);
@@ -108,6 +108,60 @@ class AiFlowTest {
             assertEquals(ps.get(i).path("input"), again.json.path("proposals").get(i).path("input"));
         }
         assertError(post("/api/analyses", body.replace("\"k\":4", "\"k\":50")), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    void 다시_만들면_이미_점검한_상황은_빼고_모든_버전이_거절한_꼴은_피한다() throws Exception {
+        approveRule();
+        String body = "{\"projectId\":\"" + project + "\",\"a\":\"feature/coupon\",\"b\":\"feature/point\",\"engine\":\"builtin\",\"k\":6,\"seed\":7}";
+        Res first = post("/api/analyses", body);
+        String id = first.json.path("id").asString();
+        // 쿠폰이 가격보다 큰 상황 하나는 주문부터 모든 버전이 거절했고, 다른 하나는 요청이 통했다고 하자.
+        JsonNode over = null;
+        JsonNode fine = null;
+        for (JsonNode p : first.json.path("proposals")) {
+            JsonNode o = p.path("input").path("values").path("orders").get(0);
+            if (o.path("coupon").asLong() > o.path("price").asLong()) {
+                over = over == null ? p : over;
+            } else {
+                fine = fine == null ? p : fine;
+            }
+        }
+        assertTrue(over != null && fine != null, first.body);
+        for (JsonNode p : List.of(fine, over)) {
+            boolean refused = p == over;
+            fake.recordEdit = rec -> {
+                rec.putObject("verdict").put("outcome", "PASS").putArray("findings");
+                ObjectNode ex = rec.putObject("executions");
+                for (String v : List.of("BASE", "A", "B", "MERGED")) {
+                    ex.putObject(v).put("status", "OK").putObject("responses").put("주문 생성", refused ? "409" : "201")
+                            .put("쿠폰 사용", v.equals("BASE") || v.equals("B") ? "SKIPPED" : refused ? "400" : "200");
+                }
+            };
+            Res run = post("/api/analyses/" + id + "/proposals/" + p.path("id").asString() + "/run", "");
+            assertEquals(202, run.status, run.body);
+            finished(run.json.path("runId").asString());
+        }
+        fake.recordEdit = null;
+        Res again = post("/api/analyses", body);
+        assertEquals(202, again.status, again.body);
+        String summary = again.json.path("ai").path("summary").asString();
+        assertTrue(summary.contains("지난 점검에서 모든 버전이 요청을 거절한 꼴(") && summary.contains("orders[0].price < orders[0].coupon"), summary);
+        assertFalse(again.json.path("proposals").isEmpty(), again.body);
+        for (JsonNode p : again.json.path("proposals")) {
+            JsonNode values = p.path("input").path("values");
+            JsonNode o = values.path("orders").get(0);
+            assertFalse(values.equals(fine.path("input").path("values")), "이미 점검한 상황: " + p.path("title"));
+            assertFalse(o.path("coupon").asLong() > o.path("price").asLong(), "거절된 꼴: " + p.path("title"));
+        }
+        // 다른 프로젝트의 지난 점검은 보지 않는다.
+        String other = "shop-" + (++seq);
+        assertEquals(0, cli("register", other, repo.toString(), "--adapter", ADAPTER.toString()));
+        Res fresh = post("/api/analyses", body.replace(project, other));
+        assertEquals(first.json.path("proposals").size(), fresh.json.path("proposals").size(), fresh.body);
+        for (int i = 0; i < first.json.path("proposals").size(); i++) {
+            assertEquals(first.json.path("proposals").get(i).path("input").path("values"), fresh.json.path("proposals").get(i).path("input").path("values"));
+        }
     }
 
     // ------------------------------------------------------------ 등록과 규칙
