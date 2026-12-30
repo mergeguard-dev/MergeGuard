@@ -48,13 +48,23 @@ final class BuildHints {
             hint("required a bean of type|could not resolve placeholder|binding to target .* failed|application failed to start",
                     "앱이 켜지는 데 필요한 설정이 없습니다. 앱 로그의 Description과 Action을 보고, 외부 API 키 같은 값이 필요하면 가짜 값을 쓰는 시험용 프로필을 만들어 연결 파일의 profile에 적으세요"));
 
-    /** 저장소 서버가 잠깐 거절했거나 연결이 끊겨 의존성을 받지 못한 것. 다시 하면 될 수 있고, 코드가 틀려서 생긴 실패가 아니다. */
-    private static final Pattern TRANSIENT = Pattern.compile("status code:? ?(429|50[0234])\\b|\\b(429|503) (too many requests|service unavailable)"
-            + "|too many requests|unknownhostexception|connection (timed out|reset)|read timed out|connect timed out"
-            + "|temporary failure in name resolution|premature end of|remote host terminated the handshake", Pattern.CASE_INSENSITIVE);
-    /** 내려받기 줄에서만 찾는다. 테스트가 찍은 "connection reset" 같은 글을 내려받기 실패로 읽지 않게 한다. */
-    private static final Pattern DOWNLOAD = Pattern.compile("could not (resolve|get|transfer|download|head)|failed to (read artifact descriptor|collect dependencies)"
-            + "|could not (find|determine) artifact|resolving dependencies|\\.(pom|jar|module|zip)\\b|https?://", Pattern.CASE_INSENSITIVE);
+    /** 저장소 서버가 잠깐 거절했거나 연결이 끊긴 까닭. 다시 하면 될 수 있다. "찾을 수 없다"(404)는 코드 탓일 수 있어 넣지 않는다. */
+    private static final String CAUSE = "(received status code (429|50[0234])\\b|status code:? ?(429|50[0234])\\b|too many requests"
+            + "|unknownhostexception|unknown host|connection (timed out|reset)|(read|connect) timed out"
+            + "|temporary failure in name resolution|remote host terminated the handshake)";
+    /** Maven은 내려받지 못한 것과 그 까닭을 한 줄에 찍는다. */
+    private static final Pattern MAVEN = Pattern.compile("could not transfer (artifact|metadata) \\S+ from/to .*" + CAUSE, Pattern.CASE_INSENSITIVE);
+    /** Gradle은 "> Could not GET 'https://…'. Received status code 429 …"처럼 주소와 응답을 한 줄에 찍는다. */
+    private static final Pattern GRADLE_STATUS = Pattern.compile("^\\s*> could not (get|head) 'https?://[^']+'\\. received status code (429|50[0234])\\b",
+            Pattern.CASE_INSENSITIVE);
+    /** Gradle이 의존성을 받다 실패했다고 찍는 줄. 까닭은 바로 아래 줄들에 "> "로 이어진다. */
+    private static final Pattern GRADLE_FETCH = Pattern.compile("^\\s*> could not (get|head) 'https?://|^\\s*> could not (get resource|download) ",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern GRADLE_CAUSE = Pattern.compile("^\\s*> .*" + CAUSE, Pattern.CASE_INSENSITIVE);
+    /** 코드가 틀려서 난 실패의 표시. 하나라도 있으면 내려받기 실패로 보지 않는다(진짜 빌드 충돌을 환경 문제로 돌리지 않는다). */
+    private static final Pattern CODE_FAILURE = Pattern.compile("compilation (error|failed|failure)|compile\\w* FAILED|: error: |\\[ERROR\\] \\S+\\.(java|kt):\\[\\d+"
+            + "|^e: \\S+\\.kt|cannot find symbol|there were failing tests|there are test failures|tests run: \\d+, failures: [1-9]|tests run: \\d+, failures: \\d+, errors: [1-9]"
+            + "|> task :\\S*test FAILED|\\d+ tests? completed, \\d+ failed", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
     private static final Pattern PLACEHOLDER = Pattern.compile("Could not resolve placeholder '([^']{1,120})'");
     private static final Pattern PROPERTY = Pattern.compile("^\\s*Property: ([A-Za-z0-9_.\\[\\]-]{1,120})\\s*$", Pattern.MULTILINE);
     private static final Pattern ENV = Pattern.compile("(?:environment variable|env(?:ironment)? var)[ :'\"]+([A-Z][A-Z0-9_]{1,60})\\b[^\\n]{0,40}(?:not set|missing|required|is not defined)"
@@ -63,17 +73,24 @@ final class BuildHints {
     private BuildHints() {
     }
 
-    /** 빌드가 내려받기 거절(429)이나 끊긴 연결처럼 잠깐의 일로 실패했는지. */
+    /**
+     * 빌드가 내려받기 거절(429)이나 끊긴 연결처럼 잠깐의 일로 실패했는지.
+     * 빌드 도구가 "이 주소에서 받지 못했다"고 찍은 줄에 그 까닭이 붙어 있을 때만 그렇다고 본다. 테스트나 앱이 찍은 글,
+     * 주소가 보일 뿐인 줄, 컴파일 오류나 실패한 테스트가 함께 있는 로그는 내려받기 실패로 읽지 않는다.
+     */
     static boolean transientDownload(String log) {
-        if (log == null) {
+        if (log == null || CODE_FAILURE.matcher(log).find()) {
             return false;
         }
         String[] lines = log.split("\\R");
         for (int i = 0; i < lines.length; i++) {
-            if (TRANSIENT.matcher(lines[i]).find()) {
-                // Gradle과 Maven은 주소와 원인을 서로 다른 줄에 찍는다. 앞뒤 몇 줄 안에 내려받기 줄이 있어야 한다
-                for (int j = Math.max(0, i - 4); j <= Math.min(lines.length - 1, i + 2); j++) {
-                    if (DOWNLOAD.matcher(lines[j]).find()) {
+            if (MAVEN.matcher(lines[i]).find() || GRADLE_STATUS.matcher(lines[i]).find()) {
+                return true;
+            }
+            if (GRADLE_FETCH.matcher(lines[i]).find()) {
+                // 까닭은 내려받기 줄 바로 아래에 "> "로 이어지는 줄에 있다. 그 덩어리를 벗어나면 보지 않는다
+                for (int j = i + 1; j < Math.min(lines.length, i + 4) && lines[j].stripLeading().startsWith(">"); j++) {
+                    if (GRADLE_CAUSE.matcher(lines[j]).find()) {
                         return true;
                     }
                 }
