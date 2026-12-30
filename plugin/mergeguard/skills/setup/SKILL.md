@@ -2,6 +2,7 @@
 name: setup
 description: 지금 저장소(Spring Boot, Gradle 또는 Maven)를 MergeGuard에 연결한다. 저장소 코드는 바꾸지 않고 연결 파일(adapter.json)을 써서 등록하고, 한 브랜치를 실제로 띄워 연결을 확인한다. "내 프로젝트를 MergeGuard에 등록하고 싶어" 같은 요청에 쓴다.
 argument-hint: "[프로젝트 ID] [기능 브랜치 A] [기능 브랜치 B]"
+allowed-tools: mcp__plugin_mergeguard_mergeguard__list_projects mcp__plugin_mergeguard_mergeguard__propose_adapter mcp__plugin_mergeguard_mergeguard__draft_rules
 ---
 
 # 내 프로젝트 연결
