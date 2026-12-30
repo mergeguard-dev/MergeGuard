@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Badge, Fold } from '../components/ui'
+import { Cell, Section, loose, move, nameOf, plain, replaceAt, withField } from './adapterCells'
 import {
   KIND_LABEL,
   addMissingInputs,
@@ -16,13 +17,11 @@ import {
   needsProjectDir,
   observeOf,
   parseExample,
-  parseLoose,
   projectDirOf,
   removeInput,
   setInput,
   setProjectDir,
   showExample,
-  showLoose,
   stepsOf,
   used,
   validName,
@@ -32,108 +31,8 @@ import {
 } from '../model/adapterForm'
 
 type Row = Record<string, unknown>
-type Parsed = { ok: true; value: unknown } | { ok: false; hint: string }
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
 const METHODS = ['POST', 'PUT', 'PATCH', 'DELETE', 'GET']
-
-/**
- * 글상자 하나. 적는 동안의 글은 여기서 들고 있다가 뜻이 통하는 값이 됐을 때만 연결 파일에 넣는다.
- * (적는 중의 "1."이나 닫지 않은 따옴표가 값으로 바뀌었다가 글자가 사라지는 일을 막는다.)
- */
-function Cell({
-  value,
-  show,
-  parse,
-  onCommit,
-  label,
-  placeholder,
-  wide,
-  mono,
-}: {
-  value: unknown
-  show: (v: unknown) => string
-  parse: (t: string) => Parsed
-  onCommit: (v: unknown) => void
-  label: string
-  placeholder?: string
-  wide?: boolean
-  mono?: boolean
-}) {
-  const [text, setText] = useState(() => show(value))
-  const [seen, setSeen] = useState(value)
-  const [hint, setHint] = useState<string | null>(null)
-  if (!same(seen, value)) {
-    // 밖에서 값이 바뀌었다(찾은 주소 넣기, JSON 직접 고치기). 지금 적은 글과 뜻이 다르면 새 값으로 바꾼다
-    setSeen(value)
-    const now = parse(text)
-    if (!now.ok || !same(now.value, value)) {
-      setText(show(value))
-      setHint(null)
-    }
-  }
-  return (
-    <span className={`cell${wide ? ' cell-wide' : ''}`}>
-      <input
-        type="text"
-        className={mono ? 'mono' : undefined}
-        value={text}
-        aria-label={label}
-        aria-invalid={hint ? true : undefined}
-        placeholder={placeholder}
-        spellCheck={false}
-        onChange={(e) => {
-          const t = e.target.value
-          setText(t)
-          const r = parse(t)
-          setHint(r.ok ? null : r.hint)
-          if (r.ok) {
-            setSeen(r.value)
-            onCommit(r.value)
-          }
-        }}
-      />
-      {hint && <small className="field-error">{hint}</small>}
-    </span>
-  )
-}
-
-const plain = { show: (v: unknown) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v)), parse: (t: string): Parsed => ({ ok: true, value: t }) }
-const loose = { show: showLoose, parse: (t: string): Parsed => ({ ok: true, value: parseLoose(t) }) }
-const nameOf = (others: string[], what: string) => ({
-  show: plain.show,
-  parse: (t: string): Parsed => (t.trim() === '' ? { ok: false, hint: `${what}을 적습니다` } : others.includes(t.trim()) ? { ok: false, hint: '이미 있는 이름입니다' } : { ok: true, value: t.trim() }),
-})
-
-/** 배열의 한 칸을 바꾸거나(값) 빼고(null) 옮긴다 */
-const replaceAt = <T,>(list: T[], i: number, v: T | null): T[] => (v === null ? list.filter((_, j) => j !== i) : list.map((x, j) => (j === i ? v : x)))
-const move = <T,>(list: T[], i: number, by: number): T[] => {
-  const j = i + by
-  if (j < 0 || j >= list.length) return list
-  const out = [...list]
-  ;[out[i], out[j]] = [out[j], out[i]]
-  return out
-}
-/** 항목 하나의 필드를 바꾼다. 빈 값이면 그 필드를 뺀다 */
-const withField = (row: Row, k: string, v: unknown): Row => {
-  const out = { ...row }
-  if (v === undefined || v === '' || v === null) delete out[k]
-  else out[k] = v
-  return out
-}
-
-function Section({ title, count, help, children }: { title: string; count?: number; help: ReactNode; children: ReactNode }) {
-  return (
-    <section className="af-section" aria-label={title}>
-      <h3>
-        {title}
-        {count !== undefined && <span className="dim"> {count}개</span>}
-      </h3>
-      <p className="dim">{help}</p>
-      {children}
-    </section>
-  )
-}
 
 /**
  * 연결 파일을 양식으로 쓴다. 저장소에서 찾은 주소를 골라 넣으면 본문 칸, 입력 형식, 예시 입력이 함께 채워진다.
