@@ -21,7 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Claude Code 플러그인의 파일이 서버와 어긋나지 않게 지킨다.
- * 슬래시 명령(/mergeguard:check, rules, setup)은 Claude Code에 로그인해야 돌려 볼 수 있어서 여기서는 실행하지 않는다.
+ * 슬래시 명령(/mergeguard:check, rules, setup)을 실제 Claude Code로 돌려 보는 일은 여기서 하지 않고
+ * tools/e2e/plugin-commands/run.sh가 한다(CI의 plugin-commands, 대본대로 답하는 가짜 모델 서버를 쓴다).
  * 대신 명령이 쓰는 도구와 터미널 명령이 서버에 실제로 있는지, 목록과 폴더가 맞는지를 본다.
  */
 class PluginFilesTest {
