@@ -63,11 +63,29 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     public record Service(String name, String image, Map<String, String> env, int port) {
     }
 
-    /** @param rowsAt 응답이 객체일 때 행 배열이 들어 있는 필드(예 content, data.items). null이면 응답 자체가 배열 */
-    public record Observe(String name, String path, String rowsAt) {
+    /**
+     * @param path    읽을 GET 주소. {이름}은 입력값, {saved.이름}은 앞 단계가 저장한 값으로 채운다(단계의 주소와 같다)
+     * @param rowsAt  응답이 객체일 때 행 배열이 들어 있는 필드(예 content, data.items). null이면 응답 자체가 배열
+     * @param forEach 입력의 목록("$accounts"). 항목마다 한 번씩 읽어 한 표에 모은다. 주소에서 항목은 {item.id}로 쓴다
+     * @param single  응답(rowsAt이 있으면 그 필드)이 객체 하나일 때 그것을 한 행으로 읽는다(예 GET /accounts/{id})
+     */
+    public record Observe(String name, String path, String rowsAt, String forEach, boolean single) {
+        public Observe(String name, String path, String rowsAt) {
+            this(name, path, rowsAt, null, false);
+        }
+
         public Observe(String name, String path) {
             this(name, path, null);
         }
+    }
+
+    /**
+     * 입력값을 채운 실제 읽기 하나. 같은 표의 읽기가 여럿이면 행을 차례로 모은다.
+     *
+     * @param path     입력값을 채운 주소. {saved.이름}은 실행 중에 채운다
+     * @param perInput 주소를 입력값이나 저장한 값으로 채웠는지. 그런 주소의 404는 "그 대상이 없다"로 읽어 행 없이 넘어간다
+     */
+    public record Read(String name, String path, String rowsAt, boolean single, boolean perInput) {
     }
 
     /**
@@ -311,7 +329,7 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         Set<String> tables = new HashSet<>();
         for (JsonNode o : r.path("observe")) {
             String at = "observe[" + observe.size() + "].";
-            unknown(o, Set.of("name", "path", "rowsAt"), at, err);
+            unknown(o, Set.of("name", "path", "rowsAt", "forEach", "single"), at, err);
             String rowsAt = text(o, "rowsAt");
             if (o.has("rowsAt") && (rowsAt == null || !ROWS_AT.matcher(rowsAt).matches())) {
                 err.add(at + "rowsAt: 행 배열이 들어 있는 필드 이름 (예 content, data.items)");
@@ -320,7 +338,27 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
             if (name == null || !NAME.matcher(name).matches() || !tables.add(name)) {
                 err.add(at + "name: 겹치지 않는 영문 이름");
             }
-            observe.add(new Observe(name, fixedPath(o, "path", at, err), rowsAt));
+            String each = text(o, "forEach");
+            if (o.has("forEach") && (each == null || !References.REF.matcher(each).matches())) {
+                err.add(at + "forEach: \"$입력이름\" 형식");
+            }
+            if (o.has("single") && !o.get("single").isBoolean()) {
+                err.add(at + "single: true 또는 false");
+            }
+            String p = path(o, "path", at, err);
+            if (p != null && each == null && PLACEHOLDER.matcher(p).results().map(m -> m.group(1))
+                    .anyMatch(x -> x.equals("item") || x.startsWith("item.") || x.contains("[item]") || x.contains("[item."))) {
+                err.add(at + "path: {item…}은 forEach와 함께 쓴다. 목록 입력의 항목마다 읽으려면 \"forEach\": \"$목록이름\"을 적는다");
+            }
+            Set<String> used = new HashSet<>();
+            savedIn(p, used);
+            for (String u : used) {
+                if (!savedSoFar.contains(u)) {
+                    err.add(at + "path: saved." + u.replace("[]", "") + "을(를) 저장하는 단계가 없다" + (savedSoFar.contains(u.replace("[]", "") + "[]")
+                            ? ". 항목마다 따로 저장한 값이면 {saved." + u + "[item.id]}처럼 열쇠를 붙여 쓴다" : ""));
+                }
+            }
+            observe.add(new Observe(name, p, rowsAt, each, o.path("single").asBoolean(false)));
         }
         if (observe.isEmpty()) {
             err.add("observe: 관측 주소가 하나 이상 필요하다");
@@ -369,7 +407,36 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
 
     /** 앱이 켜졌는지 물어볼 주소. */
     public String readyProbePath() {
-        return featuresPath != null ? featuresPath : readyPath != null ? readyPath : observe.get(0).path();
+        // 채워야 하는 주소는 앱이 켜졌는지 묻는 데 쓸 수 없다. 그런 주소뿐이면 맨 위 주소로 묻는다(어떤 응답이든 켜진 것으로 본다)
+        return featuresPath != null ? featuresPath : readyPath != null ? readyPath
+                : observe.stream().map(Observe::path).filter(p -> !PLACEHOLDER.matcher(p).find()).findFirst().orElse("/");
+    }
+
+    /** 관측 주소를 입력값으로 펼친다. 자리표시가 없는 주소는 그대로 하나다. */
+    public ParseResult<List<Read>> reads(JsonNode values) {
+        List<String> err = new ArrayList<>();
+        List<Read> out = new ArrayList<>();
+        for (Observe o : observe) {
+            boolean perInput = PLACEHOLDER.matcher(o.path()).find();
+            List<JsonNode> items = new ArrayList<>();
+            if (o.forEach() == null) {
+                items.add(null);
+            } else {
+                JsonNode arr = References.resolve(o.forEach(), values, null);
+                if (arr == null || !arr.isArray()) {
+                    err.add("observe " + o.name() + ": " + o.forEach() + "이(가) 입력에 없거나 배열이 아니다");
+                    continue;
+                }
+                arr.forEach(items::add);
+            }
+            for (JsonNode item : items) {
+                out.add(new Read(o.name(), fillPath(o.path(), "observe " + o.name(), values, item, err), o.rowsAt(), o.single(), perInput));
+            }
+        }
+        if (out.size() > MAX_CALLS) {
+            err.add("관측 요청이 " + MAX_CALLS + "건을 넘는다: " + out.size());
+        }
+        return err.isEmpty() ? new ParseResult<>(List.copyOf(out), List.of()) : new ParseResult<>(null, List.copyOf(err));
     }
 
     /** 모든 단계를 입력값으로 펼친다. 입력에 없는 이름을 가리키면 오류다. */
@@ -408,7 +475,7 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
                 }
                 namesInBody(s.body(), values, item, false, names);
                 names.removeAll(choices);
-                out.add(new Call(s.name(), s.feature(), s.method(), fillPath(s, values, item, err),
+                out.add(new Call(s.name(), s.feature(), s.method(), fillPath(s.path(), s.name(), values, item, err),
                         fill(s.body(), values, item, s.name(), err), s.accept(), headers, save, names));
             }
         }
@@ -477,18 +544,18 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
         }
     }
 
-    private static String fillPath(Step s, JsonNode values, JsonNode item, List<String> err) {
-        Matcher m = PLACEHOLDER.matcher(s.path());
+    private static String fillPath(String path, String at, JsonNode values, JsonNode item, List<String> err) {
+        Matcher m = PLACEHOLDER.matcher(path);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             if (m.group(1).startsWith(SAVED + ".")) {
                 // 값은 실행 중에 앞 단계의 응답으로 채운다. 열쇠만 지금 입력값으로 정한다.
-                m.appendReplacement(sb, Matcher.quoteReplacement("{" + savedName(m.group(1), values, item, s.name(), err) + "}"));
+                m.appendReplacement(sb, Matcher.quoteReplacement("{" + savedName(m.group(1), values, item, at, err) + "}"));
                 continue;
             }
             JsonNode v = References.resolve("$" + m.group(1), values, item);
             if (v == null || !v.isValueNode() || v.isNull()) {
-                err.add(s.name() + ": 경로의 {" + m.group(1) + "}에 넣을 값이 입력에 없다");
+                err.add(at + ": 경로의 {" + m.group(1) + "}에 넣을 값이 입력에 없다");
                 continue;
             }
             m.appendReplacement(sb, Matcher.quoteReplacement(
@@ -540,13 +607,13 @@ public record Adapter(String profile, String artifact, String featuresPath, Stri
     }
 
     /**
-     * 자리표시를 채우지 않고 그대로 보내는 주소(관측, 준비 확인, 초기화, 기능 묻기). 단계 주소만 입력과 저장한 값으로 채운다.
+     * 자리표시를 채우지 않고 그대로 보내는 주소(준비 확인, 초기화, 기능 묻기). 단계와 관측의 주소만 입력과 저장한 값으로 채운다.
      * 여기에 {id} 같은 자리표시가 있으면 형식 검사는 지나도 실행할 때 주소가 깨지므로 미리 막는다.
      */
     private static String fixedPath(JsonNode n, String field, String at, List<String> err) {
         String p = path(n, field, at, err);
         if (p != null && PATH.matcher(p).matches() && PLACEHOLDER.matcher(p).find()) {
-            err.add(at + field + ": 이 주소에는 자리표시({...})를 쓸 수 없다. 채우지 않고 그대로 보낸다. 목록을 돌려주는 고정 주소(예 /api/orders)를 쓴다");
+            err.add(at + field + ": 이 주소에는 자리표시({...})를 쓸 수 없다. 채우지 않고 그대로 보낸다. 고정 주소(예 /api/orders)를 쓴다");
         }
         return p;
     }
