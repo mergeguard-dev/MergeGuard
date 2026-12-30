@@ -62,6 +62,8 @@ export interface MergeGuardApi {
    * 판정은 바뀌지 않는다. rule을 빼면 첫 위반 (API v1.15)
    */
   explainRun?(runId: string, rule?: string, subjectId?: string): Promise<Analysis>
+  /** 연결한 AI에게 위반을 고칠 코드를 묻는다. 수정안은 제안으로만 붙고, 채택과 재검증은 사람이 한다. 없으면 예전 서버다 */
+  fixRun?(runId: string, rule?: string, subjectId?: string): Promise<Analysis>
   getRules(id: string): Promise<RuleSet | null>
   /** pending은 내린 결정의 취소다. 초안으로 돌아가 판정에서 빠진다 (API v1.10) */
   decideRule(id: string, ruleId: string, decision: 'adopted' | 'rejected' | 'pending', note?: string): Promise<RuleSet>

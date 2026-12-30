@@ -38,6 +38,39 @@ function AskCause({ run, ai, again, onDone }: { run: RunDetail; ai: AiStatus; ag
   )
 }
 
+/**
+ * 연결한 AI에게 이 위반을 고칠 코드를 묻는 버튼. 누른 때에만 AI를 부른다.
+ * 받은 수정안은 제안으로만 붙는다. 사람이 변경을 읽고 채택해야 브랜치가 생기고, 그 뒤에 같은 입력으로 다시 점검할 수 있다.
+ */
+function AskFix({ run, ai, again, onDone }: { run: RunDetail; ai: AiStatus; again?: boolean; onDone: (a: Analysis) => void }) {
+  const api = useApi()
+  const [err, setErr] = useState<Error | null>(null)
+  if (!api.fixRun || !ai.connected) return null
+  const local = ai.provider === 'local'
+  const name = ai.title ?? serviceName(ai.provider ?? '')
+  const ask = async () => {
+    setErr(null)
+    await api.fixRun!(run.runId).then(onDone, setErr)
+  }
+  return (
+    <div className="ask-cause">
+      <p>
+        <ActionButton run={ask} busyLabel={local ? 'AI가 고치는 중… 이 PC의 모델은 몇 분 걸릴 수 있습니다' : 'AI가 고치는 중…'} className={again ? 'btn btn-sm' : 'btn btn-primary'}>
+          {again ? 'AI에게 수정안 다시 받기' : 'AI에게 수정안 받기'}
+        </ActionButton>
+      </p>
+      <p className="hint">
+        누르면 원인을 물을 때 보내는 것(두 브랜치의 변경, 승인한 규칙, 이 점검의 입력, 네 버전의 실행 기록)에 더해 두 브랜치가 바꾼 소스 파일의 합친 내용과 위의 원인 설명을 {name}에 보냅니다.{' '}
+        {local
+          ? '이 PC에서 도는 모델이라 밖으로 나가지 않습니다.'
+          : '비밀번호나 키로 보이는 값은 가리고 보내지만 모두 찾아내지는 못합니다. 점검 입력과 실행 기록에 든 이름이나 연락처 같은 값은 가리지 않고 그대로 갑니다.'}
+        {!again && ' 받은 수정안은 제안일 뿐입니다. 변경을 읽고 채택해야 새 브랜치가 생기고, 그 브랜치를 같은 입력으로 다시 점검한 결과로만 고쳐졌는지 말합니다.'}
+      </p>
+      {err && <ErrorBox error={err} title="수정안을 받지 못했습니다" />}
+    </div>
+  )
+}
+
 /** 결과 화면에서 이 점검에 대해 Claude가 한 일. 기록이 있는 것만 보여 준다. */
 export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analysis | null) => void }) {
   const api = useApi()
@@ -167,15 +200,22 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
             {fixes.map((p) => (
               <ProposalCard key={p.id} analysis={a} p={p} onChange={setChanged} />
             ))}
+            {connected && violated && <AskFix run={run} ai={connected} again onDone={setChanged} />}
           </li>
         )}
       </ol>
+      {connected && violated && api.fixRun && fixes.length === 0 && explanations.some((p) => !p.supersededBy && p.decision.status !== 'rejected') && (
+        <div className="handoff">
+          <p>수정안은 아직 없습니다. 연결한 AI에게 바로 받을 수 있습니다.</p>
+          <AskFix run={run} ai={connected} onDone={setChanged} />
+        </div>
+      )}
       {needs && connected && api.explainRun ? (
         <div className="handoff">
           <p>원인 설명은 아직 없습니다. 연결한 AI에게 바로 물을 수 있습니다.</p>
           <AskCause run={run} ai={connected} onDone={setChanged} />
           <Fold title="Claude Code에서 이어서 맡기기" hint="수정안까지">
-            <p>수정안은 Claude Code에서 받을 수 있습니다.</p>
+            <p>{api.fixRun ? '원인을 받은 뒤에는 이 화면에서 수정안도 받을 수 있습니다. Claude Code에 한 번에 맡길 수도 있습니다.' : '수정안은 Claude Code에서 받을 수 있습니다.'}</p>
             <CommandLine text={`/mergeguard:check ${a.id}`} />
           </Fold>
         </div>
@@ -194,10 +234,10 @@ export function AiSection({ run, onLoad }: { run: RunDetail; onLoad?: (a: Analys
       )}
       <p className="hint">
         {askedOnly
-          ? `시험 상황은 사람이 골랐고, 원인 설명은 ${engineName(a)}가 썼습니다. 규칙 위반 판정은 AI가 아니라 실행 결과로 합니다.`
+          ? `시험 상황은 사람이 골랐고, 원인 설명${fixes.length > 0 ? '과 수정안' : ''}은 ${engineName(a)}가 썼습니다. 규칙 위반 판정은 AI가 아니라 실행 결과로 합니다.`
           : a.engine?.tool === 'mergeguard'
           ? explanations.length > 0
-            ? `시험 상황은 ${engineName(a)}가 AI 없이 만들었고, 원인 설명만 AI가 썼습니다. 규칙 위반 판정은 실행 결과로 합니다.`
+            ? `시험 상황은 ${engineName(a)}가 AI 없이 만들었고, 원인 설명${fixes.length > 0 ? '과 수정안' : ''}만 AI가 썼습니다. 규칙 위반 판정은 실행 결과로 합니다.`
             : `${engineName(a)}가 AI 없이 만들었습니다. 규칙 위반 판정은 실행 결과로 합니다.`
           : `${engineName(a)}가 작성했습니다. 규칙 위반 판정은 AI가 아니라 실행 결과로 합니다.`}
       </p>
