@@ -17,6 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  *                      [--fixed <수정 브랜치>] [--parent <원래 실행 ID>]
  *                      [--isolation docker|process] [--image <이미지>] [--runs <기록 폴더>]
  *                      [--adapter <연결 파일> --rules <승인된 규칙>]  (직접 등록한 프로젝트)
+ *                      [--build-cache <폴더>]  (같은 커밋을 이미 빌드해 둔 것이 이 폴더에 있으면 다시 빌드하지 않는다. 입력 여러 개를 한 번에 점검할 때)
+ *                      [--pin-a <커밋> --pin-b <커밋> [--pin-fixed <커밋>]]  (브랜치 이름 대신 이 커밋으로 실행한다)
  *   mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
  *   mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
  *                      [--isolation docker|process] [--image <이미지>]   (연결 시험: 브랜치 하나만 띄워 요청과 관측 확인)
@@ -96,11 +98,13 @@ public final class Main {
                         return;
                     }
                 }
+                // --pin-*과 --build-cache는 입력 여러 개를 한 번에 점검할 때 서버가 준다. 모든 입력을 같은 커밋에서 돌리고 빌드를 한 번만 하려는 것이다
                 req = new FourVersionRunner.Request(Path.of(opt.get("repo")), opt.get("a"), opt.get("b"),
-                        opt.get("fixed"), null, null, null, Path.of(opt.get("input")),
+                        opt.get("fixed"), opt.get("pin-a"), opt.get("pin-b"), opt.containsKey("fixed") ? opt.get("pin-fixed") : null,
+                        Path.of(opt.get("input")),
                         opt.getOrDefault("isolation", "docker"), opt.getOrDefault("image", DEFAULT_IMAGE), runs,
                         opt.get("parent"), opt.containsKey("fixed") ? "fixed-recheck" : "run",
-                        path(opt.get("adapter")), path(opt.get("rules")));
+                        path(opt.get("adapter")), path(opt.get("rules")), path(opt.get("build-cache")));
             }
             case "replay" -> {
                 if (positional.size() != 1) {
@@ -180,6 +184,7 @@ public final class Main {
                                    [--fixed <수정 브랜치>] [--parent <원래 실행 ID>]
                                    [--isolation docker|process] [--image <이미지>] [--runs <기록 폴더>]
                                    [--adapter <연결 파일> --rules <승인된 규칙>]
+                                   [--build-cache <폴더>] [--pin-a <커밋> --pin-b <커밋> [--pin-fixed <커밋>]]
                 mergeguard-run replay <실행 ID> [--runs <기록 폴더>]
                 mergeguard-run try --repo <저장소> --ref <브랜치> --input <입력.json> --adapter <연결 파일>
                                    [--isolation docker|process] [--image <이미지>]

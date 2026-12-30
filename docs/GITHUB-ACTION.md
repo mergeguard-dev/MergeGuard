@@ -21,6 +21,7 @@ mergeguard export my-shop ~/work/my-shop  # 다른 폴더에 쓴다 (화면에�
 ```
 
 - `mergeguard/adapter.json`과 `mergeguard/rules.json`을 쓴다. 규칙은 **승인한 것만** 들어가고, 승인을 기다리는 초안은 빠진다.
+- 프로젝트에 저장해 둔 상황(늘 돌릴 입력)이 있으면 `mergeguard/inputs/<이름>.json`으로 함께 쓴다. Action은 이 폴더의 입력을 모두 돌린다.
 - `--workflow`를 주면 `.github/workflows/mergeguard.yml` 예시도 만든다. 이미 있으면 건드리지 않는다.
 - 저장소에 같은 이름의 파일이 있고 내용이 다르면 아무것도 쓰지 않는다. 덮어쓰려면 `--force`를 준다.
 - 연결 파일이 뼈대이거나 아직 승인하지 않은 AI 초안이면, 또는 승인한 규칙이 없으면 내보내지 않고 이유를 말한다.
@@ -166,6 +167,7 @@ jobs:
 | `rules` | 저장소의 `mergeguard/rules.json` | 규칙 파일 경로. `mergeguard export`로 만들 수 있다 |
 | `rules-from` | `base` | `base`면 PR에서 대상 브랜치의 규칙 파일을 쓴다. `checkout`이면 체크아웃된 파일을 쓴다 |
 | `input` | 연결 파일의 `exampleInput` | 입력 파일 경로 |
+| `inputs-dir` | `mergeguard/inputs`에 입력이 있으면 그 폴더 | 입력 폴더. 그 안의 `.json`을 한 번에 모두 돌리고 하나라도 위반이면 실패한다. `input`과 함께 쓰지 않는다 |
 | `fixed` | 없음 | 고친 브랜치. 주면 위반이 사라졌는지도 본다 |
 | `fail-on-violation` | `true` | 위반이나 Git 충돌이면 단계를 실패로 끝낸다 |
 | `fail-on-inconclusive` | 비움 | 점검을 끝내지 못했을 때(판정 보류, 오류). 비워 두면 실패로 끝낸다(망가진 점검이 통과처럼 보이지 않게). 다만 "이 PR에는 해당 없음"(`not-applicable`)이면 경고만 남긴다. `true`면 그때도 실패한다(연결 파일의 `whenFile`, `whenText` 오타도 단계를 모든 버전에서 건너뛰게 만들므로, 늘 초록으로 보이는 것을 막고 싶을 때). `false`면 언제나 경고만 |
@@ -225,4 +227,4 @@ Action은 자기 저장소의 `VERSION` 파일에 적힌 판의 릴리스 묶음
 
 - 네 버전을 각각 빌드하고 실행하므로 대상 저장소의 빌드 시간의 네 배쯤이 든다.
 - Action이 쓰는 `actions/setup-java`와 `actions/setup-node`는 커밋 ID로 고정해 두었다.
-- 한 번에 입력 하나로 점검한다. 이 입력에서 통과했다고 다른 입력까지 보장하지는 않는다.
+- 입력 폴더(`inputs-dir`, 또는 저장소의 `mergeguard/inputs/`)가 있으면 그 안의 입력을 모두 돌리고, 하나라도 위반이면 실패로 끝낸다. 요약의 표는 위반이 나온 첫 입력의 것이고, 입력별 결과와 전체 결과는 그 아래 점검 출력에 모두 있다. 통과는 넣은 입력에서 문제가 없었다는 뜻이고, 넣지 않은 입력까지 보장하지는 않는다.

@@ -6,6 +6,7 @@ import { href, navigate, useRoute } from './router'
 import { AnalysisScreen } from './screens/AnalysisScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
 import { RunCompare } from './screens/RunCompare'
+import { BatchScreen } from './screens/BatchScreen'
 import { RunDetailScreen } from './screens/RunDetail'
 import { RunList } from './screens/RunList'
 import { RunSetup } from './screens/RunSetup'
@@ -217,6 +218,7 @@ function Shell({ api: injected }: { api?: MergeGuardApi }) {
             {route.name === 'new' && <RunSetup params={route.params} />}
             {route.name === 'compare' && <RunCompare key={route.runId} runId={route.runId} />}
             {route.name === 'detail' && <RunDetailScreen key={route.runId} runId={route.runId} params={route.params} />}
+            {route.name === 'batch' && <BatchScreen key={route.id} id={route.id} />}
             {route.name === 'pair' && <PairScreen params={route.params} />}
             {route.name === 'analysis' && <AnalysisScreen key={route.id} id={route.id} without={route.params.get('without')} />}
             {route.name === 'project' && <ProjectScreen key={route.id} id={route.id} />}

@@ -888,3 +888,15 @@ table.data td { font-family: var(--mono); }
 .rule-form > .rule-ai, .rule-form > .rule-ai-result { grid-column: 1 / -1; font-weight: 400; align-items: flex-start; }
 .ask-cause { display: flex; flex-direction: column; gap: var(--s2); }
 .ask-cause p { margin: 0; }
+
+/* 묶음 점검(입력 여러 개를 한 번에) */
+.batch-branches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.batch-verdict { display: flex; flex-direction: column; gap: var(--s3); }
+.batch-verdict .stat-row { max-width: 640px; }
+.batch-table td:first-child { width: 4em; font-variant-numeric: tabular-nums; }
+.basket { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3); }
+.basket-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.basket-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.basket-list .basket-what { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
+.basket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.run-extras { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); font-size: var(--fs-sm); color: var(--ink-2); }
