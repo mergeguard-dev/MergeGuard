@@ -1,0 +1,195 @@
+# 윈도우에서 권한을 줄인 리눅스 컨테이너(Docker 격리)로 예제 점검을 끝까지 돌려 본다.
+# windows.yml은 프로세스 격리로 돈다. GitHub 윈도우 러너에 처음부터 있는 Docker는 윈도우 컨테이너만 되기 때문이다.
+# 여기서는 러너에 Rancher Desktop(Apache-2.0, 엔진은 moby, WSL 2)을 깔아 리눅스 컨테이너를 켜고, 기본 격리(docker)로 서버를 켠 뒤
+# AI 없이 화면이 부르는 API 그대로 저장소 받기부터 점검까지 간다(tools/e2e-noai.sh). VIOLATION이어야 통과다.
+# 점검 중에 뜬 컨테이너가 root가 아닌 계정, 권한 모두 빼기, no-new-privileges로 떴는지도 본다(tools/e2e/watch-containers.sh).
+#
+# 알아 둘 것
+# - Docker Desktop은 쓰지 않는다. 설치할 때 Docker 구독 약관에 동의해야 해서다. Rancher Desktop은 Apache-2.0이고 따로 동의할 약관이 없다.
+#   설치 파일은 판을 고정하고 sha256을 확인한다. 판을 올릴 때는 주소와 해시를 함께 바꾼다.
+# - 사용자의 윈도우 PC에서는 Docker Desktop이든 Rancher Desktop이든 docker 명령이 리눅스 컨테이너를 띄우면 된다. 이 검사는 그 가운데 하나로 확인한다.
+# - 러너의 WSL 2는 켜질 때 멈출 수 있다(actions/runner-images#14938). 그래서 단계와 작업에 시간 제한을 둔다.
+#   이 작업은 러너 사정으로 실패할 수 있으므로 PR을 막는 필수 검사로 두지 않는다.
+name: windows-docker
+
+on:
+  pull_request:
+    paths:
+      - "runner/src/main/java/mergeguard/runner/Isolation.java"
+      - "tools/e2e/watch-containers.sh"
+      - ".github/workflows/windows-docker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: 묶음 만들기
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: packaging/build-dist.sh 0.0.0-win
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundle
+          path: build/dist/
+          retention-days: 1
+
+  windows-docker:
+    name: 윈도우에서 Docker 격리로 점검
+    needs: bundle
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      MERGEGUARD_URL: http://127.0.0.1:18080
+      RANCHER_DESKTOP_URL: "https://github.com/rancher-sandbox/rancher-desktop/releases/download/v1.25.0/Rancher.Desktop.Setup.1.25.0.msi"
+      RANCHER_DESKTOP_SHA256: "8E8A703CAFC101495BFC9AECC515A91F9C781E572C39D93698BFA96655EC21F8"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bundle
+          path: bundle
+
+      # 이 아래 PowerShell 단계는 PowerShell 7(pwsh)로 돈다. 한글이 든 스크립트를 5.1은 잘못 읽는다.
+      - name: Rancher Desktop 깔기 (WSL 2, 리눅스 컨테이너)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          # 러너에 처음부터 있는 엔진은 윈도우 컨테이너용이고 같은 이름의 파이프를 쓴다. 끈다.
+          Stop-Service docker -ErrorAction SilentlyContinue
+          # Rancher Desktop은 WSL이 먼저 깔려 있어야 한다.
+          wsl --version
+          if ($LASTEXITCODE -ne 0) {
+            wsl --install --no-distribution
+            wsl --version
+            if ($LASTEXITCODE -ne 0) { throw 'WSL을 깔지 못했습니다' }
+          }
+          wsl --update
+          $ProgressPreference = 'SilentlyContinue'
+          $installer = "$env:RUNNER_TEMP\RancherDesktop.msi"
+          Invoke-WebRequest $env:RANCHER_DESKTOP_URL -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne $env:RANCHER_DESKTOP_SHA256) { throw "Rancher Desktop 설치 파일의 sha256이 다릅니다: $hash" }
+          $log = "$env:RUNNER_TEMP\rancher-install.log"
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$installer`"", '/qn', '/norestart', 'WSLINSTALLED=1', '/l*v', "`"$log`""
+          # 3010은 "깔았고 다시 켜면 마무리된다"는 뜻이다. 이 러너에서는 다시 켜지 않고 그대로 쓴다.
+          if ($install.ExitCode -notin 0, 3010) {
+            Get-Content $log -Tail 80
+            throw "Rancher Desktop 설치가 $($install.ExitCode)로 끝났습니다"
+          }
+          $rdctl = Get-ChildItem "$env:ProgramFiles\Rancher Desktop" -Recurse -Filter rdctl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $rdctl) { throw 'rdctl.exe를 찾지 못했습니다' }
+          $bin = $rdctl.DirectoryName
+          if (-not (Test-Path "$bin\docker.exe")) { throw "docker.exe가 $bin 에 없습니다" }
+          Write-Host "Rancher Desktop의 명령 폴더: $bin"
+          # 이 폴더의 docker.exe가 러너에 원래 있던 것보다 먼저 잡히게 한다.
+          $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "RD_BIN=$bin" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Rancher Desktop 켜고 리눅스 엔진 기다리기
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $docker = "$env:RD_BIN\docker.exe"
+          $start = Get-Date
+          # 창 없이, 묻는 창 없이, 쿠버네티스 없이 moby 엔진만 켠다.
+          # (--application.path-management-strategy는 윈도우에 없는 옵션이라 주지 않는다. 주면 rdctl이 켜지 않고 끝난다.)
+          & "$env:RD_BIN\rdctl.exe" start --container-engine.name=moby --kubernetes.enabled=false --application.start-in-background --no-modal-dialogs
+          # 켜라는 명령이 거절되면 엔진을 기다리지 않고 바로 실패한다.
+          if ($LASTEXITCODE -ne 0) { throw "rdctl start가 $LASTEXITCODE 로 끝났습니다" }
+          while (((Get-Date) - $start).TotalMinutes -lt 10) {
+            # docker info가 멈춰도 이 단계가 끝나도록 따로 띄워 20초만 기다린다
+            $job = Start-Job -ArgumentList $docker -ScriptBlock { param($d) & $d info --format '{{.OSType}} {{.ServerVersion}}' 2>$null }
+            $engine = if (Wait-Job $job -Timeout 20) { Receive-Job $job } else { Stop-Job $job; '' }
+            Remove-Job $job -Force
+            if ("$engine" -like 'linux*') {
+              Write-Host "리눅스 엔진: $engine ($([int]((Get-Date) - $start).TotalSeconds)초)"
+              "### 윈도우의 Docker 엔진(Rancher Desktop, moby): $engine" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+              exit 0
+            }
+            Start-Sleep -Seconds 5
+          }
+          Get-ChildItem "$env:LOCALAPPDATA\rancher-desktop\logs" -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+          throw 'Rancher Desktop이 10분 안에 리눅스 엔진을 켜지 못했습니다(러너 사정일 수 있습니다. 다시 돌려 보세요)'
+
+      - name: 설치 폴더와 작업 폴더 정하기
+        shell: bash
+        run: |
+          echo "MERGEGUARD_HOME=$RUNNER_TEMP\\mg-home" >> "$GITHUB_ENV"
+          echo "MERGEGUARD_PREFIX=$RUNNER_TEMP\\mg" >> "$GITHUB_ENV"
+      # 윈도우 PowerShell 5.1은 BOM 없는 스크립트의 한글을 깨뜨리므로 이 단계 안의 글은 영문으로만 쓴다.
+      - name: 설치 (윈도우에 기본으로 있는 PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\install.ps1 -From bundle\mergeguard-0.0.0-win.tar.gz -NoPath
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "$env:MERGEGUARD_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: 예제 저장소 만들기
+        shell: bash
+        run: lab/build-stockroom-lab.sh "$RUNNER_TEMP/stockroom"
+
+      - name: 서버 켜기 (옵션 없이, 기본인 Docker 격리)
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\server.log"
+          Start-Process -FilePath cmd.exe -ArgumentList '/c', "mergeguard start --server.port=18080 --no-open > `"$log`" 2>&1 < NUL" -WindowStyle Hidden
+          $sys = $null
+          foreach ($i in 1..60) { try { $sys = Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system"; break } catch { Start-Sleep -Seconds 2 } }
+          if (-not $sys) { Get-Content $log -Tail 40 -Encoding UTF8; throw '서버가 켜지지 않았습니다' }
+          Write-Host "서버: version=$($sys.version) isolation=$($sys.isolation) isolationAsked=$($sys.isolationAsked)"
+          if ($sys.isolation -ne 'docker') { throw "격리가 docker가 아닙니다: $($sys.isolation)" }
+          $d = Invoke-RestMethod -Uri "$env:MERGEGUARD_URL/api/system/docker"
+          Write-Host "서버가 본 Docker: $($d | ConvertTo-Json -Compress)"
+
+      # 화면이 부르는 API 그대로: 저장소 받기, 연결 파일 저장, 연결 시험, 규칙 넣고 승인, 두 브랜치 점검.
+      - name: AI 없이 처음부터 점검까지 (Docker 격리)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global url."file:///$(cygpath -m "$RUNNER_TEMP/stockroom")".insteadOf "https://github.com/mergeguard-lab/stockroom"
+          tools/e2e/watch-containers.sh "$RUNNER_TEMP/containers.txt" &
+          watcher=$!
+          code=0
+          E2E_RUN_JSON="$RUNNER_TEMP/run.json" tools/e2e-noai.sh "$MERGEGUARD_URL" https://github.com/mergeguard-lab/stockroom \
+            lab/stockroom-src/mergeguard/adapter.json lab/stockroom-src/mergeguard/rules.json \
+            main feature/cancel-order feature/deferred-stock VIOLATION || code=$?
+          kill "$watcher" 2>/dev/null || true
+          [ "$code" = 0 ] || exit "$code"
+          iso="$(jq -r .record.environment.isolation "$RUNNER_TEMP/run.json" | tr -d '\r')"
+          echo "점검 기록의 격리: $iso"
+          [ "$iso" = docker ] || { echo "::error::점검이 Docker 격리로 돌지 않았습니다: $iso"; exit 1; }
+          {
+            echo "### 윈도우에서 Docker 격리로 점검: VIOLATION (기대한 결과)"
+            echo
+            echo "- 격리: $iso, 이미지: $(jq -r .record.environment.id "$RUNNER_TEMP/run.json" | tr -d '\r')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: 점검 중에 뜬 컨테이너의 권한
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools/e2e/watch-containers.sh --check "$RUNNER_TEMP/containers.txt"
+          { echo; echo '```'; cat "$RUNNER_TEMP/containers.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 서버 로그
+        if: always()
+        shell: bash
+        run: |
+          echo "::group::서버 로그 (끝 200줄)"; tail -200 "$RUNNER_TEMP/server.log" || true; echo "::endgroup::"
+          docker version || true
