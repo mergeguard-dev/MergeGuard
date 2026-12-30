@@ -248,6 +248,7 @@ The repository needs two files: `mergeguard/adapter.json` (the requests to send 
 - If a rule breaks only in the merged result, the check fails and the PR gets a comment with the four versions and the violated rules.
 - The rules come from the base branch, so a PR cannot loosen its own rules to pass.
 - A rule file that was reviewed and merged counts as approved. Nobody has to click in CI.
+- With a merge queue, add `merge_group` to the triggers: the PR is checked against the PRs ahead of it in the queue. Checking against other open PRs is an optional extra job. Both from the release after 0.15.0; see the guide.
 - Run it on `pull_request`. The action refuses to run on `pull_request_target`, because it builds and runs the PR's code.
 - Pin a release tag such as `@v0.15.0`. A moving `@v0` tag follows the newest 0.x release, starting with 0.11.1. `@main` works too, but it runs the action steps from `main` with the latest released bundle, not the tip of `main`. Use `version: source` to build from source.
 

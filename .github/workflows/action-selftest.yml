@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "action.yml"
+      - "open-prs/**"
       - "packaging/**"
       # 요약의 판정, 확인 필요, 확인한 거절을 정하는 코드. 소스에서 빌드한 것으로 돌므로 여기가 바뀌면 다시 본다
       - "backend/src/main/**"
@@ -36,6 +37,8 @@ jobs:
         with:
           persist-credentials: false
       - run: packaging/action/summary-test.sh
+      - run: packaging/action/merge-queue-test.sh
+      - run: packaging/action/open-prs-test.sh
 
   selftest:
     name: 예제 저장소 점검 (${{ matrix.install }})

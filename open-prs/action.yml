@@ -1,0 +1,42 @@
+name: MergeGuard open pull requests
+description: "Lists other open pull requests on the same base branch, to check this pull request against each of them with MergeGuard"
+branding:
+  icon: git-pull-request
+  color: blue
+
+# 이 액션은 목록만 만든다. 점검은 이 목록을 matrix로 받은 job에서 mergeguard-dev/MergeGuard가 한다.
+# 같은 저장소의 브랜치에서 온 PR만 넣는다. 포크에서 온 PR의 코드는 이 PR의 job에서 빌드하거나 실행하지 않는다.
+
+inputs:
+  limit:
+    description: Most pull requests to list, most recently updated first. 1 to 20
+    default: "5"
+  include-drafts:
+    description: Whether to list draft pull requests too
+    default: "false"
+  token:
+    description: Token used to list pull requests. Needs the pull-requests read permission
+    default: ${{ github.token }}
+
+outputs:
+  branches:
+    description: JSON array of the other pull requests' branch names, for a matrix. [] when there are none or the event is not pull_request
+    value: ${{ steps.list.outputs.branches }}
+  count:
+    description: Number of branches in the list
+    value: ${{ steps.list.outputs.count }}
+  skipped-forks:
+    description: Number of open pull requests on the same base branch left out because they come from forks
+    value: ${{ steps.list.outputs.skipped-forks }}
+
+runs:
+  using: composite
+  steps:
+    - name: List open pull requests on the same base branch
+      id: list
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        LIMIT: ${{ inputs.limit }}
+        DRAFTS: ${{ inputs.include-drafts }}
+      run: bash "$GITHUB_ACTION_PATH/../packaging/action/open-prs.sh"

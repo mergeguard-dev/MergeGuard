@@ -89,7 +89,7 @@ runs:
         B: ${{ inputs.branch-b }}
       run: |
         set -euo pipefail
-        PR=""
+        PR=""; BASE=""; MQ_PR=""; MQ_BASE_SHA=""; MQ_HEAD_SHA=""
         # pull_request_target 은 받지 않는다. 그 트리거는 쓰기 토큰과 비밀 값이 있는 채로 돌기 때문에,
         # 거기서 PR의 코드를 빌드하고 실행하면 포크에서 온 코드가 그 권한을 쓸 수 있다.
         if [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
@@ -98,18 +98,42 @@ runs:
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           PR="$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")"
           HEAD_REPO="$(jq -r '.pull_request.head.repo.full_name // ""' "$GITHUB_EVENT_PATH")"
+          # 규칙 파일은 branch-b가 아니라 이 PR이 합쳐질 브랜치에서 읽는다. branch-b에 다른 열린 PR의 브랜치를 줘도 그 PR이 규칙을 느슨하게 할 수 없다.
+          BASE="$GITHUB_BASE_REF"
           B="${B:-$GITHUB_BASE_REF}"
           if [ -z "$A" ]; then
             # 포크에서 온 PR은 그 브랜치가 이 저장소에 없다. refs/pull/<번호>/head 를 pr-<번호> 라는 이름으로 받아 쓴다.
             if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$GITHUB_HEAD_REF" != "$B" ]; then A="$GITHUB_HEAD_REF"; else A="pr-$PR"; fi
           fi
         fi
-        if [ -z "$A" ] || [ -z "$B" ]; then
-          echo "::error::Set branch-a and branch-b. They can be left out only on pull_request"; exit 1
+        # 병합 큐: 큐는 이 PR을 "앞에 줄 선 것까지 합친 대상 브랜치(base_sha)"에 합쳐 본다.
+        # 그래서 PR의 커밋과 base_sha를 두 브랜치로 놓고 점검한다. 앞서 줄 선 다른 PR과 합쳐야만 깨지는 경우가 여기서 잡힌다.
+        if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+          BASE="$(jq -r '.merge_group.base_ref // ""' "$GITHUB_EVENT_PATH")"; BASE="${BASE#refs/heads/}"
+          HEAD_REF="$(jq -r '.merge_group.head_ref // ""' "$GITHUB_EVENT_PATH")"
+          if [ -z "$A" ] && [ -z "$B" ]; then
+            # head_ref 는 refs/heads/gh-readonly-queue/<대상 브랜치>/pr-<번호>-<커밋> 꼴이다
+            MQ_PR="$(printf '%s\n' "$HEAD_REF" | sed -nE 's#^.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')"
+            MQ_BASE_SHA="$(jq -r '.merge_group.base_sha // ""' "$GITHUB_EVENT_PATH")"
+            MQ_HEAD_SHA="$(jq -r '.merge_group.head_sha // ""' "$GITHUB_EVENT_PATH")"
+            if [ -z "$MQ_PR" ] || ! [[ "$MQ_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! [[ "$MQ_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Could not read the pull request and commits of this merge group ($HEAD_REF). Set branch-a and branch-b"; exit 1
+            fi
+            A="pr-$MQ_PR"; B="queue-ahead-$MQ_PR"
+          fi
         fi
-        echo "a=$A" >> "$GITHUB_OUTPUT"
-        echo "b=$B" >> "$GITHUB_OUTPUT"
-        echo "pr=$PR" >> "$GITHUB_OUTPUT"
+        if [ -z "$A" ] || [ -z "$B" ]; then
+          echo "::error::Set branch-a and branch-b. They can be left out only on pull_request and merge_group"; exit 1
+        fi
+        {
+          echo "a=$A"
+          echo "b=$B"
+          echo "pr=$PR"
+          echo "base=$BASE"
+          echo "mq-pr=$MQ_PR"
+          echo "mq-base-sha=$MQ_BASE_SHA"
+          echo "mq-head-sha=$MQ_HEAD_SHA"
+        } >> "$GITHUB_OUTPUT"
 
     - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
       with:
@@ -162,8 +186,26 @@ runs:
       env:
         REFS: ${{ steps.refs.outputs.a }} ${{ steps.refs.outputs.b }} ${{ inputs.fixed }}
         PR: ${{ steps.refs.outputs.pr }}
+        BASE: ${{ steps.refs.outputs.base }}
+        MQ_PR: ${{ steps.refs.outputs.mq-pr }}
+        MQ_BASE_SHA: ${{ steps.refs.outputs.mq-base-sha }}
+        MQ_HEAD_SHA: ${{ steps.refs.outputs.mq-head-sha }}
       run: |
         set -euo pipefail
+        if [ -n "$MQ_PR" ]; then
+          git cat-file -e "$MQ_BASE_SHA^{commit}" 2>/dev/null || git fetch -q origin "$MQ_BASE_SHA" \
+            || { echo "::error::Could not fetch the merge group's base commit $MQ_BASE_SHA. Check that actions/checkout ran with fetch-depth: 0"; exit 1; }
+          git branch -qf "queue-ahead-$MQ_PR" "$MQ_BASE_SHA"
+          # 큐가 merge 커밋으로 합쳤으면 두 번째 부모가 PR의 커밋이다. squash나 rebase로 합치는 큐면 PR의 커밋을 따로 받는다.
+          read -r -a PARENTS <<< "$(git rev-list --parents -n 1 "$MQ_HEAD_SHA")"
+          if [ "${#PARENTS[@]}" -eq 3 ] && [ "${PARENTS[1]}" = "$MQ_BASE_SHA" ]; then
+            git branch -qf "pr-$MQ_PR" "${PARENTS[2]}"
+          else
+            git fetch -q origin "+refs/pull/$MQ_PR/head:refs/heads/pr-$MQ_PR" \
+              || { echo "::error::Could not fetch the commits of pull request $MQ_PR"; exit 1; }
+          fi
+          echo "Merge queue: checking pull request $MQ_PR ($(git rev-parse --short "pr-$MQ_PR")) against what is ahead of it in the queue ($(git rev-parse --short "$MQ_BASE_SHA"))"
+        fi
         # PR 체크아웃은 로컬 브랜치가 없다. 원격 브랜치가 있으면 같은 이름의 로컬 브랜치를 만든다.
         for ref in $REFS; do
           if git show-ref --verify --quiet "refs/heads/$ref"; then continue; fi
@@ -178,6 +220,11 @@ runs:
             echo "::error::Branch not found: $ref. Check the name, and that actions/checkout ran with fetch-depth: 0"; exit 1
           fi
         done
+        # 규칙 파일을 읽을 대상 브랜치. 점검하는 두 브랜치와 다를 수 있다. 없으면 다음 단계가 이 PR의 규칙 파일을 쓰고 알린다.
+        if [ -n "$BASE" ] && ! git show-ref --verify --quiet "refs/heads/$BASE"; then
+          git fetch -q origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" 2>/dev/null || true
+          if git show-ref --verify --quiet "refs/remotes/origin/$BASE"; then git branch -q "$BASE" "origin/$BASE"; fi
+        fi
 
     - name: Start the server
       shell: bash
@@ -205,8 +252,7 @@ runs:
         ADAPTER: ${{ inputs.adapter }}
         RULES: ${{ inputs.rules }}
         RULES_FROM: ${{ inputs.rules-from }}
-        B: ${{ steps.refs.outputs.b }}
-        PR: ${{ steps.refs.outputs.pr }}
+        BASE: ${{ steps.refs.outputs.base }}
         LANG_: ${{ inputs.language }}
       run: |
         set -euo pipefail
@@ -227,16 +273,17 @@ runs:
         USE="$ABS"; FROM="checkout"; CHANGED=""
         # PR이 규칙 파일을 느슨하게 바꾸면 그 PR 스스로 점검을 통과할 수 있다. 그래서 PR에서는 합칠 대상 브랜치에 있는 규칙 파일로 점검한다.
         # 대상 브랜치에 아직 규칙 파일이 없으면(규칙을 처음 넣는 PR) 체크아웃된 파일을 쓰고 그 사실을 알린다.
-        if [ -n "$PR" ] && [ "$RULES_FROM" = base ] && [ -n "$ABS" ] && [ "${ABS#"$DIR"/}" != "$ABS" ]; then
+        # 대상 브랜치(BASE)는 pull_request와 merge_group에서만 정해진다. branch-b와 다를 수 있다(다른 열린 PR과 점검할 때).
+        if [ -n "$BASE" ] && [ "$RULES_FROM" = base ] && [ -n "$ABS" ] && [ "${ABS#"$DIR"/}" != "$ABS" ]; then
           REL="${ABS#"$DIR"/}"
-          if git -C "$DIR" cat-file -e "$B:$REL" 2>/dev/null; then
+          if git -C "$DIR" cat-file -e "refs/heads/$BASE:$REL" 2>/dev/null; then
             USE="$RUNNER_TEMP/mergeguard-rules/$NAME"
             mkdir -p "$(dirname "$USE")"
-            git -C "$DIR" show "$B:$REL" > "$USE"
-            FROM="$B@$(git -C "$DIR" rev-parse --short "$B")"
+            git -C "$DIR" show "refs/heads/$BASE:$REL" > "$USE"
+            FROM="$BASE@$(git -C "$DIR" rev-parse --short "refs/heads/$BASE")"
             if [ ! -f "$ABS" ] || ! cmp -s "$ABS" "$USE"; then CHANGED=1; fi
           else
-            echo "::warning::$REL is not on the $B branch yet, so this check uses the rule file from this pull request. Have a person read the rule file before merging"
+            echo "::warning::$REL is not on the $BASE branch yet, so this check uses the rule file from this pull request. Have a person read the rule file before merging"
             FROM="pr"
           fi
         fi

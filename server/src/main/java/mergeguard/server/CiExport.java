@@ -92,6 +92,7 @@ final class CiExport {
                 name: mergeguard
                 on:
                   pull_request:
+                  merge_group:   # 병합 큐를 쓰면 큐에서도 돈다. 앞에 줄 선 PR과 합쳐야만 깨지는 경우를 잡는다. 큐가 없으면 아무 일도 없다
 
                 permissions:
                   contents: read
