@@ -83,7 +83,12 @@ public class AutoSetup {
             refusal (never 404). 2xx is always fine, 5xx always fails the run.
             - "steps[].save": {"orderId": "id"} keeps a value from the JSON response for later steps: {saved.orderId} in a \
             path, "$saved.orderId" in a body. With "saveKey": "$item.ref" the value is kept per item and later read as \
-            {saved.orderId[item]} or "$saved.orderId[item.ref]". Use this when the server generates ids.
+            {saved.orderId[item]} or "$saved.orderId[item.ref]". Use this when the server generates ids. When the id comes \
+            in the Location header instead of the body, use "saveHeader": {"orderId": "Location/last"}.
+            - "steps[].files": for an endpoint that takes a file upload (MultipartFile, @RequestPart): \
+            {"file": {"filename": "rows.csv", "text": "$csv", "type": "text/csv"}}. The key is the part name. The \
+            request is sent as multipart/form-data and the fields of "body" become form fields. Put the file content in \
+            the input as a string.
             - "headers": {"Authorization": "Bearer {saved.token}"} adds a header to every request after the value exists. \
             For an API that needs a login, make the login request the first step and save the token. Use test-only \
             accounts that the code itself creates; never invent real credentials.
