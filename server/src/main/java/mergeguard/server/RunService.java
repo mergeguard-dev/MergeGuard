@@ -608,12 +608,28 @@ public class RunService {
                 ? Duration.between(j.startedAt(), j.finishedAt()).toMillis() : null);
         m.put("outcome", verdict == null || !verdict.path("outcome").isString() ? null : verdict.get("outcome").asString());
         m.put("violationCount", verdict == null ? null : verdict.path("findings").size());
+        // 판정은 통과지만 목록에서 초록색 "문제 없음"으로 보이면 안 되는 두 경우. 표시에만 쓰고 판정(outcome)은 그대로다.
+        m.put("needsReview", needsReview(rec));
+        m.put("untested", Untested.is(rec));
         Optional<AnalysisStore.Link> link = link(j);
         m.put("analysisId", link.map(AnalysisStore.Link::analysisId).orElse(null));
         m.put("proposalId", link.map(AnalysisStore.Link::proposalId).orElse(null));
         // 입력 여러 개를 한 번에 돌린 점검의 한 건이면 그 묶음과 몇 번째 입력인지
         m.put("batch", batchOf.apply(j.runId()));
         return m;
+    }
+
+    /** 통과했지만 합친 결과에서만 팀 테스트가 실패했거나, 브랜치에서 되던 요청이 합친 결과에서만 성공하지 못했는가(사람이 정상으로 확인해 둔 거절은 뺀다) */
+    private static boolean needsReview(JsonNode rec) {
+        if (rec == null || !"PASS".equals(rec.path("verdict").path("outcome").asString(""))) {
+            return false;
+        }
+        for (JsonNode m : rec.path("failedAfterMerge")) {
+            if (m.path("expectedBy").isEmpty()) {
+                return true;
+            }
+        }
+        return Cli.mergedOnlyTestFailure(rec);
     }
 
     /** 점검을 접수할 때 승인하지 않은 규칙 후보. 예제와 이 기록이 없던 때의 점검은 null이다. */
@@ -635,6 +651,7 @@ public class RunService {
         m.put("seed", rec == null ? null : rec.path("environment").get("seed"));
         m.put("logPath", store.root().getFileName() + "/" + j.runId() + "/runner.log");
         m.put("runnerRunId", j.runnerRunId());
+        m.put("untestedSteps", Untested.steps(rec));
         m.put("error", j.error());
         m.put("cancelling", cancelling(j));
         Map<String, String> progress = j.status() == RunStatus.RUNNING ? progress(j) : null;

@@ -654,4 +654,22 @@ class RunApiTest {
         }
         return new Res(r.statusCode(), r.body(), body, node, r.headers());
     }
+
+    @Test
+    void 터미널에서_예제를_입력_없이_점검하면_화면과_같은_공개_예시를_쓴다() throws Exception {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        // 예제는 터미널의 프로젝트 폴더에 없다. 서버에 물어 입력을 정한다.
+        Cli cli = new Cli(Files.createDirectories(TMP.resolve("no-projects")), TMP, "http://127.0.0.1:" + env.getProperty("local.server.port"),
+                new java.io.PrintStream(b, true, java.nio.charset.StandardCharsets.UTF_8));
+        cli.pollMillis = 50;
+        int code = cli.run(new String[] {"check", "notice-lab", "feature/keyword", "feature/department"}, null);
+        String out = b.toString(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(1, code, "가짜 실행기는 늘 위반을 낸다: " + out);
+        assertTrue(out.contains("공개 예시 notice-overlap(으)로 점검합니다"), out);
+        assertFalse(out.contains("쓸 예시 입력이 없습니다"), out);
+        // 서버도 모르는 프로젝트는 전처럼 알린다
+        b.reset();
+        assertEquals(1, cli.run(new String[] {"check", "nope", "a", "b"}, null));
+        assertTrue(b.toString(java.nio.charset.StandardCharsets.UTF_8).contains("등록되지 않은 프로젝트입니다: nope"));
+    }
 }

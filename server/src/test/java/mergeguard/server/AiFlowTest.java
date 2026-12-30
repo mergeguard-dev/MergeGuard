@@ -140,7 +140,18 @@ class AiFlowTest {
             };
             Res run = post("/api/analyses/" + id + "/proposals/" + p.path("id").asString() + "/run", "");
             assertEquals(202, run.status, run.body);
-            finished(run.json.path("runId").asString());
+            JsonNode done = finished(run.json.path("runId").asString());
+            // 판정은 둘 다 통과다. 거절된 쪽만 목록과 상세에 표시가 붙는다.
+            assertEquals("PASS", done.path("outcome").asString(), done.toString());
+            assertEquals(refused, done.path("untested").asBoolean(), done.toString());
+            assertEquals(refused ? 2 : 0, done.path("untestedSteps").size(), done.toString());
+            assertFalse(done.path("needsReview").asBoolean(true), done.toString());
+            for (JsonNode s : get("/api/runs").json) {
+                if (s.path("runId").asString().equals(done.path("runId").asString())) {
+                    assertEquals(refused, s.path("untested").asBoolean(), s.toString());
+                }
+            }
+            assertEquals(refused, tool("get_run", "{\"runId\":\"" + done.path("runId").asString() + "\"}").json().path("untested").asBoolean());
         }
         fake.recordEdit = null;
         Res again = post("/api/analyses", body);
@@ -162,6 +173,28 @@ class AiFlowTest {
         for (int i = 0; i < first.json.path("proposals").size(); i++) {
             assertEquals(first.json.path("proposals").get(i).path("input").path("values"), fresh.json.path("proposals").get(i).path("input").path("values"));
         }
+    }
+
+    @Test
+    void 통과했어도_합친_결과에서만_팀_테스트가_깨졌으면_목록에_확인이_필요하다고_적는다() throws Exception {
+        approveRule();
+        String id = analyzed();
+        tool("propose_inputs", inputs(id, over("c1")));
+        fake.recordEdit = rec -> {
+            rec.putObject("verdict").put("outcome", "PASS").putArray("findings");
+            ObjectNode ex = rec.putObject("executions");
+            for (String v : List.of("BASE", "A", "B", "MERGED")) {
+                ex.putObject(v).put("status", "OK").putObject("teamTests").put("status", v.equals("MERGED") ? "FAILED" : "PASSED").put("tests", 5).put("failed", v.equals("MERGED") ? 2 : 0);
+            }
+        };
+        JsonNode done = finished(tool("start_run", ids(id, "P1")).json().path("runId").asString());
+        assertEquals("PASS", done.path("outcome").asString(), "판정은 그대로다");
+        assertTrue(done.path("needsReview").asBoolean(false), done.toString());
+        assertFalse(done.path("untested").asBoolean(true), done.toString());
+        fake.recordEdit = rec -> rec.putObject("verdict").put("outcome", "PASS").putArray("findings");
+        tool("propose_inputs", inputs(id, over("c2").replace("7000", "7001")));
+        JsonNode plain = finished(tool("start_run", ids(id, "P2")).json().path("runId").asString());
+        assertFalse(plain.path("needsReview").asBoolean(true), plain.toString());
     }
 
     // ------------------------------------------------------------ 등록과 규칙
@@ -192,6 +225,13 @@ class AiFlowTest {
         for (JsonNode p : get("/api/projects").json) {
             if (p.path("id").asString().equals(project)) {
                 assertEquals(s, p.path("suggested"));
+                assertFalse(p.path("ready").asBoolean(true), "승인한 규칙이 없으면 아직 점검할 수 없다");
+            }
+        }
+        approveRule();
+        for (JsonNode p : get("/api/projects").json) {
+            if (p.path("id").asString().equals(project)) {
+                assertTrue(p.path("ready").asBoolean(false), p.toString());
             }
         }
     }

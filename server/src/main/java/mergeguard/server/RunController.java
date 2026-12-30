@@ -104,6 +104,8 @@ class RunController {
             List<String> branches = projects.branches(p);
             m.put("branches", branches);
             m.put("available", !branches.isEmpty());
+            // 직접 등록한 프로젝트는 연결 파일을 쓸 수 있고 판정에 쓸 승인된 규칙이 있어야 점검할 수 있다. 첫 화면이 "점검 시작" 대신 남은 준비로 보낸다.
+            m.put("ready", !p.custom() || runs.custom().adapterBlock(p) == null && CustomProjects.judging(runs.custom().approved(p)));
             m.put("suggested", projects.suggested(p, branches));
             m.put("example", p.example());
             m.put("origin", p.origin());

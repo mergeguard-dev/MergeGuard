@@ -117,6 +117,17 @@ class CliCheckReportTest {
     }
 
     @Test
+    void 요청이_거절돼_시험이_되지_않은_점검은_문제_없음이라고_하지_않는다() {
+        tools.jackson.databind.node.ObjectNode run = (tools.jackson.databind.node.ObjectNode) run("PASS", "[]", "{}");
+        run.put("untested", true).putArray("untestedSteps").add("주문").add("취소");
+        // 판정은 그대로(PASS)이므로 종료 코드도 그대로 0이다
+        assertEquals(0, report(run), out());
+        assertFalse(out().contains("결과: 문제 없음"), out());
+        assertTrue(out().contains("결과: 규칙 위반 없음, 시험이 되지 않음."), out());
+        assertTrue(out().contains("주의: 이 입력으로는 시험이 되지 않았습니다. 요청 \"주문\", \"취소\"이(가) 받은 모든 버전에서 한 번도 성공하지 못했습니다."), out());
+    }
+
+    @Test
     void 남은_규칙_후보와_뒤따른_거절은_결과를_바꾸지_않고_적는다() {
         tools.jackson.databind.node.ObjectNode run = (tools.jackson.databind.node.ObjectNode) run("PASS", "[]",
                 "{\"followOnRefusals\":[{\"step\":\"확정\",\"cause\":\"주문\",\"versions\":{\"B\":\"400\",\"MERGED\":\"NOT_SENT\"}}]}");

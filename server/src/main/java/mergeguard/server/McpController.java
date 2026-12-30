@@ -289,7 +289,7 @@ class McpController {
         Map<String, Object> d = runs.detail(j);
         Map<String, Object> out = new LinkedHashMap<>();
         for (String k : List.of("runId", "kind", "status", "caseId", "refs", "versions", "outcome", "violationCount", "reasons",
-                "progress", "error", "ruleVersion", "pendingRules", "durationMs")) {
+                "progress", "error", "ruleVersion", "pendingRules", "durationMs", "needsReview", "untested", "untestedSteps")) {
             out.put(k, d.get(k));
         }
         JsonNode findings = runs.findings(j);

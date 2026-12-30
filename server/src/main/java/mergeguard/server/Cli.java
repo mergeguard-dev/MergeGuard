@@ -452,6 +452,33 @@ final class Cli {
         return 0;
     }
 
+    /**
+     * 써 보기용 예제 프로젝트의 공개 예시 입력(examples/ 폴더). 화면과 같은 것을 고른다: 이름이 그 도메인으로 시작하는 것 가운데 -overlap, 없으면 첫째.
+     * 서버가 아는 예제가 아니거나 맞는 예시가 없으면 null.
+     */
+    private Map.Entry<String, JsonNode> sharedExample(String projectId) throws IOException, InterruptedException {
+        String domain = null;
+        for (JsonNode p : http("GET", server + "/api/projects", null)) {
+            if (projectId.equals(p.path("id").asString()) && !"custom".equals(p.path("domain").asString())) {
+                domain = p.path("domain").asString(null);
+            }
+        }
+        if (domain == null) {
+            return null;
+        }
+        Map.Entry<String, JsonNode> first = null;
+        for (JsonNode e : http("GET", server + "/api/examples", null)) {
+            String name = e.path("name").asString();
+            if (name.startsWith(domain) && e.path("input").isObject()) {
+                if (name.endsWith("-overlap")) {
+                    return Map.entry(name, e.get("input"));
+                }
+                first = first == null ? Map.entry(name, e.get("input")) : first;
+            }
+        }
+        return first;
+    }
+
     /** 켜져 있는 서버에 점검을 맡기고 끝날 때까지 기다린다. 종료 코드: 문제 없음 0, 규칙 위반 1, Git 충돌 2, 판정 보류나 실패 3. */
     private int check(String[] args) throws IOException, InterruptedException {
         List<String> pos = new ArrayList<>();
@@ -513,6 +540,7 @@ final class Cli {
             inputFile = inputFiles.get(0);
         }
         JsonNode input;
+        String source = inputFile == null ? "terminal:exampleInput" : "terminal:" + Path.of(inputFile).getFileName();
         if (inputFile != null) {
             Path f = cwd.resolve(inputFile);
             if (!Files.isRegularFile(f)) {
@@ -528,22 +556,36 @@ final class Cli {
         } else {
             ProjectRegistry registry = new ProjectRegistry(List.of(), projectsDir);
             ProjectRegistry.Project p = registry.find(pos.get(0)).orElse(null);
-            if (p == null) {
+            // 써 보기용 예제는 서버가 켜질 때 준비하므로 여기 목록에 없다. 화면이 처음 골라 두는 공개 예시를 서버에서 받아 쓴다.
+            Map.Entry<String, JsonNode> shared = null;
+            if (p == null || !p.custom()) {
+                try {
+                    shared = sharedExample(pos.get(0));
+                } catch (ApiException e) {
+                    // 서버에 물을 수 없으면 전처럼 여기 등록된 것만 보고 알린다
+                }
+            }
+            if (shared != null) {
+                out.println("입력을 주지 않아 공개 예시 " + shared.getKey() + "(으)로 점검합니다(화면이 처음 골라 두는 것과 같습니다). 다른 입력은 --input <입력.json>");
+                input = shared.getValue();
+                source = "terminal:example:" + shared.getKey();
+            } else if (p == null) {
                 List<String> ids = registry.all().stream().map(ProjectRegistry.Project::id).toList();
                 out.println("오류: 등록되지 않은 프로젝트입니다: " + pos.get(0));
                 out.println(ids.isEmpty() ? "  등록된 프로젝트가 없습니다. 'mergeguard register'로 먼저 등록하세요"
                         : "  등록된 프로젝트: " + String.join(", ", ids));
                 return 1;
+            } else {
+                ParseResult<Adapter> a = p.custom() ? new CustomProjects().adapter(p) : null;
+                if (a == null || !a.ok() || a.value().exampleInput() == null) {
+                    out.println("오류: 이 프로젝트에는 쓸 예시 입력이 없습니다. --input <입력.json>으로 알려 주세요");
+                    return 1;
+                }
+                input = a.value().exampleInput();
             }
-            ParseResult<Adapter> a = p != null && p.custom() ? new CustomProjects().adapter(p) : null;
-            if (a == null || !a.ok() || a.value().exampleInput() == null) {
-                out.println("오류: 이 프로젝트에는 쓸 예시 입력이 없습니다. --input <입력.json>으로 알려 주세요");
-                return 1;
-            }
-            input = a.value().exampleInput();
         }
         ObjectNode body = JSON.createObjectNode().put("projectId", pos.get(0)).put("a", pos.get(1)).put("b", pos.get(2))
-                .put("source", inputFile == null ? "terminal:exampleInput" : "terminal:" + Path.of(inputFile).getFileName());
+                .put("source", source);
         body.set("input", input);
         if (fixed != null) {
             body.put("fixed", fixed);
@@ -893,6 +935,8 @@ final class Cli {
                     ? "결과: 규칙 위반 없음, 확인 필요. 이 입력에서 규칙은 지켰지만 합친 결과에서만 팀 테스트가 실패했습니다."
                     : !failedAfterMerge.isEmpty()
                     ? "결과: 규칙 위반 없음, 확인 필요. 이 입력에서 규칙은 지켰지만 브랜치에서 되던 요청이 합친 결과에서는 성공하지 못했습니다."
+                    : run.path("untested").asBoolean(false)
+                    ? "결과: 규칙 위반 없음, 시험이 되지 않음. 보낸 요청이 거절돼 이 입력으로는 합쳐도 되는지 알 수 없습니다."
                     : "결과: 문제 없음. 이 입력에서는 합쳐도 규칙을 지킵니다(다른 입력까지 보장하지는 않습니다).");
             case "VIOLATION" -> {
                 out.println("결과: 규칙 위반 " + run.path("violationCount").asInt() + "건. 지금 합치면 안 됩니다.");
@@ -919,6 +963,12 @@ final class Cli {
                 }
                 codes.forEach(c -> Guides.print(out, c, server));
             }
+        }
+        if (run.path("untested").asBoolean(false)) {
+            List<String> steps = new ArrayList<>();
+            run.path("untestedSteps").forEach(s -> steps.add("\"" + s.asString() + "\""));
+            out.println("주의: 이 입력으로는 시험이 되지 않았습니다. 요청 " + String.join(", ", steps)
+                    + "이(가) 받은 모든 버전에서 한 번도 성공하지 못했습니다. 판정은 그대로지만, 이 요청들이 성공하는 입력으로 다시 점검하세요.");
         }
         failedAfterMerge.forEach(l -> out.println("주의: " + l));
         expectedRefusals(rec).forEach(l -> out.println("확인한 거절: " + l));
