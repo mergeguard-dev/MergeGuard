@@ -34,6 +34,12 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
   const [sourceLabel, setSourceLabel] = useState('')
   const [text, setText] = useState('')
   const [submitErr, setSubmitErr] = useState<Error | null>(null)
+  // 한 번에 함께 돌릴 입력. 비어 있으면 위에서 고른 입력 하나로 점검한다
+  const [basket, setBasket] = useState<Picked[]>([])
+  const [basketNote, setBasketNote] = useState<string[]>([])
+  // 프로젝트에 저장해 둔 "늘 돌릴 상황"
+  const [saved, reloadSaved] = useAsync(() => (projectId && api.listSavedInputs ? api.listSavedInputs(projectId).catch(() => []) : Promise.resolve([])), [api, projectId])
+  const savedList = saved.state === 'ready' ? saved.data : []
   const [analyses] = useAsync(() => api.listAnalyses().catch(() => null), [api])
   const [ai] = useAsync(() => (api.getAi ? api.getAi().catch(() => null) : Promise.resolve(null)), [api])
   const aiStatus = ai.state === 'ready' ? ai.data : null
@@ -141,11 +147,68 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
               ? 'A와 B에 서로 다른 브랜치를 고르세요.'
               : recheck && !fixed
                 ? '고친 브랜치를 고르세요.'
-                : !text.trim()
-                  ? '시험할 상황을 고르세요.'
-                  : parsed.error || problems.length
-                    ? '입력에 고칠 곳이 있습니다.'
-                    : null
+                : basket.length
+                  ? null
+                  : !text.trim()
+                    ? '시험할 상황을 고르세요.'
+                    : parsed.error || problems.length
+                      ? '입력에 고칠 곳이 있습니다.'
+                      : null
+
+  // 입력 여러 개 담기. 형식이 맞는 것만 담고, 내용이 같은 입력은 한 번만 담는다
+  const canBatch = !!api.createBatch && !recheck
+  const addToBasket = (items: Picked[], skipped: string[] = []) => {
+    const notes = [...skipped]
+    setBasket((old) => {
+      const next = [...old]
+      for (const it of items) {
+        const bad = quickValidate(it.value, project?.domain)
+        if (bad.length) notes.push(`${it.label}: ${bad[0]}`)
+        else if (next.some((x) => JSON.stringify(x.value) === JSON.stringify(it.value))) notes.push(`${it.label}: 이미 담은 입력과 내용이 같습니다`)
+        else if (next.length >= MAX_INPUTS) notes.push(`${it.label}: 한 번에 ${MAX_INPUTS}개까지 담을 수 있습니다`)
+        else next.push(it)
+      }
+      return next
+    })
+    setBasketNote(notes)
+  }
+  const currentOk = parsed.value != null && !parsed.error && problems.length === 0
+  const addCurrent = () => addToBasket([{ label: caseIdOf(parsed.value) ?? '직접 넣은 입력', source: sourceLabel || 'manual', value: parsed.value }])
+  const addExamples = async () => {
+    const loaded = await Promise.all(exampleList.map(async (e) => ({ label: e.name, source: `example:${e.name}`, value: await e.load() })))
+    addToBasket(loaded)
+  }
+  const addSaved = () => addToBasket(savedList.map((x) => ({ label: x.name, source: `saved:${x.name}`, value: x.input })))
+  const saveCurrent = async () => {
+    setSubmitErr(null)
+    try {
+      await api.saveInput!(projectId, { input: parsed.value })
+      reloadSaved()
+    } catch (e) {
+      setSubmitErr(e as Error)
+    }
+  }
+  const removeSaved = async (name: string) => {
+    setSubmitErr(null)
+    try {
+      await api.removeSavedInput!(projectId, name)
+      reloadSaved()
+    } catch (e) {
+      setSubmitErr(e as Error)
+    }
+  }
+  const addFiles = async (files: File[]) => {
+    const items: Picked[] = []
+    const skipped: string[] = []
+    for (const f of files) {
+      try {
+        items.push({ label: f.name, source: f.name.toLowerCase().includes('claude') ? `claude-code:${f.name}` : `file:${f.name}`, value: JSON.parse(await f.text()) as unknown })
+      } catch (e) {
+        skipped.push(`${f.name}: JSON 형식 오류 (${(e as Error).message})`)
+      }
+    }
+    addToBasket(items, skipped)
+  }
 
   const resolved = projectRuns.find((r) => r.refs.a === a && r.refs.b === b && r.status === 'done') ?? null
   const usual = median(projectRuns.filter((r) => r.kind === 'run' && r.status === 'done' && r.durationMs).map((r) => r.durationMs as number))
@@ -154,14 +217,20 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
   const submit = async () => {
     setSubmitErr(null)
     try {
+      if (basket.length > 1 && api.createBatch) {
+        const made = await api.createBatch({ projectId, a, b, fixed: fixed || null, inputs: basket.map((x) => ({ input: x.value, source: x.source })) })
+        navigate(`/batches/${made.batchId}`)
+        return
+      }
+      const one = basket.length === 1 ? basket[0] : null
       const r = await api.createRun({
         projectId,
         a,
         b,
         fixed: fixed || null,
         parentRunId: fixed && fromId ? fromId : null,
-        source: sourceLabel || 'manual',
-        input: parsed.value,
+        source: one ? one.source : sourceLabel || 'manual',
+        input: one ? one.value : parsed.value,
       })
       navigate(`/runs/${r.runId}`)
     } catch (e) {
@@ -211,6 +280,8 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
     setFixed('')
     setText('')
     setSourceLabel('')
+    setBasket([])
+    setBasketNote([])
   }
 
   const ownInput = !!text.trim() && !sourceLabel.startsWith('example:') && sourceLabel !== 'project-example' && sourceLabel !== `run:${fromId}`
@@ -439,15 +510,121 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
               </div>
             </div>
           </details>
+          {canBatch && (
+            <details className="fold" open={basket.length > 0 || undefined}>
+              <summary>
+                <span className="fold-title">입력 여러 개로 한 번에 점검</span>
+                <span className="dim">
+                  {basket.length ? `담은 입력 ${basket.length}개` : savedList.length ? `저장한 상황 ${savedList.length}개` : '입력을 담아 두면 점검 한 번에 모두 돌립니다'}
+                </span>
+              </summary>
+              <div className="fold-body basket">
+                <p className="field-help">
+                  담은 입력을 차례로 모두 돌리고, 입력별 결과와 전체 결과를 한 화면에 보여 줍니다. 하나라도 규칙 위반이면 전체가 규칙 위반입니다. 빌드는 한 번만 하고
+                  앱은 입력마다 새로 띄웁니다. 한 번에 {MAX_INPUTS}개까지 담을 수 있습니다.
+                </p>
+                <div className="basket-actions">
+                  <button type="button" className="btn btn-sm" onClick={addCurrent} disabled={!currentOk}>
+                    지금 고른 입력 담기
+                  </button>
+                  {exampleList.length > 1 && (
+                    <ActionButton run={addExamples} busyLabel="담는 중…" className="btn btn-sm">
+                      예시 {exampleList.length}개 모두 담기
+                    </ActionButton>
+                  )}
+                  {savedList.length > 0 && (
+                    <button type="button" className="btn btn-sm" onClick={addSaved}>
+                      저장한 상황 {savedList.length}개 모두 담기
+                    </button>
+                  )}
+                  <label htmlFor="f-files">JSON 파일 여러 개 담기</label>
+                  <input
+                    id="f-files"
+                    type="file"
+                    multiple
+                    accept="application/json,.json"
+                    onChange={(e) => {
+                      const files = [...(e.target.files ?? [])]
+                      e.target.value = ''
+                      if (files.length) void addFiles(files)
+                    }}
+                  />
+                </div>
+                {basket.length > 0 && (
+                  <ol className="basket-list" aria-label="담은 입력">
+                    {basket.map((x, i) => (
+                      <li key={`${x.source}-${i}`}>
+                        <span className="basket-what">
+                          <strong>{caseIdOf(x.value) ?? x.label}</strong> <span className="dim">{describe(x.value)}</span>
+                        </span>
+                        <span className="sit-src">{x.source}</span>
+                        <button type="button" className="link" aria-label={`${i + 1}번째 입력 ${caseIdOf(x.value) ?? x.label} 빼기`} onClick={() => setBasket(basket.filter((_, j) => j !== i))}>
+                          빼기
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {basketNote.length > 0 && (
+                  <div className="banner banner-warn" role="alert">
+                    <strong>담지 않은 입력 {basketNote.length}건</strong>
+                    <ul>
+                      {basketNote.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {basket.length === 1 && <p className="field-help">하나만 담으면 그 입력 하나로 점검합니다. 여러 개로 점검하려면 더 담으세요.</p>}
+                {api.saveInput && (
+                  <div className="basket">
+                    <h3>늘 돌릴 상황</h3>
+                    <p className="field-help">
+                      위반을 찾은 입력이나 꼭 확인할 입력을 이 프로젝트에 저장해 두면, 다음 점검에서 한 번에 담아 모두 돌릴 수 있습니다. 터미널은{' '}
+                      <code>mergeguard check {projectId} {a || 'A'} {b || 'B'} --saved</code>, GitHub Action은 내보낸 <code>mergeguard/inputs/</code> 폴더의 입력을 모두
+                      돌립니다. 입력일 뿐이고, 무엇이 위반인지는 승인한 규칙이 정합니다.
+                    </p>
+                    <div className="basket-actions">
+                      <ActionButton run={saveCurrent} busyLabel="저장하는 중…" className="btn btn-sm" disabled={!currentOk}>
+                        지금 고른 입력 저장
+                      </ActionButton>
+                    </div>
+                    {savedList.length > 0 && (
+                      <ul className="basket-list" aria-label="저장한 상황">
+                        {savedList.map((x) => (
+                          <li key={x.name}>
+                            <span className="basket-what">
+                              <strong>{x.caseId}</strong> <span className="dim">{describe(x.input)}</span>
+                            </span>
+                            <span className="sit-src">{formatTime(x.savedAt)} 저장</span>
+                            {api.removeSavedInput && (
+                              <button type="button" className="link" aria-label={`저장한 상황 ${x.caseId} 지우기`} onClick={() => void removeSaved(x.name)}>
+                                지우기
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
         </div>
       </section>
 
       <div className="submit-row">
         <ActionButton run={submit} busyLabel="접수 중…" className="btn btn-primary btn-lg" disabled={!!blocked}>
-          {recheck || fixed ? '고친 브랜치까지 점검' : '점검 시작'}
+          {basket.length > 1 ? `입력 ${basket.length}개로 점검 시작` : recheck || fixed ? '고친 브랜치까지 점검' : '점검 시작'}
         </ActionButton>
         {blocked ? (
           <p className="submit-note is-blocked">{blocked}</p>
+        ) : basket.length > 1 ? (
+          <p className="submit-note">
+            {versions}을 담은 입력 {basket.length}개로 차례로 실행합니다. 위에서 고른 입력이 아니라 담은 입력을 씁니다.
+            {usual ? ` 이 프로젝트의 지난 점검은 입력 하나에 보통 ${formatMs(usual)} 걸렸습니다.` : ''}
+          </p>
         ) : (
           <p className="submit-note">
             {versions}을 같은 입력으로 실행합니다.{usual ? ` 이 프로젝트의 지난 점검은 보통 ${formatMs(usual)} 걸렸습니다.` : ''}
@@ -457,6 +634,21 @@ export function RunSetup({ params }: { params: URLSearchParams }) {
       {submitErr && <ErrorBox error={submitErr} title="요청을 접수하지 못했습니다" />}
     </div>
   )
+}
+
+/** 한 번에 받는 입력 수. 서버의 한도와 같다 */
+const MAX_INPUTS = 20
+
+/** 함께 돌리려고 담아 둔 입력 하나 */
+interface Picked {
+  label: string
+  source: string
+  value: unknown
+}
+
+function caseIdOf(input: unknown): string | null {
+  const id = (input as { caseId?: unknown } | null)?.caseId
+  return typeof id === 'string' && id ? id : null
 }
 
 /** 이름표는 왼쪽, 칸은 오른쪽. 오류와 도움말은 칸 바로 아래에 둔다 */

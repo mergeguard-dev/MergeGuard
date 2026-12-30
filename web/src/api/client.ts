@@ -1,4 +1,4 @@
-import type { Analysis, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, SentenceRuleResult, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
+import type { Analysis, BatchDetail, SavedInput, CreateBatchRequest, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, SentenceRuleResult, RunDetail, RunSummary, VersionName, ImportResult, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, AdapterState, TrialState, CiExportBundle } from './types'
 import type { AdapterScanResult } from '../model/adapterForm'
 
 /**
@@ -34,6 +34,18 @@ export interface MergeGuardApi {
   deleteRun?(runId: string): Promise<void>
   /** 기다리거나 돌고 있는 점검을 취소한다. 없으면 이 서버는 지원하지 않는다 */
   cancelRun?(runId: string): Promise<RunDetail>
+  /** 입력 여러 개를 한 번에 점검한다(묶음 점검). 없으면 이 서버(또는 고정 기록 모드)는 지원하지 않는다 (API v1.16) */
+  createBatch?(req: CreateBatchRequest): Promise<BatchDetail>
+  getBatch?(id: string): Promise<BatchDetail>
+  /** 끝나지 않은 입력을 모두 취소한다 */
+  cancelBatch?(id: string): Promise<BatchDetail>
+  /** 묶음과 그 안의 점검 기록을 모두 지운다. 되돌릴 수 없다 */
+  deleteBatch?(id: string): Promise<void>
+  /** 프로젝트에 저장해 둔 "늘 돌릴 상황". 없으면 이 서버는 지원하지 않는다 (API v1.16) */
+  listSavedInputs?(projectId: string): Promise<SavedInput[]>
+  /** 입력이나 끝난 점검의 입력을 늘 돌릴 상황으로 저장한다. 내용이 같은 것이 있으면 그것을 돌려준다 */
+  saveInput?(projectId: string, what: { input: unknown } | { runId: string }): Promise<SavedInput>
+  removeSavedInput?(projectId: string, name: string): Promise<void>
   /** 고정된 입력 파일의 원래 바이트 */
   getInputText(runId: string): Promise<string>
   inputDownloadUrl(runId: string): string

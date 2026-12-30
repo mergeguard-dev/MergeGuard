@@ -63,6 +63,66 @@ export interface RunSummary {
   proposalId?: string | null
   /** 사람이 취소한 점검. status는 failed이고 판정이 없다. 예전 서버에는 없다 */
   cancelled?: boolean
+  /** 입력 여러 개를 한 번에 돌린 점검(묶음 점검)의 한 건이면 그 묶음과 몇 번째 입력인지 (API v1.16) */
+  batch?: BatchMembership | null
+}
+
+export interface BatchMembership {
+  batchId: string
+  index: number
+  total: number
+}
+
+/** 묶음 점검의 입력 하나. 보통 점검의 요약에 보류 이유와 진행 상황이 붙는다 */
+export interface BatchRun extends RunSummary {
+  reasons?: string[] | null
+  error?: { code: string; message: string } | null
+  progress?: Record<string, string> | null
+  /** 앞선 입력이 해 둔 빌드를 다시 쓴 버전 */
+  buildsReused?: string[]
+}
+
+/**
+ * 묶음 점검: 두 브랜치를 입력 여러 개로 한 번에 점검한 것 (API v1.16).
+ * outcome은 모든 입력이 끝난 뒤에만 있고, 입력별 판정을 세어 정한 것이다(하나라도 위반이면 VIOLATION, 모두 PASS일 때만 PASS).
+ */
+export interface BatchDetail {
+  batchId: string
+  projectId: string
+  domain: string
+  refs: Refs
+  commits: Record<string, string>
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  durationMs: number | null
+  status: 'queued' | 'running' | 'done'
+  total: number
+  finished: number
+  outcome: Outcome | null
+  counts: Record<string, number>
+  violationCount: number
+  buildsReused?: number
+  runs: BatchRun[]
+}
+
+export interface CreateBatchRequest {
+  projectId: string
+  a: string
+  b: string
+  fixed?: string | null
+  inputs?: { input: unknown; source?: string }[]
+  /** true면 inputs 대신 프로젝트에 저장한 상황을 모두 돌린다 */
+  saved?: boolean
+}
+
+/** 프로젝트에 저장해 두고 늘 돌리는 입력 (API v1.16) */
+export interface SavedInput {
+  name: string
+  caseId: string
+  sha256: string
+  savedAt: string
+  input: unknown
 }
 
 export interface Finding {

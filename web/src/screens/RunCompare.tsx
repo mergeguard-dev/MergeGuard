@@ -162,6 +162,7 @@ function Verdict({ run, related, ai }: { run: RunDetail; related: RunSummary[]; 
           </span>
           <DeleteRun runId={run.runId} finished={done || run.status === 'failed'} onDeleted={() => navigate('/')} />
         </div>
+        <RunExtras run={run} />
         <div className="verdict-top">
           <div className="verdict-main" role={run.status === 'failed' && !run.cancelled ? 'alert' : busy ? 'status' : undefined}>
             <p className="verdict-word">
@@ -807,3 +808,44 @@ function InputText({ runId }: { runId: string }) {
 }
 
 export type { NoticeInput }
+
+/**
+ * 입력 여러 개를 한 번에 돌린 점검의 한 건이면 전체 결과로 가는 길을, 끝난 점검이면 이 입력을 늘 돌릴 상황으로 저장하는 단추를 둔다.
+ * 저장은 입력만 넣는다. 판정과 규칙은 바뀌지 않는다.
+ */
+function RunExtras({ run }: { run: RunDetail }) {
+  const api = useApi()
+  const [saved, setSaved] = useState<string | null>(null)
+  const [err, setErr] = useState<Error | null>(null)
+  const canSave = !!api.saveInput && !!run.projectId && run.status === 'done' && run.outcome !== 'INVALID_INPUT'
+  if (!run.batch && !canSave) return null
+  const save = async () => {
+    setErr(null)
+    try {
+      const s = await api.saveInput!(run.projectId as string, { runId: run.runId })
+      setSaved(s.name)
+    } catch (e) {
+      setErr(e as Error)
+    }
+  }
+  return (
+    <div className="run-extras">
+      {run.batch && (
+        <span>
+          입력 {run.batch.total}개를 한 번에 돌린 점검의 {run.batch.index}번째 입력입니다. <a href={href(`/batches/${run.batch.batchId}`)}>전체 결과 보기</a>
+        </span>
+      )}
+      {canSave &&
+        (saved ? (
+          <span role="status">
+            늘 돌릴 상황으로 저장했습니다({saved}). <a href={href(`/new?project=${encodeURIComponent(run.projectId as string)}`)}>저장한 상황으로 점검하기</a>
+          </span>
+        ) : (
+          <ActionButton run={save} busyLabel="저장하는 중…" className="btn btn-sm" title="이 입력을 프로젝트에 저장해 두고 다음 점검에서도 함께 돌립니다. 판정과 규칙은 바뀌지 않습니다">
+            이 입력을 늘 돌릴 상황으로 저장
+          </ActionButton>
+        ))}
+      {err && <ErrorBox error={err} title="저장하지 못했습니다" />}
+    </div>
+  )
+}

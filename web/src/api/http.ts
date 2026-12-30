@@ -1,5 +1,5 @@
 import { ApiError, type DockerState, type MergeGuardApi, type SystemInfo } from './client'
-import type { AdapterState, CiExportBundle, TrialState, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, Analysis, ApiErrorBody, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, SentenceRuleResult, RunDetail, RunSummary, VersionName } from './types'
+import type { AdapterState, CiExportBundle, TrialState, AiStatus, GithubStatus, LocalAiStatus, ClaudeCodeStatus, SetupState, Analysis, ApiErrorBody, BatchDetail, SavedInput, CreateBatchRequest, ImportResult, CreateRunRequest, Observation, Project, ProjectDetail, RuleSet, SentenceRuleResult, RunDetail, RunSummary, VersionName } from './types'
 import type { AdapterScanResult } from '../model/adapterForm'
 
 /** server/API.md v1 구현. base는 보통 ''(Vite 프록시가 /api를 서버로 넘긴다). */
@@ -87,6 +87,13 @@ export function createHttpApi(base = ''): MergeGuardApi {
     replay: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}/replay`, { method: 'POST' }).then(normalize),
     deleteRun: (id) => request<null>(`/api/runs/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
     cancelRun: (id) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).then(normalize),
+    createBatch: (req: CreateBatchRequest) => request<BatchDetail>('/api/batches', { method: 'POST', body: JSON.stringify(req) }),
+    getBatch: (id) => request<BatchDetail>(`/api/batches/${encodeURIComponent(id)}`),
+    cancelBatch: (id) => request<BatchDetail>(`/api/batches/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+    listSavedInputs: (id) => request<SavedInput[]>(`/api/projects/${encodeURIComponent(id)}/inputs`),
+    saveInput: (id, what) => request<SavedInput>(`/api/projects/${encodeURIComponent(id)}/inputs`, { method: 'POST', body: JSON.stringify(what) }),
+    removeSavedInput: (id, name) => request<null>(`/api/projects/${encodeURIComponent(id)}/inputs/${encodeURIComponent(name)}`, { method: 'DELETE' }).then(() => undefined),
+    deleteBatch: (id) => request<null>(`/api/batches/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
     async getInputText(id) {
       const t = await optionalText(`/api/runs/${encodeURIComponent(id)}/input`)
       if (t === null) throw new ApiError(404, 'INPUT_NOT_FOUND', '입력 파일을 불러오지 못했습니다')
