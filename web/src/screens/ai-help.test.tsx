@@ -120,6 +120,74 @@ const draft: ProjectRule = {
   rule: { id: 'PAYABLE_NOT_NEGATIVE', title: '결제 금액은 0 이상', type: 'each', table: 'orders', subject: ['id'], field: 'payable', op: '>=', right: 0 },
 }
 
+describe('위반 화면에서 연결한 AI에게 수정안 받기', () => {
+  const fixed: Analysis = { ...full, proposals: full.proposals.map((p) => (p.type === 'input' ? p : { ...p, engine: { tool: 'openai', model: 'm' } })) }
+
+  it('원인 설명이 있으면 버튼이 나오고, 누르면 수정안이 채택 전 제안으로 붙는다', async () => {
+    const calls: string[] = []
+    go(`#/runs/${overlap}`)
+    render(
+      <App
+        api={fakeApi({}, calls, {
+          ...on,
+          listAnalyses: async () => [explained],
+          getRunAi: async () => explained,
+          explainRun: async () => explained,
+          fixRun: async (id) => {
+            calls.push(`fix:${id}`)
+            return fixed
+          },
+        })}
+      />,
+    )
+    const button = await screen.findByRole('button', { name: 'AI에게 수정안 받기' })
+    // 누르기 전에 무엇이 어디로 가는지, 받은 뒤에 무엇이 사람 몫인지 적는다
+    expect(screen.getByText(/두 브랜치가 바꾼 소스 파일의 합친 내용과 위의 원인 설명을 OpenAI에 보냅니다/)).toBeInTheDocument()
+    expect(screen.getByText(/변경을 읽고 채택해야 새 브랜치가 생기고/)).toBeInTheDocument()
+    expect(screen.queryByText('고칠 코드를 제안했습니다')).not.toBeInTheDocument()
+    await userEvent.click(button)
+    expect(calls).toContain(`fix:${overlap}`)
+    expect(await screen.findByText('고칠 코드를 제안했습니다')).toBeInTheDocument()
+    expect(screen.getByText('채널별 대상을 하나의 집합으로 합친 뒤 발송합니다.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '수정안 채택' })).toBeInTheDocument()
+    // 채택하기 전에는 고친 코드를 실행하는 버튼이 없다
+    expect(screen.queryByRole('button', { name: '고친 코드로 재검증' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AI에게 수정안 다시 받기' })).toBeInTheDocument()
+  })
+
+  it('원인 설명이 아직 없거나 AI를 연결하지 않았거나 예전 서버면 버튼이 없다', async () => {
+    go(`#/runs/${overlap}`)
+    const first = render(<App api={fakeApi({}, [], { ...on, listAnalyses: async () => [bare], getRunAi: async () => bare, explainRun: async () => explained, fixRun: async () => fixed })} />)
+    expect(await screen.findByRole('button', { name: 'AI에게 원인 묻기' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AI에게 수정안 받기' })).not.toBeInTheDocument()
+    first.unmount()
+    const second = render(<App api={fakeApi({}, [], { ...off, listAnalyses: async () => [explained], getRunAi: async () => explained, fixRun: async () => fixed })} />)
+    expect(await screen.findByText('왜 깨졌는지 설명했습니다')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AI에게 수정안 받기' })).not.toBeInTheDocument()
+    second.unmount()
+    render(<App api={fakeApi({}, [], { ...on, listAnalyses: async () => [explained], getRunAi: async () => explained, explainRun: async () => explained })} />)
+    expect(await screen.findByText('왜 깨졌는지 설명했습니다')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'AI에게 수정안 받기' })).not.toBeInTheDocument()
+  })
+
+  it('AI가 수정안을 내지 못하면 이유를 보여 주고 화면은 그대로다', async () => {
+    go(`#/runs/${overlap}`)
+    render(
+      <App
+        api={fakeApi({}, [], {
+          ...on,
+          listAnalyses: async () => [explained],
+          getRunAi: async () => explained,
+          fixRun: async () => Promise.reject(new ApiError(502, 'AI_FAILED', 'AI가 낸 수정안을 병합본에 적용할 수 없었습니다.')),
+        })}
+      />,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'AI에게 수정안 받기' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('AI가 낸 수정안을 병합본에 적용할 수 없었습니다.')
+    expect(screen.queryByText('고칠 코드를 제안했습니다')).not.toBeInTheDocument()
+  })
+})
+
 describe('규칙 양식에서 문장으로 AI에게 초안 맡기기', () => {
   const base = { listProjects: async () => [mine], getProject: async () => human, getRules: async () => none, draftRule: async () => none }
   const section = async () => (await screen.findByRole('heading', { name: '지켜야 할 규칙' })).closest('section') as HTMLElement

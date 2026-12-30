@@ -20,11 +20,13 @@ import tools.jackson.databind.JsonNode;
 class AiHelpController {
     private final AiExplain explain;
     private final AiRules rules;
+    private final AiFix fix;
     private final SameOrigin origin;
 
-    AiHelpController(AiExplain explain, AiRules rules, SameOrigin origin) {
+    AiHelpController(AiExplain explain, AiRules rules, AiFix fix, SameOrigin origin) {
         this.explain = explain;
         this.rules = rules;
+        this.fix = fix;
         this.origin = origin;
     }
 
@@ -34,6 +36,17 @@ class AiHelpController {
         GitCheck.require();
         origin.screenOnly(req);
         return explain.explain(runId, body == null ? null : body.get("rule"), body == null ? null : body.get("subjectId"));
+    }
+
+    /**
+     * 본문 {"rule", "subjectId"}는 고칠 위반. 빼면 첫 위반. 수정안은 제안으로만 붙는다.
+     * 브랜치를 만들고 고친 코드를 실행하는 것은 사람이 수정안을 읽고 채택한 뒤다.
+     */
+    @PostMapping(path = "/runs/{runId}/ai/fix", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    JsonNode fix(@PathVariable String runId, @RequestBody(required = false) Map<String, String> body, jakarta.servlet.http.HttpServletRequest req) {
+        GitCheck.require();
+        origin.screenOnly(req);
+        return fix.fix(runId, body == null ? null : body.get("rule"), body == null ? null : body.get("subjectId"));
     }
 
     /** 본문 {"requirement": 문장}. 초안만 넣는다. 승인은 규칙 목록에서 사람이 한다. */

@@ -479,11 +479,16 @@ public class AnalysisService {
     }
 
     public ObjectNode proposeFix(String id, JsonNode body, String model) {
+        return proposeFix(id, body, engine(model));
+    }
+
+    /** @param engine 수정안을 쓴 쪽. 화면에서 연결한 AI면 {tool: 서비스, model} */
+    public ObjectNode proposeFix(String id, JsonNode body, ObjectNode engine) {
         List<GitReader.Change> changes = changes(body.path("files"));
         ObjectNode[] out = new ObjectNode[1];
         store.update(id, a -> {
             RunJob job = linkedRun(a, str(body, "runId"));
-            ObjectNode n = proposal(a, "fix", body, model);
+            ObjectNode n = proposal(a, "fix", body, engine);
             String pid = n.get("id").asString();
             ObjectNode f = JSON.createObjectNode();
             f.put("runId", job.runId()).put("summary", text(str(body, "summary"), "summary", 2000));

@@ -45,6 +45,7 @@ export function createHttpApi(base = ''): MergeGuardApi {
     decideProposal: (id, pid, decision, note) => post<Analysis>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/decision`, { decision, note: note || null }).then(normalizeAnalysis),
     runProposal: (id, pid) => post<RunDetail>(`/api/analyses/${enc(id)}/proposals/${enc(pid)}/run`).then(normalize),
     getRunAi: (id) => optional<Analysis>(`/api/runs/${enc(id)}/ai`).then((a) => a && normalizeAnalysis(a)),
+    fixRun: (id, rule, subjectId) => post<Analysis>(`/api/runs/${enc(id)}/ai/fix`, rule ? { rule, ...(subjectId ? { subjectId } : {}) } : {}).then(normalizeAnalysis),
     explainRun: (id, rule, subjectId) => post<Analysis>(`/api/runs/${enc(id)}/ai/explain`, rule ? { rule, ...(subjectId ? { subjectId } : {}) } : {}).then(normalizeAnalysis),
     getProject: (id) => optional<ProjectDetail>(`/api/projects/${enc(id)}`),
     getRules: (id) => optional<RuleSet>(`/api/projects/${enc(id)}/rules`),
