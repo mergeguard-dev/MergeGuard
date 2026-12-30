@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -112,6 +113,92 @@ class HttpProbeAuthTest {
         assertEquals("OK", r.status(), r.detail());
         assertTrue(seen.contains("POST /api/orders/102/cancel") && seen.contains("POST /api/orders/101/cancel"), seen.toString());
         assertTrue(seen.indexOf("POST /api/orders/102/cancel") < seen.indexOf("POST /api/orders/101/cancel"), "입력 순서대로");
+    }
+
+    private static final String ACCOUNTS = """
+            {"schemaVersion":1,"readyPath":"/api/ping",
+             "steps":[{"name":"open","method":"POST","path":"/api/accounts","forEach":"$accounts","body":{"owner":"$item"},
+                       "accept":[409],"save":{"no":"id"},"saveKey":"$item"}],
+             "observe":[{"name":"accounts","path":"/api/accounts/{saved.no[item]}","forEach":"$accounts","single":true},
+                        {"name":"wrapped","path":"/api/accounts/{first}/detail","rowsAt":"data","single":true}],
+             "inputSchema":{"type":"object"}}""";
+
+    /** 계좌를 하나씩만 돌려주는 앱. lee의 계좌는 만들기를 거절하고, 목록 주소는 없다. */
+    private HttpProbe.Input accounts(String adapterJson, String values, Boolean compare) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(100);
+        Map<String, String> owners = new java.util.concurrent.ConcurrentHashMap<>();
+        server.createContext("/api/ping", x -> reply(x, 200, "{}"));
+        server.createContext("/api/accounts", x -> {
+            String path = x.getRequestURI().getPath();
+            seen.add(x.getRequestMethod() + " " + path);
+            if (x.getRequestMethod().equals("POST")) {
+                String owner = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).replaceAll(".*\\\"owner\\\":\\\"(\\w+)\\\".*", "$1");
+                if (owner.equals("lee")) {
+                    reply(x, 409, "{\"error\":\"blocked\"}");
+                    return;
+                }
+                String id = String.valueOf(next.incrementAndGet());
+                owners.put(id, owner);
+                reply(x, 200, "{\"id\":" + id + "}");
+                return;
+            }
+            String[] parts = path.split("/");
+            String owner = parts.length > 3 ? owners.get(parts[3]) : null;
+            String row = "{\"id\":" + (parts.length > 3 ? parts[3] : "0") + ",\"owner\":\"" + owner + "\",\"balance\":0}";
+            if (owner == null) {
+                reply(x, 404, "{\"error\":\"no such account\"}");
+            } else {
+                reply(x, 200, path.endsWith("/detail") ? "{\"data\":" + row + "}" : row);
+            }
+        });
+        server.start();
+        Adapter a = Adapter.parse(adapterJson).value();
+        tools.jackson.databind.JsonNode v = JsonMapper.builder().build().readTree(values);
+        return new HttpProbe.Input(5, null, null, null, a.calls(v).value(), a.observe(), List.of(), a.readyProbePath(), a.headers(),
+                List.of(), List.of(), compare, a.reads(v).value());
+    }
+
+    @Test
+    void 입력값과_저장한_값으로_채운_주소에서_객체_하나씩을_읽어_한_표에_모은다() throws IOException {
+        HttpProbe.Input in = accounts(ACCOUNTS, "{\"accounts\":[\"kim\",\"lee\",\"park\"],\"first\":\"101\"}", true);
+        HttpProbe.Result r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), in);
+        assertEquals("OK", r.status(), r.detail());
+        assertEquals(List.of("kim", "park"), r.tables().get("accounts").stream().map(row -> row.path("owner").asString()).toList(),
+                "만들기가 거절된 lee는 읽을 대상이 없어 행이 없다");
+        assertEquals(101, r.tables().get("wrapped").get(0).path("id").asInt(), "rowsAt 안의 객체 하나도 한 행이다");
+        assertTrue(r.steps().contains("GET /api/accounts/{saved.no[kim]} -> 200") && seen.contains("GET /api/accounts/101"), r.steps() + " " + seen);
+        assertTrue(r.steps().stream().anyMatch(s -> s.contains("{saved.no[lee]}") && s.contains("읽지 않음")), r.steps().toString());
+    }
+
+    @Test
+    void 채운_주소의_404는_행_없음으로_읽고_연결_시험에서_하나도_못_읽으면_알린다() throws IOException {
+        HttpProbe.Input in = accounts(ACCOUNTS, "{\"accounts\":[\"kim\"],\"first\":\"999\"}", true);
+        HttpProbe.Result r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), in);
+        assertEquals("OK", r.status(), r.detail());
+        assertEquals(List.of(), r.tables().get("wrapped"), "네 버전을 견줄 때는 대상이 없는 버전도 표가 빈 채로 판정까지 간다");
+        assertTrue(r.steps().contains("GET /api/accounts/999/detail -> 404 (대상이 없어 행 없음)"), r.steps().toString());
+
+        stop();
+        in = accounts(ACCOUNTS, "{\"accounts\":[\"kim\"],\"first\":\"999\"}", false);
+        r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), in);
+        assertEquals("PROBE_FAILED", r.status());
+        assertTrue(r.detail().contains("wrapped") && r.detail().contains("모두 대상이 없음"), r.detail());
+    }
+
+    @Test
+    void 객체_하나를_주는_주소에_single이_없으면_적으라고_알리고_고정_주소의_404는_전처럼_실패다() throws IOException {
+        HttpProbe.Input in = accounts(ACCOUNTS.replace(",\"forEach\":\"$accounts\",\"single\":true}", ",\"forEach\":\"$accounts\"}"),
+                "{\"accounts\":[\"kim\"],\"first\":\"101\"}", true);
+        HttpProbe.Result r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), in);
+        assertEquals("PROBE_FAILED", r.status());
+        assertTrue(r.detail().contains("\"single\": true") && r.detail().contains("owner"), r.detail());
+
+        stop();
+        in = accounts(ACCOUNTS.replace("/api/accounts/{first}/detail", "/api/accounts/0/detail"), "{\"accounts\":[\"kim\"],\"first\":\"101\"}", true);
+        r = HttpProbe.run("http://127.0.0.1:" + server.getAddress().getPort(), in);
+        assertEquals("PROBE_FAILED", r.status());
+        assertTrue(r.detail().contains("응답 404"), r.detail());
     }
 
     @Test

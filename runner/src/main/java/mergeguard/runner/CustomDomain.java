@@ -36,6 +36,7 @@ final class CustomDomain extends Domain {
     private Adapter adapter;
     private List<Rule> rules = List.of();
     private List<Adapter.Call> calls = List.of();
+    private List<Adapter.Read> reads;
     private JsonNode resetBody;
     private final Map<Version, CustomObservation> observations = new EnumMap<>(Version.class);
     /** 버전별로 단계가 받은 응답(상태 코드). 관측이 중간에 멈춘 버전도 알게 된 만큼 남긴다. 알림에만 쓴다. */
@@ -115,6 +116,11 @@ final class CustomDomain extends Domain {
         if (!c.ok() || !body.ok()) {
             return invalid(c.ok() ? body.errors() : c.errors());
         }
+        ParseResult<List<Adapter.Read>> rd = adapter.reads(parsed.value().values());
+        if (!rd.ok()) {
+            return invalid(rd.errors());
+        }
+        reads = rd.value();
         calls = c.value();
         resetBody = body.value();
         return true;
@@ -314,7 +320,7 @@ final class CustomDomain extends Domain {
                 rules.stream().filter(r -> r.type() == Rule.Type.succeeds).map(Rule::step).distinct().toList(),
                 v == Version.MERGED || v == Version.FIXED
                         ? adapter.steps().stream().map(Adapter.Step::name).filter(this::workedBefore).toList() : List.of(),
-                compare);
+                compare, reads);
         return new ProbeCall(HttpProbe.class.getName(), in, HttpProbe.Result.class, url -> HttpProbe.run(url, in),
                 adapter.profile() == null ? List.of() : List.of("--spring.profiles.active=" + adapter.profile()),
                 adapter.env(), adapter.services());
